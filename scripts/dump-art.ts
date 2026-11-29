@@ -5,7 +5,8 @@
 //   seams.png              every terrain tile as a 6x6 patch (2x)
 //   seams_a.png / _b.png   the same patches, larger (4x)
 //   scene.png              grass / trees / cave tiles mixed, with sprites on top and treetops over them
-//   view_<map>_<n>.png     the real map round checkpoint n, dressed as the game dresses it (no objects or monsters)
+//   view_<map>_<n>.png     the real map round checkpoint n, and after the last checkpoint round the boss, dressed
+//                          as the game dresses it (no objects or monsters)
 //   contact_<sheet>.png    frames wrapped onto rows, shown over grass and cave floor
 
 import { mkdirSync, writeFileSync } from 'node:fs';
