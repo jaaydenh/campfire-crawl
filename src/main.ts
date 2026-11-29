@@ -1,5 +1,5 @@
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/700.css';
+import '@fontsource/chakra-petch/400.css';
+import '@fontsource/chakra-petch/700.css';
 import './ui/style.css';
 import Phaser from 'phaser';
 import { wireHooks } from './app';
