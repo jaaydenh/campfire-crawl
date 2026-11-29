@@ -1,8 +1,10 @@
 // Terrain tiles (sheet 'tiles'), in enum T order. All fully opaque and seamless.
 
-import { T } from './manifest';
+import { C, D, D_COUNT, FRINGES, FRINGE_SHAPES, T, type FringeKind } from './manifest';
 import { type Img, blank, get, ol, outline, over, rng, set, setWrap, spr } from './draw';
-import { addMireTiles } from './mire';
+import { type FringeStyle, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, grassAtWater, grassOnDirt, mudAtBog, mudAtMurk, mudOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
+import { addMireTiles, bogBase, mudBase, templeWallTop } from './mire';
+import { IN_FOREST, IN_SWAMP, ON_GRASS, bush, deadTree, leafTree, mireTree, pineTree, treeFoot, treeTop } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
   for (let i = 0; i < n; i++) set(img, Math.floor(rand() * img.w), Math.floor(rand() * img.h), key);
@@ -91,98 +93,7 @@ function dirtPebbles(): Img {
   return img;
 }
 
-// ---------------------------------------------------------------- trees
-
-/** Leafy canopy from above: a crown of overlapping leaf clumps lit from the top-left. */
-function leafyTree(): Img {
-  const img = blank(16, 16, 'g');
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      if (Math.hypot(x - 7.5, y - 7.5) < 8.4) set(img, x, y, 'G');
-    }
-  }
-  // drawn back-to-front: bottom-right clumps first, top-left last
-  const clumps: Array<[number, number, number]> = [
-    [11.5, 11.5, 3.1],
-    [7.5, 12.5, 2.7],
-    [12.5, 7.5, 2.7],
-    [3.8, 11.2, 2.9],
-    [11.2, 3.8, 2.9],
-    [8.2, 8.2, 3.3],
-    [3.2, 7.2, 2.7],
-    [7.2, 3.2, 2.8],
-    [3.9, 3.9, 2.7],
-  ];
-  for (const [cx, cy, rad] of clumps) {
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) {
-        const dx = x - cx;
-        const dy = y - cy;
-        const d = Math.hypot(dx, dy);
-        if (d > rad) continue;
-        const n = (-dx - dy) / (rad * 1.414); // +1 top-left ... -1 bottom-right
-        let c = 'G';
-        if (n > 0.62) c = 'H';
-        else if (n > 0.12) c = 'h';
-        else if (n < -0.55 && d > rad - 1.1) c = 'g';
-        set(img, x, y, c);
-      }
-    }
-  }
-  return img;
-}
-
-/** 0 in the notches of an n-pointed star, 1 at its points. */
-function starWave(angle: number, n: number, rot: number): number {
-  const t = ((((angle / (Math.PI * 2)) * n + rot) % 1) + 1) % 1;
-  return 1 - Math.abs(t * 2 - 1);
-}
-
-/** Pine from above: two stacked eight-pointed stars of needles, darker than the leafy tree. */
-function pineTree(): Img {
-  const img = blank(16, 16, 'g');
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const dx = x - 7.5;
-      const dy = y - 7.5;
-      const d = Math.hypot(dx, dy);
-      const a = Math.atan2(dy, dx);
-      const w1 = starWave(a, 8, 0.5);
-      const w2 = starWave(a, 8, 0);
-      const lower = 3.8 + 5.4 * w1;
-      const upper = 1.7 + 3.1 * w2;
-      const lit = -dx - dy > 0.5;
-      let c = 'g';
-      if (d < 1.3) c = 'h';
-      else if (d < upper) c = lit ? (w2 > 0.6 ? 'h' : 'j') : 'G';
-      else if (d < upper + 1.1 && !lit) c = 'g';
-      else if (d < lower) c = w1 > 0.7 && lit ? 'j' : 'G';
-      set(img, x, y, c);
-    }
-  }
-  return img;
-}
-
 // ---------------------------------------------------------------- outdoor solids
-
-const BUSH = `
-................
-................
-................
-......GHHG......
-....GHHGGHHG....
-...GHHHGGHHGG...
-..GHHGGGGGGHGG..
-..GHGGRGGGGGGg..
-..GGGGGGGRGGGg..
-..GGGGGGGGGGgg..
-...GGgGGGGggg...
-....gggggggg....
-................
-................
-................
-................
-`;
 
 const BOULDER = `
 ................
@@ -205,13 +116,13 @@ const BOULDER = `
 
 function onGrass(sprite: Img, seed: number): Img {
   const g = grassBase(seed);
-  // soft contact shadow under the object
-  for (let x = 3; x < 13; x++) {
+  // a shadow on the grass under the object, falling a little to the right
+  for (let x = 2; x < 15; x++) {
     for (let y = 15; y >= 0; y--) {
-      if (get(sprite, x, y) !== '.') {
-        if (y + 1 < 16) set(g, x, y + 1, 'G');
-        break;
-      }
+      if (get(sprite, x, y) === '.' && get(sprite, x - 1, y) === '.') continue;
+      if (y + 1 < 16) set(g, x, y + 1, 'G');
+      if (y + 2 < 16 && x > 4 && x < 13 && (x + y) % 2 === 0) set(g, x, y + 2, 'G');
+      break;
     }
   }
   return over(g, sprite);
@@ -439,6 +350,51 @@ bbbbbbbbbbbbbbbb
 
 export const wallFaceTile = (): Img => spr('WallFace', WALL_FACE);
 
+const LEAF_SEEDS = [1301, 1402]; // the two leafy trees
+
+/** Scenery laid straight over the terrain (sheet 'detail', in enum D order). */
+export function buildDetail(): Img[] {
+  const d: Img[] = new Array<Img>(D_COUNT);
+  const leaf2 = leafTree(LEAF_SEEDS[1]);
+  d[D.LeafDeep] = treeFoot(leafTree(LEAF_SEEDS[0]), grassBase(131), IN_FOREST);
+  d[D.Leaf2] = treeFoot(leaf2, grassBase(141), ON_GRASS);
+  d[D.Leaf2Deep] = treeFoot(leaf2, grassBase(141), IN_FOREST);
+  d[D.PineDeep] = treeFoot(pineTree(), grassBase(151), IN_FOREST);
+  d[D.MireDeep] = treeFoot(mireTree(), mudBase(1401), IN_SWAMP);
+  d[D.DeadDeep] = treeFoot(deadTree(), mudBase(1411), { ...IN_SWAMP, leafy: false });
+  const rock = ROCK_WALL(caveWallTop());
+  const temple = TEMPLE_WALL(templeWallTop());
+  [...wallEdges(rock), ...faceEdges(rock), ...wallEdges(temple), ...faceEdges(temple)].forEach((img, i) => (d[D.CaveEdgeW + i] = img));
+  const turf = grassBase(161);
+  const mud = mudBase(1161);
+  const styles: Record<FringeKind, FringeStyle> = {
+    grassDirt: grassOnDirt(turf),
+    grassWater: grassAtWater(turf),
+    mudDirt: mudOnDirt(mud),
+    mudBog: mudAtBog(mud),
+    mudMurk: mudAtMurk(mud),
+    bogMurk: bogAtMurk(bogBase(1661)),
+    stoneBog: stoneAtBog,
+    stoneFlood: stoneAtFlood,
+    stoneDrained: stoneAtDrained,
+  };
+  FRINGES.forEach((kind, k) => FRINGE_SHAPES.forEach((shape, i) => (d[D.Fringe + k * FRINGE_SHAPES.length + i] = fringe(shape, styles[kind]))));
+  return d;
+}
+
+/** Whatever stands over the tile behind it (sheet 'canopy', in enum C order). */
+export function buildCanopy(): Img[] {
+  const c: Img[] = [];
+  c[C.Leaf] = treeTop(leafTree(LEAF_SEEDS[0]));
+  c[C.Leaf2] = treeTop(leafTree(LEAF_SEEDS[1]));
+  c[C.Pine] = treeTop(pineTree());
+  c[C.Mire] = treeTop(mireTree());
+  c[C.Dead] = treeTop(deadTree());
+  wallLips(ROCK_WALL(caveWallTop())).forEach((img, i) => (c[C.CaveLip + i] = img));
+  wallLips(TEMPLE_WALL(templeWallTop())).forEach((img, i) => (c[C.TempleLip + i] = img));
+  return c;
+}
+
 export function buildTiles(): Img[] {
   const t: Img[] = [];
   t[T.Void] = blank(16, 16, 'K');
@@ -447,9 +403,9 @@ export function buildTiles(): Img[] {
   t[T.Grass3] = grassFlowers();
   t[T.Dirt] = dirtBase(404);
   t[T.Dirt2] = dirtPebbles();
-  t[T.Tree] = leafyTree();
-  t[T.Tree2] = pineTree();
-  t[T.Bush] = onGrass(ol('Bush', BUSH, 'g'), 111);
+  t[T.Tree] = treeFoot(leafTree(LEAF_SEEDS[0]), grassBase(131), ON_GRASS);
+  t[T.Tree2] = treeFoot(pineTree(), grassBase(151), ON_GRASS);
+  t[T.Bush] = onGrass(bush(), 111);
   t[T.Rock] = onGrass(ol('Boulder', BOULDER, '1'), 121);
   t[T.Water] = spr('Water', WATER);
   t[T.CaveFloor] = caveFloorBase(606);

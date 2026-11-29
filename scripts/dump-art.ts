@@ -4,7 +4,8 @@
 //   <sheet>.png            the sheet strip, 8x nearest-neighbour
 //   seams.png              every terrain tile as a 6x6 patch (2x)
 //   seams_a.png / _b.png   the same patches, larger (4x)
-//   scene.png              grass / trees / cave tiles mixed, with sprites on top
+//   scene.png              grass / trees / cave tiles mixed, with sprites on top and treetops over them
+//   view_<map>_<n>.png     the real map round checkpoint n, dressed as the game dresses it (no objects or monsters)
 //   contact_<sheet>.png    frames wrapped onto rows, shown over grass and cave floor
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -12,8 +13,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { artWarnings, buildArtPixels } from '../src/art/art';
-import { F, O, SHEETS, T, type SheetKey, type SheetPixels } from '../src/art/manifest';
+import { F, O, SHEETS, T, sheetCols, type SheetKey, type SheetPixels } from '../src/art/manifest';
 import { PALETTE_HEX } from '../src/art/palette';
+import { getMap } from '../src/data/maps';
+import { dressTile } from '../src/world/dress';
 
 // ---------------------------------------------------------------- minimal PNG encoder
 
@@ -75,19 +78,22 @@ class Surface {
     for (let i = 0; i < width * height; i++) this.data.set(fill, i * 4);
   }
 
-  /** Copy one frame of a sheet to (dx, dy); transparent source pixels are skipped. */
-  frame(sheet: SheetPixels, fw: number, index: number, dx: number, dy: number): void {
-    for (let y = 0; y < sheet.height; y++) {
+  /** Copy one frame of a sheet to (dx, dy); transparent source pixels are skipped. `alpha` blends it in. */
+  frame(sheet: SheetPixels, fw: number, index: number, dx: number, dy: number, alpha = 1): void {
+    const cols = sheet.width / fw;
+    const rows = Math.ceil(SHEET_FRAMES.get(sheet)! / cols);
+    const fh = sheet.height / rows;
+    const sx = (index % cols) * fw;
+    const sy = Math.floor(index / cols) * fh;
+    for (let y = 0; y < fh; y++) {
       for (let x = 0; x < fw; x++) {
-        const s = (y * sheet.width + index * fw + x) * 4;
+        const s = ((sy + y) * sheet.width + sx + x) * 4;
         if (sheet.data[s + 3] === 0) continue;
         const tx = dx + x;
         const ty = dy + y;
         if (tx < 0 || ty < 0 || tx >= this.width || ty >= this.height) continue;
         const d = (ty * this.width + tx) * 4;
-        this.data[d] = sheet.data[s];
-        this.data[d + 1] = sheet.data[s + 1];
-        this.data[d + 2] = sheet.data[s + 2];
+        for (let c = 0; c < 3; c++) this.data[d + c] = Math.round(this.data[d + c] * (1 - alpha) + sheet.data[s + c] * alpha);
         this.data[d + 3] = 255;
       }
     }
@@ -132,6 +138,8 @@ mkdirSync(outDir, { recursive: true });
 
 const art = buildArtPixels();
 const keys = Object.keys(SHEETS) as SheetKey[];
+/** How many frames each sheet holds, to find its rows. */
+const SHEET_FRAMES = new Map<SheetPixels, number>(keys.map((k) => [art[k], SHEETS[k].frames]));
 const BACKDROP: [number, number, number, number] = [24, 24, 28, 255];
 
 // 1. raw strips, 8x
@@ -158,6 +166,14 @@ const allTiles = Array.from({ length: T.COUNT }, (_, i) => i);
 seams(allTiles, 7).save(join(outDir, 'seams.png'), 2);
 seams(allTiles.slice(0, 12), 4).save(join(outDir, 'seams_a.png'), 4);
 seams(allTiles.slice(12), 4).save(join(outDir, 'seams_b.png'), 4);
+
+/** Draws one tile of ground with the scenery that lies on it. */
+function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: number, py: number): void {
+  s.frame(art.tiles, 16, tile, px, py);
+  if (d.under >= 0) s.frame(art.detail, 16, d.under, px, py);
+  if (d.over >= 0) s.frame(art.detail, 16, d.over, px, py);
+  if (d.shade >= 0) s.frame(art.shade, 16, d.shade, px, py, 0.36);
+}
 
 // 3. scene: forest on the left, cave on the right
 {
@@ -217,7 +233,9 @@ seams(allTiles.slice(12), 4).save(join(outDir, 'seams_b.png'), 4);
   map[2][14] = T.Cracked;
 
   const s = new Surface(W * 16, H * 16, [0, 0, 0, 255]);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) s.frame(art.tiles, 16, map[y][x], x * 16, y * 16);
+  const at = (x: number, y: number): number => map[y]?.[x] ?? T.Void;
+  const dressed = map.map((row, y) => row.map((_, x) => dressTile(at, x, y)));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ground(s, map[y][x], dressed[y][x], x * 16, y * 16);
 
   const put = (key: SheetKey, index: number, tx: number, ty: number) => {
     const def = SHEETS[key];
@@ -281,10 +299,38 @@ seams(allTiles.slice(12), 4).save(join(outDir, 'seams_b.png'), 4);
   put('fx', F.Bomb1, 16, 7);
   put('fx', F.Explosion1, 19, 6);
   put('fx', F.KeyBlue, 20, 7);
+  // whatever stands over the tile behind it goes over whoever is there
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (dressed[y][x].canopy >= 0) s.frame(art.canopy, 16, dressed[y][x].canopy, x * 16, y * 16);
   s.save(join(outDir, 'scene.png'), 4);
 }
 
-// 4. contact sheets: each frame over grass and over cave floor
+// 4. views: the real maps round each checkpoint
+for (const id of ['map1', 'map2']) {
+  const m = getMap(id, 1);
+  const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= m.w || y >= m.h ? T.Void : m.tiles[y * m.w + x]);
+  const W = 32;
+  const H = 22;
+  const spots = [...m.checkpoints, { x: m.boss.x, y: m.boss.y }];
+  spots.forEach((cp, n) => {
+    const x0 = Math.max(0, Math.min(m.w - W, cp.x - W / 2));
+    const y0 = Math.max(0, Math.min(m.h - H, cp.y - H / 2));
+    const s = new Surface(W * 16, H * 16, [0, 0, 0, 255]);
+    const tops: Array<[number, number, number]> = [];
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const d = dressTile(at, x0 + x, y0 + y);
+        ground(s, at(x0 + x, y0 + y), d, x * 16, y * 16);
+        if (d.canopy >= 0) tops.push([d.canopy, x * 16, y * 16]);
+      }
+    }
+    s.frame(art.hero0, 16, 0, (cp.x - x0) * 16, (cp.y - y0) * 16 - 3);
+    s.frame(art.hero1, 16, 0, (cp.x - x0 + 2) * 16, (cp.y - y0) * 16 + 1); // pressed against whatever is below
+    for (const [frame, px, py] of tops) s.frame(art.canopy, 16, frame, px, py);
+    s.save(join(outDir, `view_${id}_${n}.png`), 3);
+  });
+}
+
+// 5. contact sheets: each frame over grass and over cave floor
 for (const key of keys) {
   const def = SHEETS[key];
   const sheet = art[key];
@@ -308,7 +354,7 @@ for (const key of keys) {
             // clip the backdrop tile to the cell
             for (let y = 0; y < 16 && ty + y < def.h; y++) {
               for (let x = 0; x < 16 && tx + x < def.w; x++) {
-                const si = (y * art.tiles.width + bg * 16 + x) * 4;
+                const si = (y * art.tiles.width + bg * 16 + x) * 4; // 'tiles' is a single strip
                 const di = ((cy + ty + y) * s.width + cx + tx + x) * 4;
                 s.data[di] = art.tiles.data[si];
                 s.data[di + 1] = art.tiles.data[si + 1];
@@ -325,7 +371,7 @@ for (const key of keys) {
   s.save(join(outDir, `contact_${key}.png`), scale);
 }
 
-// 5. report
+// 6. report
 const used = new Set<string>();
 for (const key of keys) {
   const d = art[key].data;
@@ -339,7 +385,8 @@ console.log(`sheets: ${keys.length}, palette: ${Object.keys(PALETTE_HEX).length}
 if (unused.length) console.log('unused palette keys:', unused.map(([k]) => k).join(' '));
 for (const key of keys) {
   const def = SHEETS[key];
-  const ok = art[key].width === def.w * def.frames && art[key].height === def.h;
+  const cols = sheetCols(key);
+  const ok = art[key].width === def.w * cols && art[key].height === def.h * Math.ceil(def.frames / cols);
   if (!ok) console.log(`SIZE MISMATCH ${key}: ${art[key].width}x${art[key].height}`);
 }
 if (artWarnings.length) {

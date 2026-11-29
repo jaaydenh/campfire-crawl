@@ -1,0 +1,248 @@
+// Trees in three-quarter view: they stand taller than their tile.
+//
+// A tree is drawn once, 16 wide and 26 tall, standing on the bottom edge of its tile. The lower 16 rows
+// become the tree's own tile (its "foot"); the top CANOPY_RISE rows become a 'canopy' frame that the scene
+// draws over the tile behind, above anything standing there.
+
+import { CANOPY_RISE } from './manifest';
+import { type Img, blank, clone, get, line, rng, set } from './draw';
+
+const TREE_H = 16 + CANOPY_RISE;
+
+/** A crown's colours, from the shade on its far side to the light on its near one, and the dark of its rim. */
+interface Leaves {
+  ramp: [string, string, string, string, string];
+  rim: [string, string]; // along the sides and the hem, along the top
+}
+const FOREST: Leaves = { ramp: ['g', 'G', 'j', 'h', 'H'], rim: ['g', 'G'] };
+const SWAMP: Leaves = { ramp: ['Q', 'g', 'X', 'W', 'Z'], rim: ['Q', 'g'] };
+
+/** Darkens the rim of a shape from the inside, so trees standing shoulder to shoulder still read as separate. */
+function rim(img: Img, y0: number, y1: number, leaves: Leaves = FOREST): void {
+  const src = clone(img);
+  const out = (x: number, y: number): boolean => x < 0 || x >= img.w || y >= y1 || get(src, x, y) === '.';
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0; x < img.w; x++) {
+      if (get(src, x, y) === '.') continue;
+      const below = out(x, y + 1);
+      const side = out(x - 1, y) || out(x + 1, y);
+      const above = y > 0 && get(src, x, y - 1) === '.';
+      if (below || side) set(img, x, y, leaves.rim[0]);
+      else if (above && get(src, x, y) !== leaves.ramp[4]) set(img, x, y, leaves.rim[1]);
+    }
+  }
+}
+
+function trunk(img: Img, x0: number, wide: number, top: number): void {
+  const bark = wide >= 5 ? ['b', 'e', 'B', 'B', 'b'] : ['b', 'e', 'B', 'b'];
+  for (let y = top; y <= 24; y++) {
+    for (let i = 0; i < bark.length; i++) set(img, x0 + i, y, y < top + 3 ? 'b' : bark[i]); // the top of the trunk is in the leaves' shade
+  }
+  // roots spreading into the ground
+  set(img, x0 - 1, 24, 'b');
+  set(img, x0 + bark.length, 24, 'b');
+  set(img, x0 + 1, 24, 'B');
+  for (let i = 0; i < bark.length; i++) set(img, x0 + i, 25, 'b');
+  set(img, x0 + 1, 25, '.');
+}
+
+/** Overlapping clumps of leaves, lit from the top left. Drawn back to front: the low right clumps first, the top left ones last. */
+function crown(img: Img, clumps: Array<[number, number, number]>, bottom: number, leaves: Leaves): void {
+  const [far, dark, mid, base, light] = leaves.ramp;
+  for (const [cx, cy, rad] of clumps) {
+    for (let y = 0; y < bottom; y++) {
+      for (let x = 0; x < 16; x++) {
+        const dx = x + 0.5 - cx;
+        const dy = y + 0.5 - cy;
+        const d = Math.hypot(dx, dy);
+        if (d > rad) continue;
+        const n = (-dx * 0.75 - dy) / (rad * 1.25); // +1 toward the light, -1 away from it
+        let c = dark;
+        if (n > 0.62) c = light;
+        else if (n > 0.22) c = base;
+        else if (n > -0.2) c = mid;
+        else if (n < -0.62 && d > rad - 1.2) c = far;
+        set(img, x, y, c);
+      }
+    }
+  }
+}
+
+/** A round leafy tree. */
+export function leafTree(seed: number): Img {
+  const img = blank(16, TREE_H);
+  const r = rng(seed);
+  trunk(img, 6, 5, 16);
+  const j = (): number => (r() - 0.5) * 0.9;
+  crown(img, [
+    [11.2 + j(), 13.0 + j(), 4.3],
+    [4.6 + j(), 13.4 + j(), 4.1],
+    [8.0 + j(), 14.6, 3.6],
+    [12.0, 8.2 + j(), 3.9],
+    [3.8, 8.6 + j(), 3.7],
+    [8.2 + j(), 9.8 + j(), 4.4],
+    [10.6 + j(), 4.8, 3.7],
+    [5.4 + j(), 4.4, 3.9],
+    [7.9 + j(), 6.6 + j(), 3.4],
+  ], 19, FOREST);
+  rim(img, 0, 19);
+  return img;
+}
+
+/** A pine: three skirts of needles, each ragged along its hem and shading the one below. */
+export function pineTree(): Img {
+  const img = blank(16, TREE_H);
+  trunk(img, 6, 4, 18);
+  const tiers: Array<[number, number, number, number]> = [
+    [10, 20, 2.5, 8], // top row, bottom row, half-width at the top, half-width at the bottom
+    [5, 14, 1.5, 6.5],
+    [0, 8, 0.5, 4.6],
+  ];
+  for (const [y0, y1, w0, w1] of tiers) {
+    for (let y = y0; y <= y1; y++) {
+      const k = (y - y0) / (y1 - y0);
+      const hw = w0 + (w1 - w0) * k;
+      for (let x = 0; x < 16; x++) {
+        const dx = x + 0.5 - 8;
+        if (Math.abs(dx) > hw) continue;
+        if (y === y1 && (x + (y0 & 1)) % 3 === 0) continue; // notches in the hem
+        if (y === y1 - 1 && Math.abs(dx) > hw - 1 && x % 2 === 0) continue;
+        const edge = dx / hw; // -1 at the lit edge, +1 at the shaded one
+        let c = 'G';
+        if (y - y0 < 2 && y0 > 0) c = 'g'; // in the shade of the skirt above
+        else if (edge < -0.45) c = k > 0.25 && (x + y) % 3 === 0 ? 'h' : 'j';
+        else if (edge < 0.1) c = (x + y * 2) % 4 === 0 ? 'j' : 'G';
+        else if (edge > 0.6) c = 'g';
+        set(img, x, y, c);
+      }
+    }
+  }
+  set(img, 7, 0, 'j');
+  rim(img, 0, 21);
+  return img;
+}
+
+/** A swamp tree: a wide, sagging crown in sickly greens on a root-flared trunk, moss hanging from its hem. */
+export function mireTree(): Img {
+  const img = blank(16, TREE_H);
+  trunk(img, 6, 5, 15);
+  // the roots stand out of the mud like stilts
+  for (const [x, y, c] of [[4, 23, 'b'], [4, 24, 'B'], [3, 25, 'b'], [4, 25, 'b'], [12, 23, 'b'], [12, 24, 'b'], [12, 25, 'b'], [13, 25, 'b'], [8, 25, 'B']] as Array<[number, number, string]>) set(img, x, y, c);
+  crown(img, [
+    [12.2, 12.2, 3.9],
+    [3.8, 12.6, 3.9],
+    [8.0, 13.4, 3.8],
+    [12.6, 7.6, 3.5],
+    [3.4, 8.0, 3.5],
+    [8.2, 9.4, 4.6],
+    [10.4, 4.6, 3.4],
+    [5.6, 4.4, 3.6],
+    [8.0, 6.2, 3.2],
+  ], 18, SWAMP);
+  rim(img, 0, 18, SWAMP);
+  // strands of moss hang from the hem, each a different length
+  for (const [x, len] of [[1, 3], [3, 5], [5, 2], [10, 3], [12, 5], [14, 3]]) {
+    let y = 17;
+    while (y > 0 && get(img, x, y) === '.') y--;
+    for (let i = 1; i <= len; i++) if (get(img, x, y + i) === '.' || i === 1) set(img, x, y + i, i === len ? 'Z' : i % 2 ? 'X' : 'g');
+  }
+  return img;
+}
+
+/** A dead tree: a bare, dark trunk forking into broken limbs, a little moss still clinging to them. */
+export function deadTree(): Img {
+  const img = blank(16, TREE_H);
+  // limbs first, so the trunk is drawn over where they join it
+  const limbs: Array<[number, number, number, number]> = [
+    [7, 13, 2, 6],
+    [2, 6, 1, 3],
+    [4, 9, 4, 4],
+    [8, 11, 13, 4],
+    [13, 4, 15, 2],
+    [11, 6, 10, 2],
+    [7, 9, 7, 1],
+    [9, 15, 14, 11],
+    [6, 16, 2, 13],
+  ];
+  for (const [x0, y0, x1, y1] of limbs) line(img, x0, y0 + 1, x1, y1 + 1, '0');
+  for (const [x0, y0, x1, y1] of limbs) line(img, x0, y0, x1, y1, 'b');
+  for (const [x, y] of [[2, 6], [4, 4], [13, 4], [7, 1], [14, 11], [2, 13], [10, 2]]) set(img, x, y, 'B'); // the broken ends catch the light
+  for (let y = 8; y <= 25; y++) {
+    const wide = y > 21 ? 5 : y > 13 ? 4 : 3;
+    const x0 = y > 21 ? 5 : 6;
+    for (let i = 0; i < wide; i++) set(img, x0 + i, y, i === 0 ? '0' : i === 1 ? (y % 4 === 1 ? 'e' : 'B') : i === wide - 1 ? '0' : 'b');
+  }
+  for (const [x, y] of [[8, 14], [7, 18], [8, 21]]) set(img, x, y, '0'); // splits in the bark
+  set(img, 7, 8, 'b');
+  // roots, and what is left of the moss
+  for (const [x, y] of [[4, 24], [4, 25], [3, 25], [10, 24], [11, 25], [10, 25]]) set(img, x, y, '0');
+  for (const [x, y, len] of [[3, 5, 3], [12, 6, 2], [13, 12, 3], [3, 14, 2]]) for (let i = 0; i < len; i++) set(img, x, y + i, i === len - 1 ? 'Z' : 'X');
+  return img;
+}
+
+/** A low bush, 16x16, with a few berries: the same leaves as the trees it grows under. */
+export function bush(): Img {
+  const img = blank(16, 16);
+  crown(img, [
+    [11.0, 9.6, 3.9],
+    [5.0, 9.8, 3.9],
+    [8.0, 7.8, 4.2],
+  ], 14, FOREST);
+  rim(img, 0, 14);
+  for (const [x, y] of [[4, 9], [11, 8], [8, 11]]) {
+    set(img, x, y, 'R');
+    set(img, x, y + 1, 'r');
+  }
+  return img;
+}
+
+/** The part of a tree that stands over the tile behind it. */
+export function treeTop(tree: Img): Img {
+  const img = blank(16, 16);
+  for (let y = 0; y < CANOPY_RISE; y++) for (let x = 0; x < 16; x++) set(img, x, 16 - CANOPY_RISE + y, get(tree, x, y));
+  return img;
+}
+
+export interface Foot {
+  /** The dark floor among the trees: mostly the first key, flecked with the second. */
+  deep?: [string, string];
+  /** The shade a tree throws on open ground: mostly the first key, flecked with the second. */
+  shade: [string, string];
+  /** False for a bare tree: only its trunk throws a shadow. */
+  leafy?: boolean;
+}
+export const ON_GRASS: Foot = { shade: ['G', 'g'] };
+export const IN_FOREST: Foot = { shade: ['G', 'g'], deep: ['g', 'G'] };
+export const ON_MUD: Foot = { shade: ['N', '0'] };
+export const IN_SWAMP: Foot = { shade: ['N', '0'], deep: ['Q', 'g'] };
+
+/** A tree's own tile: its trunk and lower leaves, on open ground at the edge of the woods or on the dark floor inside them. */
+export function treeFoot(tree: Img, ground: Img, foot: Foot): Img {
+  const img = clone(ground);
+  const leafy = foot.leafy !== false;
+  if (foot.deep) {
+    const [main, fleck] = foot.deep;
+    for (let i = 0; i < img.px.length; i++) img.px[i] = (i * 7 + ((i >> 4) * 5)) % 11 === 0 ? fleck : main;
+  } else {
+    // everything under the leaves is in their shade, and the shade pools round the foot of the trunk
+    const [main, fleck] = foot.shade;
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const dx = (x + 0.5 - 8) / 8.6;
+        const dy = (y + 0.5 - 12.4) / 3.3;
+        const d = dx * dx + dy * dy;
+        const side = Math.min(x, 15 - x); // the shade thins out at the sides, so a tree alone on open ground has no square of dark round it
+        const ragged = leafy && y < 10 && y > 3 && (side === 0 || (side === 1 && y > 7));
+        if (ragged ? (x + y) % 2 === 0 : (leafy && y < 10) || d < (leafy ? 0.72 : 0.5)) set(img, x, y, (x * 3 + y * 5) % 7 === 0 ? fleck : main);
+        else if (!ragged && d < (leafy ? 1 : 0.7) && (x + y) % 2 === 0) set(img, x, y, main);
+      }
+    }
+  }
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const c = get(tree, x, y + CANOPY_RISE);
+      if (c !== '.') set(img, x, y, c);
+    }
+  }
+  return img;
+}

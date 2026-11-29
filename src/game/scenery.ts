@@ -1,0 +1,308 @@
+// Mood, not rules: treetops and wall tops that stand over the tile behind them, grass spilling onto paths,
+// shadows under everyone's feet and beside every wall, firelight and fireflies. Nothing here is read by the simulation.
+import Phaser from 'phaser';
+import { T } from '../art/manifest';
+import { PALETTE } from '../art/palette';
+import { run } from '../core';
+import { TILE, VIEW_H, VIEW_W } from '../types';
+import { dressTile, isTreetop } from '../world/dress';
+import { DEPTH, type GameScene } from './scene';
+import type { Obj, World } from './world';
+
+type Img = Phaser.GameObjects.Image;
+type Layer = Phaser.Tilemaps.TilemapLayer;
+
+/** Treetops go over everything that walks, and under effects, numbers and the fog. */
+const CANOPY_DEPTH = 40;
+/** How see-through a treetop turns while something stands behind it. */
+const CANOPY_FADE = 0.38;
+// worked out when first needed: this module and the scene import each other
+const shadowDepth = (): number => DEPTH.floor + 0.5;
+const lightDepth = (): number => DEPTH.fog - 2;
+
+/** How dark the shadow beside a wall is. */
+const WALL_SHADE = 0.36;
+/** Where fireflies fly. */
+const GRASSY = new Set<number>([T.Grass, T.Grass2, T.Grass3, T.Tree, T.Tree2, T.Bush, T.Rock]);
+const tx = (px: number): number => Math.floor(px / TILE);
+const center = (t: number): number => t * TILE + TILE / 2;
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const stillness = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export type ShadowSize = 'small' | 'mid' | 'big';
+const SHADOWS: Record<ShadowSize, [number, number]> = { small: [8, 3], mid: [12, 5], big: [22, 8] };
+
+interface Shadow {
+  owner: Img;
+  /** Where the owner stands on the ground: its sprite may be drawn higher, mid-leap or hovering. */
+  at: { x: number; y: number };
+  dy: number;
+  img: Img;
+}
+
+interface Light {
+  img: Img;
+  obj: Obj;
+  seed: number;
+}
+
+interface Mote {
+  img: Img;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  life: number;
+  seed: number;
+  ember: boolean;
+}
+
+export class Scenery {
+  private detail: Layer | null = null;
+  private detail2: Layer | null = null;
+  private shade: Layer | null = null;
+  private canopy: Layer | null = null;
+  private world: World | null = null;
+  /** Treetops that are see-through right now, and how far each has faded. */
+  private fading = new Map<number, number>();
+  /** Treetops with something standing behind them for good: a chest, a sign. */
+  private kept = new Set<number>();
+  private shadows: Shadow[] = [];
+  private lights: Light[] = [];
+  private heroLight: Img | null = null;
+  private motes: Mote[] = [];
+  private emberT = 0;
+  private still = false;
+
+  constructor(private scene: GameScene) {}
+
+  /** Textures that are painted rather than authored: soft shapes with no place on a sprite sheet. */
+  static textures(scene: Phaser.Scene): void {
+    const paint = (key: string, w: number, h: number, alpha: (x: number, y: number) => number, rgb: readonly number[]): void => {
+      const tex = scene.textures.createCanvas(key, w, h)!;
+      const ctx = tex.getContext();
+      const image = ctx.createImageData(w, h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          image.data[i] = rgb[0];
+          image.data[i + 1] = rgb[1];
+          image.data[i + 2] = rgb[2];
+          image.data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, alpha(x, y))));
+        }
+      }
+      ctx.putImageData(image, 0, 0);
+      tex.refresh();
+    };
+    for (const [size, [w, h]] of Object.entries(SHADOWS)) {
+      paint(`shadow-${size}`, w, h, (x, y) => (((x + 0.5 - w / 2) / (w / 2)) ** 2 + ((y + 0.5 - h / 2) / (h / 2)) ** 2 <= 1 ? 0.34 : 0), PALETTE['0']);
+    }
+    // light falls off in bands, dithered where one band meets the next, like the fire on the title screen
+    const glow = (key: string, r: number, bands: number, peak: number): void =>
+      paint(key, r * 2, r * 2, (x, y) => {
+        const d = Math.hypot(x + 0.5 - r, y + 0.5 - r) / r;
+        if (d >= 1) return 0;
+        const v = (1 - d) ** 1.7 * bands;
+        const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+        return ((Math.floor(v) + (v - Math.floor(v) > th ? 1 : 0)) / bands) * peak;
+      }, [255, 255, 255]);
+    glow('glow-hero', 52, 8, 0.22); // kept faint: it lies over the hero, and any stronger it washes the sprite out
+    glow('glow-fire', 88, 12, 0.5);
+    paint('mote', 3, 3, (x, y) => (x === 1 && y === 1 ? 1 : x === 1 || y === 1 ? 0.35 : 0), [255, 255, 255]);
+  }
+
+  // ------------------------------------------------------------------ terrain
+
+  /** Lays the scenery layers over a freshly loaded map. */
+  build(map: Phaser.Tilemaps.Tilemap, world: World): void {
+    this.clear();
+    this.world = world;
+    this.still = stillness();
+    const detail = map.addTilesetImage('detail', 'detail', TILE, TILE, 0, 0)!;
+    const shade = map.addTilesetImage('shade', 'shade', TILE, TILE, 0, 0)!;
+    const canopy = map.addTilesetImage('canopy', 'canopy', TILE, TILE, 0, 0)!;
+    this.detail = map.createBlankLayer('detail', detail, 0, 0)!.setDepth(1);
+    this.detail2 = map.createBlankLayer('detail2', detail, 0, 0)!.setDepth(1.1);
+    this.shade = map.createBlankLayer('shade', shade, 0, 0)!.setDepth(1.2).setAlpha(WALL_SHADE);
+    this.canopy = map.createBlankLayer('canopy', canopy, 0, 0)!.setDepth(CANOPY_DEPTH);
+    for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) this.dress(x, y);
+    for (const o of world.objs) {
+      const t = o.def.type;
+      if (t !== 'secret' && t !== 'hidden' && isTreetop(this.canopy.getTileAt(o.x, o.y)?.index ?? -1)) this.kept.add(world.idx(o.x, o.y));
+      if (t === 'campfire' || t === 'brazier') {
+        const img = this.scene.add.image(center(o.x), center(o.y) - 2, 'glow-fire').setBlendMode(Phaser.BlendModes.ADD).setTint(t === 'campfire' ? 0xff9440 : 0xffa860).setDepth(lightDepth()).setVisible(false);
+        if (t === 'brazier') img.setScale(0.5);
+        this.lights.push({ img, obj: o, seed: (o.x * 31 + o.y * 17) % 97 });
+      }
+    }
+    for (const i of this.kept) this.canopy.getTileAt(i % world.w, Math.floor(i / world.w))?.setAlpha(CANOPY_FADE);
+    this.heroLight = this.scene.add.image(0, 0, 'glow-hero').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb468).setDepth(lightDepth()).setVisible(false);
+  }
+
+  /** Lays the scenery for one tile, from what the terrain is there and round it. */
+  private dress(x: number, y: number): void {
+    const w = this.world!;
+    if (!w.inside(x, y) || !this.detail || !this.detail2 || !this.shade || !this.canopy) return;
+    const d = dressTile((tx, ty) => w.tile(tx, ty), x, y);
+    const lay = (layer: Layer, frame: number): Phaser.Tilemaps.Tile | null => {
+      if (frame >= 0) return layer.putTileAt(frame, x, y);
+      layer.removeTileAt(x, y);
+      return null;
+    };
+    lay(this.detail, d.under);
+    lay(this.detail2, d.over);
+    lay(this.shade, d.shade);
+    const top = lay(this.canopy, d.canopy);
+    if (top && isTreetop(d.canopy)) top.setAlpha(this.fading.get(w.idx(x, y)) ?? (this.kept.has(w.idx(x, y)) ? CANOPY_FADE : 1));
+  }
+
+  /** Call when a tile's terrain has changed: it and its neighbours may need different scenery. */
+  retile(x: number, y: number): void {
+    if (!this.world) return;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
+  }
+
+  // ------------------------------------------------------------------ shadows
+
+  /** Puts a shadow on the ground under a sprite. It goes when the sprite does. */
+  shadow(owner: Img, size: ShadowSize, at: { x: number; y: number } = owner, dy = 5): void {
+    const img = this.scene.add.image(0, 0, `shadow-${size}`).setDepth(shadowDepth()).setVisible(false);
+    this.shadows.push({ owner, at, dy, img });
+  }
+
+  // ------------------------------------------------------------------ every frame
+
+  update(dt: number): void {
+    const s = this.scene;
+    const w = this.world;
+    const h = s.hero;
+    if (!w) return;
+
+    // shadows follow their owners, and stay on the ground when the owner leaves it
+    let gone = false;
+    for (const sh of this.shadows) {
+      const o = sh.owner;
+      if (!o.active) {
+        sh.img.destroy();
+        gone = true;
+        continue;
+      }
+      const show = o.visible && o.depth >= DEPTH.ent && o.texture.key !== 'fx' && o.scaleY > 0.5;
+      sh.img.setVisible(show);
+      if (show) sh.img.setPosition(Math.round(sh.at.x), Math.round(sh.at.y) + sh.dy);
+    }
+    if (gone) this.shadows = this.shadows.filter((sh) => sh.owner.active);
+
+    // treetops turn see-through while something worth seeing stands behind them
+    if (this.canopy) {
+      const want = new Set<number>(this.kept);
+      const behind = (px: number, py: number): void => {
+        for (const cx of [tx(px - 6), tx(px + 6)]) {
+          for (const cy of [tx(py), tx(py) - 1]) if (isTreetop(this.canopy!.getTileAt(cx, cy)?.index ?? -1)) want.add(w.idx(cx, cy));
+        }
+      };
+      if (h && !h.dead) behind(h.x, h.y);
+      for (const m of s.mons) if (!m.dead && m.spr.visible) behind(m.x, m.y);
+      for (const p of s.picks) behind(p.x, p.y);
+      for (const g of run().ground) behind(g.x, g.y);
+      const step = this.still ? 1 : dt / 140;
+      for (const i of want) if (!this.fading.has(i)) this.fading.set(i, 1);
+      for (const [i, a] of this.fading) {
+        const to = want.has(i) ? CANOPY_FADE : 1;
+        const next = a > to ? Math.max(to, a - step) : Math.min(to, a + step);
+        const top = this.canopy.getTileAt(i % w.w, Math.floor(i / w.w));
+        if (top && isTreetop(top.index)) top.setAlpha(next);
+        if (next === 1 && to === 1) this.fading.delete(i);
+        else this.fading.set(i, next);
+      }
+    }
+
+    // firelight: a steady pool round the hero, and a breathing one round every fire that is lit
+    const flicker = (seed: number): number => (this.still ? 0.5 : 0.5 + 0.3 * Math.sin(s.clock / 130 + seed) + 0.2 * Math.sin(s.clock / 47 + seed * 3));
+    if (this.heroLight) {
+      this.heroLight.setVisible(!!h && !h.dead);
+      if (h) this.heroLight.setPosition(Math.round(h.x), Math.round(h.y) - 4);
+    }
+    const lit: Light[] = [];
+    for (const l of this.lights) {
+      const d = l.obj.def;
+      const on = d.type === 'campfire' ? d.index! <= run().checkpoint : l.obj.lit;
+      l.img.setVisible(on);
+      if (!on) continue;
+      l.img.setAlpha(0.78 + 0.22 * flicker(l.seed));
+      lit.push(l);
+    }
+
+    if (!this.still) this.drift(dt, lit);
+  }
+
+  /** Fireflies over the grass and sparks off the fires. */
+  private drift(dt: number, lit: Light[]): void {
+    const s = this.scene;
+    const w = this.world!;
+    const cam = s.cameras.main;
+    const sec = dt / 1000;
+    let flies = 0;
+    for (const m of this.motes) {
+      m.age += dt;
+      if (m.ember) {
+        m.x += (m.vx + Math.sin(m.age / 180 + m.seed) * 5) * sec;
+        m.y += m.vy * sec;
+      } else {
+        flies++;
+        m.x += (m.vx + Math.cos(m.age / 900 + m.seed) * 5) * sec;
+        m.y += (m.vy + Math.sin(m.age / 700 + m.seed * 2) * 4) * sec;
+      }
+      const k = m.age / m.life;
+      const glow = m.ember ? 1 - k : Math.sin(Math.PI * k) * (0.55 + 0.45 * Math.sin(m.age / 260 + m.seed));
+      m.img.setPosition(Math.round(m.x), Math.round(m.y)).setAlpha(Math.max(0, glow));
+      if (!m.ember) m.img.setVisible(!w.indoor(tx(m.x), tx(m.y)));
+    }
+    if (this.motes.some((m) => m.age >= m.life)) {
+      for (const m of this.motes) if (m.age >= m.life) m.img.destroy();
+      this.motes = this.motes.filter((m) => m.age < m.life);
+    }
+    const add = (x: number, y: number, vx: number, vy: number, life: number, ember: boolean): void => {
+      const img = s.add.image(x, y, 'mote').setBlendMode(Phaser.BlendModes.ADD).setTint(ember ? 0xffa040 : 0xd8f070).setDepth(lightDepth() + 1).setAlpha(0);
+      this.motes.push({ img, x, y, vx, vy, age: 0, life, seed: Math.random() * 100, ember });
+    };
+    if (flies < 9 && Math.random() < dt / 420) {
+      const x = cam.scrollX + Math.random() * VIEW_W;
+      const y = cam.scrollY + Math.random() * VIEW_H;
+      if (w.inside(tx(x), tx(y)) && !w.indoor(tx(x), tx(y)) && GRASSY.has(w.tile(tx(x), tx(y)))) add(x, y, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4 - 1, 4500 + Math.random() * 4000, false);
+    }
+    this.emberT -= dt;
+    if (this.emberT <= 0) {
+      this.emberT = 260 + Math.random() * 300;
+      for (const l of lit) {
+        if (l.obj.def.type !== 'campfire' || !w.visible[w.idx(l.obj.x, l.obj.y)]) continue;
+        add(l.img.x + (Math.random() - 0.5) * 6, l.img.y - 2, (Math.random() - 0.5) * 8, -14 - Math.random() * 10, 900 + Math.random() * 700, true);
+      }
+    }
+  }
+
+  /** Takes everything down, ready for another map or none. */
+  clear(): void {
+    for (const sh of this.shadows) sh.img.destroy();
+    for (const l of this.lights) l.img.destroy();
+    for (const m of this.motes) m.img.destroy();
+    this.heroLight?.destroy();
+    this.detail?.destroy();
+    this.detail2?.destroy();
+    this.shade?.destroy();
+    this.canopy?.destroy();
+    this.shadows = [];
+    this.lights = [];
+    this.motes = [];
+    this.heroLight = null;
+    this.detail = null;
+    this.detail2 = null;
+    this.shade = null;
+    this.canopy = null;
+    this.world = null;
+    this.fading.clear();
+    this.kept.clear();
+  }
+}

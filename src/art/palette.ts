@@ -13,17 +13,17 @@ export const PALETTE_HEX: Record<string, string> = {
   w: '#ffffff', // pure white (glints, digits)
   // greens
   g: '#173d2a', // deepest green
-  G: '#27643a', // dark green
-  j: '#388539', // grass shade
-  h: '#3f8f3e', // grass base
-  H: '#6dbb48', // light green
-  y: '#b4de5c', // yellow-green highlight
+  G: '#2c6340', // dark green
+  j: '#4a8a3c', // grass shade
+  h: '#5a9a42', // grass base
+  H: '#86bf4e', // light green
+  y: '#c6e066', // yellow-green highlight
   // browns and skin
   b: '#3a2317', // dark brown
   B: '#6a4028', // brown
-  e: '#8b5d36', // dirt shade
-  d: '#9c6b3e', // dirt / wood
-  D: '#cfa066', // light tan
+  e: '#9a6c40', // dirt shade
+  d: '#b0804c', // dirt / wood
+  D: '#dab274', // light tan
   S: '#c9855f', // skin shadow / terracotta
   s: '#f2bd92', // skin
   // warm

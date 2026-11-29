@@ -9,8 +9,8 @@ export enum T {
   Grass3, // grass with small flowers
   Dirt, // trodden dirt path
   Dirt2, // dirt with pebbles
-  Tree, // leafy tree canopy seen from above, fills the tile (solid, blocks sight)
-  Tree2, // pine / darker tree variant (solid, blocks sight)
+  Tree, // the foot of a leafy tree: trunk and lower leaves. Its top is drawn over the tile behind it (solid, blocks sight)
+  Tree2, // the foot of a pine, the same way (solid, blocks sight)
   Bush, // low bush (solid, does not block sight)
   Rock, // outdoor boulder (solid, does not block sight)
   Water, // pond water (solid, does not block sight)
@@ -203,9 +203,118 @@ export enum IC {
   COUNT,
 }
 
-/** Sheet layout. Monsters and the boss face RIGHT; code flips them. */
+/**
+ * Where grass meets a path or a pond, the grass spills over the edge. A fringe frame is picked by which of the
+ * eight neighbours are grassy: bits N=1 E=2 S=4 W=8 NE=16 SE=32 SW=64 NW=128. A corner only counts when
+ * neither edge beside it is grassy, which leaves 46 shapes.
+ */
+export const FRINGE_BITS = { n: 1, e: 2, s: 4, w: 8, ne: 16, se: 32, sw: 64, nw: 128 } as const;
+export function fringeShape(mask: number): number {
+  const B = FRINGE_BITS;
+  let m = mask & 15;
+  if (mask & B.ne && !(mask & (B.n | B.e))) m |= B.ne;
+  if (mask & B.se && !(mask & (B.s | B.e))) m |= B.se;
+  if (mask & B.sw && !(mask & (B.s | B.w))) m |= B.sw;
+  if (mask & B.nw && !(mask & (B.n | B.w))) m |= B.nw;
+  return m;
+}
+/** Every fringe shape, in frame order. */
+export const FRINGE_SHAPES: number[] = (() => {
+  const out: number[] = [];
+  for (let m = 1; m < 256; m++) if (fringeShape(m) === m) out.push(m);
+  return out;
+})();
+
+/** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones) and what it reaches over. */
+export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained'] as const;
+export type FringeKind = (typeof FRINGES)[number];
+
+/**
+ * Scenery drawn straight over the terrain (sheet 'detail', 16x16): the other ways a tree's own tile can look,
+ * the edges of walls, then the fringes, one FRINGES kind after another, each in FRINGE_SHAPES order.
+ */
+export enum D {
+  LeafDeep = 0, // leafy tree with more forest in front of it: no lit grass at its foot
+  Leaf2, // a second leafy tree, so a row of them is not a row of copies
+  Leaf2Deep,
+  PineDeep,
+  MireDeep, // swamp tree with more swamp in front of it
+  DeadDeep,
+  // The side of a wall where it stands next to open ground, over the wall's top: open to the west, to the east, to both.
+  CaveEdgeW,
+  CaveEdgeE,
+  CaveEdgeWE,
+  // The same for the front face of a wall: where the face ends, its corner catches the light or falls into shade.
+  CaveFaceW,
+  CaveFaceE,
+  CaveFaceWE,
+  TempleEdgeW,
+  TempleEdgeE,
+  TempleEdgeWE,
+  TempleFaceW,
+  TempleFaceE,
+  TempleFaceWE,
+  Fringe, // first of the fringes
+}
+export const D_COUNT = D.Fringe + FRINGES.length * FRINGE_SHAPES.length;
+/** The frame for one kind of fringe in one shape (a value fringeShape returned, not zero). */
+export const fringeFrame = (kind: FringeKind, shape: number): number => D.Fringe + FRINGES.indexOf(kind) * FRINGE_SHAPES.length + FRINGE_SHAPES.indexOf(shape);
+
+/**
+ * Whatever stands over the tile behind it, above anyone there (sheet 'canopy', 16x16): the tops of trees, and
+ * the near edge of the top of a wall. A wall's edge comes plain, ending on the west, ending on the east, or both.
+ */
+export enum C {
+  Leaf = 0,
+  Leaf2,
+  Pine,
+  Mire,
+  Dead,
+  CaveLip,
+  CaveLipW,
+  CaveLipE,
+  CaveLipWE,
+  TempleLip,
+  TempleLipW,
+  TempleLipE,
+  TempleLipWE,
+  COUNT,
+}
+/** How many pixels of a tree stand over the tile behind it. */
+export const CANOPY_RISE = 10;
+/** How many pixels of a wall's top stand over the tile behind it. */
+export const WALL_RISE = 4;
+
+/**
+ * Shadows that walls throw on the ground beside them (sheet 'shade', 16x16), drawn see-through. The light
+ * comes from the top left, so a wall shades the ground below it and to its right.
+ */
+export enum SH {
+  N = 0, // a band under a wall to the north
+  NCut, // the same where that wall ends on the left: the band starts at a slant
+  W, // a strip beside a wall to the west
+  WCut, // the same where that wall ends at the top
+  NW, // both
+  Corner, // only the corner of a wall, up and to the left
+  COUNT,
+}
+
+export interface SheetDef {
+  w: number;
+  h: number;
+  frames: number;
+  cols?: number;
+}
+
+/**
+ * Sheet layout. Monsters and the boss face RIGHT; code flips them. A sheet with `cols` wraps onto rows of that
+ * many frames; the others are a single strip.
+ */
 export const SHEETS = {
   tiles: { w: 16, h: 16, frames: T.COUNT },
+  detail: { w: 16, h: 16, frames: D_COUNT, cols: 64 },
+  canopy: { w: 16, h: 16, frames: C.COUNT },
+  shade: { w: 16, h: 16, frames: SH.COUNT },
   objects: { w: 16, h: 16, frames: O.COUNT },
   fx: { w: 16, h: 16, frames: F.COUNT },
   icons: { w: 16, h: 16, frames: IC.COUNT },
@@ -246,11 +355,13 @@ export const SHEETS = {
   npc: { w: 16, h: 16, frames: 4 },
   // Damage-number digits 0-9, tiny bold white digits with a dark outline
   digits: { w: 5, h: 7, frames: 10 },
-} as const;
+} as const satisfies Record<string, SheetDef>;
 
 export type SheetKey = keyof typeof SHEETS;
+/** How many frames a sheet has to a row. */
+export const sheetCols = (key: SheetKey): number => (SHEETS[key] as SheetDef).cols ?? SHEETS[key].frames;
 
-/** Raw RGBA pixels for one sheet (width = w * frames). No DOM types, so it also runs in Node. */
+/** Raw RGBA pixels for one sheet (width = w * frames, or w * cols for a sheet that wraps). No DOM types, so it also runs in Node. */
 export interface SheetPixels {
   width: number;
   height: number;

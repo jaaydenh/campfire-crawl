@@ -46,13 +46,16 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
   const spr = gen ? s.add.image(x, y, 'objects', def.frame ?? O.Den) : s.add.image(x, y, def.sheet, 0).setOrigin(0.5, def.ai === 'boss' ? 0.72 : 0.65);
   spr.setDepth(DEPTH.ent + y / 100).setVisible(false);
   if (def.scale) spr.setScale(def.scale);
-  return {
+  const m: Mon = {
     spawnId, def, x, y, kx: 0, ky: 0, hp: def.hp, maxHp: def.hp, r: def.radius,
     state: 'idle', t: gen ? 1500 : 0, cd: 400 + Math.random() * 600, hitCd: 0,
     alerted: false, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,
     parent, children: 0, dead: false, boss: null, spr, mark: null,
   };
+  // what flies casts a smaller shadow, further below it
+  if (!gen) s.scenery.shadow(spr, def.ai === 'boss' ? 'big' : flies(def) ? 'small' : 'mid', m, def.ai === 'boss' ? 8 : flies(def) ? 8 : 4);
+  return m;
 }
 
 export function spawnMonsters(s: GameScene): void {

@@ -1,6 +1,6 @@
 // The world scene: draws the map and runs the real-time simulation for the active hero.
 import Phaser from 'phaser';
-import { F, IC, O, SHEETS, T, type SheetKey } from '../art/manifest';
+import { F, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
 import { G, activeHero, profileOf, run } from '../core';
 import { ITEMS } from '../data/items';
@@ -13,12 +13,15 @@ import { CRUMBLE_TILES, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj } from './ents';
 import { damageMon, drawTelegraphs, spawnMonsters, updateMonsters } from './monsters';
+import { TREES } from '../world/dress';
+import { Scenery } from './scenery';
 import { CRUMBLE, World, type Obj, type TileChange } from './world';
 
 type Img = Phaser.GameObjects.Image;
 
 export const DEPTH = { floor: 2, ent: 10, fx: 60, fog: 100, top: 110 };
 const entDepth = (y: number) => DEPTH.ent + y / 100;
+const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
@@ -146,6 +149,8 @@ export class GameScene extends Phaser.Scene {
   /** Smoothed monster velocities in pixels per second, so assisted shots can lead a moving target. */
   private drift = new WeakMap<Mon, { x: number; y: number; vx: number; vy: number }>();
 
+  /** Treetops, shadows, firelight: what the world looks like beyond its tiles. */
+  scenery!: Scenery;
   private map: Phaser.Tilemaps.Tilemap | null = null;
   private layer: Phaser.Tilemaps.TilemapLayer | null = null;
   private fogTex: Phaser.Textures.CanvasTexture | null = null;
@@ -177,9 +182,12 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     for (const key of Object.keys(SHEETS) as SheetKey[]) {
       const { w, h, frames } = SHEETS[key];
+      const cols = sheetCols(key);
       const tex = this.textures.addCanvas(key, G.art[key])!;
-      for (let i = 0; i < frames; i++) tex.add(i, 0, i * w, 0, w, h);
+      for (let i = 0; i < frames; i++) tex.add(i, 0, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     }
+    Scenery.textures(this);
+    this.scenery = new Scenery(this);
     this.tele = this.add.graphics().setDepth(DEPTH.fx - 1);
     this.aimMark = this.add.graphics().setDepth(DEPTH.fx - 1);
     this.cameras.main.setRoundPixels(true);
@@ -202,17 +210,18 @@ export class GameScene extends Phaser.Scene {
     this.map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
     const ts = this.map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
     this.layer = this.map.createLayer(0, ts, 0, 0)!.setDepth(0);
+    this.scenery.build(this.map, this.world);
     for (const o of this.world.objs) this.makeObjSprite(o);
     for (const g of r.ground) this.addGroundSprite(g);
     this.fogTex = this.textures.createCanvas('fog', w, h)!;
     this.fogData = this.fogTex.getContext().createImageData(w, h);
+    for (let i = 0; i < w * h; i++) this.fogData.data.set(NIGHT, i * 4);
     this.fogImg = this.add.image(0, 0, 'fog').setOrigin(0).setScale(TILE).setDepth(DEPTH.fog);
     this.cameras.main.setBounds(0, 0, w * TILE, h * TILE);
     // until a hero is placed, show only what the party has already explored
     const px = this.fogData.data;
     for (let i = 0; i < w * h; i++) px[i * 4 + 3] = this.world.explored[i] ? 165 : 255;
-    this.fogTex.getContext().putImageData(this.fogData, 0, 0);
-    this.fogTex.refresh();
+    this.paintFog();
     const cp = this.def.checkpoints[r.checkpoint];
     this.cameras.main.stopFollow();
     this.cameras.main.centerOn(center(cp.x), center(cp.y));
@@ -223,6 +232,7 @@ export class GameScene extends Phaser.Scene {
 
   unloadRun(): void {
     this.clearActors();
+    this.scenery.clear();
     this.objSpr.forEach((s) => s.destroy());
     this.itemSpr.forEach((s) => s.destroy());
     this.groundSpr.forEach((s) => s.destroy());
@@ -307,6 +317,7 @@ export class GameScene extends Phaser.Scene {
     const spr = this.add.image(0, 0, `hero${color}`, 0).setOrigin(0.5, 0.7);
     const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
     this.hero = { x: center(cp.x), y: center(cp.y), kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000, slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: center(cp.x), safeY: center(cp.y), blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield };
+    this.scenery.shadow(spr, 'mid', this.hero, 4);
     spawnMonsters(this);
     this.placeFallen();
     this.lastTile = -1;
@@ -337,6 +348,7 @@ export class GameScene extends Phaser.Scene {
       drawTelegraphs(this);
       this.updateHazards(dt);
       this.drawAimMark();
+      this.scenery.update(dt);
     }
     G.hooks.frame();
     input.endFrame();
@@ -369,6 +381,7 @@ export class GameScene extends Phaser.Scene {
     if (!changes.length) return;
     const w = this.world;
     for (const c of changes) this.layer?.putTileAt(c.t, c.i % w.w, Math.floor(c.i / w.w));
+    for (const c of changes) this.scenery.retile(c.i % w.w, Math.floor(c.i / w.w));
     this.fogVersion++; // the minimap shows water levels
     const h = this.hero;
     if (h) w.computeFlow(tx(h.x), tx(h.y));
@@ -1258,6 +1271,7 @@ export class GameScene extends Phaser.Scene {
       w.tiles[w.idx(xx, yy - 1)] = above.face;
       this.layer?.putTileAt(above.face, xx, yy - 1);
     }
+    this.scenery.retile(xx, yy);
   }
 
   private objFrame(o: Obj): number {
@@ -1307,7 +1321,9 @@ export class GameScene extends Phaser.Scene {
     const d = o.def;
     if (d.type === 'secret' || d.type === 'hidden') return;
     if (d.type === 'npc') {
-      this.objSpr.set(o, this.add.image(center(o.x), center(o.y), 'npc', d.sprite ?? 0).setDepth(entDepth(center(o.y))));
+      const npc = this.add.image(center(o.x), center(o.y), 'npc', d.sprite ?? 0).setDepth(entDepth(center(o.y)));
+      this.objSpr.set(o, npc);
+      this.scenery.shadow(npc, 'mid', npc, 7);
       return;
     }
     const flat = d.type === 'plate' || d.type === 'spikes' || d.type === 'vent' || (d.type === 'decor' && !d.solid) || d.type === 'sconce' || d.type === 'arrowtrap';
@@ -1316,9 +1332,11 @@ export class GameScene extends Phaser.Scene {
     spr.setDepth(flat ? DEPTH.floor : entDepth(center(o.y)));
     if (d.type === 'arrowtrap') spr.setRotation([0, Math.PI / 2, Math.PI, -Math.PI / 2][d.dir ?? 0]);
     this.objSpr.set(o, spr);
+    if (d.type === 'chest' || d.type === 'pot' || d.type === 'sign' || d.type === 'block' || d.type === 'pedestal' || (d.type === 'decor' && d.solid)) this.scenery.shadow(spr, 'mid', spr, 7);
     if (d.type === 'campfire' && d.merchant) {
       const m = this.add.image(center(o.x + 1), center(o.y), 'npc', 1).setDepth(entDepth(center(o.y)));
       this.itemSpr.set(o, m);
+      this.scenery.shadow(m, 'mid', m, 7);
     }
     if (d.type === 'pedestal' && o.item) {
       const icon = this.add.image(center(o.x), center(o.y) - 7, 'icons', ITEMS[o.item].icon).setDepth(entDepth(center(o.y)) + 0.01).setVisible(!o.open);
@@ -1887,6 +1905,14 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ vision
 
+  /** Sends the fog to the screen. It is one texel a tile, blended, so the dark closes in softly instead of in squares. */
+  private paintFog(): void {
+    if (!this.fogTex || !this.fogData) return;
+    this.fogTex.getContext().putImageData(this.fogData, 0, 0);
+    this.fogTex.refresh();
+    this.fogTex.setFilter(Phaser.Textures.FilterMode.LINEAR); // a refresh puts the texture back to hard pixels
+  }
+
   lightRadius(): number {
     const h = this.hero!;
     return this.stats.light + (this.world.indoor(tx(h.x), tx(h.y)) ? 0 : 2);
@@ -1907,18 +1933,19 @@ export class GameScene extends Phaser.Scene {
     const R = this.lightRadius();
     w.computeVisible(htx, hty, R);
     const px = this.fogData.data;
+    const dark = (x: number, y: number): number => {
+      const i = y * w.w + x;
+      if (w.visible[i]) return Math.max(0, Math.min(1, (Math.hypot(x - htx, y - hty) - (R - 3)) / 3)) * 120;
+      return w.explored[i] ? 165 : 255;
+    };
     for (let y = 0; y < w.h; y++)
       for (let x = 0; x < w.w; x++) {
-        const i = y * w.w + x;
-        let a = 255;
-        if (w.visible[i]) {
-          const d = Math.hypot(x - htx, y - hty);
-          a = Math.max(0, Math.min(1, (d - (R - 3)) / 3)) * 120;
-        } else if (w.explored[i]) a = 165;
-        px[i * 4 + 3] = a;
+        let a = dark(x, y);
+        // a tree's top stands over the tile behind it: it is lit when the tree is
+        if (a > 0 && y + 1 < w.h && TREES.has(w.tiles[(y + 1) * w.w + x])) a = Math.min(a, dark(x, y + 1));
+        px[(y * w.w + x) * 4 + 3] = a;
       }
-    this.fogTex.getContext().putImageData(this.fogData, 0, 0);
-    this.fogTex.refresh();
+    this.paintFog();
     this.fogVersion++;
     this.cullActors();
   }
