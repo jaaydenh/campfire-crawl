@@ -1,7 +1,7 @@
 // Map 1: Whispering Woods into the Bandit Cave. Six sections, five campfires, one mini-boss.
 // b.spawn places a monster on every difficulty tier; b.extra(2, ...) and b.extra(3, ...) add to the packs from that tier up.
 // The den and the nest are only there from tier 2: on tier 1 a wolf and a spider stand in their place.
-// Each tier has its own secrets. The shared layout is built the same way for every tier (so the random
+// Each tier has its own secrets, and one they all share (the marked tree). The shared layout is built the same way for every tier (so the random
 // ground and clearing shapes match); what differs between tiers is added or sealed at the end.
 import { O, T } from '../art/manifest';
 import { MapBuilder, type MapDef, type Zone } from '../world/mapdef';
@@ -304,6 +304,7 @@ export function buildMap1(tier = 1): MapDef {
   }
   if (tier === 2) veteranSecrets(b);
   if (tier === 3) legendSecrets(b);
+  markedTree(b, MARKED_TREE[tier - 1]); // last, so nothing a tier already had is renumbered
 
   b.finalize();
   return {
@@ -333,19 +334,48 @@ const SECRETS = [
     { id: 's1', name: 'The hidden grove' },
     { id: 's2', name: 'Behind the crooked torch' },
     { id: 's3', name: 'Across the gap' },
+    { id: 's4', name: 'Behind the marked tree' },
   ],
   [
     { id: 'v1', name: 'The slab in the rock' },
     { id: 'v2', name: 'Past the far lever' },
+    { id: 'v3', name: 'Behind the marked tree' },
   ],
   [
     { id: 'l1', name: 'Beyond the cold brazier' },
     { id: 'l2', name: 'Behind the wolf den' },
+    { id: 'l3', name: 'Behind the marked tree' },
   ],
 ];
 
 /** What the Chief's first defeat on each tier adds to the item pool. */
 const CLEAR_UNLOCKS = [['cleaver', 'vigor'], ['berserk'], ['kingsplitter']];
+
+/** The marked tree's secret on each tier: the one secret every tier has, in the same place, under an id of its own. */
+const MARKED_TREE = ['s4', 'v3', 'l3'];
+
+/**
+ * The one secret that is on every tier, added after everything else so nothing moves: a small grove north of the
+ * second campfire. One tree at the top of the campfire's clearing has a mark on its trunk, and a few cuts with a
+ * blade fell it. The wood is two trees deep there, so no grass shows behind the marked one before it falls.
+ * There is no prize pedestal: the chest is rolled on the table of odds (CHANCE_ODDS) on every run.
+ */
+function markedTree(b: MapBuilder, secret: string): void {
+  b.section(1);
+  b.rect(90, 11, 92, 11);
+  b.rect(89, 12, 93, 14);
+  b.rect(90, 15, 92, 15);
+  b.set(92, 17, T.Tree); // a leafy tree, whatever grew there: the mark is drawn for its trunk
+  b.obj('tree', 92, 17, { puzzle: 'felled' });
+  b.obj('hidden', 92, 16, { puzzle: 'felled' });
+  b.obj('chest', 91, 11, { loot: 'chance' });
+  b.obj('pot', 89, 12);
+  b.obj('pot', 93, 12);
+  b.obj('pot', 93, 14);
+  b.decor(O.Stump, 89, 14, true);
+  b.decor(O.Mushroom, 90, 15);
+  b.obj('secret', 89, 11, { secret, w: 5, h: 5 });
+}
 
 /** Tier 2, Veteran: two hiding places that tier 1 does not have. */
 function veteranSecrets(b: MapBuilder): void {

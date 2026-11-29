@@ -248,7 +248,8 @@ Tier 2 Veteran, Tier 3 Legend **(default names)**.
 - Clearing a map on one tier unlocks that map's next tier. Tier 1 of the next
   map still unlocks as before.
 - The layout and puzzles are the same on every tier. Secrets are not: each tier
-  hides its own secrets in different places (see Secrets below). Higher tiers have
+  hides its own secrets in different places (see Secrets below; map 1's marked
+  tree is the one exception). Higher tiers have
   tougher monsters in larger packs, new monster variants, more traps, fewer
   heart drops, and a boss with an added attack in each phase **(default)**.
 - **Tier 1 has no monster generators.** Where a den or nest would stand, one of
@@ -304,7 +305,8 @@ The Chief's added attacks, each shown as a red circle before it lands:
   stands and lands with a smaller shockwave. The circle follows the hero until
   just before he jumps.
 
-Map 1's secrets by tier. A tier's secrets are sealed rock on the other tiers:
+Map 1's secrets by tier. A tier's secrets are sealed rock on the other tiers, all but
+the marked tree, which is on every tier:
 
 | Tier | Secret | How it opens | Prize |
 |---|---|---|---|
@@ -315,9 +317,31 @@ Map 1's secrets by tier. A tier's secrets are sealed rock on the other tiers:
 | 2 | Past the far lever | Hit a lever across a pit with something thrown or shot | A rare or better item |
 | 3 | Beyond the cold brazier | Light a brazier across a pit with a fire bolt or a bomb | Dawnbreaker |
 | 3 | Behind the wolf den | Bomb the cracked rock at the back of the den's clearing | A rare or better item, and a life shrine |
+| 1, 2, 3 | Behind the marked tree | Cut the marked tree three times with a blade | None: a chest of chance |
 
 A "rare or better item" prize is picked from the unlocked pool for the run. Like
 every prize it is given once per save.
+
+**The marked tree.** The one secret every tier has, in the same place. It is found
+on each tier separately, so it counts toward each tier's secrets. One tree at the
+top of the second campfire's clearing has a mark on its trunk: two pixels, and nothing else points it out (no sign, no line
+from the Hermit, no aim assist, no prompt). Three cuts fell it; each cut throws a
+few chips. A blade cuts: the Short Sword, Longsword, Chief's Cleaver, Emberbrand,
+Dawnbreaker and the thrown Kingsplitter. Fists, the Club and the Spear do not.
+The tree stands again on the next run. The grove behind it has no prize pedestal.
+It holds a few pots and a chest of chance, rolled on every run:
+
+| Chance | The chest holds |
+|---|---|
+| 40% | What a pot gives: 3-8 gold and a heart |
+| 30% | A common item and 5-10 gold |
+| 18% | An uncommon item and 8-14 gold |
+| 10% | A rare item and 14-22 gold |
+| 2% | A legendary item and 25-40 gold |
+
+The item comes from the unlocked pool. A pool with nothing of the rarity that came
+up gives the best it has below that. The odds are the same on every tier.
+**(default odds)**
 
 ### Map 2: the Drowned Mire
 
@@ -631,7 +655,7 @@ higher tier's own secrets, and four tier-only items.
   been checked against a real first run), and which items each tier of each
   map holds.
 - Secret placement per tier: every map needs three sets of secrets. Map 1 has
-  all three (3, 2 and 2 secrets); a map is built once per tier, so anything can
+  all three (4, 3 and 3 secrets, the marked tree among them on each); a map is built once per tier, so anything can
   differ between tiers.
 - The four tier-only items: their numbers, and whether the hints for the
   higher tiers' secrets are enough (there are no signs or NPC lines for them).
