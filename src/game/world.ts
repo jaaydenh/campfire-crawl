@@ -5,7 +5,7 @@ import { tierDef } from '../data/tiers';
 import { hasFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
 import type { RunState, SaveFile } from '../types';
-import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, OPAQUE_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, wallKind, type MapDef, type MapObject } from '../world/mapdef';
+import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, OPAQUE_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
 import { unpackBits } from '../run';
 
 export interface Obj {
@@ -266,23 +266,28 @@ export class World {
   syncGates(keepShut?: (o: Obj) => boolean): Obj[] {
     const changed: Obj[] = [];
     for (const o of this.objs) {
-      if (o.def.type !== 'gate' && o.def.type !== 'hidden') continue;
+      if (o.def.type !== 'gate' && !opensForGood(o.def.type)) continue;
       let open = this.gateOpen(o.def.puzzle!);
       if (!open && o.open && keepShut && !keepShut(o)) open = true; // someone is standing in it: wait
       if (open !== o.open) {
         o.open = open;
         changed.push(o);
-        if (o.def.type === 'hidden') this.tiles[this.idx(o.x, o.y)] = this.hiddenTile(o, open);
+        if (opensForGood(o.def.type)) this.tiles[this.idx(o.x, o.y)] = this.hiddenTile(o, open);
       }
     }
     this.refreshBlocked();
     return changed;
   }
 
-  /** What a hidden wall is drawn as: the floor of its kind of wall once open, the wall it was authored as while shut. */
+  /**
+   * What a hidden wall is drawn as: the floor of its kind of wall once open, the wall it was authored as while shut.
+   * A tree leaves the ground it grew in.
+   */
   hiddenTile(o: Obj, open: boolean): T {
     const shut = this.def.tiles[this.idx(o.x, o.y)] as T;
-    return open ? (wallKind(shut) ?? ROCK).floor : shut;
+    if (!open) return shut;
+    if (TREE_TILES.has(shut)) return shut === T.MireTree || shut === T.MireTree2 ? T.Mud : (o.x + o.y) % 2 ? T.Grass2 : T.Grass;
+    return (wallKind(shut) ?? ROCK).floor;
   }
 
   refreshBlocked(): void {

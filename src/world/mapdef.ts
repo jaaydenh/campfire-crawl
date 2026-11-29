@@ -13,6 +13,7 @@ export type ObjType =
   | 'door' // needs a key
   | 'gate' // opened by a puzzle
   | 'hidden' // wall that turns into floor when its puzzle is solved
+  | 'tree' // a marked tree: a few cuts with a blade fell it, which solves its puzzle and leaves open ground
   | 'plate'
   | 'block'
   | 'lever'
@@ -35,13 +36,13 @@ export interface MapObject {
   section: number;
   index?: number; // campfire: checkpoint number
   merchant?: boolean; // campfire
-  loot?: string; // chest: 'weapon' | 'common' | 'good' | 'rare' | 'key:<colour>'
+  loot?: string; // chest: 'weapon' | 'common' | 'good' | 'rare' | 'chance' (rolled on the table of odds) | 'key:<colour>'
   text?: string; // sign
   name?: string; // npc
   sprite?: number; // npc frame
   lines?: string[]; // npc
   key?: string; // door colour
-  puzzle?: string; // gate, hidden, plate, block, lever, brazier, sconce
+  puzzle?: string; // gate, hidden, tree, plate, block, lever, brazier, sconce
   meta?: boolean; // lever/gate: a shortcut that stays open in later runs
   timed?: number; // lever: seconds the gate stays open
   order?: number; // brazier: position in the correct sequence
@@ -149,6 +150,11 @@ export function wallKind(t: number): WallKind | null {
   for (const k of [ROCK, MASONRY]) if (t === k.wall || t === k.face || t === k.cracked) return k;
   return null;
 }
+
+/** Trees, of the woods and of the swamp. */
+export const TREE_TILES = new Set<number>([T.Tree, T.Tree2, T.MireTree, T.MireTree2]);
+/** A wall that opens for good when its puzzle is solved: a slab in the rock, or a tree that can be felled. */
+export const opensForGood = (type: ObjType): boolean => type === 'hidden' || type === 'tree';
 
 /** Object types the hero cannot walk through. */
 export const SOLID_OBJECTS = new Set<ObjType>(['campfire', 'chest', 'pot', 'sign', 'npc', 'door', 'gate', 'block', 'lever', 'brazier', 'shrine', 'pedestal', 'valve']);

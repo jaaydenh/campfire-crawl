@@ -7,9 +7,9 @@ import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, tierDef, tierOnMap, type TierDef } from '../data/tiers';
 import { input, moveKeys, slotHeld } from '../input';
-import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, discoverItem, fillMissingCharges, giveItem, knowledgeOf, outfit, hasFlag, heroStats, packBits, takePrize, rescueFallen, rollChest, setFlag, type HeroStats, type LootTier } from '../run';
+import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, discoverItem, fillMissingCharges, giveItem, knowledgeOf, outfit, hasFlag, heroStats, packBits, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type HeroStats, type LootTier } from '../run';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type GroundItem, type ItemStack } from '../types';
-import { CRUMBLE_TILES, wallKind, type MapDef } from '../world/mapdef';
+import { CRUMBLE_TILES, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj } from './ents';
 import { damageMon, drawTelegraphs, spawnMonsters, updateMonsters } from './monsters';
@@ -40,22 +40,25 @@ interface Swing {
   tint?: number; // colour of the swing's arc
   burn?: number; // ms a monster it hits keeps burning; such a blade also lights braziers
   wave?: boolean; // each swing also sends a piercing wave of light flying on
+  edge?: boolean; // a blade: it cuts wood, so it can fell a marked tree
 }
 const MELEE: Record<string, Swing> = {
   fists: { range: 15, half: 0.95, dmg: 2, knock: 70, stun: 200, scale: 0.7, frame: F.Punch, sfx: 'punch' },
   club: { range: 20, half: 1.0, dmg: 3.5, knock: 190, stun: 800, scale: 1, frame: F.Slash0, sfx: 'swing' },
-  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, scale: 1.15, frame: F.Slash0, sfx: 'swing' },
-  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, scale: 1.55, frame: F.Slash0, sfx: 'swing' },
-  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 1000, scale: 1.4, frame: F.Slash0, sfx: 'swing' },
+  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, scale: 1.15, frame: F.Slash0, sfx: 'swing', edge: true },
+  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, scale: 1.55, frame: F.Slash0, sfx: 'swing', edge: true },
+  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 1000, scale: 1.4, frame: F.Slash0, sfx: 'swing', edge: true },
   spear: { range: 36, half: 0.3, dmg: 4.5, knock: 110, stun: 400, scale: 1, frame: F.Thrust, sfx: 'swing' },
-  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, scale: 1.25, frame: F.Slash0, sfx: 'swing', tint: 0xff9a3c, burn: 3000 },
-  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, scale: 1.55, frame: F.Slash0, sfx: 'swing', tint: 0xffe9a0, wave: true },
+  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, scale: 1.25, frame: F.Slash0, sfx: 'swing', tint: 0xff9a3c, burn: 3000, edge: true },
+  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, scale: 1.55, frame: F.Slash0, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
 };
 
 /** Dawnbreaker's wave of light: it starts where the slash ends and passes through monsters. */
 const WAVE = { speed: 210, dmg: 3, life: 560 };
 /** Kingsplitter: how fast it flies, how long it flies out before turning back, and what it does to each monster each way. */
 const AXE = { speed: 215, out: 520, dmg: 5 };
+/** How many cuts fell a marked tree. */
+const TREE_CUTS = 3;
 /** Berserker Charm: the damage multiplier while its hero is at half health or less. */
 export const RAGE_MULT = 1.5;
 
@@ -166,6 +169,9 @@ export class GameScene extends Phaser.Scene {
   private promptObj: Obj | null = null;
   private promptGround: GroundItem | null = null;
   private leverDebounce = new Map<Obj, number>();
+  /** Cuts a marked tree has taken this turn, and when it can next be cut: one swing is one cut. */
+  private cuts = new WeakMap<Obj, number>();
+  private cutDebounce = new WeakMap<Obj, number>();
   private ending = false;
   private lanternSpr: Img | null = null;
   private lanternT = 0;
@@ -1095,6 +1101,7 @@ export class GameScene extends Phaser.Scene {
     for (const o of this.world.objs) {
       const t = o.def.type;
       if ((t === 'pot' && !o.open) || t === 'lever' || (t === 'brazier' && sw.burn)) if (inArc(center(o.x), center(o.y), 6)) this.hitObject(o, !!sw.burn);
+      if (t === 'tree' && !o.open && sw.edge && inArc(center(o.x), center(o.y), 6)) this.cutTree(o);
     }
     if (struck.size) audio.sfx(sw.burn ? 'torch' : 'hit');
     // the wave leaves from the end of the slash and spares what the slash itself just hit
@@ -1165,7 +1172,8 @@ export class GameScene extends Phaser.Scene {
       const pty = tx(p.y);
       if (!gone && this.world.solid(ptx, pty) && !b?.turned) {
         const o = this.world.objAt(ptx, pty);
-        if (o && p.fromHero) this.hitObject(o, p.fire);
+        if (o && p.fromHero && o.def.type === 'tree' && b) this.cutTree(o); // the thrown axe is a blade too
+        else if (o && p.fromHero) this.hitObject(o, p.fire);
         if (b) {
           // it bounces off the wall and starts back early
           b.turned = true;
@@ -1312,6 +1320,8 @@ export class GameScene extends Phaser.Scene {
         return o.on ? O.ValveLow : O.ValveHigh;
       case 'vent':
         return o.exists ? (o.up ? O.VentOn : O.VentOff) : -1;
+      case 'tree':
+        return o.open ? -1 : O.TreeMark;
       default:
         return -1;
     }
@@ -1326,7 +1336,7 @@ export class GameScene extends Phaser.Scene {
       this.scenery.shadow(npc, 'mid', npc, 7);
       return;
     }
-    const flat = d.type === 'plate' || d.type === 'spikes' || d.type === 'vent' || (d.type === 'decor' && !d.solid) || d.type === 'sconce' || d.type === 'arrowtrap';
+    const flat = d.type === 'plate' || d.type === 'spikes' || d.type === 'vent' || (d.type === 'decor' && !d.solid) || d.type === 'sconce' || d.type === 'arrowtrap' || d.type === 'tree';
     const f = this.objFrame(o);
     const spr = this.add.image(center(o.x), center(o.y), 'objects', Math.max(0, f)).setVisible(f >= 0);
     spr.setDepth(flat ? DEPTH.floor : entDepth(center(o.y)));
@@ -1357,8 +1367,8 @@ export class GameScene extends Phaser.Scene {
   applyGateChanges(changed: Obj[]): void {
     if (!changed.length) return;
     for (const o of changed) {
-      if (o.def.type === 'hidden') this.setTile(o.x, o.y, this.world.hiddenTile(o, o.open));
-      else this.refreshObjSprite(o);
+      if (opensForGood(o.def.type)) this.setTile(o.x, o.y, this.world.hiddenTile(o, o.open));
+      if (o.def.type !== 'hidden') this.refreshObjSprite(o);
     }
     audio.sfx('door');
     this.updateVision(true);
@@ -1394,6 +1404,27 @@ export class GameScene extends Phaser.Scene {
     } else if (d.type === 'brazier' && fire) {
       this.lightBrazier(o);
     }
+  }
+
+  /**
+   * A blade bites into a marked tree. Nothing points the tree out but the mark on its trunk and the chips that
+   * fly when it is cut; after a few cuts it comes down, and whatever its puzzle hides is open for the turn.
+   */
+  private cutTree(o: Obj): void {
+    const p = o.def.puzzle!;
+    if (o.open || this.world.solved(p) || (this.cutDebounce.get(o) ?? 0) > this.clock) return;
+    this.cutDebounce.set(o, this.clock + 200);
+    const cuts = (this.cuts.get(o) ?? 0) + 1;
+    this.cuts.set(o, cuts);
+    audio.sfx('punch');
+    for (let n = 0; n < 2; n++) this.fx(F.Spark, center(o.x) + (Math.random() - 0.5) * 8, center(o.y) + 3 + (Math.random() - 0.5) * 5, 160);
+    if (cuts < TREE_CUTS) return;
+    this.cuts.delete(o);
+    this.solvePuzzle(p, 'The marked tree comes down. There is a way through the wood.');
+    const felled = this.world.syncGates();
+    this.applyGateChanges(felled);
+    for (const f of felled) this.fx(F.Poof0, center(f.x), center(f.y), 320);
+    this.cameras.main.shake(140, 0.004);
   }
 
   private pullLever(o: Obj): void {
@@ -1554,9 +1585,24 @@ export class GameScene extends Phaser.Scene {
           audio.sfx('key');
           G.hooks.toast(`Found the ${key} key!`, 'good');
         } else {
-          const loot = rollChest(r, G.save!, d.id, (d.loot ?? 'common') as LootTier);
-          this.dropCoin(center(o.x), center(o.y) + 8, loot.gold);
-          this.grantItem(outfit(profileOf(rh), loot.item), center(o.x), center(o.y) + 10);
+          const cx = center(o.x);
+          const cy = center(o.y);
+          if (d.loot === 'chance') {
+            // a chest of chance: usually little, now and then something very good
+            const loot = rollChanceChest(r, G.save!, d.id);
+            this.dropCoin(cx, cy + 8, loot.gold);
+            if (loot.heart) this.dropHeart(cx + 8, cy + 8);
+            if (loot.item) this.grantItem(outfit(profileOf(rh), loot.item), cx, cy + 10);
+            const rarity = loot.item ? ITEMS[loot.item.id].rarity : 0;
+            if (rarity >= 2) {
+              audio.sfx('secret');
+              for (let n = 0; n < 6; n++) this.time.delayedCall(n * 70, () => this.fx(F.Sparkle, cx + (Math.random() - 0.5) * 26, cy - 4 + (Math.random() - 0.5) * 22, 450));
+            }
+          } else {
+            const loot = rollChest(r, G.save!, d.id, (d.loot ?? 'common') as LootTier);
+            this.dropCoin(cx, cy + 8, loot.gold);
+            this.grantItem(outfit(profileOf(rh), loot.item), cx, cy + 10);
+          }
         }
         break;
       }
