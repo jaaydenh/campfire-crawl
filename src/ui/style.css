@@ -41,7 +41,8 @@ h4 { font-size: 20px; color: var(--gold); margin-top: 12px; }
 .screen.dim.red { background: rgba(60, 8, 8, 0.8); }
 .screen.dim.gold { background: rgba(50, 36, 6, 0.82); }
 .screen.clear { background: transparent; justify-content: flex-end; }
-.screen.title { background: radial-gradient(ellipse at 50% 30%, #2b2350 0%, #0b0914 70%); }
+/* the title screen spills past the stage to fill the window; its glow stays where it was, behind the title */
+.screen.title { inset: calc(-1 * var(--spill-y, 0px)) calc(-1 * var(--spill-x, 0px)); background: radial-gradient(ellipse at 50% calc(var(--spill-y, 0px) + 194px), #2b2350 0%, #0b0914 70%); }
 .tag { color: var(--muted); margin-bottom: 30px; }
 
 .panel { background: var(--panel); border: 3px solid var(--line); box-shadow: 0 0 0 3px #000, 6px 6px 0 3px rgba(0, 0, 0, 0.5); padding: 16px; }
