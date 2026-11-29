@@ -2,7 +2,8 @@
 // the Drowned Priest and two NPCs. The builders for each sheet call in here to fill their map 2 frames.
 
 import { F, IC, O, T } from './manifest';
-import { type Img, type Run, blank, get, line, ol, outline, over, recolour, rng, set, setWrap, spr, stampRuns } from './draw';
+import { type Img, type Run, blank, get, ol, outline, over, recolour, rng, set, setWrap, spr, stampRuns } from './draw';
+import { ON_MUD, deadTree, mireTree, treeFoot } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
   for (let i = 0; i < n; i++) set(img, Math.floor(rand() * img.w), Math.floor(rand() * img.h), key);
@@ -10,7 +11,7 @@ function speckle(img: Img, rand: () => number, key: string, n: number): void {
 
 // ================================================================ tiles
 
-function mudBase(seed: number): Img {
+export function mudBase(seed: number): Img {
   const img = blank(16, 16, 'M');
   const r = rng(seed);
   speckle(img, r, 'N', 22);
@@ -63,55 +64,6 @@ function mudReeds(): Img {
   return img;
 }
 
-/** Drooping swamp canopy: overlapping clumps like the forest tree, in darker, sicklier greens, hung with moss. */
-function mireTree(): Img {
-  const img = blank(16, 16, 'Q');
-  const clumps: Array<[number, number, number]> = [
-    [11.5, 11.5, 3.3], [7.5, 12.5, 2.9], [12.5, 7.5, 2.9], [3.8, 11.2, 3.1], [11.2, 3.8, 3.1], [8.2, 8.2, 3.5], [3.2, 7.2, 2.9], [7.2, 3.2, 3.0], [3.9, 3.9, 2.9],
-  ];
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (Math.hypot(x - 7.5, y - 7.5) < 8.6) set(img, x, y, 'g');
-  for (const [cx, cy, rad] of clumps) {
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) {
-        const dx = x - cx;
-        const dy = y - cy;
-        const d = Math.hypot(dx, dy);
-        if (d > rad) continue;
-        const n = (-dx - dy) / (rad * 1.414);
-        let c = 'g';
-        if (n > 0.66) c = 'j';
-        else if (n > 0.15) c = 'G';
-        else if (n < -0.5 && d > rad - 1.1) c = 'Q';
-        set(img, x, y, c);
-      }
-    }
-  }
-  // strands of moss
-  for (const [x, y] of [[4, 5], [9, 4], [12, 9], [6, 10], [10, 13]]) {
-    set(img, x, y, 'Z');
-    set(img, x, y + 1, 'X');
-  }
-  return img;
-}
-
-/** A dead tree from above: bare limbs reaching out of the dark, moss on a few of them. */
-function deadTree(): Img {
-  const img = blank(16, 16, 'Q');
-  const r = rng(1404);
-  speckle(img, r, 'g', 40);
-  speckle(img, r, 'X', 10);
-  const limbs: Array<[number, number]> = [[1, 2], [13, 1], [15, 8], [12, 14], [3, 14], [0, 9], [8, 0], [7, 15]];
-  for (const [x, y] of limbs) line(img, 8, 8, x, y, 'b');
-  for (const [x, y] of limbs.slice(0, 5)) line(img, 8, 7, Math.round((8 + x) / 2), Math.round((7 + y) / 2), 'B');
-  for (const [x, y] of [[7, 7], [8, 7], [7, 8], [8, 8]]) set(img, x, y, 'e');
-  set(img, 7, 7, 'D');
-  for (const [x, y] of [[3, 4], [12, 3], [11, 12], [4, 12]]) {
-    set(img, x, y, 'Z');
-    set(img, x, y + 1, 'X');
-  }
-  return img;
-}
-
 const REEDS = `
 ................
 ....B.....B.....
@@ -131,7 +83,7 @@ const REEDS = `
 ................
 `;
 
-function bogBase(seed: number): Img {
+export function bogBase(seed: number): Img {
   const img = blank(16, 16, 'W');
   const r = rng(seed);
   speckle(img, r, 'X', 16);
@@ -239,7 +191,7 @@ function flagstonesMoss(): Img {
 }
 
 /** Top of a temple wall: dressed blocks in courses, far darker than the floor. */
-function templeWallTop(): Img {
+export function templeWallTop(): Img {
   const img = blank(16, 16, 'C');
   for (let x = 0; x < 16; x++) {
     set(img, x, 0, '0');
@@ -346,8 +298,8 @@ export function addMireTiles(t: Img[], cracks: Img, rubble: Img): void {
   t[T.Mud] = mudBase(1101);
   t[T.Mud2] = mudPuddles();
   t[T.Mud3] = mudReeds();
-  t[T.MireTree] = mireTree();
-  t[T.MireTree2] = deadTree();
+  t[T.MireTree] = treeFoot(mireTree(), mudBase(1401), ON_MUD);
+  t[T.MireTree2] = treeFoot(deadTree(), mudBase(1411), { ...ON_MUD, leafy: false });
   t[T.Reeds] = onMud(ol('Reeds', REEDS, 'g'), 1505);
   t[T.Bog] = bogBase(1601);
   t[T.Bog2] = bogLilies();

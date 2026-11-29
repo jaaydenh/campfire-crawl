@@ -2,9 +2,10 @@
 //   buildArtPixels()   pure RGBA data for every sheet in the manifest (runs in Node)
 //   buildArtCanvases() the same, as canvases ready to hand to Phaser
 
-import { SHEETS, type ArtPixels, type SheetKey, type SheetPixels } from './manifest';
+import { SHEETS, sheetCols, type ArtPixels, type SheetKey, type SheetPixels } from './manifest';
 import { type Img, artWarnings, toSheet } from './draw';
-import { buildTiles } from './tiles';
+import { buildShade } from './edges';
+import { buildCanopy, buildDetail, buildTiles } from './tiles';
 import { buildObjects } from './objects';
 import { buildFx } from './fx';
 import { buildIcons } from './icons';
@@ -19,6 +20,9 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     ...buildMireMonsters(),
     priest: buildPriest(),
     tiles: buildTiles(),
+    detail: buildDetail(),
+    canopy: buildCanopy(),
+    shade: buildShade(),
     objects: buildObjects(),
     fx: buildFx(),
     icons: buildIcons(),
@@ -49,7 +53,7 @@ export function buildArtPixels(): ArtPixels {
   const out = {} as Record<SheetKey, SheetPixels>;
   for (const key of Object.keys(SHEETS) as SheetKey[]) {
     const def = SHEETS[key];
-    out[key] = toSheet(key, frames[key], def.w, def.h, def.frames);
+    out[key] = toSheet(key, frames[key], def.w, def.h, def.frames, sheetCols(key));
   }
   return out;
 }

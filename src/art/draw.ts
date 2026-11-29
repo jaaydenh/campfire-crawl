@@ -196,19 +196,25 @@ export function rng(seed: number): () => number {
   };
 }
 
-/** Pack frames into one horizontal RGBA strip. */
-export function toSheet(name: string, frames: Img[], w: number, h: number, count: number): SheetPixels {
+/** Pack frames into one RGBA sheet: a horizontal strip, or rows of `cols` frames. */
+export function toSheet(name: string, frames: Img[], w: number, h: number, count: number, cols = count): SheetPixels {
   if (frames.length !== count) artWarnings.push(`sheet ${name}: ${frames.length} frames, expected ${count}`);
-  const width = w * count;
-  const data = new Uint8ClampedArray(width * h * 4);
+  const width = w * cols;
+  const height = h * Math.ceil(count / cols);
+  const data = new Uint8ClampedArray(width * height * 4);
   for (let f = 0; f < count; f++) {
     const img = frames[f];
-    if (!img) continue;
+    if (!img) {
+      artWarnings.push(`sheet ${name}: frame ${f} is missing`);
+      continue;
+    }
     if (img.w !== w || img.h !== h) artWarnings.push(`sheet ${name}: frame ${f} is ${img.w}x${img.h}, expected ${w}x${h}`);
+    const ox = (f % cols) * w;
+    const oy = Math.floor(f / cols) * h;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const rgba = PALETTE[get(img, x, y)] ?? PALETTE['.'];
-        const i = (y * width + f * w + x) * 4;
+        const i = ((oy + y) * width + ox + x) * 4;
         data[i] = rgba[0];
         data[i + 1] = rgba[1];
         data[i + 2] = rgba[2];
@@ -216,5 +222,5 @@ export function toSheet(name: string, frames: Img[], w: number, h: number, count
       }
     }
   }
-  return { width, height: h, data };
+  return { width, height, data };
 }

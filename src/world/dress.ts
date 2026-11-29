@@ -1,0 +1,111 @@
+// Which scenery goes with which terrain: the frames laid over and round a tile to give the flat map some depth.
+// Pure, so the game and the art previews dress a map the same way. Nothing here changes how the game plays.
+import { C, D, FRINGE_BITS, SH, T, fringeFrame, fringeShape, type FringeKind } from '../art/manifest';
+
+export interface Dress {
+  /** Sheet 'detail' frames drawn over the terrain, `over` on top of `under`. -1 for none. */
+  under: number;
+  over: number;
+  /** Sheet 'shade' frame: the shadow a wall throws here. -1 for none. */
+  shade: number;
+  /** Sheet 'canopy' frame: what stands over this tile from the tile in front of it. -1 for none. */
+  canopy: number;
+}
+
+const set = (...t: T[]): Set<number> => new Set<number>(t);
+
+/** Trees: their tops are drawn over the tile behind them. */
+export const TREES = set(T.Tree, T.Tree2, T.MireTree, T.MireTree2);
+const ROCK_WALLS = set(T.CaveWall, T.CaveWallFace, T.Cracked);
+const TEMPLE_WALLS = set(T.TempleWall, T.TempleWallFace, T.TempleCracked);
+const WALL_TOPS = set(T.CaveWall, T.TempleWall);
+const WALL_FACES = set(T.CaveWallFace, T.Cracked, T.TempleWallFace, T.TempleCracked);
+const isWall = (t: number): boolean => ROCK_WALLS.has(t) || TEMPLE_WALLS.has(t);
+/** Nothing to see past: a wall's edge against one of these is not an edge. */
+const isClosed = (t: number): boolean => t === T.Void || isWall(t) || TREES.has(t);
+const PITS = set(T.Pit, T.PitEdge);
+
+const GRASS = set(T.Grass, T.Grass2, T.Grass3, T.Tree, T.Tree2, T.Bush, T.Rock);
+const MUD = set(T.Mud, T.Mud2, T.Mud3, T.MireTree, T.MireTree2, T.Reeds);
+const PATH = set(T.Dirt, T.Dirt2);
+const SHALLOWS = set(T.Bog, T.Bog2);
+const STONE = set(T.TempleFloor, T.TempleFloor2, T.TempleFloor3, T.TempleRubble, T.Crumble, T.CaveFloor, T.CaveFloor2, T.CaveFloor3, T.Rubble);
+const BANK = new Set<number>([...MUD, ...GRASS, ...PATH]); // dry ground that ends in a muddy bank at the water
+
+/** Which of the two leafy trees stands on a tile. */
+const second = (x: number, y: number): boolean => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 5 < 2;
+
+/** True where a tile's canopy frame is a treetop: those turn see-through for whoever stands behind them. */
+export const isTreetop = (frame: number): boolean => frame >= 0 && frame < C.CaveLip;
+
+type TileAt = (x: number, y: number) => number;
+
+/** The scenery for one tile, from what the terrain is there and round it. `tile` gives T.Void outside the map. */
+export function dressTile(tile: TileAt, x: number, y: number): Dress {
+  const t = tile(x, y);
+  const below = tile(x, y + 1);
+  const out: Dress = { under: -1, over: -1, shade: -1, canopy: -1 };
+  if (t === T.Void) return out;
+
+  const fringe = (kind: FringeKind, land: Set<number>): number => {
+    const g = (dx: number, dy: number, bit: number): number => (land.has(tile(x + dx, y + dy)) ? bit : 0);
+    const B = FRINGE_BITS;
+    const shape = fringeShape(g(0, -1, B.n) | g(1, 0, B.e) | g(0, 1, B.s) | g(-1, 0, B.w) | g(1, -1, B.ne) | g(1, 1, B.se) | g(-1, 1, B.sw) | g(-1, -1, B.nw));
+    return shape ? fringeFrame(kind, shape) : -1;
+  };
+
+  if (TREES.has(t)) {
+    const deep = TREES.has(below);
+    if (t === T.Tree2) out.under = deep ? D.PineDeep : -1;
+    else if (t === T.MireTree) out.under = deep ? D.MireDeep : -1;
+    else if (t === T.MireTree2) out.under = deep ? D.DeadDeep : -1;
+    else if (second(x, y)) out.under = deep ? D.Leaf2Deep : D.Leaf2;
+    else out.under = deep ? D.LeafDeep : -1;
+  } else if (PATH.has(t)) {
+    out.under = fringe('grassDirt', GRASS);
+    out.over = fringe('mudDirt', MUD);
+  } else if (t === T.Water) {
+    out.under = fringe('grassWater', BANK);
+  } else if (SHALLOWS.has(t)) {
+    out.under = fringe('stoneBog', STONE);
+    out.over = fringe('mudBog', BANK);
+  } else if (t === T.Murk) {
+    out.under = fringe('bogMurk', SHALLOWS);
+    out.over = fringe('mudMurk', BANK);
+  } else if (t === T.Flood) {
+    out.under = fringe('stoneFlood', STONE);
+  } else if (t === T.Drained) {
+    out.under = fringe('stoneDrained', STONE);
+  } else if (isWall(t)) {
+    // where a wall stands next to open ground, its side shows
+    const w = !isClosed(tile(x - 1, y));
+    const e = !isClosed(tile(x + 1, y));
+    if (w || e) {
+      const temple = TEMPLE_WALLS.has(t);
+      const first = WALL_TOPS.has(t) ? (temple ? D.TempleEdgeW : D.CaveEdgeW) : temple ? D.TempleFaceW : D.CaveFaceW;
+      out.under = first + (w && e ? 2 : e ? 1 : 0);
+    }
+  }
+
+  // the shadow of the walls to the north and west
+  if (!isClosed(t) && !PITS.has(t)) {
+    const n = isWall(tile(x, y - 1));
+    const w = isWall(tile(x - 1, y));
+    const nw = isClosed(tile(x - 1, y - 1)) && !TREES.has(tile(x - 1, y - 1));
+    if (n && w) out.shade = SH.NW;
+    else if (n) out.shade = nw ? SH.N : SH.NCut;
+    else if (w) out.shade = nw ? SH.W : SH.WCut;
+    else if (isWall(tile(x - 1, y - 1))) out.shade = SH.Corner;
+  }
+
+  // whatever stands in front rises over this tile: a treetop, or the near edge of a wall's top
+  if (TREES.has(below)) {
+    out.canopy = below === T.Tree2 ? C.Pine : below === T.MireTree ? C.Mire : below === T.MireTree2 ? C.Dead : second(x, y + 1) ? C.Leaf2 : C.Leaf;
+  } else if (isWall(below) && !isWall(t)) {
+    const ends = (dx: number): boolean => !isWall(tile(x + dx, y + 1)) && !isWall(tile(x + dx, y)) && tile(x + dx, y) !== T.Void;
+    const w = ends(-1);
+    const e = ends(1);
+    out.canopy = (TEMPLE_WALLS.has(below) ? C.TempleLip : C.CaveLip) + (w && e ? 3 : e ? 2 : w ? 1 : 0);
+  }
+  return out;
+}
