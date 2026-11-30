@@ -2,7 +2,7 @@
 // order and every gate really gates. Run with: npm run validate
 import { T } from '../src/art/manifest';
 import { MAPS } from '../src/data/maps';
-import { DEEP_TILES, PIT_TILES, SOLID_OBJECTS, SOLID_TILES, blocksWalk, type MapDef, type MapObject } from '../src/world/mapdef';
+import { DEEP_TILES, PIT_TILES, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, blocksWalk, opensForGood, type MapDef, type MapObject } from '../src/world/mapdef';
 
 const ascii = process.argv.includes('--ascii');
 let failures = 0;
@@ -39,12 +39,12 @@ function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) =
   const size = m.w * m.h;
   const blocked = new Uint8Array(m.w * m.h);
   for (const o of m.objects) {
-    if (o.type === 'hidden') {
+    if (opensForGood(o.type)) {
       if (!open(o)) blocked[o.y * m.w + o.x] = 1;
     } else if ((SOLID_OBJECTS.has(o.type) || (o.type === 'decor' && o.solid)) && !((o.type === 'gate' || o.type === 'door') && open(o)) && o.type !== 'block' && o.type !== 'pot')
       blocked[o.y * m.w + o.x] = 1;
   }
-  const hidden = new Set(m.objects.filter((o) => o.type === 'hidden').map((o) => o.y * m.w + o.x));
+  const hidden = new Set(m.objects.filter((o) => opensForGood(o.type)).map((o) => o.y * m.w + o.x));
   const walk = (j: number, mask: number): boolean => {
     if (blocked[j]) return false;
     const k = kind.get(j);
@@ -95,11 +95,21 @@ for (const info of MAPS)
   for (const o of m.objects) {
     const t = m.tiles[o.y * m.w + o.x];
     const onWall = SOLID_TILES.has(t);
-    const wantsWall = o.type === 'arrowtrap' || o.type === 'sconce' || o.type === 'hidden';
+    const wantsWall = o.type === 'arrowtrap' || o.type === 'sconce' || opensForGood(o.type);
     if (o.type === 'secret') continue;
     if (wantsWall !== onWall) fail(`${o.id} at ${o.x},${o.y} is on ${T[t]}`);
     if (PIT_TILES.has(t)) fail(`${o.id} at ${o.x},${o.y} is over a pit`);
     if (DEEP_TILES.has(t)) fail(`${o.id} at ${o.x},${o.y} is in deep water`);
+  }
+  // A marked tree is a tree with open ground in front of it: its trunk, and the mark on it, show only from the south.
+  // Behind it is a hidden wall of the same puzzle, so felling it opens a way through and no ground shows before then.
+  for (const o of m.objects) {
+    if (o.type !== 'tree') continue;
+    if (!TREE_TILES.has(m.tiles[o.y * m.w + o.x])) fail(`${o.id} at ${o.x},${o.y} is not on a tree`);
+    if (blocksWalk(m.tiles[(o.y + 1) * m.w + o.x]) || taken0(m, o.x, o.y + 1)) fail(`${o.id} at ${o.x},${o.y} has no open ground in front of it`);
+    if (!m.objects.some((h) => h.type === 'hidden' && h.x === o.x && h.y === o.y - 1 && h.puzzle === o.puzzle))
+      fail(blocksWalk(m.tiles[(o.y - 1) * m.w + o.x]) ? `felling ${o.id} at ${o.x},${o.y} leaves the wall behind it standing` : `open ground shows behind ${o.id} at ${o.x},${o.y}`);
+    if (!o.puzzle) fail(`${o.id} has no puzzle to solve`);
   }
   // A wheel is turned from the tile beside it, so that tile must never be water of the wheel's own channel.
   for (const o of m.objects) {
@@ -164,7 +174,7 @@ for (const info of MAPS)
   // Secrets must not be reachable without their trick. Turning the water is a trick: the search leaves the wheels alone.
   for (const o of m.objects) {
     if (o.type !== 'secret') continue;
-    const seen = reach(m, m.checkpoints[0], (g) => g.type !== 'hidden', false);
+    const seen = reach(m, m.checkpoints[0], (g) => !opensForGood(g.type), false);
     if (seen[(o.y + 1) * m.w + o.x + 1]) fail(`secret ${o.secret} is reachable without its trick`);
   }
   // Every secret this tier lists has its zone, and the other way round.
@@ -178,7 +188,7 @@ for (const info of MAPS)
       [T.MireTree]: '#', [T.MireTree2]: '#', [T.Reeds]: '|', [T.Bog]: ':', [T.Bog2]: ':', [T.Murk]: 'w', [T.Sinking]: '-', [T.Planks]: '=',
       [T.TempleWall]: '%', [T.TempleWallFace]: '=', [T.TempleCracked]: 'X', [T.Flood]: 'W', [T.Drained]: 'u', [T.Raft]: 'R', [T.Crumble]: '-',
     };
-    const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd' };
+    const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', tree: 'T', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd' };
     const grid: string[][] = [];
     for (let y = 0; y < m.h; y++) grid.push(Array.from({ length: m.w }, (_, x) => ch[m.tiles[y * m.w + x]] ?? '.'));
     for (const o of m.objects) if (sym[o.type]) grid[o.y][o.x] = sym[o.type];

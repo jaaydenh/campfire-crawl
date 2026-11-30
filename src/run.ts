@@ -502,6 +502,50 @@ export function rollChest(run: RunState, save: SaveFile, chestId: string, tier: 
   return { item: newStack(rollItem(rng, save.pool, tier, runTier(run))), gold };
 }
 
+/**
+ * A chest of chance: what it holds is rolled on this table, not set by the kind of chest. Often it is
+ * little better than a pot, and only now and then something very good. `rarity` is the item it holds (-1 for none);
+ * the chances add up to 1.
+ */
+export const CHANCE_ODDS: { chance: number; rarity: -1 | 0 | 1 | 2 | 3; gold: [number, number]; heart?: boolean }[] = [
+  { chance: 0.4, rarity: -1, gold: [3, 8], heart: true }, // no item: a few coins and a heart, a little better than a pot
+  { chance: 0.3, rarity: 0, gold: [5, 10] },
+  { chance: 0.18, rarity: 1, gold: [8, 14] },
+  { chance: 0.1, rarity: 2, gold: [14, 22] },
+  { chance: 0.02, rarity: 3, gold: [25, 40] },
+];
+
+export interface ChanceLoot {
+  /** Null when the chest held no item. */
+  item: ItemStack | null;
+  gold: number;
+  heart: boolean;
+  /** The row of CHANCE_ODDS that came up. */
+  row: number;
+}
+
+/**
+ * Rolls a chest of chance. Like any chest it is fixed for a given run seed and chest. A pool with no item of the
+ * rarity that came up gives the best it has below that, so a new save's luckiest chest holds an uncommon item.
+ */
+export function rollChanceChest(run: RunState, save: SaveFile, chestId: string): ChanceLoot {
+  const rng = seeded(run.seed, 'chest:' + chestId);
+  let roll = rng.next();
+  let row = CHANCE_ODDS.findIndex((o) => (roll -= o.chance) < 0);
+  if (row < 0) row = 0;
+  const odds = CHANCE_ODDS[row];
+  const gold = rng.int(odds.gold[0], odds.gold[1]);
+  let item: ItemStack | null = null;
+  if (odds.rarity >= 0) {
+    const pool = save.pool.map((id) => ITEMS[id]).filter((d) => ITEM_LIST.includes(d));
+    for (let r = odds.rarity; r >= 0 && !item; r--) {
+      const cands = pool.filter((d) => d.rarity === r);
+      if (cands.length) item = newStack(rng.pick(cands).id);
+    }
+  }
+  return { item, gold, heart: !!odds.heart, row };
+}
+
 export interface ShopEntry {
   key: string; // unique within the shop, used to mark it sold
   kind: 'item' | 'heal' | 'charmHp' | 'charmDmg';

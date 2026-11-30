@@ -102,6 +102,7 @@ export enum O {
   Lily, // a flowering lily pad (non-blocking, drawn on bog)
   TSconce, // wall torch on a temple wall face background
   TSconceOdd, // the same, unlit and slightly tilted: a hidden switch
+  TreeMark, // a woodcutter's blaze, drawn over the trunk of a tree tile: two pixels, easy to miss. Everything else is clear
   COUNT,
 }
 

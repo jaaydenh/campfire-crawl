@@ -5,13 +5,13 @@ import { getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { TIERS, scaleDmg, scaleHp, spawnOn, tierDef, tierMonster, tierOnMap } from '../src/data/tiers';
 import { MUSIC } from '../src/audio/audio';
-import { MASONRY, PIT_TILES, wallKind } from '../src/world/mapdef';
+import { MASONRY, PIT_TILES, blocksWalk, wallKind, type MapDef } from '../src/world/mapdef';
 import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { CRUMBLE, World } from '../src/game/world';
-import { ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
+import { ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { controlsOf } from '../src/types';
 
@@ -297,7 +297,8 @@ assert.equal(getMap('map1').objects.find((o) => o.secret === 's1' && o.type === 
   s.heroes.push({ name: 'Sy', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
   const map = getMap('map1');
   const pedestals = map.objects.filter((o) => o.type === 'pedestal' && o.secret);
-  assert.deepEqual(pedestals.map((o) => o.secret).sort(), map.secrets.map((x) => x.id).sort(), 'every secret on map 1 has one prize');
+  // the marked tree's grove has no pedestal: its chest is rolled on the table of odds, on every run
+  assert.deepEqual(pedestals.map((o) => o.secret).sort(), map.secrets.map((x) => x.id).filter((id) => id !== 's4').sort(), 'every secret on map 1 but the marked tree has one prize');
   assert.ok(pedestals.every((o) => !STARTER_POOL.includes(o.item!)), 'and each prize is an item a new save has yet to discover');
   const openOf = (r: ReturnType<typeof createRun>, secret: string) => new World(map, r, s).objs.find((o) => o.def.type === 'pedestal' && o.def.secret === secret)!.open;
   let r = createRun(s, [0], 'map1');
@@ -556,6 +557,7 @@ assert.equal(tierDef(9).tier, 1);
   assert.deepEqual([m1.tier, m2.tier, m3.tier], [1, 2, 3]);
   const boxes = [
     [66, 16, 74, 22], [129, 60, 135, 66], [71, 86, 79, 94], // tier 1: the grove, the crooked torch, across the gap
+    [89, 11, 93, 17], // every tier: behind the marked tree (the same grove, but its grass is laid after each tier's own secrets)
     [30, 56, 41, 63], [104, 65, 111, 69], [116, 68, 116, 71], // tier 2: the slab in the rock, the far lever and its room
     [72, 72, 72, 75], [81, 87, 89, 92], [107, 2, 117, 10], // tier 3: the cold brazier and its room, behind the den
   ];
@@ -580,12 +582,17 @@ assert.equal(tierDef(9).tier, 1);
     assert.deepEqual([o.x, o.y], [x, y], `${id} keeps its id`);
   }
 
-  // secrets: three on tier 1, two each on the higher tiers, none shared
-  assert.deepEqual([m1, m2, m3].map((m) => m.secrets.map((x) => x.id)), [['s1', 's2', 's3'], ['v1', 'v2'], ['l1', 'l2']]);
+  // secrets: four on tier 1, three each on the higher tiers. No id is shared: the marked tree, which is on every tier, has one per tier
+  assert.deepEqual([m1, m2, m3].map((m) => m.secrets.map((x) => x.id)), [['s1', 's2', 's3', 's4'], ['v1', 'v2', 'v3'], ['l1', 'l2', 'l3']]);
+  const markedTree = ['s4', 'v3', 'l3'];
   for (const m of [m1, m2, m3]) {
     for (const sec of m.secrets) {
       assert.equal(m.objects.filter((o) => o.type === 'secret' && o.secret === sec.id).length, 1, `${sec.id} has a hidden area`);
       const ped = m.objects.filter((o) => o.type === 'pedestal' && o.secret === sec.id);
+      if (markedTree.includes(sec.id)) {
+        assert.equal(ped.length, 0, 'the marked tree hides a chest of chance, not a prize');
+        continue;
+      }
       assert.equal(ped.length, 1, `${sec.id} has a prize pedestal`);
       assert.ok(ped[0].item ? ITEMS[ped[0].item] : ped[0].prize, `${sec.id}'s pedestal holds something`);
     }
@@ -609,6 +616,80 @@ assert.equal(tierDef(9).tier, 1);
   assert.deepEqual(['ember', 'dawn', 'kingsplitter', 'berserk'].map((id) => kitRole(ITEMS[id])), ['weapon', 'weapon', 'weapon', 'passive']);
   assert.ok(['dawn', 'kingsplitter'].every((id) => ITEMS[id].kit === 8), 'a hero with every feat of map 1 can start with one of its legendaries');
   assert.ok(ITEM_LIST.filter((d) => d.rarity === 3).every((d) => d.kit >= 8 && d.kit <= 10), 'a legendary costs 8 to 10 Prowess');
+}
+
+// the marked tree: a wall of two trees until it is felled, then open ground into the grove, for the rest of the run
+{
+  const s = newSave();
+  s.heroes.push({ name: 'Ax', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  const m1 = getMap('map1');
+  const r = createRun(s, [0], 'map1');
+  let w = new World(m1, r, s);
+  const tree = w.objs.find((o) => o.def.type === 'tree')!;
+  assert.deepEqual([tree.x, tree.y, tree.def.puzzle], [92, 17, 'felled']);
+  assert.equal(w.tile(92, 17), T.Tree, 'the marked tree is a leafy one: the mark is drawn for its trunk');
+  assert.ok(w.walkable(92, 18) && !w.walkable(92, 17) && !w.walkable(92, 16), 'it stands at the top of the campfire clearing, with a second tree behind it');
+  assert.ok(w.opaque(92, 17) && w.opaque(92, 16), 'and nothing shows through');
+  assert.ok(!tree.open && w.walkable(92, 15) && w.walkable(91, 12), 'the grove lies behind');
+  setFlag(r, 'pz:felled');
+  const felled = w.syncGates();
+  assert.deepEqual(felled.map((o) => o.def.type).sort(), ['hidden', 'tree'], 'felling it opens both');
+  assert.ok(tree.open && w.walkable(92, 17) && w.walkable(92, 16) && !w.opaque(92, 17), 'and leaves a way through');
+  assert.ok([T.Grass, T.Grass2].includes(w.tile(92, 17)) && [T.Grass, T.Grass2].includes(w.tile(92, 16)), 'a felled tree leaves grass, not cave floor');
+  w = new World(m1, r, s);
+  assert.ok(w.walkable(92, 17) && w.objs.find((o) => o.def.type === 'tree')!.open, 'it stays down after a reload');
+  assert.ok(!new World(m1, createRun(s, [0], 'map1'), s).walkable(92, 17), 'and stands again on the next run');
+  // it is on every tier, in the same place, and found on each tier separately
+  for (const t of [2, 3]) {
+    const m = getMap('map1', t);
+    const at = (map: MapDef, type: string) => map.objects.filter((o) => o.type === type && o.x >= 89 && o.x <= 93 && o.y >= 11 && o.y <= 17).map((o) => `${o.x},${o.y},${o.puzzle ?? o.loot ?? ''}`);
+    for (const type of ['tree', 'hidden', 'chest', 'pot', 'decor']) assert.deepEqual(at(m, type), at(m1, type), `tier ${t} has the same ${type} there`);
+    assert.deepEqual(at(m, 'tree'), ['92,17,felled']);
+    assert.equal(m.tiles[17 * m.w + 92], T.Tree);
+    for (let y = 11; y <= 17; y++) for (let x = 89; x <= 93; x++) assert.equal(blocksWalk(m.tiles[y * m.w + x]), blocksWalk(m1.tiles[y * m1.w + x]), `the grove has the same shape on tier ${t}`);
+  }
+  assert.deepEqual([1, 2, 3].map((t) => getMap('map1', t).objects.find((o) => o.type === 'secret' && o.x === 89 && o.y === 11)!.secret), ['s4', 'v3', 'l3']);
+  const chest = m1.objects.find((o) => o.type === 'chest' && o.loot === 'chance')!;
+  assert.deepEqual([chest.x, chest.y], [91, 11]);
+  assert.ok(m1.objects.filter((o) => o.type === 'pot' && o.x >= 89 && o.x <= 93 && o.y >= 11 && o.y <= 15).length >= 2, 'there are pots in the grove');
+}
+
+// the chest of chance: rolled on a table of odds, the same for a given run, and rarely anything very good
+{
+  assert.ok(Math.abs(CHANCE_ODDS.reduce((n, o) => n + o.chance, 0) - 1) < 1e-9, 'the odds add up');
+  const best = CHANCE_ODDS.filter((o) => o.rarity >= 2).reduce((n, o) => n + o.chance, 0);
+  assert.ok(best > 0 && best <= 0.15, 'a rare or better item is a small chance');
+  assert.ok(CHANCE_ODDS.every((o, i) => i === 0 || o.chance < CHANCE_ODDS[i - 1].chance), 'the better the find, the rarer');
+  const s = newSave();
+  s.heroes.push({ name: 'Lu', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  const full = newSave();
+  full.heroes.push({ name: 'Lu', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  full.pool = ITEM_LIST.map((d) => d.id);
+  const rows = CHANCE_ODDS.map(() => 0);
+  const N = 4000;
+  for (let i = 0; i < N; i++) {
+    const r = createRun(full, [0], 'map1');
+    const a = rollChanceChest(r, full, 'chest1');
+    assert.deepEqual(a, rollChanceChest(r, full, 'chest1'), 'the same chest holds the same thing however often it is asked');
+    rows[a.row]++;
+    const odds = CHANCE_ODDS[a.row];
+    assert.ok(a.gold >= odds.gold[0] && a.gold <= odds.gold[1]);
+    assert.equal(a.heart, !!odds.heart);
+    if (odds.rarity < 0) assert.equal(a.item, null, 'the poorest find is coins and a heart');
+    else assert.equal(ITEMS[a.item!.id].rarity, odds.rarity, 'with every item unlocked, the item is of the rarity that came up');
+    // a new save has nothing rare to find: the best it has below that comes up instead
+    const b = rollChanceChest(r, s, 'chest1');
+    assert.equal(b.row, a.row);
+    if (b.item) assert.ok(s.pool.includes(b.item.id) && ITEMS[b.item.id].rarity <= Math.max(0, odds.rarity));
+    else assert.ok(odds.rarity < 0);
+  }
+  // each row is held to its own sampling error, so the rarest is tested as closely as the commonest. Run seeds are
+  // random, so the band is five standard deviations wide: a fair table fails about once in a million runs.
+  rows.forEach((n, i) => {
+    const p = CHANCE_ODDS[i].chance;
+    assert.ok(Math.abs(n / N - p) < 5 * Math.sqrt((p * (1 - p)) / N), `row ${i} comes up about as often as its odds say (${n} of ${N})`);
+  });
+  assert.ok(rows[3] + rows[4] < N * 0.16, 'something very good is rare');
 }
 
 // the Veteran secrets work: the slab answers to the plate, the far lever cannot be walked to
@@ -929,7 +1010,7 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
     for (const b of bytes) h = Math.imul(h ^ b, 16777619) >>> 0;
     return h;
   };
-  assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [3723198810, 3283878474, 1816260717], "map 1's tiles are as they were on each tier");
+  assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [4037010023, 3777768178, 2226680137], "map 1's tiles are as they were on each tier"); // every tier last changed for the grove behind the marked tree, which the check above keeps to its box
 }
 
 // ---------------------------------------------------------------- map 2: the Drowned Mire
