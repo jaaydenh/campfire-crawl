@@ -1,5 +1,6 @@
 // The contract between the art module and the rest of the game.
-// Every sheet is a horizontal strip of equally sized frames, in enum order.
+// Every sheet holds equally sized frames in enum order: a horizontal strip, or rows of `cols` frames for a
+// sheet too long for one strip (see SHEETS).
 
 /** Terrain tiles (sheet 'tiles', 16x16). The numeric value is the frame index. */
 export enum T {
@@ -205,9 +206,10 @@ export enum IC {
 }
 
 /**
- * Where grass meets a path or a pond, the grass spills over the edge. A fringe frame is picked by which of the
- * eight neighbours are grassy: bits N=1 E=2 S=4 W=8 NE=16 SE=32 SW=64 NW=128. A corner only counts when
- * neither edge beside it is grassy, which leaves 46 shapes.
+ * Where one kind of ground meets a lower one, it spills over the edge: grass over a path or a pond, mud over
+ * the shallows, flagstones at a channel. A fringe frame is picked by which of the eight neighbours are that
+ * fringe's land: bits N=1 E=2 S=4 W=8 NE=16 SE=32 SW=64 NW=128. A corner only counts when neither edge beside
+ * it is land, which leaves 46 shapes.
  */
 export const FRINGE_BITS = { n: 1, e: 2, s: 4, w: 8, ne: 16, se: 32, sw: 64, nw: 128 } as const;
 export function fringeShape(mask: number): number {

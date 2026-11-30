@@ -1,5 +1,5 @@
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/700.css';
+import '@fontsource/chakra-petch/400.css';
+import '@fontsource/chakra-petch/700.css';
 import './ui/style.css';
 import Phaser from 'phaser';
 import { wireHooks } from './app';
@@ -23,6 +23,11 @@ function fit(): void {
   const raw = Math.min(window.innerWidth / (VIEW_W * UI_SCALE), window.innerHeight / (VIEW_H * UI_SCALE));
   const k = raw >= 1 ? Math.floor(raw * UI_SCALE) / UI_SCALE : raw;
   stage.style.transform = `translate(-50%, -50%) scale(${k})`;
+  // How far the window reaches past the stage on each side, in stage pixels: a screen that should
+  // cover the whole window, not just the stage, grows by this much.
+  const spill = (view: number, size: number): string => `${Math.max(0, Math.ceil((view / k - size) / 2))}px`;
+  stage.style.setProperty('--spill-x', spill(window.innerWidth, VIEW_W * UI_SCALE));
+  stage.style.setProperty('--spill-y', spill(window.innerHeight, VIEW_H * UI_SCALE));
 }
 window.addEventListener('resize', fit);
 fit();
