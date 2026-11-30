@@ -281,7 +281,7 @@ export class World {
 
   /**
    * What a hidden wall is drawn as: the floor of its kind of wall once open, the wall it was authored as while shut.
-   * A tree leaves the ground it grew in.
+   * A felled tree leaves the ground of its wood: mud for a mire tree, grass for any other.
    */
   hiddenTile(o: Obj, open: boolean): T {
     const shut = this.def.tiles[this.idx(o.x, o.y)] as T;

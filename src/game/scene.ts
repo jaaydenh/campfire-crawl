@@ -350,6 +350,7 @@ export class GameScene extends Phaser.Scene {
     const coop = isCoop(r);
     this.clearActors();
     this.attemptKills = [];
+    this.cuts = new WeakMap(); // a tree half cut through is whole again
     this.world.bossLocked = false;
     this.world.resetPuzzlePieces();
     // the water stands where it started, fallen floors are back, and the sanctum is as flooded as the Priest's phase left it
