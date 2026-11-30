@@ -97,7 +97,7 @@ export interface RunState {
   /** Missing on older saves, which means 'turns'. */
   mode?: RunMode;
   heroes: RunHero[]; // in turn order
-  active: number; // index into heroes: whose turn it is. In co-op it stays on the hero this screen follows
+  active: number; // index into heroes: whose turn it is. It only moves on in turns; in co-op each screen follows `seatOf()`
   /** Lives the party still holds. The life of a fallen hero waiting for rescue is not counted here. */
   lives: number;
   /**

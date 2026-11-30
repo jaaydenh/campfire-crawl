@@ -69,7 +69,10 @@ export const PARTY_HP: { hp: number; boss: number }[] = [
   { hp: 2.5, boss: 2.8 },
 ];
 
-/** A tier as it plays for a party of this size in the world together: the same tier with the party's multipliers folded in. */
+/**
+ * A tier as it plays for a party of this size in the world together: the same tier with the party's multipliers folded in.
+ * What a monster heals a friend for follows `hp` too, as it does across tiers, so a heal stays the same share of a health bar.
+ */
 export function tierForParty(t: TierDef, size: number): TierDef {
   const p = PARTY_HP[Math.max(1, Math.min(size, PARTY_HP.length)) - 1];
   return p.hp === 1 && p.boss === 1 ? t : { ...t, hp: t.hp * p.hp, bossHp: ((t.bossHp ?? 1) * p.boss) / p.hp };

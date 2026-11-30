@@ -5,7 +5,8 @@ import { getMap } from './data/maps';
 import { BOSS_LINES } from './data/monsters';
 import { tierDef } from './data/tiers';
 import { scene } from './game/scene';
-import { advanceTurn, attemptLost, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, trimKit } from './run';
+import { advanceTurn, attemptLost, buyUpgrade, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, pinsOf, rerollCount, rerollKit, trimKit } from './run';
+import { UPGRADE } from './data/upgrades';
 import * as sync from './net/sync';
 import { hostRoom, joinRoom, newCode, type Opening, type Transport } from './net/transport';
 import { loadSlot, newSave, writeSlot } from './save';
@@ -351,7 +352,7 @@ function hostMessage(m: FlowMsg | sync.SyncMsg): void {
     else if (!tryBegin()) ui.closeScreen();
   } else if (f.t === 'profile') takeProfile(f.idx, f.p);
   else if (f.t === 'act') {
-    if (ui.applyAct(f.act, scene.loaded && !scene.paused)) ui.runChanged();
+    if (G.save?.run && ui.applyAct(f.act, scene.loaded && !scene.paused, GUEST_SEAT)) ui.runChanged();
   } else if (f.t === 'pause') {
     if (f.on) ui.remotePause(f.by);
     else ui.remoteResume();
@@ -360,20 +361,39 @@ function hostMessage(m: FlowMsg | sync.SyncMsg): void {
 
 /**
  * Host: the guest has changed their own hero at the camp: a starter kit, a pin, an upgrade, their controls.
- * The guest's browser applied the camp's rules; the host checks only what would be worth cheating over, that
- * renown did not grow and no upgrade or feat appeared from nowhere, and lets its own rules trim the kit.
+ * Nothing the guest's browser says about renown or upgrades is taken on trust. The host buys, with its own rules
+ * and from its own copy of the hero, each upgrade level and each re-roll the guest says it bought; a level that
+ * cannot be bought (too dear, locked, unknown) is not granted. Pins and the kit pass through the host's own checks.
+ * If the guest's screen then disagrees with the host's hero, it is sent the camp again.
  */
 function takeProfile(idx: number, p: HeroProfile): void {
   const s = G.save;
   const old = s?.heroes[idx];
-  if (!s || !old || idx !== S.guestHero || scene.loaded) return;
-  const spent = old.renown - p.renown;
-  const fewer = Object.keys(old.upgrades).some((id) => (p.upgrades[id] ?? 0) < old.upgrades[id]);
-  const feats = JSON.stringify(p.feats ?? []) === JSON.stringify(old.feats ?? []);
-  if (spent < 0 || fewer || !feats || p.name !== old.name || p.color !== old.color) return void send({ t: 'setup', save: s, hero: idx }); // put the guest back in step
-  s.heroes[idx] = p;
+  if (!s || !old || idx !== S.guestHero || scene.loaded || !p || typeof p !== 'object') return;
+  const next: HeroProfile = JSON.parse(JSON.stringify(old));
+  s.heroes[idx] = next;
+  const wants = (p.upgrades && typeof p.upgrades === 'object' ? p.upgrades : {}) as Record<string, number>;
+  // an upgrade may wait on another, so keep buying until a whole pass buys nothing
+  for (let bought = true; bought; ) {
+    bought = false;
+    for (const id of Object.keys(wants)) {
+      if (!UPGRADE[id] || !Number.isInteger(wants[id]) || (next.upgrades[id] ?? 0) >= wants[id]) continue;
+      if (buyUpgrade(next, id)) bought = true;
+    }
+  }
+  const rerolls = p.rerolls?.at === s.runsPlayed && Number.isInteger(p.rerolls.n) ? p.rerolls.n : 0;
+  while (rerollCount(s, next) < rerolls && rerollKit(s, idx)) {
+    /* each one is paid for from the host's copy */
+  }
+  if (p.controls === 'mouse' || p.controls === 'facing') next.controls = p.controls;
+  if (Array.isArray(p.pins)) next.pins = p.pins.filter((id) => typeof id === 'string');
+  next.pins = pinsOf(s, idx);
+  if (Array.isArray(p.kit) && !s.run) next.kit = [0, 1, 2, 3].map((i) => (typeof p.kit[i] === 'string' ? p.kit[i] : null));
   trimKit(s, idx);
   saveNow();
+  const levels = (x: HeroProfile) => Object.entries(x.upgrades ?? {}).filter(([, n]) => n).sort(([a], [b]) => a.localeCompare(b));
+  const same = (x: HeroProfile) => JSON.stringify([x.renown, levels(x), x.kit, x.pins ?? [], x.rerolls?.at === s.runsPlayed ? x.rerolls.n : 0]);
+  if (same(next) !== same(p)) send({ t: 'setup', save: s, hero: idx }); // put the guest back in step
 }
 
 /** Ends co-op across two browsers on this side, telling the other why. Safe to call when there is none. */

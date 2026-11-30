@@ -170,7 +170,6 @@ export class GameScene extends Phaser.Scene {
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
-  private lastId = 0;
   /** The difficulty tier of the loaded run. */
   tier: TierDef = TIERS[0];
   fogVersion = 0;
@@ -1306,7 +1305,7 @@ export class GameScene extends Phaser.Scene {
           let d = 0;
           while (d + 4 <= want && !this.world.solid(tx(h.x + c * (d + 4)), tx(h.y + s * (d + 4)))) d += 4;
           const spr = this.add.image(h.x, h.y, 'fx', F.Bomb0).setDepth(DEPTH.fx);
-          this.bombs.push({ id: this.newId(), owner: h, x: h.x, y: h.y, x0: h.x, y0: h.y, x1: h.x + c * d, y1: h.y + s * d, t: 0, spr });
+          this.bombs.push({ owner: h, x: h.x, y: h.y, x0: h.x, y0: h.y, x1: h.x + c * d, y1: h.y + s * d, t: 0, spr });
           this.sfx('swing');
           break;
         }
@@ -1451,7 +1450,7 @@ export class GameScene extends Phaser.Scene {
     const spr = this.add.image(x, y, 'fx', o.frame).setRotation(Math.atan2(vy, vx)).setDepth(DEPTH.fx);
     if (o.tint) spr.setTint(o.tint);
     if (o.scale) spr.setScale(o.scale);
-    this.projs.push({ id: this.newId(), x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr });
+    this.projs.push({ x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr });
   }
 
   /** True while the Berserker Charm is doing its work: its hero is at half health or less. */
@@ -2215,19 +2214,19 @@ export class GameScene extends Phaser.Scene {
   dropCoin(x: number, y: number, value: number): void {
     const a = Math.random() * Math.PI * 2;
     const spr = this.add.image(x, y, 'fx', F.Coin0).setDepth(DEPTH.floor + 2);
-    this.picks.push({ id: this.newId(), x, y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, kind: 'coin', value, age: 0, spr });
+    this.picks.push({ x, y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, kind: 'coin', value, age: 0, spr });
   }
 
   dropHeart(x: number, y: number): void {
     const a = Math.random() * Math.PI * 2;
     const spr = this.add.image(x, y, 'fx', F.Heart).setDepth(DEPTH.floor + 2);
-    this.picks.push({ id: this.newId(), x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, kind: 'heart', value: 5, age: 0, spr });
+    this.picks.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, kind: 'heart', value: 5, age: 0, spr });
   }
 
   dropArrows(x: number, y: number): void {
     const a = Math.random() * Math.PI * 2;
     const spr = this.add.image(x, y, 'fx', F.ArrowPile).setDepth(DEPTH.floor + 2);
-    this.picks.push({ id: this.newId(), x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, kind: 'arrows', value: ARROW_PILE, age: 0, spr });
+    this.picks.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, kind: 'arrows', value: ARROW_PILE, age: 0, spr });
   }
 
   private updatePickups(dt: number): void {
@@ -2296,11 +2295,6 @@ export class GameScene extends Phaser.Scene {
       if (p.age > 40000) p.spr.destroy();
     }
     this.picks = this.picks.filter((p) => p.age <= 40000);
-  }
-
-  /** The id for a new monster, shot, pickup or bomb. Never reused while the page lives. */
-  newId(): number {
-    return ++this.lastId;
   }
 
   // Sounds, toasts and camera effects from the game world all go through the methods below, so that a host can

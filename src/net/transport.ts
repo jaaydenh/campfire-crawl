@@ -52,12 +52,13 @@ interface JoinEvents {
 
 // ---------------------------------------------------------------- two tabs of one browser
 
-function localTransport(bc: BroadcastChannel, me: string, other: string): Transport {
+/** `shared`: the channel is the host's room, used by every guest's link, so closing one link must leave it open. */
+function localTransport(bc: BroadcastChannel, me: string, other: string, shared: boolean): Transport {
   const t: Transport = {
     send: (msg) => bc.postMessage({ from: me, to: other, msg }),
     close: () => {
       bc.postMessage({ from: me, to: other, bye: true });
-      bc.close();
+      if (!shared) bc.close();
     },
     onMessage: () => {},
     onClose: () => {},
@@ -73,7 +74,7 @@ function localHost(code: string, on: HostEvents): Opening {
     const d = e.data as { from: string; to?: string; hello?: boolean; bye?: boolean; msg?: unknown };
     if (d.hello) {
       links.get(d.from)?.onClose();
-      const t = localTransport(bc, 'host', d.from);
+      const t = localTransport(bc, 'host', d.from, true);
       links.set(d.from, t);
       bc.postMessage({ from: 'host', to: d.from, hello: true });
       on.peer(t);
@@ -98,7 +99,7 @@ function localJoin(code: string, on: JoinEvents): Opening {
     const d = e.data as { from: string; to?: string; hello?: boolean; bye?: boolean; msg?: unknown };
     if (d.from !== 'host' || d.to !== me) return;
     if (d.hello) {
-      if (!t) on.open((t = localTransport(bc, me, 'host')));
+      if (!t) on.open((t = localTransport(bc, me, 'host', false)));
     } else if (d.bye) t?.onClose();
     else t?.onMessage(d.msg);
   };
@@ -116,18 +117,23 @@ function localJoin(code: string, on: JoinEvents): Opening {
 
 type DataConnection = import('peerjs').DataConnection;
 
-function peerTransport(c: DataConnection): Transport {
-  const t: Transport = { send: (msg) => c.open && c.send(msg), close: () => c.close(), onMessage: () => {}, onClose: () => {} };
+/** `done` runs once when the link ends, from either side: the joining side uses it to let go of the broker. */
+function peerTransport(c: DataConnection, done: () => void = () => {}): Transport {
   let closed = false;
-  const close = () => {
+  // However the link ends, it ends once: the connection is shut, nothing more is delivered, and the game is told.
+  const end = (tell: boolean) => {
     if (closed) return;
     closed = true;
-    t.onClose();
+    c.close();
+    done();
+    if (tell) t.onClose();
   };
-  c.on('data', (d) => t.onMessage(d));
-  c.on('close', close);
-  c.on('error', close);
-  c.on('iceStateChanged', (state) => (state === 'failed' || state === 'closed' || state === 'disconnected') && close());
+  const t: Transport = { send: (msg) => !closed && c.open && c.send(msg), close: () => end(false), onMessage: () => {}, onClose: () => {} };
+  c.on('data', (d) => !closed && t.onMessage(d));
+  c.on('close', () => end(true));
+  c.on('error', () => end(true));
+  // 'disconnected' can recover by itself, so only a link that has failed or closed is given up on
+  c.on('iceStateChanged', (state) => (state === 'failed' || state === 'closed') && end(true));
   return t;
 }
 
@@ -198,7 +204,7 @@ async function peerJoin(code: string, on: JoinEvents): Promise<Opening> {
       if (done) return;
       done = true;
       clearTimeout(timer);
-      on.open(peerTransport(c));
+      on.open(peerTransport(c, () => peer.destroy()));
     });
     timer = window.setTimeout(async () => fail(await whyNot(c)), OPEN_TIMEOUT);
   });

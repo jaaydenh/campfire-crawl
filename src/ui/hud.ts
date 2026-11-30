@@ -91,7 +91,7 @@ function tagFrame(): void {
   while (box.children.length > others.length) box.lastChild!.remove();
   while (box.children.length < others.length) {
     const node = document.createElement('div');
-    node.innerHTML = '<svg class="tagarrow" viewBox="-8 -8 16 16"><path d="M-6,-6 L7,0 L-6,6 Z"/></svg><span class="tagname"></span><div class="taghp"><div></div></div>';
+    node.innerHTML = '<svg class="ptagarrow" viewBox="-8 -8 16 16"><path d="M-6,-6 L7,0 L-6,6 Z"/></svg><span class="ptagname"></span><div class="ptaghp"><div></div></div>';
     box.appendChild(node);
   }
   const cam = scene.cameras.main;
@@ -107,7 +107,7 @@ function tagFrame(): void {
     const away = sx < edge || sx > VIEW_W - edge || sy < edge || sy > VIEW_H - edge;
     const x = away ? Math.max(box0.x0, Math.min(box0.x1, sx)) : sx;
     const y = away ? Math.max(box0.y0, Math.min(box0.y1, sy)) : sy;
-    const cls = `tag${away ? ' away' : ''}${h.dead ? ' down' : ''}`;
+    const cls = `ptag${away ? ' away' : ''}${h.dead ? ' down' : ''}`;
     if (node.className !== cls) node.className = cls;
     node.style.transform = `translate(${Math.round(x * UI_SCALE)}px, ${Math.round(y * UI_SCALE)}px) translate(-50%, -50%)`;
     if (away) (node.children[0] as HTMLElement).style.transform = `rotate(${Math.atan2(sy - y, sx - x).toFixed(2)}rad)`;
@@ -160,7 +160,7 @@ export function hudFrame(): void {
   set('music', musicIcon());
   set('s3', rh.passive ? itemIco(rh.passive.id) : '<span class="none">-</span>');
 
-  let prompt = h?.prompt ? `<kbd>E</kbd> ${esc(h.prompt)}` : '';
+  let prompt = h && !h.dead && h.prompt ? `<kbd>E</kbd> ${esc(h.prompt)}` : '';
   for (const [, secs] of Object.entries(scene.world.timers)) if (secs > 0) prompt = `Gate closes in ${secs.toFixed(1)}s`;
   set('prompt', scene.paused ? '' : prompt);
 

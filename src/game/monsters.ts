@@ -46,7 +46,7 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
   spr.setDepth(DEPTH.ent + y / 100).setVisible(false);
   if (def.scale) spr.setScale(def.scale);
   const m: Mon = {
-    id: s.newId(), spawnId, def, x, y, kx: 0, ky: 0, hp: def.hp, maxHp: def.hp, r: def.radius,
+    spawnId, def, x, y, kx: 0, ky: 0, hp: def.hp, maxHp: def.hp, r: def.radius,
     state: 'idle', t: gen ? 1500 : 0, cd: 400 + Math.random() * 600, hitCd: 0,
     alerted: false, target: null, burnBy: null, poisonBy: null, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,

@@ -202,14 +202,14 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .hud-prompt:empty { display: none; }
 /* co-op: a name and a health bar over each other hero, or at the screen's edge with an arrow when they are out of view */
 .hud-tags { position: absolute; inset: 0; overflow: hidden; }
-.tag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 13px; font-weight: 700; white-space: nowrap; opacity: 0.9; }
-.tag .tagarrow { display: none; width: 18px; height: 18px; fill: #fff; stroke: #000; stroke-width: 1.5; }
-.tag.away .tagarrow { display: block; }
-.tag.away { opacity: 1; background: rgba(0, 0, 0, 0.55); padding: 2px 6px; }
-.tag.down .tagname { color: #6dff8a !important; }
-.taghp { width: 36px; height: 5px; background: #2a0f12; border: 1px solid #000; }
-.taghp div { height: 100%; background: #5fc24f; }
-.tag.down .taghp { display: none; }
+.ptag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 13px; font-weight: 700; white-space: nowrap; opacity: 0.9; }
+.ptag .ptagarrow { display: none; width: 18px; height: 18px; fill: #fff; stroke: #000; stroke-width: 1.5; }
+.ptag.away .ptagarrow { display: block; }
+.ptag.away { opacity: 1; background: rgba(0, 0, 0, 0.55); padding: 2px 6px; }
+.ptag.down .ptagname { color: #6dff8a !important; }
+.ptaghp { width: 36px; height: 5px; background: #2a0f12; border: 1px solid #000; }
+.ptaghp div { height: 100%; background: #5fc24f; }
+.ptag.down .ptaghp { display: none; }
 .hud-slots { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 8px; }
 .slot { position: relative; width: 60px; height: 60px; background: rgba(0, 0, 0, 0.7); border: 3px solid #000; outline: 2px solid var(--line); display: flex; align-items: center; justify-content: center; }
 .slot.passive { margin-left: 14px; outline-color: #3f7a6a; }

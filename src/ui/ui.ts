@@ -683,14 +683,18 @@ const canMove = (a: Loc, b: Loc): boolean => fits(getAt(a), b) && fits(getAt(b),
 
 /**
  * Does what a menu asked for, if the run allows it. `inWorld` is true for an act that comes while the heroes are
- * out in the world: gear then moves only within one hero's own pack, and only while no monster is after them.
+ * out in the world, and `by` is the hero of the player who asked. Out in the world a player may only move or drop
+ * their own hero's gear, and only while no monster is after them; trading, gifts and the merchant are for the camp.
  */
-export function applyAct(m: Act, inWorld: boolean): boolean {
+export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boolean {
   const r = run();
   const s = G.save!;
   const safe = (h: number) => scene.isSafe(scene.heroes.find((x) => x.idx === h) ?? null);
+  const loc = (l: Loc) => !!l && !!r.heroes[l.h] && (l.where === 'passive' ? l.i === 0 : Number.isInteger(l.i) && l.i >= 0 && l.i < (l.where === 'slot' ? 3 : r.heroes[l.h].pack.length));
+  if (inWorld && (m.a === 'gift' || m.a === 'shop')) return false;
   if (m.a === 'move') {
-    if (!canMove(m.from, m.to) || (inWorld && (m.from.h !== m.to.h || !safe(m.from.h)))) return false;
+    if (!loc(m.from) || !loc(m.to) || !canMove(m.from, m.to)) return false;
+    if (inWorld && (m.from.h !== by || m.to.h !== by || !safe(by))) return false;
     const A = getAt(m.from);
     setAt(m.from, getAt(m.to));
     setAt(m.to, A);
@@ -698,6 +702,7 @@ export function applyAct(m: Act, inWorld: boolean): boolean {
     return true;
   }
   if (m.a === 'drop') {
+    if (!loc(m.at) || m.at.h !== by) return false;
     const item = getAt(m.at);
     const h = scene.heroes.find((x) => x.idx === m.at.h);
     if (!item || !h || !safe(m.at.h)) return false;
@@ -844,7 +849,7 @@ export function pauseScreen(by?: string): void {
     {
       close: closeScreen,
       music: musicButton,
-      settings: () => heroSettingsScreen(rh.profile, pauseScreen),
+      settings: () => heroSettingsScreen(rh.profile, () => pauseScreen()), // not `pauseScreen` itself: a handler is passed the button, which is not a name
       quit: () => {
         overlayResume = false;
         fromRemote = true; // the session is ending: there is no one to tell that the pause is over
