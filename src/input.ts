@@ -38,6 +38,28 @@ export function moveKeys(): { x: number; y: number } {
   };
 }
 
+/**
+ * One frame of one hero's controls, as plain data. The hero update reads only this, never the keyboard or mouse,
+ * so in co-op the guest's can be sent to the host and played there.
+ */
+export interface HeroInput {
+  mx: number; // movement keys: each axis is -1, 0 or 1
+  my: number;
+  cx: number; // the cursor, in world pixels: where mouse controls aim, and how far a throw goes
+  cy: number;
+  slots: [boolean, boolean, boolean]; // the input for each active slot is held
+  interact: boolean; // the interact key went down this frame
+}
+
+/** A frame with nothing pressed and the cursor at (cx, cy). */
+export const idleInput = (cx: number, cy: number): HeroInput => ({ mx: 0, my: 0, cx, cy, slots: [false, false, false], interact: false });
+
+/** Reads the keyboard and mouse into one frame of hero input. (camX, camY) is the camera's top-left corner in world pixels. */
+export function readHeroInput(mode: ControlMode, camX: number, camY: number): HeroInput {
+  const { x, y } = moveKeys();
+  return { mx: x, my: y, cx: input.mx + camX, cy: input.my + camY, slots: [slotHeld(0, mode), slotHeld(1, mode), slotHeld(2, mode)], interact: input.pressed.has('KeyE') };
+}
+
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'Tab', 'KeyI', 'KeyM', 'Escape']);
 
 export function initInput(gameEl: HTMLElement): void {

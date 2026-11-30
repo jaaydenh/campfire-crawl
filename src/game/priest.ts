@@ -2,7 +2,6 @@
 // his distance and fights with the water: bolts, geysers, and a sanctum that floods further with every phase.
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
-import { audio } from '../audio/audio';
 import { TILE } from '../types';
 import type { Mon } from './ents';
 import { DEPTH, VORTEX, type GameScene } from './scene';
@@ -70,18 +69,18 @@ export function updatePriest(s: GameScene, m: Mon, dt: number, dist: number, toH
       if (b.near > SINK.after) {
         b.mode = 'sink';
         b.t = SINK.down;
-        audio.sfx('splash');
+        s.sfx('splash');
       } else if (b.phase >= 1 && w.flooded > 0 && b.cd.surge <= 0) {
         b.mode = 'surgeWind';
         b.t = SURGE.wind * fast;
-        audio.sfx('bossRoar');
+        s.sfx('bossRoar');
       } else if (moves.includes('wave') && b.cd.wave <= 0) {
         b.mode = 'waveWind';
         b.t = WAVE.wind * fast;
         const side = Math.floor(Math.random() * 4);
         const span = side < 2 ? ar.y1 - ar.y0 : ar.x1 - ar.x0;
         b.wave = { side, gap: 1 + Math.floor(Math.random() * (span - WAVE.gap - 1)) };
-        audio.sfx('bossRoar');
+        s.sfx('bossRoar');
       } else if (moves.includes('pool') && b.cd.pool <= 0 && dist < 150) {
         b.mode = 'poolWind';
         b.t = POOL.wind * fast;
@@ -114,7 +113,7 @@ export function updatePriest(s: GameScene, m: Mon, dt: number, dist: number, toH
           const a = b.ang + (i / (n - 1) - 0.5) * 2 * spread;
           s.addProj(m.x + Math.cos(a) * 10, m.y - 6 + Math.sin(a) * 10, Math.cos(a) * BOLT.speed, Math.sin(a) * BOLT.speed, { frame: F.WaterBolt, dmg: Math.max(1, Math.round(m.def.dmg * 0.7)), life: BOLT.life, fromHero: false, r: 4 });
         }
-        audio.sfx('shoot');
+        s.sfx('shoot');
         b.cd.bolt = BOLT.cd * fast;
         b.mode = 'recover';
         b.t = 350;
@@ -122,12 +121,12 @@ export function updatePriest(s: GameScene, m: Mon, dt: number, dist: number, toH
       break;
     case 'geyserWind':
       if (b.t <= 0) {
-        audio.sfx('splash');
+        s.sfx('splash');
         for (const k of b.marks) {
           splash(k.x, k.y, k.r + 3);
           if (Math.hypot(h.x - k.x, h.y - k.y) < k.r + 3) s.hurtHero(m.def.dmg, k.x, k.y, { knock: 200 });
         }
-        s.cameras.main.shake(160, 0.004);
+        s.shake(160, 0.004);
         b.marks = [];
         b.cd.geyser = GEYSER.cd * fast;
         b.mode = 'recover';
@@ -138,9 +137,9 @@ export function updatePriest(s: GameScene, m: Mon, dt: number, dist: number, toH
       if (b.t <= 0) {
         // everything standing in the flood is struck; dry ground is safe
         const tiles = floodedTiles(s);
-        audio.sfx('splash');
-        audio.sfx('explode');
-        s.cameras.main.shake(300, 0.007);
+        s.sfx('splash');
+        s.sfx('explode');
+        s.shake(300, 0.007);
         for (let n = 0; n < 14 && tiles.length; n++) {
           const i = tiles[Math.floor(Math.random() * tiles.length)];
           s.time.delayedCall(n * 20, () => s.fx(F.Splash, center(i % w.w), center(Math.floor(i / w.w)), 360));
@@ -158,7 +157,7 @@ export function updatePriest(s: GameScene, m: Mon, dt: number, dist: number, toH
       }
       if (b.t <= 0) {
         s.vortices.push({ x: b.tx, y: b.ty, t: VORTEX.ms, tick: 0, dmg: Math.max(1, Math.round(m.def.dmg * 0.5)) });
-        audio.sfx('splash');
+        s.sfx('splash');
         b.cd.pool = POOL.cd * fast;
         b.mode = 'recover';
         b.t = 500;
@@ -182,7 +181,7 @@ export function updatePriest(s: GameScene, m: Mon, dt: number, dist: number, toH
           if (w.solid(tx(x), tx(y))) continue;
           s.addProj(x, y, along ? dir * WAVE.speed : 0, along ? 0 : dir * WAVE.speed, { frame: F.WaterBolt, dmg: Math.max(1, Math.round(m.def.dmg * 0.7)), life, fromHero: false, r: 4 });
         }
-        audio.sfx('splash');
+        s.sfx('splash');
         b.cd.wave = WAVE.cd * fast;
         b.mode = 'recover';
         b.t = 700;
@@ -205,7 +204,7 @@ export function updatePriest(s: GameScene, m: Mon, dt: number, dist: number, toH
     case 'rise':
       if (b.t <= 0) {
         splash(m.x, m.y, SINK.r);
-        audio.sfx('splash');
+        s.sfx('splash');
         if (Math.hypot(h.x - m.x, h.y - m.y) < SINK.r + 3) s.hurtHero(Math.max(1, m.def.dmg - 1), m.x, m.y, { knock: 260 });
         b.mode = 'recover';
         b.t = 450;

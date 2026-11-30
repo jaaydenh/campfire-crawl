@@ -1,9 +1,11 @@
 import type Phaser from 'phaser';
 import type { MonsterDef } from '../data/monsters';
+import type { HeroInput } from '../input';
 
 type Img = Phaser.GameObjects.Image;
 
 export interface Hero {
+  input: HeroInput; // this frame's controls
   x: number;
   y: number;
   kx: number; // knockback velocity
@@ -61,6 +63,7 @@ export interface BossState {
 }
 
 export interface Mon {
+  id: number; // unique for the life of the scene: how the two sides of a co-op game name the same thing
   spawnId: string | null; // null for hatched and summoned monsters
   def: MonsterDef;
   x: number;
@@ -106,6 +109,7 @@ export interface Mon {
 }
 
 export interface Proj {
+  id: number; // unique for the life of the scene: how the two sides of a co-op game name the same thing
   x: number;
   y: number;
   vx: number;
@@ -127,6 +131,7 @@ export interface Proj {
 }
 
 export interface Pickup {
+  id: number; // unique for the life of the scene: how the two sides of a co-op game name the same thing
   x: number;
   y: number;
   vx: number;
@@ -138,6 +143,7 @@ export interface Pickup {
 }
 
 export interface Bomb {
+  id: number; // unique for the life of the scene: how the two sides of a co-op game name the same thing
   x: number;
   y: number;
   x0: number;

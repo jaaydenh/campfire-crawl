@@ -2,11 +2,12 @@
 import Phaser from 'phaser';
 import { F, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
+import type { SfxName } from '../audio/manifest';
 import { G, activeHero, profileOf, run } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, tierDef, tierOnMap, type TierDef } from '../data/tiers';
-import { input, moveKeys, slotHeld } from '../input';
+import { idleInput, input, readHeroInput } from '../input';
 import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, discoverItem, fillMissingCharges, giveItem, knowledgeOf, outfit, hasFlag, heroStats, packBits, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type HeroStats, type LootTier } from '../run';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type GroundItem, type ItemStack } from '../types';
 import { CRUMBLE_TILES, opensForGood, wallKind, type MapDef } from '../world/mapdef';
@@ -133,6 +134,7 @@ export class GameScene extends Phaser.Scene {
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
+  private lastId = 0;
   /** The difficulty tier of the loaded run. */
   tier: TierDef = TIERS[0];
   /** Secrets the Treasure Nose upgrade has already chimed for this turn. */
@@ -322,7 +324,7 @@ export class GameScene extends Phaser.Scene {
     const color = profileOf(rh).color;
     const spr = this.add.image(0, 0, `hero${color}`, 0).setOrigin(0.5, 0.7);
     const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
-    this.hero = { x: center(cp.x), y: center(cp.y), kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000, slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: center(cp.x), safeY: center(cp.y), blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield };
+    this.hero = { input: idleInput(center(cp.x), center(cp.y)), x: center(cp.x), y: center(cp.y), kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000, slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: center(cp.x), safeY: center(cp.y), blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield };
     this.scenery.shadow(spr, 'mid', this.hero, 4);
     spawnMonsters(this);
     this.placeFallen();
@@ -343,7 +345,11 @@ export class GameScene extends Phaser.Scene {
     if (this.loaded && !this.paused && this.hero) {
       const dt = Math.min(delta, 34);
       this.clock += dt;
-      if (!this.hero.dead) this.updateHero(dt);
+      if (!this.hero.dead) {
+        const cam = this.cameras.main;
+        this.hero.input = readHeroInput(controlsOf(profileOf(activeHero())), cam.scrollX, cam.scrollY);
+        this.updateHero(dt);
+      }
       updateMonsters(this, dt);
       this.trackMonsters(dt);
       this.updateProjectiles(dt);
@@ -428,12 +434,9 @@ export class GameScene extends Phaser.Scene {
     return controlsOf(profileOf(activeHero())) === 'facing';
   }
 
-  private slotHeld(i: number): boolean {
-    return slotHeld(i, controlsOf(profileOf(activeHero())));
-  }
-
   private updateHero(dt: number): void {
     const h = this.hero!;
+    const inp = h.input;
     const rh = activeHero();
     const s = dt / 1000;
     for (let i = 0; i < 3; i++) h.cd[i] = Math.max(0, h.cd[i] - dt);
@@ -450,10 +453,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     const facing = this.facing;
-    if (!facing) {
-      const cam = this.cameras.main;
-      h.aim = h.face = Math.atan2(input.my + cam.scrollY - h.y, input.mx + cam.scrollX - h.x);
-    }
+    if (!facing) h.aim = h.face = Math.atan2(inp.cy - h.y, inp.cx - h.x);
 
     let mx = 0;
     let my = 0;
@@ -464,8 +464,9 @@ export class GameScene extends Phaser.Scene {
       h.y = h.dash.y0 + (h.dash.y1 - h.dash.y0) * k;
       if (k >= 1) h.dash = null;
     } else {
-      ({ x: mx, y: my } = moveKeys());
-      h.blocking = [0, 1, 2].some((i) => rh.slots[i]?.id === 'shield' && this.slotHeld(i));
+      mx = inp.mx;
+      my = inp.my;
+      h.blocking = [0, 1, 2].some((i) => rh.slots[i]?.id === 'shield' && inp.slots[i]);
       if (facing) this.turnHero(mx, my, dt);
       const len = Math.hypot(mx, my) || 1;
       const wading = this.world.bog(tx(h.x), tx(h.y));
@@ -491,12 +492,12 @@ export class GameScene extends Phaser.Scene {
           }
         } else this.pushT = 0;
       } else this.pushT = 0;
-      for (let i = 0; i < 3; i++) if (this.slotHeld(i)) this.useSlot(i);
+      for (let i = 0; i < 3; i++) if (inp.slots[i]) this.useSlot(i);
     }
     h.moving = mx !== 0 || my !== 0 || !!h.dash;
 
     this.findPrompt();
-    if (input.pressed.has('KeyE')) this.interact();
+    if (inp.interact) this.interact();
 
     // sprite
     if (h.moving) h.walkT += dt;
@@ -509,9 +510,9 @@ export class GameScene extends Phaser.Scene {
     h.spr.setAlpha(h.iframes > 0 && Math.floor(this.clock / 70) % 2 ? 0.35 : 1);
     const rage = this.raging();
     if (rage && !this.wasRaging) {
-      audio.sfx('bossRoar');
+      this.sfx('bossRoar');
       this.fx(F.Spark, h.x, h.y - 12, 300);
-      if (!this.rageTold) G.hooks.toast(`Berserker Charm: +${Math.round((RAGE_MULT - 1) * 100)}% damage while at half health or less.`, 'info');
+      if (!this.rageTold) this.toast(`Berserker Charm: +${Math.round((RAGE_MULT - 1) * 100)}% damage while at half health or less.`, 'info');
       this.rageTold = true;
     }
     this.wasRaging = rage;
@@ -578,8 +579,8 @@ export class GameScene extends Phaser.Scene {
     this.fx(F.Poof0, f.x, f.y, 250);
     this.clearFallen();
     this.fogVersion++; // redraws the minimap without the marker
-    audio.sfx('life');
-    G.hooks.toast(saved === r.active ? 'You are back where you fell: +1 life.' : `${name} is back on their feet: +1 life.`, 'good');
+    this.sfx('life');
+    this.toast(saved === r.active ? 'You are back where you fell: +1 life.' : `${name} is back on their feet: +1 life.`, 'good');
   }
 
   /** Facing controls: the hero faces the way they move, and the aim follows unless an attack has just turned it. */
@@ -720,7 +721,7 @@ export class GameScene extends Phaser.Scene {
     w.computeFlow(htx, hty);
     // a rotten raft or a cracked slab starts to go; the right boots buy a little time
     if (w.stepCrumble(htx, hty, CRUMBLE.shake * (this.stats.waders ? 1.6 : 1))) {
-      audio.sfx('crumble');
+      this.sfx('crumble');
       const tile = this.layer?.getTileAt(htx, hty);
       if (tile) tile.alpha = 0.6;
     }
@@ -737,7 +738,7 @@ export class GameScene extends Phaser.Scene {
         plateChanged = true;
       }
     }
-    if (plateChanged) audio.sfx('plate');
+    if (plateChanged) this.sfx('plate');
     // walking through a timed gate while it is open settles it for good
     const gate = w.objAt(htx, hty, 'gate');
     if (gate && (w.timers[gate.def.puzzle!] ?? 0) > 0 && !w.solved(gate.def.puzzle!)) this.solvePuzzle(gate.def.puzzle!, 'The gate locks open behind you.');
@@ -751,9 +752,9 @@ export class GameScene extends Phaser.Scene {
         const dy = Math.max(o.y - hty, 0, hty - (o.y + (o.def.h ?? 1) - 1));
         if (Math.hypot(dx, dy) <= NOSE_RANGE) {
           this.sniffed.add(o.def.secret!);
-          audio.sfx('key');
+          this.sfx('key');
           this.fx(F.Sparkle, this.hero!.x, this.hero!.y - 14, 700);
-          G.hooks.toast('Treasure Nose: something is hidden close by.', 'info');
+          this.toast('Treasure Nose: something is hidden close by.', 'info');
         }
       }
       if (htx >= o.x && hty >= o.y && htx < o.x + (o.def.w ?? 1) && hty < o.y + (o.def.h ?? 1)) {
@@ -763,10 +764,10 @@ export class GameScene extends Phaser.Scene {
         const k = knowledgeOf(G.save!, this.def.id);
         if (!k.secrets.includes(o.def.secret!)) k.secrets.push(o.def.secret!);
         const name = this.def.secrets.find((x) => x.id === o.def.secret)?.name ?? 'A secret';
-        audio.sfx('secret');
+        this.sfx('secret');
         // the pedestal of a secret whose prize was won on an earlier run stands empty from the start
         const won = w.objs.some((p) => p.def.type === 'pedestal' && p.def.secret === o.def.secret && p.open);
-        G.hooks.toast(`Secret found: ${name}  (+10 renown)${won ? '. Its prize was won on an earlier run.' : ''}`, 'good');
+        this.toast(`Secret found: ${name}  (+10 renown)${won ? '. Its prize was won on an earlier run.' : ''}`, 'good');
       }
     }
     // the boss hall seals once you step inside
@@ -777,9 +778,9 @@ export class GameScene extends Phaser.Scene {
       this.boss.alerted = true;
       this.boss.boss!.mode = 'break';
       this.boss.boss!.t = 1400;
-      audio.sfx('bossRoar');
-      this.cameras.main.shake(400, 0.006);
-      G.hooks.toast(this.boss.def.name, 'bad');
+      this.sfx('bossRoar');
+      this.shake(400, 0.006);
+      this.toast(this.boss.def.name, 'bad');
     }
     this.indoors = w.indoor(htx, hty);
     audio.music(w.bossLocked ? 'boss' : this.def.music[this.indoors ? 'indoor' : 'outdoor']);
@@ -790,7 +791,7 @@ export class GameScene extends Phaser.Scene {
     this.ending = true;
     this.paused = true;
     this.objSpr.get(o)?.setFrame(O.CampfireOn0);
-    audio.sfx('checkpoint');
+    this.sfx('checkpoint');
     this.time.delayedCall(700, () => G.hooks.onCheckpoint(o.def.index!));
   }
 
@@ -801,13 +802,13 @@ export class GameScene extends Phaser.Scene {
     const a = Math.atan2(sy - h.y, sx - h.x);
     if (h.stoneT > 0) {
       // stone: the blow rings off
-      audio.sfx('block');
+      this.sfx('block');
       this.fx(F.Spark, h.x + Math.cos(a) * 7, h.y - 3 + Math.sin(a) * 7, 140);
       h.iframes = 150;
       return false;
     }
     if (h.blocking && angDiff(a, h.aim) < 1.15) {
-      audio.sfx('block');
+      this.sfx('block');
       this.fx(F.Spark, h.x + Math.cos(a) * 9, h.y - 3 + Math.sin(a) * 9, 140);
       h.kx = -Math.cos(a) * 60;
       h.ky = -Math.sin(a) * 60;
@@ -826,8 +827,8 @@ export class GameScene extends Phaser.Scene {
     if (opts.slow) h.slowT = 2200;
     if (opts.poison) this.poisonHero(opts.poison);
     this.number(h.x, h.y - 10, dmg, 0xff5a4a);
-    this.cameras.main.shake(120, 0.004);
-    audio.sfx('hurt');
+    this.shake(120, 0.004);
+    this.sfx('hurt');
     if (rh.hp <= 0) {
       rh.hp = 0;
       this.killHero();
@@ -841,7 +842,7 @@ export class GameScene extends Phaser.Scene {
     if (!h || h.dead || this.ending || this.stats.antivenom || h.stoneT > 0) return;
     if (h.poisonT <= 0) {
       h.poisonTick = POISON_TICK;
-      audio.sfx('poison');
+      this.sfx('poison');
       this.fx(F.Poison, h.x, h.y - 14, 500);
     }
     h.poisonT = Math.max(h.poisonT, ms);
@@ -867,13 +868,13 @@ export class GameScene extends Phaser.Scene {
     const h = this.hero!;
     const wet = this.world.deep(tx(h.x), tx(h.y));
     this.fx(wet ? F.Splash : F.Poof0, h.x, h.y, 350);
-    audio.sfx(wet ? 'splash' : 'crumble');
+    this.sfx(wet ? 'splash' : 'crumble');
     h.x = h.safeX;
     h.y = h.safeY;
     h.kx = h.ky = 0;
     h.iframes = 0;
     this.hurtHero(this.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
-    G.hooks.toast(wet ? 'The planks sink under you. You haul yourself out.' : 'The floor falls away. You claw your way back up.', 'bad');
+    this.toast(wet ? 'The planks sink under you. You haul yourself out.' : 'The floor falls away. You claw your way back up.', 'bad');
     if (!h.dead) this.onHeroTile(tx(h.x), tx(h.y));
   }
 
@@ -908,7 +909,7 @@ export class GameScene extends Phaser.Scene {
     this.lanternT = WISP.every;
     this.bolt(x, y, best.x, best.y - 4, 0xb8fff0);
     this.fx(F.Zap, best.x, best.y - 5, 220);
-    audio.sfx('zap');
+    this.sfx('zap');
     damageMon(this, best, WISP.dmg * this.stats.dmgMult, 0, 0);
   }
 
@@ -929,7 +930,7 @@ export class GameScene extends Phaser.Scene {
     h.dead = true;
     h.shield.setVisible(false);
     this.ending = true;
-    audio.sfx('death');
+    this.sfx('death');
     this.tweens.add({ targets: h.spr, angle: 90, alpha: 0.2, duration: 700 });
     this.time.delayedCall(1100, () => {
       this.paused = true;
@@ -949,7 +950,7 @@ export class GameScene extends Phaser.Scene {
     if (def.ammo && stack && (stack.charges ?? 0) <= 0) {
       // an empty bow stays equipped: it just clicks until arrows are found
       h.cd[i] = h.cdMax[i] = 400;
-      audio.sfx('deny');
+      this.sfx('deny');
       return;
     }
     const mult = this.stats.dmgMult * (this.raging() ? RAGE_MULT : 1);
@@ -959,7 +960,7 @@ export class GameScene extends Phaser.Scene {
     else {
       switch (id) {
         case 'frost': {
-          audio.sfx('frost');
+          this.sfx('frost');
           const ring = this.add.circle(h.x, h.y, 46, 0x9fd8ff, 0.25).setStrokeStyle(2, 0xdff4ff).setDepth(DEPTH.fx).setScale(0.2);
           this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 350, onComplete: () => ring.destroy() });
           for (const m of this.mons) {
@@ -972,22 +973,22 @@ export class GameScene extends Phaser.Scene {
         }
         case 'bombs': {
           // thrown to the cursor; with facing controls, onto the monster ahead or a fixed lob when there is none
-          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facing ? 56 : Math.hypot(input.mx + this.cameras.main.scrollX - h.x, input.my + this.cameras.main.scrollY - h.y);
+          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facing ? 56 : Math.hypot(h.input.cx - h.x, h.input.cy - h.y);
           const want = Math.min(BOMB_THROW, reach);
           const c = Math.cos(h.aim);
           const s = Math.sin(h.aim);
           let d = 0;
           while (d + 4 <= want && !this.world.solid(tx(h.x + c * (d + 4)), tx(h.y + s * (d + 4)))) d += 4;
           const spr = this.add.image(h.x, h.y, 'fx', F.Bomb0).setDepth(DEPTH.fx);
-          this.bombs.push({ x: h.x, y: h.y, x0: h.x, y0: h.y, x1: h.x + c * d, y1: h.y + s * d, t: 0, spr });
-          audio.sfx('swing');
+          this.bombs.push({ id: this.newId(), x: h.x, y: h.y, x0: h.x, y0: h.y, x1: h.x + c * d, y1: h.y + s * d, t: 0, spr });
+          this.sfx('swing');
           break;
         }
         case 'dash': {
-          const mv = moveKeys();
-          const len = Math.hypot(mv.x, mv.y);
-          const dx = len ? mv.x / len : Math.cos(h.aim);
-          const dy = len ? mv.y / len : Math.sin(h.aim);
+          const mv = h.input;
+          const len = Math.hypot(mv.mx, mv.my);
+          const dx = len ? mv.mx / len : Math.cos(h.aim);
+          const dy = len ? mv.my / len : Math.sin(h.aim);
           let land = 0;
           for (let d = 2; d <= 58; d += 2) {
             if (this.hits(h.x + dx * d, h.y + dy * d, HERO_R, true) || this.overDeep(h.x + dx * d, h.y + dy * d, HERO_R)) break;
@@ -998,28 +999,28 @@ export class GameScene extends Phaser.Scene {
           h.iframes = Math.max(h.iframes, 260);
           h.kx = h.ky = 0;
           this.fx(F.Poof0, h.x, h.y, 200);
-          audio.sfx('dash');
+          this.sfx('dash');
           break;
         }
         case 'kingsplitter': {
           const c = Math.cos(h.aim);
           const s = Math.sin(h.aim);
           this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * AXE.speed, s * AXE.speed, { frame: F.Axe, dmg: AXE.dmg * mult, life: 3000, fromHero: true, spin: 16, r: 5, pierce: true, back: { t: AXE.out, slot: i, turned: false } });
-          audio.sfx('swing');
+          this.sfx('swing');
           break;
         }
         case 'stoneskin': {
           h.stoneT = STONE_MS;
           h.poisonT = 0;
           h.kx = h.ky = 0;
-          audio.sfx('block');
+          this.sfx('block');
           const ring = this.add.circle(h.x, h.y - 4, 14, 0xb0b0c0, 0.3).setStrokeStyle(1, 0xe4e9ee).setDepth(DEPTH.fx);
           this.tweens.add({ targets: ring, scale: 0.4, alpha: 0, duration: 300, onComplete: () => ring.destroy() });
           break;
         }
         case 'tide': {
           // a wave that throws back everything in front of the hero and leaves it soaked
-          audio.sfx('splash');
+          this.sfx('splash');
           for (let n = 0; n < 7; n++) {
             const a = h.aim + (n / 6 - 0.5) * 2 * TIDE.half * 0.9;
             const d = TIDE.range * (0.45 + (n % 2) * 0.4);
@@ -1038,18 +1039,17 @@ export class GameScene extends Phaser.Scene {
         }
         case 'crown': {
           // a whirlpool at the cursor; with facing controls, on the monster ahead or a fixed distance in front
-          const cam = this.cameras.main;
-          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facing ? 60 : Math.hypot(input.mx + cam.scrollX - h.x, input.my + cam.scrollY - h.y);
+          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facing ? 60 : Math.hypot(h.input.cx - h.x, h.input.cy - h.y);
           const d = Math.min(POOL.reach, reach);
           this.pools.push({ x: h.x + Math.cos(h.aim) * d, y: h.y + Math.sin(h.aim) * d, t: POOL.ms, tick: 0, dmg: POOL.dmg * mult });
-          audio.sfx('splash');
+          this.sfx('splash');
           break;
         }
         case 'scroll':
           this.world.revealAround(tx(h.x), tx(h.y), 22);
           this.updateVision(true);
-          audio.sfx('secret');
-          G.hooks.toast('The scroll burns away and the land around you is laid bare.', 'info');
+          this.sfx('secret');
+          this.toast('The scroll burns away and the land around you is laid bare.', 'info');
           break;
         default:
           return;
@@ -1059,10 +1059,10 @@ export class GameScene extends Phaser.Scene {
     if (stack && stack.charges !== undefined) {
       stack.charges--;
       if (stack.charges <= 0) {
-        if (def.ammo) G.hooks.toast('Out of arrows. Monsters sometimes drop more while the bow is equipped.', 'info');
+        if (def.ammo) this.toast('Out of arrows. Monsters sometimes drop more while the bow is equipped.', 'info');
         else {
           rh.slots[i] = null;
-          G.hooks.toast(`${def.name}: none left.`, 'info');
+          this.toast(`${def.name}: none left.`, 'info');
         }
       }
     }
@@ -1073,7 +1073,7 @@ export class GameScene extends Phaser.Scene {
     const { range, half, scale, frame } = sw;
     const dmg = sw.dmg * mult;
     const knock = sw.knock * this.stats.knockMult;
-    audio.sfx(sw.sfx);
+    this.sfx(sw.sfx);
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
     const reach = frame === F.Thrust ? range * 0.55 : range * 0.6;
@@ -1103,7 +1103,7 @@ export class GameScene extends Phaser.Scene {
       if ((t === 'pot' && !o.open) || t === 'lever' || (t === 'brazier' && sw.burn)) if (inArc(center(o.x), center(o.y), 6)) this.hitObject(o, !!sw.burn);
       if (t === 'tree' && !o.open && sw.edge && inArc(center(o.x), center(o.y), 6)) this.cutTree(o);
     }
-    if (struck.size) audio.sfx(sw.burn ? 'torch' : 'hit');
+    if (struck.size) this.sfx(sw.burn ? 'torch' : 'hit');
     // the wave leaves from the end of the slash and spares what the slash itself just hit
     if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, fromHero: true, pierce: true, trail: true, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
   }
@@ -1113,7 +1113,7 @@ export class GameScene extends Phaser.Scene {
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
     this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, fromHero: true, fire: !!sh.fire, poison: sh.poison });
-    audio.sfx(sh.sfx);
+    this.sfx(sh.sfx);
   }
 
   addProj(
@@ -1126,7 +1126,7 @@ export class GameScene extends Phaser.Scene {
     const spr = this.add.image(x, y, 'fx', o.frame).setRotation(Math.atan2(vy, vx)).setDepth(DEPTH.fx);
     if (o.tint) spr.setTint(o.tint);
     if (o.scale) spr.setScale(o.scale);
-    this.projs.push({ x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, fromHero: o.fromHero, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr });
+    this.projs.push({ id: this.newId(), x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, fromHero: o.fromHero, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr });
   }
 
   /** True while the Berserker Charm is doing its work: its hero is at half health or less. */
@@ -1187,7 +1187,7 @@ export class GameScene extends Phaser.Scene {
           const sp = Math.hypot(p.vx, p.vy) || 1;
           damageMon(this, m, p.dmg, (p.vx / sp) * 80, (p.vy / sp) * 80);
           if (p.poison && !m.dead) m.poisonT = Math.max(m.poisonT, p.poison);
-          audio.sfx('hit');
+          this.sfx('hit');
           if (p.pierce) {
             p.hit.add(m);
             continue;
@@ -1202,7 +1202,7 @@ export class GameScene extends Phaser.Scene {
       if (caught && b && !h.dead && activeHero().slots[b.slot]?.id === 'kingsplitter') {
         // back in hand: ready to throw again almost at once
         h.cd[b.slot] = Math.min(h.cd[b.slot], 120);
-        audio.sfx('pickup');
+        this.sfx('pickup');
       }
       if (gone) {
         if (p.fire) this.explode(p.x, p.y, 16, p.dmg * 0.6, false);
@@ -1231,7 +1231,7 @@ export class GameScene extends Phaser.Scene {
 
   /** A burst that hurts monsters; bombs also hurt the hero and break cracked walls. */
   explode(x: number, y: number, radius: number, dmg: number, bomb: boolean): void {
-    audio.sfx('explode');
+    this.sfx('explode');
     const spr = this.add.image(x, y, 'fx', F.Explosion0).setDepth(DEPTH.fx).setScale(radius / 10);
     this.time.delayedCall(70, () => spr.active && spr.setFrame(F.Explosion1));
     this.time.delayedCall(140, () => spr.active && spr.setFrame(F.Explosion2));
@@ -1245,7 +1245,7 @@ export class GameScene extends Phaser.Scene {
       if (Math.hypot(center(o.x) - x, center(o.y) - y) <= radius + 6) this.hitObject(o, true);
     }
     if (!bomb) return;
-    this.cameras.main.shake(200, 0.006);
+    this.shake(200, 0.006);
     const h = this.hero;
     if (h && Math.hypot(h.x - x, h.y - y) < radius) this.hurtHero(3, x, y);
     const w = this.world;
@@ -1261,8 +1261,8 @@ export class GameScene extends Phaser.Scene {
         broke = true;
       }
     if (broke) {
-      audio.sfx('door');
-      G.hooks.toast(this.indoors && this.def.music.indoor === 'temple' ? 'The cracked wall gives way!' : 'The cracked rock gives way!', 'good');
+      this.sfx('door');
+      this.toast(this.indoors && this.def.music.indoor === 'temple' ? 'The cracked wall gives way!' : 'The cracked rock gives way!', 'good');
       this.updateVision(true);
     }
   }
@@ -1370,15 +1370,15 @@ export class GameScene extends Phaser.Scene {
       if (opensForGood(o.def.type)) this.setTile(o.x, o.y, this.world.hiddenTile(o, o.open));
       if (o.def.type !== 'hidden') this.refreshObjSprite(o);
     }
-    audio.sfx('door');
+    this.sfx('door');
     this.updateVision(true);
   }
 
   private solvePuzzle(puzzle: string, msg: string): void {
     if (this.world.solved(puzzle)) return;
     setFlag(run(), 'pz:' + puzzle);
-    audio.sfx('solved');
-    G.hooks.toast(msg, 'good');
+    this.sfx('solved');
+    this.toast(msg, 'good');
     for (const o of this.world.objs) {
       if (o.def.puzzle !== puzzle) continue;
       if (o.def.type === 'lever') o.on = true;
@@ -1395,7 +1395,7 @@ export class GameScene extends Phaser.Scene {
       setFlag(run(), 'o:' + d.id);
       this.world.refreshBlocked();
       this.refreshObjSprite(o);
-      audio.sfx('chest');
+      this.sfx('chest');
       const roll = Math.random();
       if (roll < 0.45) this.dropCoin(center(o.x), center(o.y), 1 + Math.floor(Math.random() * 3));
       else if (roll < 0.62) this.dropHeart(center(o.x), center(o.y));
@@ -1416,7 +1416,7 @@ export class GameScene extends Phaser.Scene {
     this.cutDebounce.set(o, this.clock + 200);
     const cuts = (this.cuts.get(o) ?? 0) + 1;
     this.cuts.set(o, cuts);
-    audio.sfx('punch');
+    this.sfx('punch');
     for (let n = 0; n < 2; n++) this.fx(F.Spark, center(o.x) + (Math.random() - 0.5) * 8, center(o.y) + 3 + (Math.random() - 0.5) * 5, 160);
     if (cuts < TREE_CUTS) return;
     this.cuts.delete(o);
@@ -1424,7 +1424,7 @@ export class GameScene extends Phaser.Scene {
     const felled = this.world.syncGates();
     this.applyGateChanges(felled);
     for (const f of felled) this.fx(F.Poof0, center(f.x), center(f.y), 320);
-    this.cameras.main.shake(140, 0.004);
+    this.shake(140, 0.004);
   }
 
   private pullLever(o: Obj): void {
@@ -1432,12 +1432,12 @@ export class GameScene extends Phaser.Scene {
     const p = o.def.puzzle!;
     if ((this.leverDebounce.get(o) ?? 0) > this.clock || w.solved(p)) return;
     this.leverDebounce.set(o, this.clock + 500);
-    audio.sfx('lever');
+    this.sfx('lever');
     if (o.def.timed) {
       w.timers[p] = o.def.timed;
       o.on = true;
       this.refreshObjSprite(o);
-      G.hooks.toast(`The far gate lifts. ${o.def.timed} seconds!`, 'info');
+      this.toast(`The far gate lifts. ${o.def.timed} seconds!`, 'info');
     } else {
       if (o.def.meta) {
         const k = knowledgeOf(G.save!, this.def.id);
@@ -1457,12 +1457,12 @@ export class GameScene extends Phaser.Scene {
     const low = !w.low.has(ch);
     const changed = w.setWater(ch, low);
     for (const v of w.objs) if (v.def.type === 'valve' && v.def.channel === ch) this.refreshObjSprite(v);
-    audio.sfx('lever');
-    audio.sfx('valve');
-    this.cameras.main.shake(180, 0.003);
+    this.sfx('lever');
+    this.sfx('valve');
+    this.shake(180, 0.003);
     this.applyTiles(changed);
     this.updateVision(true);
-    G.hooks.toast(low ? 'The wheel groans. Somewhere close, water drains away.' : 'The wheel groans. The water comes back up.', 'info');
+    this.toast(low ? 'The wheel groans. Somewhere close, water drains away.' : 'The wheel groans. The water comes back up.', 'info');
   }
 
   private lightBrazier(o: Obj): void {
@@ -1473,7 +1473,7 @@ export class GameScene extends Phaser.Scene {
     const litCount = all.filter((b) => b.lit).length;
     if (o.def.order === litCount) {
       o.lit = true;
-      audio.sfx('torch');
+      this.sfx('torch');
       this.refreshObjSprite(o);
       if (litCount + 1 === all.length) {
         this.solvePuzzle(p, w.ofPuzzle(p, 'hidden').length ? 'The fire catches. Stone grinds somewhere close.' : 'The fires burn steady. The vault gate opens.');
@@ -1484,8 +1484,8 @@ export class GameScene extends Phaser.Scene {
         b.lit = false;
         this.refreshObjSprite(b);
       }
-      audio.sfx('wrong');
-      G.hooks.toast('Wrong order. The flames gutter out.', 'bad');
+      this.sfx('wrong');
+      this.toast('Wrong order. The flames gutter out.', 'bad');
     }
   }
 
@@ -1499,7 +1499,7 @@ export class GameScene extends Phaser.Scene {
     o.x = nx;
     o.y = ny;
     w.refreshBlocked();
-    audio.sfx('push');
+    this.sfx('push');
     const spr = this.objSpr.get(o)!;
     spr.setDepth(entDepth(center(ny)));
     this.tweens.add({ targets: spr, x: center(nx), y: center(ny), duration: 120 });
@@ -1559,14 +1559,14 @@ export class GameScene extends Phaser.Scene {
     if (g) {
       const where = giveItem(rh, g.item);
       if (!where) {
-        audio.sfx('deny');
-        G.hooks.toast('Your pack is full.', 'bad');
+        this.sfx('deny');
+        this.toast('Your pack is full.', 'bad');
         return;
       }
       r.ground.splice(r.ground.indexOf(g), 1);
       this.groundSpr.get(g)?.destroy();
       this.groundSpr.delete(g);
-      audio.sfx('pickup');
+      this.sfx('pickup');
       this.refreshStats();
       return;
     }
@@ -1578,12 +1578,12 @@ export class GameScene extends Phaser.Scene {
         o.open = true;
         setFlag(r, 'o:' + d.id);
         this.refreshObjSprite(o);
-        audio.sfx('chest');
+        this.sfx('chest');
         if (d.loot?.startsWith('key:')) {
           const key = d.loot.slice(4);
           r.keys.push(key);
-          audio.sfx('key');
-          G.hooks.toast(`Found the ${key} key!`, 'good');
+          this.sfx('key');
+          this.toast(`Found the ${key} key!`, 'good');
         } else {
           const cx = center(o.x);
           const cy = center(o.y);
@@ -1595,7 +1595,7 @@ export class GameScene extends Phaser.Scene {
             if (loot.item) this.grantItem(outfit(profileOf(rh), loot.item), cx, cy + 10);
             const rarity = loot.item ? ITEMS[loot.item.id].rarity : 0;
             if (rarity >= 2) {
-              audio.sfx('secret');
+              this.sfx('secret');
               for (let n = 0; n < 6; n++) this.time.delayedCall(n * 70, () => this.fx(F.Sparkle, cx + (Math.random() - 0.5) * 26, cy - 4 + (Math.random() - 0.5) * 22, 450));
             }
           } else {
@@ -1626,8 +1626,8 @@ export class GameScene extends Phaser.Scene {
         setFlag(r, 'o:' + d.id);
         r.lives++;
         this.refreshObjSprite(o);
-        audio.sfx('life');
-        G.hooks.toast('A warmth settles on the party: +1 life.', 'good');
+        this.sfx('life');
+        this.toast('A warmth settles on the party: +1 life.', 'good');
         break;
       case 'pedestal': {
         o.open = true;
@@ -1637,11 +1637,11 @@ export class GameScene extends Phaser.Scene {
         if (d.secret) takePrize(G.save!, this.def.id, d.secret); // a secret's prize is won once per save
         if (discoverItem(G.save!, def.id)) {
           const legend = def.rarity === 3;
-          G.hooks.toast(`${legend ? 'Legendary item' : 'New item'} discovered: ${def.name}. It can now appear in chests and shops, and will be in the next starter kit offers.`, 'good');
-          audio.sfx(legend ? 'victory' : 'secret');
+          this.toast(`${legend ? 'Legendary item' : 'New item'} discovered: ${def.name}. It can now appear in chests and shops, and will be in the next starter kit offers.`, 'good');
+          this.sfx(legend ? 'victory' : 'secret');
           if (legend) {
             // a legendary is found with a fanfare
-            this.cameras.main.flash(350, 255, 233, 160);
+            this.flash(350, 255, 233, 160);
             for (let n = 0; n < 10; n++) this.time.delayedCall(n * 70, () => this.fx(F.Sparkle, center(o.x) + (Math.random() - 0.5) * 30, center(o.y) - 6 + (Math.random() - 0.5) * 26, 500));
           }
         }
@@ -1650,10 +1650,10 @@ export class GameScene extends Phaser.Scene {
       }
       case 'sconce':
         if (d.puzzle && !this.world.solved(d.puzzle)) {
-          audio.sfx('lever');
+          this.sfx('lever');
           this.solvePuzzle(d.puzzle, 'The crooked torch twists in your hand. Stone grinds somewhere close.');
           this.applyGateChanges(this.world.syncGates());
-        } else G.hooks.toast(d.puzzle ? 'The torch has already been turned.' : 'An ordinary torch, firmly fixed.', 'info');
+        } else this.toast(d.puzzle ? 'The torch has already been turned.' : 'An ordinary torch, firmly fixed.', 'info');
         break;
       case 'block': {
         o.x = d.x;
@@ -1661,7 +1661,7 @@ export class GameScene extends Phaser.Scene {
         this.world.refreshBlocked();
         this.objSpr.get(o)?.setPosition(center(o.x), center(o.y));
         this.fx(F.Poof0, center(o.x), center(o.y), 250);
-        audio.sfx('push');
+        this.sfx('push');
         const h = this.hero!;
         this.onHeroTile(tx(h.x), tx(h.y));
         break;
@@ -1672,15 +1672,15 @@ export class GameScene extends Phaser.Scene {
           setFlag(r, 'o:' + d.id);
           this.world.refreshBlocked();
           this.refreshObjSprite(o);
-          audio.sfx('door');
+          this.sfx('door');
           this.updateVision(true);
         } else {
-          audio.sfx('deny');
-          G.hooks.toast(`Locked. It needs the ${d.key} key.`, 'bad');
+          this.sfx('deny');
+          this.toast(`Locked. It needs the ${d.key} key.`, 'bad');
         }
         break;
       case 'gate':
-        G.hooks.toast(d.meta ? 'Barred from the other side.' : d.puzzle === this.def.boss.gate ? 'Sealed until the fight is over.' : 'Heavy bars. Something nearby must open it.', 'info');
+        this.toast(d.meta ? 'Barred from the other side.' : d.puzzle === this.def.boss.gate ? 'Sealed until the fight is over.' : 'Heavy bars. Something nearby must open it.', 'info');
         break;
     }
   }
@@ -1689,12 +1689,12 @@ export class GameScene extends Phaser.Scene {
   private grantItem(item: ItemStack, x: number, y: number): void {
     const def = ITEMS[item.id];
     const where = giveItem(activeHero(), item);
-    audio.sfx('pickup');
+    this.sfx('pickup');
     if (where) {
-      G.hooks.toast(`Found: ${def.name}${where === 'pack' ? ' (in your pack)' : ''}`, 'good');
+      this.toast(`Found: ${def.name}${where === 'pack' ? ' (in your pack)' : ''}`, 'good');
       this.refreshStats();
     } else {
-      G.hooks.toast(`Found: ${def.name}. Your pack is full, so it lies on the ground.`, 'info');
+      this.toast(`Found: ${def.name}. Your pack is full, so it lies on the ground.`, 'info');
       this.dropGround(item, x, y);
     }
   }
@@ -1733,7 +1733,7 @@ export class GameScene extends Phaser.Scene {
           l.on = false;
           this.refreshObjSprite(l);
         }
-        G.hooks.toast('The gate drops shut again.', 'bad');
+        this.toast('The gate drops shut again.', 'bad');
       }
     }
     if (expired) this.applyGateChanges(w.syncGates((o) => !(o.x === tx(h.x) && o.y === tx(h.y))));
@@ -1784,7 +1784,7 @@ export class GameScene extends Phaser.Scene {
       for (const c of fell) {
         if (c.t !== w.def.tiles[c.i]) this.fx(c.t === T.Murk ? F.Splash : F.Poof0, center(c.i % w.w), center(Math.floor(c.i / w.w)), 320);
       }
-      if (fell.some((c) => c.t !== w.def.tiles[c.i])) audio.sfx(fell[0].t === T.Murk ? 'splash' : 'crumble');
+      if (fell.some((c) => c.t !== w.def.tiles[c.i])) this.sfx(fell[0].t === T.Murk ? 'splash' : 'crumble');
       this.applyTiles(fell);
     }
   }
@@ -1873,19 +1873,19 @@ export class GameScene extends Phaser.Scene {
   dropCoin(x: number, y: number, value: number): void {
     const a = Math.random() * Math.PI * 2;
     const spr = this.add.image(x, y, 'fx', F.Coin0).setDepth(DEPTH.floor + 2);
-    this.picks.push({ x, y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, kind: 'coin', value, age: 0, spr });
+    this.picks.push({ id: this.newId(), x, y, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, kind: 'coin', value, age: 0, spr });
   }
 
   dropHeart(x: number, y: number): void {
     const a = Math.random() * Math.PI * 2;
     const spr = this.add.image(x, y, 'fx', F.Heart).setDepth(DEPTH.floor + 2);
-    this.picks.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, kind: 'heart', value: 5, age: 0, spr });
+    this.picks.push({ id: this.newId(), x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, kind: 'heart', value: 5, age: 0, spr });
   }
 
   dropArrows(x: number, y: number): void {
     const a = Math.random() * Math.PI * 2;
     const spr = this.add.image(x, y, 'fx', F.ArrowPile).setDepth(DEPTH.floor + 2);
-    this.picks.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, kind: 'arrows', value: ARROW_PILE, age: 0, spr });
+    this.picks.push({ id: this.newId(), x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30, kind: 'arrows', value: ARROW_PILE, age: 0, spr });
   }
 
   private updatePickups(dt: number): void {
@@ -1913,18 +1913,18 @@ export class GameScene extends Phaser.Scene {
       if (p.age > 250 && d < 9 && !h.dead && wanted) {
         if (p.kind === 'arrows') {
           const got = addArrows(rh, p.value);
-          audio.sfx('pickup');
+          this.sfx('pickup');
           this.number(h.x, h.y - 10, got, 0xcfa066);
         } else if (p.kind === 'coin') {
           const v = p.value * this.stats.goldMult;
           const got = Math.floor(v) + (Math.random() < v - Math.floor(v) ? 1 : 0);
           rh.gold += got;
-          audio.sfx('coin');
+          this.sfx('coin');
         } else {
           const heal = p.value + this.stats.heartBonus;
           rh.hp = Math.min(this.stats.maxHp, rh.hp + heal);
           h.poisonT = 0; // a heart clears poison
-          audio.sfx('heart');
+          this.sfx('heart');
           this.number(h.x, h.y - 10, heal, 0x7be06a);
         }
         p.age = 1e9;
@@ -1932,6 +1932,35 @@ export class GameScene extends Phaser.Scene {
       if (p.age > 40000) p.spr.destroy();
     }
     this.picks = this.picks.filter((p) => p.age <= 40000);
+  }
+
+  /** The id for a new monster, shot, pickup or bomb. Never reused while the page lives. */
+  newId(): number {
+    return ++this.lastId;
+  }
+
+  // Sounds, toasts and camera effects from the game world all go through the four methods below.
+  // Today they call straight through. In co-op the host will also send each one to the guest, and
+  // `only` will name the hero who alone should get it. No caller passes `only` yet.
+
+  /** A sound from the game world. */
+  sfx(name: SfxName, _only?: Hero): void {
+    audio.sfx(name);
+  }
+
+  /** A line of text across the top of the screen. */
+  toast(msg: string, kind?: 'good' | 'bad' | 'info', _only?: Hero): void {
+    G.hooks.toast(msg, kind);
+  }
+
+  /** Shakes the camera. */
+  shake(ms: number, intensity: number, _only?: Hero): void {
+    this.cameras.main.shake(ms, intensity);
+  }
+
+  /** Flashes the screen a colour. */
+  flash(ms: number, r: number, g: number, b: number, _only?: Hero): void {
+    this.cameras.main.flash(ms, r, g, b);
   }
 
   /** A short-lived effect sprite. */

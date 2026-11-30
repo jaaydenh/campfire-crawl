@@ -1,6 +1,5 @@
 // Monster behaviour, including generators and the Bandit Chief. The Drowned Priest has his own file.
 import { F, O } from '../art/manifest';
-import { audio } from '../audio/audio';
 import { G, run } from '../core';
 import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
 import { scaleDmg, scaleHp, spawnOn, tierMonster } from '../data/tiers';
@@ -47,7 +46,7 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
   spr.setDepth(DEPTH.ent + y / 100).setVisible(false);
   if (def.scale) spr.setScale(def.scale);
   const m: Mon = {
-    spawnId, def, x, y, kx: 0, ky: 0, hp: def.hp, maxHp: def.hp, r: def.radius,
+    id: s.newId(), spawnId, def, x, y, kx: 0, ky: 0, hp: def.hp, maxHp: def.hp, r: def.radius,
     state: 'idle', t: gen ? 1500 : 0, cd: 400 + Math.random() * 600, hitCd: 0,
     alerted: false, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,
@@ -90,7 +89,7 @@ function alert(s: GameScene, m: Mon): void {
       m.state = 'recover';
       m.t = 620;
       s.fx(F.Splash, m.x, m.y, 350);
-      audio.sfx('splash');
+      s.sfx('splash');
     }
   }
   if (m.def.ai === 'generator' || m.boss) return;
@@ -213,7 +212,7 @@ function kill(s: GameScene, m: Mon): void {
   m.mark?.destroy();
   m.mark = null;
   s.fx(F.Poof0, m.x, m.y - 2, 350);
-  audio.sfx('monsterDie');
+  s.sfx('monsterDie');
   r.kills++;
   if (!G.save!.bestiary.includes(m.def.id)) G.save!.bestiary.push(m.def.id);
   if (m.parent) m.parent.children--;
@@ -222,7 +221,7 @@ function kill(s: GameScene, m: Mon): void {
   // a bloat toad leaves its gas behind
   if (m.def.cloud) {
     s.addCloud(m.x, m.y, 22, m.def.cloud);
-    audio.sfx('poison');
+    s.sfx('poison');
   }
   const h = s.hero;
   // Leech Ring: every kill gives a little back
@@ -250,7 +249,7 @@ function kill(s: GameScene, m: Mon): void {
     for (const other of s.mons) if (!other.dead && other !== m && !other.spawnId) kill(s, other);
     for (const p of s.projs) if (!p.fromHero) p.life = 0;
     for (let i = 0; i < 6; i++) s.time.delayedCall(i * 160, () => s.fx(F.Explosion0, m.x + (Math.random() - 0.5) * 30, m.y + (Math.random() - 0.5) * 30, 300));
-    s.cameras.main.shake(900, 0.008);
+    s.shake(900, 0.008);
     for (let i = 0; i < 8; i++) s.dropCoin(m.x, m.y, 5);
     s.time.delayedCall(2200, () => G.hooks.onBossDefeated());
   }
@@ -274,8 +273,8 @@ function bossBreak(s: GameScene, m: Mon): void {
   const a = Math.atan2(h.y - m.y, h.x - m.x);
   h.kx = Math.cos(a) * 260;
   h.ky = Math.sin(a) * 260;
-  s.cameras.main.shake(500, 0.008);
-  s.cameras.main.flash(200, 255, 240, 200);
+  s.shake(500, 0.008);
+  s.flash(200, 255, 240, 200);
   s.dropHeart(m.x + 12, m.y);
   s.dropHeart(m.x - 12, m.y);
   // his men arrive in the corners of the hall, the far side first
@@ -304,8 +303,8 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
   const shock = (radius: number, dmg: number) => {
     const ring = s.add.circle(m.x, m.y, radius, 0xffb060, 0.3).setStrokeStyle(2, 0xffe0a0).setDepth(DEPTH.fx).setScale(0.25);
     s.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 300, onComplete: () => ring.destroy() });
-    s.cameras.main.shake(260, 0.008);
-    audio.sfx('explode');
+    s.shake(260, 0.008);
+    s.sfx('explode');
     if (Math.hypot(h.x - m.x, h.y - m.y) < radius + 4) s.hurtHero(dmg, m.x, m.y, { knock: 300 });
   };
   const throwAxes = (n: number, spread: number, base: number) => {
@@ -313,7 +312,7 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
       const a = base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 2 * spread);
       s.addProj(m.x + Math.cos(a) * 10, m.y - 6 + Math.sin(a) * 10, Math.cos(a) * 118, Math.sin(a) * 118, { frame: F.Axe, dmg: scaleDmg(4, s.tier), life: 2600, fromHero: false, spin: 12, r: 4 });
     }
-    audio.sfx('swing');
+    s.sfx('swing');
   };
   switch (b.mode) {
     case 'idle':
@@ -329,13 +328,13 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
       if (moves.includes('slam') && b.slamCd <= 0 && dist < SLAM.from) {
         b.mode = 'slamWind';
         b.t = SLAM.wind * fast;
-        audio.sfx('bossRoar');
+        s.sfx('bossRoar');
       } else if (moves.includes('leap') && b.leapCd <= 0 && dist > LEAP.min && dist < LEAP.max && los) {
         b.mode = 'leapWind';
         b.t = LEAP.wind * fast;
         b.tx = h.x;
         b.ty = h.y;
-        audio.sfx('bossRoar');
+        s.sfx('bossRoar');
       } else if (dist < 28) {
         b.mode = 'cleaveWind';
         b.t = 520 * fast;
@@ -345,7 +344,7 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
         b.t = 680 * fast;
         b.ang = toHero;
         b.chain = 0;
-        audio.sfx('bossRoar');
+        s.sfx('bossRoar');
       } else if (b.phase >= 1 && b.throwCd <= 0 && dist > 40 && los) {
         b.mode = 'throwWind';
         b.t = 460 * fast;
@@ -358,7 +357,7 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
     case 'cleaveWind':
       if (b.t > 250) b.ang = toHero;
       if (b.t <= 0) {
-        audio.sfx('swing');
+        s.sfx('swing');
         const spr = s.add.image(m.x + Math.cos(b.ang) * 18, m.y - 6 + Math.sin(b.ang) * 18, 'fx', F.Slash0).setRotation(b.ang).setScale(2.2).setTint(0xffb0a0).setDepth(DEPTH.fx);
         s.tweens.add({ targets: spr, alpha: 0, duration: 180, onComplete: () => spr.destroy() });
         if (dist < 38 && angDiff(toHero, b.ang) < 1.2) s.hurtHero(m.def.dmg, m.x, m.y, { knock: 240 });
@@ -371,7 +370,7 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
       if (b.t <= 0) {
         b.mode = 'charge';
         b.t = 850;
-        audio.sfx('dash');
+        s.sfx('dash');
       }
       break;
     case 'charge': {
@@ -382,8 +381,8 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
       if (!free) {
         b.mode = 'stun';
         b.t = 1500;
-        s.cameras.main.shake(250, 0.007);
-        audio.sfx('explode');
+        s.shake(250, 0.007);
+        s.sfx('explode');
         s.fx(F.Spark, m.x + Math.cos(b.ang) * 10, m.y - 6 + Math.sin(b.ang) * 10, 300);
       } else if (dist < 17 && s.hurtHero(m.def.dmg + 1, m.x, m.y, { knock: 280 })) {
         b.mode = 'recover';
@@ -430,7 +429,7 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
         b.sy = m.y;
         b.mode = 'leap';
         b.t = LEAP.air;
-        audio.sfx('dash');
+        s.sfx('dash');
       }
       break;
     case 'leap': {
@@ -647,7 +646,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
             if (m.t <= 0 && th) {
               // a spear thrust: long and narrow
               const a = Math.atan2(m.dirY, m.dirX);
-              audio.sfx('swing');
+              s.sfx('swing');
               const spr = s.add.image(m.x + m.dirX * th.reach * 0.55, m.y - 3 + m.dirY * th.reach * 0.55, 'fx', F.Thrust).setRotation(a).setScale(th.reach / 17, 1).setTint(0xffb0a0).setDepth(DEPTH.fx);
               s.tweens.add({ targets: spr, alpha: 0, duration: 150, onComplete: () => spr.destroy() });
               if (dist < th.reach && angDiff(toHero, a) < th.half) s.hurtHero(m.def.dmg, m.x, m.y, { poison: m.def.poison });
@@ -664,7 +663,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
               }
             } else if (m.t <= 0) {
               const a = Math.atan2(m.dirY, m.dirX);
-              audio.sfx('swing');
+              s.sfx('swing');
               const heavy = !!m.def.heavy;
               const spr = s.add.image(m.x + m.dirX * (heavy ? 17 : 12), m.y - 3 + m.dirY * (heavy ? 17 : 12), 'fx', F.Slash0).setRotation(a).setScale(heavy ? 1.5 : 1).setTint(0xffb0a0).setDepth(DEPTH.fx);
               s.tweens.add({ targets: spr, alpha: 0, duration: 150, onComplete: () => spr.destroy() });
@@ -690,7 +689,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
                 s.bolt(m.x, m.y - 8, ally.x, ally.y - 6, 0x9be06a);
                 s.fx(F.Sparkle, ally.x, ally.y - 8, 500);
                 if (ally.spr.visible) s.number(ally.x, ally.y - 12, heal, 0x7be06a);
-                audio.sfx('heart');
+                s.sfx('heart');
               }
               m.cd = HEAL.cd;
               m.state = 'chase';
@@ -702,7 +701,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
                 const a = toHero + (i - (n - 1) / 2) * VOLLEY_SPREAD;
                 s.addProj(m.x + Math.cos(a) * 8, m.y - 3 + Math.sin(a) * 8, Math.cos(a) * sp, Math.sin(a) * sp, { frame: bolt?.frame ?? F.EnemyArrow, dmg: m.def.dmg, life: ((bolt?.reach ?? ARROW_REACH) / sp) * 1000, fromHero: false, poison: bolt ? m.def.poison : 0, spin: bolt ? 5 : 0 });
               }
-              audio.sfx(bolt ? 'fire' : 'shoot');
+              s.sfx(bolt ? 'fire' : 'shoot');
               m.cd = bolt ? 2300 : 1900;
               m.state = 'chase';
             }
@@ -784,7 +783,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
               // the flare bursts, and the wisp blinks away to somewhere else in sight of the hero
               const ring = s.add.circle(m.x, m.y - 3, WISP.r, 0xb8fff0, 0.3).setStrokeStyle(1, 0xffffff).setDepth(DEPTH.fx).setScale(0.3);
               s.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 240, onComplete: () => ring.destroy() });
-              audio.sfx('zap');
+              s.sfx('zap');
               if (dist < WISP.r + 3) s.hurtHero(m.def.dmg, m.x, m.y, { knock: 170 });
               const n = m.def.sparks ?? 0;
               for (let i = 0; i < n; i++) {
@@ -837,7 +836,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
             windup = true;
             if (m.t <= 0) {
               s.addProj(m.x, m.y - 2, Math.cos(toHero) * WEB_SPEED, Math.sin(toHero) * WEB_SPEED, { frame: F.Web, dmg: 1, life: (WEB_REACH / WEB_SPEED) * 1000, fromHero: false, web: true, spin: 6 });
-              audio.sfx('shoot');
+              s.sfx('shoot');
               m.cd = 2600;
               m.state = 'chase';
             }
