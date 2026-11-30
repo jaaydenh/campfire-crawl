@@ -6,7 +6,7 @@ import { scene } from '../game/scene';
 import { SLOT_KEYS } from '../input';
 import type { World } from '../game/world';
 import { fallenOf, livesAtRisk } from '../run';
-import { TILE, controlsOf } from '../types';
+import { TILE, UI_SCALE, VIEW_H, VIEW_W, controlsOf } from '../types';
 import { musicIcon, toggleMusic } from './sound';
 
 /** Name colour per hero look; its length is the number of looks on offer. */
@@ -42,6 +42,7 @@ export function initHud(root: HTMLElement): void {
       <div class="hud-pips" data-h="pips"></div>
     </div>
     <div class="hud-boss" data-h="boss" hidden><div class="boss-name" data-h="bossname"></div><div class="bossbar"><div class="bossfill" data-h="bossfill"></div></div><div class="boss-pips" data-h="bosspips"></div></div>
+    <div class="hud-tags" data-h="tags"></div>
     <div class="hud-prompt" data-h="prompt"></div>
     <div class="hud-slots">
       ${[0, 1, 2].map((i) => `<div class="slot"><div data-h="s${i}"></div><div class="cdmask" data-h="cd${i}"></div><span class="key" data-h="k${i}"></span></div>`).join('')}
@@ -80,9 +81,52 @@ function style(key: string, prop: string, value: string): void {
   (el.querySelector(`[data-h="${key}"]`) as HTMLElement).style.setProperty(prop, value);
 }
 
+/**
+ * Co-op: a name and a health bar over every other hero. One who is out of view gets theirs at the edge of the
+ * screen instead, with an arrow pointing the way to them.
+ */
+function tagFrame(): void {
+  const box = el.querySelector('[data-h="tags"]') as HTMLElement;
+  const others = scene.paused ? [] : scene.heroes.filter((h) => h !== scene.me);
+  while (box.children.length > others.length) box.lastChild!.remove();
+  while (box.children.length < others.length) {
+    const node = document.createElement('div');
+    node.innerHTML = '<svg class="tagarrow" viewBox="-8 -8 16 16"><path d="M-6,-6 L7,0 L-6,6 Z"/></svg><span class="tagname"></span><div class="taghp"><div></div></div>';
+    box.appendChild(node);
+  }
+  const cam = scene.cameras.main;
+  // where a tag may sit, in game pixels: inside the screen, and for one out of view, clear of the HUD in the corners
+  const edge = 14;
+  const box0 = { x0: 22, y0: 74, x1: VIEW_W - 22, y1: VIEW_H - 44 };
+  others.forEach((h, i) => {
+    const node = box.children[i] as HTMLElement;
+    const rh = scene.rh(h);
+    const p = profileOf(rh);
+    const sx = h.x - cam.scrollX;
+    const sy = h.y - cam.scrollY - (h.dead ? 27 : 17); // above their head, or above the life token over one who is down
+    const away = sx < edge || sx > VIEW_W - edge || sy < edge || sy > VIEW_H - edge;
+    const x = away ? Math.max(box0.x0, Math.min(box0.x1, sx)) : sx;
+    const y = away ? Math.max(box0.y0, Math.min(box0.y1, sy)) : sy;
+    const cls = `tag${away ? ' away' : ''}${h.dead ? ' down' : ''}`;
+    if (node.className !== cls) node.className = cls;
+    node.style.transform = `translate(${Math.round(x * UI_SCALE)}px, ${Math.round(y * UI_SCALE)}px) translate(-50%, -50%)`;
+    if (away) (node.children[0] as HTMLElement).style.transform = `rotate(${Math.atan2(sy - y, sx - x).toFixed(2)}rad)`;
+    const name = node.children[1] as HTMLElement;
+    const label = h.dead ? `${p.name} is down` : p.name;
+    if (name.textContent !== label) {
+      name.textContent = label;
+      name.style.color = HERO_COLORS[p.color];
+    }
+    const fill = `${Math.max(0, Math.min(100, (rh.hp / h.stats.maxHp) * 100)).toFixed(0)}%`;
+    const bar = node.children[2].firstChild as HTMLElement;
+    if (bar.style.width !== fill) bar.style.width = fill;
+  });
+}
+
 /** Called once per rendered frame. Only touches the DOM when a value changed. */
 export function hudFrame(): void {
   if (el.hidden || !G.save?.run || !scene.loaded) return;
+  tagFrame();
   const r = run();
   const rh = activeHero();
   const p = profileOf(rh);
@@ -131,7 +175,8 @@ export function hudFrame(): void {
   }
 
   if (h) {
-    const ht = scene.world.idx(Math.floor(h.x / TILE), Math.floor(h.y / TILE));
+    // the minimap is drawn again when anyone on it changes tile
+    const ht = scene.heroes.reduce((key, o) => key * 31 + scene.world.idx(Math.floor(o.x / TILE), Math.floor(o.y / TILE)), 7) % 1e9;
     if (scene.fogVersion !== lastFog || ht !== lastHeroTile) {
       lastFog = scene.fogVersion;
       lastHeroTile = ht;
@@ -181,6 +226,12 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: World, x0: number, y0:
   }
   ctx.fillStyle = '#6dff8a';
   for (const f of fallenOf(run())) ctx.fillRect((Math.floor(f.x / TILE) - x0) * scale, (Math.floor(f.y / TILE) - y0) * scale, scale, scale);
+  // the rest of the party, each in their own colour; then this screen's hero in white, on top
+  for (const o of scene.heroes) {
+    if (o === scene.me || o.dead) continue;
+    ctx.fillStyle = HERO_COLORS[profileOf(scene.rh(o)).color];
+    ctx.fillRect((Math.floor(o.x / TILE) - x0) * scale - 1, (Math.floor(o.y / TILE) - y0) * scale - 1, scale + 2, scale + 2);
+  }
   ctx.fillStyle = '#ffffff';
   ctx.fillRect((hx - x0) * scale - (scale > 1 ? 1 : 0), (hy - y0) * scale - (scale > 1 ? 1 : 0), scale + (scale > 1 ? 2 : 0), scale + (scale > 1 ? 2 : 0));
 }

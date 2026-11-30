@@ -254,6 +254,10 @@ let selMode: HubMode = 'turns';
 
 export function hubScreen(): void {
   const s = G.save!;
+  // A guest waiting in a host's room sees the host's camp, but only to set up the one hero they will play.
+  const mine = app.guestHero();
+  const guest = mine >= 0;
+  if (guest) selHero = mine;
   audio.music('hub');
   audio.ambience(null); // the fire is on the title screen
   party = party.filter((i) => i < s.heroes.length);
@@ -275,10 +279,10 @@ export function hubScreen(): void {
   const heroCards = s.heroes
     .map((h, i) => {
       const order = party.indexOf(i);
-      return `<div class="herocard ${i === selHero ? 'sel' : ''}" data-act="sel" data-i="${i}">
+      return `<div class="herocard ${i === selHero ? 'sel' : ''}" ${guest ? '' : `data-act="sel" data-i="${i}"`}>
         ${heroIco(h.color)}
         <div class="grow"><b style="color:${HERO_COLORS[h.color]}">${esc(h.name)}</b><br><span class="nobr"><span class="gold">${ico(IC.Renown, 'sm')}${h.renown}</span> <span class="prow">${ico(IC.Prowess, 'sm')}${prowess(h)}</span></span></div>
-        ${s.run ? '' : `<button class="btn tiny ${order >= 0 ? '' : 'ghost'}" data-act="party" data-i="${i}">${order >= 0 ? `Player ${order + 1}` : 'Sitting out'}</button>`}
+        ${guest ? (i === mine ? '<span class="good small">yours</span>' : '') : s.run ? '' : `<button class="btn tiny ${order >= 0 ? '' : 'ghost'}" data-act="party" data-i="${i}">${order >= 0 ? `Player ${order + 1}` : 'Sitting out'}</button>`}
       </div>`;
     })
     .join('');
@@ -287,7 +291,7 @@ export function hubScreen(): void {
     ? `<div class="panel inset"><input id="heroname" maxlength="10" placeholder="Hero name" autocomplete="off">
         <div class="row">${HERO_COLORS.map((_, c) => `<button class="colorpick" data-act="create" data-c="${c}">${heroIco(c)}</button>`).join('')}</div>
         <p class="muted small">Type a name, then pick a colour.</p></div>`
-    : s.heroes.length < MAX_HEROES
+    : s.heroes.length < MAX_HEROES && !guest
       ? `<button class="btn ghost wide" data-act="add">+ Add a hero</button>`
       : '';
 
@@ -330,7 +334,7 @@ export function hubScreen(): void {
       <div class="picker">${offers}</div>
       <p class="muted small">${ico(ITEMS[STARTER_WEAPON].icon, 'sm')}Every hero also sets out with a ${esc(ITEMS[STARTER_WEAPON].name)}, free. Prowess is full again every run. It grows by one for each first: a map's halfway campfire, a clear on each tier, and a clear without falling.</p>
       <div id="desc" class="desc"></div>
-      ${s.run ? '' : `<button class="btn ghost tiny danger" data-act="retire">Retire this hero</button>`}`;
+      ${s.run || guest ? '' : `<button class="btn ghost tiny danger" data-act="retire">Retire this hero</button>`}`;
   }
 
   const k = s.knowledge;
@@ -344,7 +348,12 @@ export function hubScreen(): void {
   }).join('');
 
   let runBox: string;
-  if (s.run) {
+  if (guest) {
+    runBox = `<div class="panel inset"><b class="good">In the host's room</b>
+      <p class="muted small">This is the host's camp. Set up ${esc(p.name)}: ${s.run ? 'a run is already under way, so the starter kit is fixed, but upgrades and controls are yours to change' : 'the starter kit, pinned items, upgrades and controls are yours to choose'}. What you choose is kept in the host's save.</p>
+      <p class="muted small">The run begins when the host starts it.</p>
+      <button class="btn ghost" data-act="leave">Leave the room</button></div>`;
+  } else if (s.run) {
     const r = s.run;
     const def = getMap(r.mapId, r.tier);
     runBox = `<div class="panel inset"><b class="good">Run in progress</b><p class="muted small">${esc(def.name)} · ${tierDef(r.tier).name} · ${esc(def.sectionNames[r.checkpoint])} · ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left${riskNote(livesAtRisk(r), ' (', ')')} · ${isCoop(r) ? 'co-op' : `next up: ${esc(s.heroes[r.heroes[r.active].profile].name)}`}</p>
@@ -392,15 +401,16 @@ export function hubScreen(): void {
   show(
     'hub',
     `<div class="screen hub">
-      <div class="hubhead"><h2>The Camp</h2><span class="muted">Save ${G.slot + 1}</span><span class="grow"></span>
-        <button class="btn ghost tiny" data-act="bestiary">Bestiary (${s.bestiary.length})</button><button class="btn ghost tiny" data-act="title">Save &amp; exit to title</button>${musicToggle()}</div>
+      <div class="hubhead"><h2>The Camp</h2><span class="muted">${guest ? "The host's save" : `Save ${G.slot + 1}`}</span><span class="grow"></span>
+        <button class="btn ghost tiny" data-act="bestiary">Bestiary (${s.bestiary.length})</button>${guest ? '' : '<button class="btn ghost tiny" data-act="title">Save &amp; exit to title</button>'}${musicToggle()}</div>
       <div class="hubcols">
         <div class="panel col heroes"><h3>Heroes</h3>${heroCards}${addForm}</div>
         <div class="panel col detail">${detail}</div>
-        <div class="panel col maps"><h3>Maps</h3><div class="maplist">${maps}</div>${runBox}</div>
+        <div class="panel col maps">${guest ? '' : `<h3>Maps</h3><div class="maplist">${maps}</div>`}${runBox}</div>
       </div>
     </div>`,
     {
+      leave: () => app.leaveGame(),
       sel: (el) => {
         selHero = Number(el.dataset.i);
         hubScreen();
@@ -472,13 +482,13 @@ export function hubScreen(): void {
       },
       start: () => {
         const go = () => app.startRun([...party], HUB_MAP, selTier, selMode === 'turns' ? 'turns' : 'coop');
-        if (selMode === 'online') return app.hostLobby(go, false);
+        if (selMode === 'online') return app.hostLobby(go, false, party[1]);
         closeScreen();
         go();
       },
       resume: () => {
         // a co-op run is offered to a second browser again; the host can also carry on without one
-        if (isCoop(s.run!)) return app.hostLobby(app.resumeRun, true);
+        if (isCoop(s.run!)) return app.hostLobby(app.resumeRun, true, s.run!.heroes[1]?.profile ?? -1);
         closeScreen();
         app.resumeRun();
       },
@@ -566,6 +576,7 @@ function upgradesScreen(): void {
     {
       back: hubScreen,
       hero: (el) => {
+        if (app.guestHero() >= 0) return; // a guest sets up their own hero only
         selHero = Number(el.dataset.i);
         upgradesScreen();
       },

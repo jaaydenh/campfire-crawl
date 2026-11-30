@@ -5,18 +5,24 @@ import { getMap } from './data/maps';
 import { BOSS_LINES } from './data/monsters';
 import { tierDef } from './data/tiers';
 import { scene } from './game/scene';
-import { advanceTurn, attemptLost, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk } from './run';
+import { advanceTurn, attemptLost, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, trimKit } from './run';
 import * as sync from './net/sync';
 import { hostRoom, joinRoom, newCode, type Opening, type Transport } from './net/transport';
 import { loadSlot, newSave, writeSlot } from './save';
-import type { RunMode, SaveFile } from './types';
+import type { HeroProfile, RunMode, SaveFile } from './types';
 import type { MapDef } from './world/mapdef';
 import type { RunSummary } from './run';
 import { showHud } from './ui/hud';
 import * as ui from './ui/ui';
 
 export function saveNow(): void {
-  if (!G.save || G.role === 'guest') return; // a guest plays in the host's save: nothing of it is stored here
+  if (!G.save) return;
+  if (G.role === 'guest') {
+    // A guest plays in the host's save: nothing of it is stored here. At the camp, what the guest chose for
+    // their own hero goes to the host, who keeps it.
+    if (!scene.loaded && S.guestHero >= 0) send({ t: 'profile', idx: S.guestHero, p: G.save.heroes[S.guestHero] });
+    return;
+  }
   if (G.save.run && scene?.loaded) scene.syncRun();
   if (!writeSlot(G.slot, G.save)) ui.toast('Could not save: this browser is not storing data (private window or storage full).', 'bad');
 }
@@ -179,6 +185,8 @@ type ScreenMsg =
 type FlowMsg =
   | { t: 'hello'; v: number }
   | { t: 'refuse'; why: string }
+  | { t: 'setup'; save: SaveFile; hero: number }
+  | { t: 'profile'; idx: number; p: HeroProfile }
   | { t: 'start'; save: SaveFile; seat: number }
   | ScreenMsg
   | { t: 'ready' }
@@ -196,6 +204,8 @@ const S = {
   screen: null as ScreenMsg | null,
   /** Host: redraws the waiting room, while it is up. */
   lobby: null as (() => void) | null,
+  /** Which of the save's heroes the guest plays, or -1. At the camp the guest sets this hero up themselves. */
+  guestHero: -1,
 };
 
 const send = (m: FlowMsg | sync.SyncMsg): void => S.link?.send(m);
@@ -227,11 +237,18 @@ export function netPause(on: boolean): void {
 
 // ---- host
 
-/** Opens a room for a co-op run and shows its code. `go` starts or resumes the run when the host says so. */
-export function hostLobby(go: () => void, resume: boolean): void {
+/** The hero of the save a guest is setting up at the camp, or -1 when this browser is not a guest there. */
+export const guestHero = (): number => (G.role === 'guest' ? S.guestHero : -1);
+
+/**
+ * Opens a room for a co-op run and shows its code. `go` starts or resumes the run when the host says so.
+ * `guestHero` is the hero of the save the guest will play: while the room waits, the guest sets that hero up.
+ */
+export function hostLobby(go: () => void, resume: boolean, guestHero: number): void {
   endSession('');
   G.role = 'host';
   G.seat = 0;
+  S.guestHero = guestHero;
   S.code = newCode();
   let open = false;
   let note = '';
@@ -270,8 +287,10 @@ export function hostLobby(go: () => void, resume: boolean): void {
         S.link = t;
         t.onClose = () => guestLeft(t);
         t.send({ t: 'hello', v: NET_VERSION });
-        if (lobby()) draw();
-        else welcomeLate();
+        if (lobby()) {
+          draw();
+          t.send({ t: 'setup', save: G.save!, hero: S.guestHero });
+        } else welcomeLate();
       };
     },
     error: (msg) => {
@@ -330,12 +349,31 @@ function hostMessage(m: FlowMsg | sync.SyncMsg): void {
     if (S.screen?.s !== 'ready') return;
     if (!S.ready[0]) ui.toast(`${partnerName()} is ready.`, 'info');
     else if (!tryBegin()) ui.closeScreen();
-  } else if (f.t === 'act') {
+  } else if (f.t === 'profile') takeProfile(f.idx, f.p);
+  else if (f.t === 'act') {
     if (ui.applyAct(f.act, scene.loaded && !scene.paused)) ui.runChanged();
   } else if (f.t === 'pause') {
     if (f.on) ui.remotePause(f.by);
     else ui.remoteResume();
   }
+}
+
+/**
+ * Host: the guest has changed their own hero at the camp: a starter kit, a pin, an upgrade, their controls.
+ * The guest's browser applied the camp's rules; the host checks only what would be worth cheating over, that
+ * renown did not grow and no upgrade or feat appeared from nowhere, and lets its own rules trim the kit.
+ */
+function takeProfile(idx: number, p: HeroProfile): void {
+  const s = G.save;
+  const old = s?.heroes[idx];
+  if (!s || !old || idx !== S.guestHero || scene.loaded) return;
+  const spent = old.renown - p.renown;
+  const fewer = Object.keys(old.upgrades).some((id) => (p.upgrades[id] ?? 0) < old.upgrades[id]);
+  const feats = JSON.stringify(p.feats ?? []) === JSON.stringify(old.feats ?? []);
+  if (spent < 0 || fewer || !feats || p.name !== old.name || p.color !== old.color) return void send({ t: 'setup', save: s, hero: idx }); // put the guest back in step
+  s.heroes[idx] = p;
+  trimKit(s, idx);
+  saveNow();
 }
 
 /** Ends co-op across two browsers on this side, telling the other why. Safe to call when there is none. */
@@ -349,6 +387,7 @@ function endSession(why: string): void {
   S.room = null;
   S.screen = null;
   S.lobby = null;
+  S.guestHero = -1;
   if (scene) sync.stopHost();
   G.role = 'solo';
 }
@@ -384,7 +423,15 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
   if (sync.receive(m)) return;
   const f = m as FlowMsg;
   if (f.t === 'hello') joined();
-  else if (f.t === 'refuse') {
+  else if (f.t === 'setup') {
+    // the host is still in the waiting room: this player sets up their own hero at the host's camp meanwhile
+    G.role = 'guest';
+    G.seat = GUEST_SEAT;
+    G.slot = -1;
+    G.save = { ...f.save, settings: G.save?.settings ?? newSave().settings };
+    S.guestHero = f.hero;
+    ui.hubScreen();
+  } else if (f.t === 'refuse') {
     const link = S.link;
     S.link = null;
     link?.close();
@@ -433,6 +480,7 @@ function leaveWorld(): void {
   showHud(false);
   G.save = null;
   G.role = 'solo';
+  S.guestHero = -1;
 }
 
 function hostGone(why: string): void {
