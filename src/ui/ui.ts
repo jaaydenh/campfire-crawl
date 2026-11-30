@@ -96,7 +96,7 @@ function onKey(e: KeyboardEvent): void {
     }
     return;
   }
-  if (!scene?.loaded || scene.paused || !scene.hero || scene.hero.dead) return;
+  if (!scene?.loaded || scene.paused || !scene.me || scene.me.dead) return;
   if (e.code === 'Tab' || e.code === 'KeyI') inventoryScreen();
   else if (e.code === 'KeyM') mapScreen();
   else if (e.code === 'Escape') pauseScreen();
@@ -669,9 +669,9 @@ export function inventoryScreen(): void {
       drop: () => {
         if (!sel) return;
         const item = getAt(sel);
-        if (item && scene.hero) {
+        if (item && scene.me) {
           setAt(sel, null);
-          scene.dropGround(item, scene.hero.x, scene.hero.y + 6);
+          scene.dropGround(item, scene.me.x, scene.me.y + 6);
         }
         sel = null;
         inventoryScreen();
@@ -690,7 +690,7 @@ export function mapScreen(): void {
     <p class="muted small">Orange: campfires · Yellow: unopened chests · Red: closed doors and gates · Cyan: shrines · Pink: pedestals · Green: a fallen hero to rescue</p>
     <button class="btn" data-act="close" data-default>Close</button></div></div>`, { close: closeScreen });
   const ctx = (modal.querySelector('#bigmap') as HTMLCanvasElement).getContext('2d')!;
-  const h = scene.hero!;
+  const h = scene.me!;
   drawMap(ctx, scene.world, 0, 0, scene.world.w, scene.world.h, 2, Math.floor(h.x / 16), Math.floor(h.y / 16));
 }
 

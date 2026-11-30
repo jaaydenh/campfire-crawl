@@ -208,16 +208,16 @@ let w = new World(def, run, save);
 const gate = (p: string) => w.objs.filter((o) => o.def.type === 'gate' && o.def.puzzle === p);
 assert.ok(gate('log').every((g) => !g.open) && w.solid(78, 28), 'log gate starts shut');
 const plate = w.ofPuzzle('log', 'plate')[0];
-w.updatePlates(plate.x, plate.y);
+w.updatePlates([{ x: plate.x, y: plate.y }]);
 w.syncGates();
 assert.ok(gate('log')[0].open, 'standing on the plate opens the gate');
-w.updatePlates(0, 0);
+w.updatePlates([{ x: 0, y: 0 }]);
 w.syncGates();
 assert.ok(!gate('log')[0].open, 'stepping off shuts it');
 const block = w.ofPuzzle('log', 'block')[0];
 block.x = plate.x;
 block.y = plate.y;
-assert.deepEqual(w.updatePlates(0, 0), ['log'], 'block on the plate solves it');
+assert.deepEqual(w.updatePlates([{ x: 0, y: 0 }]), ['log'], 'block on the plate solves it');
 setFlag(run, 'pz:log');
 w.syncGates();
 assert.ok(gate('log')[0].open && !w.solid(78, 28));
@@ -248,6 +248,37 @@ w.computeVisible(10, 50, 7);
 assert.ok(w.visible[w.idx(12, 50)] && !w.visible[w.idx(40, 50)]);
 w.computeFlow(10, 50);
 assert.ok(w.flow[w.idx(14, 50)] === 4);
+// two heroes in one world: each has a sight and a flow field of their own, and either can hold a plate down
+{
+  const n = w.w * w.h;
+  const seeA = new Uint8Array(n);
+  const seeB = new Uint8Array(n);
+  w.computeVisible(10, 50, 7, seeA);
+  w.computeVisible(40, 50, 7, seeB);
+  assert.ok(seeA[w.idx(12, 50)] && !seeA[w.idx(40, 50)], 'the first hero sees their own surroundings');
+  assert.ok(seeB[w.idx(40, 50)] && !seeB[w.idx(12, 50)], 'the second hero sees theirs, and not the first hero\'s');
+  assert.ok(w.visible[w.idx(12, 50)] && !w.visible[w.idx(40, 50)], 'and neither wrote into the world\'s own grid');
+  const flowA = new Int16Array(n).fill(999);
+  const flowB = new Int16Array(n).fill(999);
+  w.computeFlow(10, 50, flowA);
+  w.computeFlow(14, 50, flowB);
+  assert.deepEqual([flowA[w.idx(14, 50)], flowB[w.idx(14, 50)], flowB[w.idx(10, 50)]], [4, 0, 4], 'each flow field counts steps to its own hero');
+  assert.equal(w.flow[w.idx(14, 50)], 4, 'and the world\'s own field is left alone');
+
+  const w3 = new World(def, createRun(save, [0, 1], 'map1'), save);
+  const p3 = w3.ofPuzzle('log', 'plate')[0];
+  const g3 = w3.objs.find((o) => o.def.type === 'gate' && o.def.puzzle === 'log')!;
+  w3.updatePlates([{ x: 0, y: 0 }, { x: p3.x, y: p3.y }]);
+  w3.syncGates();
+  assert.ok(g3.open, 'the second hero on the plate holds the gate open for the first');
+  w3.updatePlates([{ x: g3.x, y: g3.y }, { x: 0, y: 0 }]);
+  w3.syncGates((o) => !(o.x === g3.x && o.y === g3.y));
+  assert.ok(g3.open, 'it does not drop on a hero standing in it when the other steps off');
+  w3.updatePlates([{ x: 0, y: 0 }, { x: 0, y: 0 }]);
+  w3.syncGates();
+  assert.ok(!g3.open, 'and shuts once both are clear');
+  assert.deepEqual(w3.updatePlates([{ x: p3.x, y: p3.y }, { x: p3.x, y: p3.y }]), [], 'two heroes on a plate do not solve what needs a block');
+}
 assert.ok(w.los(10, 50, 14, 50) && !w.los(10, 50, 10, 40));
 
 // arrows: a new bow holds 120, piles refill it up to the cap, and only a hero with a bow can use them
@@ -701,16 +732,16 @@ assert.equal(tierDef(9).tier, 1);
   const stone = w2.objs.find((o) => o.def.type === 'block' && o.def.puzzle === 'slab')!;
   assert.equal(slab.open, false);
   assert.ok(w2.solid(slab.x, slab.y));
-  w2.updatePlates(plate.x, plate.y);
+  w2.updatePlates([{ x: plate.x, y: plate.y }]);
   w2.syncGates();
   assert.ok(slab.open && w2.walkable(slab.x, slab.y), 'standing on the plate slides the slab away');
-  w2.updatePlates(plate.x, plate.y - 1);
+  w2.updatePlates([{ x: plate.x, y: plate.y - 1 }]);
   w2.syncGates();
   assert.equal(slab.open, false, 'and stepping off lets it close');
   // the stone can be walked to the plate: east along row 61, then north up column 28
   for (const [x, y] of [[27, 61], [28, 61], [28, 60], [28, 59], [28, 58], [25, 61], [28, 62]]) assert.ok(w2.walkable(x, y) || (x === stone.x && y === stone.y), `${x},${y} is open ground`);
   [stone.x, stone.y] = [plate.x, plate.y];
-  assert.deepEqual(w2.updatePlates(-1, -1), ['slab'], 'the stone on the plate solves it for the run');
+  assert.deepEqual(w2.updatePlates([]), ['slab'], 'the stone on the plate solves it for the run');
   // the far lever stands behind two pits; the room it opens holds a prize pedestal
   const lever = w2.objs.find((o) => o.def.type === 'lever' && o.def.puzzle === 'farlever')!;
   assert.ok(w2.pit(lever.x, lever.y - 1) && w2.pit(lever.x, lever.y - 2) && w2.walkable(lever.x, lever.y - 3));

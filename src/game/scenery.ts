@@ -177,7 +177,7 @@ export class Scenery {
   update(dt: number): void {
     const s = this.scene;
     const w = this.world;
-    const h = s.hero;
+    const h = s.me;
     if (!w) return;
 
     // shadows follow their owners, and stay on the ground when the owner leaves it

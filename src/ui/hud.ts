@@ -82,8 +82,8 @@ export function hudFrame(): void {
   const r = run();
   const rh = activeHero();
   const p = profileOf(rh);
-  const st = scene.stats;
-  const h = scene.hero;
+  const h = scene.me;
+  const st = h?.stats;
   set('name', `<span style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</span>`);
   if (st) {
     const bonus = Math.ceil(rh.bonusHp ?? 0);
@@ -112,7 +112,7 @@ export function hudFrame(): void {
   set('music', musicIcon());
   set('s3', rh.passive ? itemIco(rh.passive.id) : '<span class="none">-</span>');
 
-  let prompt = scene.prompt ? `<kbd>E</kbd> ${esc(scene.prompt)}` : '';
+  let prompt = h?.prompt ? `<kbd>E</kbd> ${esc(h.prompt)}` : '';
   for (const [, secs] of Object.entries(scene.world.timers)) if (secs > 0) prompt = `Gate closes in ${secs.toFixed(1)}s`;
   set('prompt', scene.paused ? '' : prompt);
 
