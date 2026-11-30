@@ -6,10 +6,10 @@ import type { SfxName } from '../audio/manifest';
 import { G, profileOf, run } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
-import { TIERS, tierDef, tierOnMap, type TierDef } from '../data/tiers';
+import { TIERS, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
-import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, discoverItem, fillMissingCharges, giveItem, knowledgeOf, outfit, hasFlag, heroStats, packBits, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
-import { TILE, VIEW_H, VIEW_W, controlsOf, type GroundItem, type ItemStack, type RunHero } from '../types';
+import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, heroStats, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
+import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj } from './ents';
@@ -26,6 +26,11 @@ const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
+const CAMP_REACH = 22; // how close (px) a hero must come to a campfire to reach it
+const CAMP_GATHER = 44; // co-op: how close the rest of the party must be for the camp to open
+const REVIVE_SAFE = 2000; // co-op: ms of safety for a hero who has just been helped up
+/** Places to stand around a point, nearest first: for setting heroes down beside a campfire or beside each other. */
+const SPOTS = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [14, 14], [-14, 14], [14, -14], [-14, -14], [28, 0], [-28, 0], [0, 28], [0, -28]];
 const tx = (px: number) => Math.floor(px / TILE);
 const center = (t: number) => t * TILE + TILE / 2;
 
@@ -118,14 +123,6 @@ function aimReach(id: string): Reach | null {
   return null;
 }
 
-/**
- * Debug: `?hero2` in the address puts a second hero of the run into the world beside the one whose turn it is, played on
- * the arrow keys (see `readSecondInput`). It needs a run with at least two heroes. It is for trying two heroes in one
- * world before the co-op rules exist: the second hero has no HUD, cannot be rescued, and is set back on their feet for
- * their own next turn if they go down.
- */
-const DEBUG_HERO2 = new URLSearchParams(location.search).has('hero2');
-
 export let scene: GameScene;
 
 export class GameScene extends Phaser.Scene {
@@ -134,10 +131,14 @@ export class GameScene extends Phaser.Scene {
   loaded = false;
   paused = true;
   clock = 0;
-  /** Every hero in the world. Hot-seat play has one: the hero whose turn it is. */
+  /** Every hero in the world. Hot-seat play has one: the hero whose turn it is. Co-op has the whole party. */
   heroes: Hero[] = [];
-  /** The hero this screen follows: camera, fog, HUD, aim mark and music. */
+  /** This screen's hero: HUD, aim mark, and the controls of this keyboard and mouse. */
   me: Hero | null = null;
+  /** The hero the camera, fog, light and music follow: `me`, or while they are down, a partner who is still standing. */
+  eye: Hero | null = null;
+  /** A menu is open over a world that has not paused (co-op): this screen's hero stands still until it closes. */
+  holdInput = false;
   mons: Mon[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
@@ -171,8 +172,13 @@ export class GameScene extends Phaser.Scene {
   private objSpr = new Map<Obj, Img>();
   private itemSpr = new Map<Obj, Img>();
   private groundSpr = new Map<GroundItem, Img>();
-  /** The fallen hero waiting for rescue: the body, and the life token that floats over it. */
-  private fallenSpr: { body: Img; token: Img } | null = null;
+  /**
+   * By hero: what marks one waiting where they fell. A body, for a hero who is not in the world (turns), and
+   * the life token that floats over them while their life can still be won back.
+   */
+  private fallenSpr = new Map<number, { body: Img | null; token: Img | null }>();
+  /** Co-op: when the party was last told who the fire is waiting for. */
+  private waitTold = -1e9;
   private leverDebounce = new Map<Obj, number>();
   /** Cuts a marked tree has taken this turn, and when it can next be cut: one swing is one cut. */
   private cuts = new WeakMap<Obj, number>();
@@ -208,7 +214,7 @@ export class GameScene extends Phaser.Scene {
     const r = run();
     fillMissingCharges(r);
     this.def = getMap(r.mapId, r.tier);
-    this.tier = tierOnMap(tierDef(r.tier), this.def.scale);
+    this.tier = tierForParty(tierOnMap(tierDef(r.tier), this.def.scale), isCoop(r) ? r.heroes.length : 1);
     this.world = new World(this.def, r, G.save!);
     const { w, h } = this.world;
     const data: number[][] = [];
@@ -268,7 +274,7 @@ export class GameScene extends Phaser.Scene {
       h.lantern?.destroy();
     }
     this.heroes = [];
-    this.me = null;
+    this.me = this.eye = null;
     for (const m of this.mons) {
       m.spr.destroy();
       m.mark?.destroy();
@@ -299,9 +305,13 @@ export class GameScene extends Phaser.Scene {
     this.attemptKills = [];
   }
 
-  /** Puts the active hero at the last checkpoint and resets everything that resets between turns. */
+  /**
+   * Starts a turn, or in co-op an attempt: resets everything that resets between them, and sets the heroes down at
+   * the last checkpoint. In turns that is the hero whose turn it is; in co-op, the whole party, side by side.
+   */
   beginTurn(): void {
     const r = run();
+    const coop = isCoop(r);
     this.clearActors();
     this.attemptKills = [];
     this.world.bossLocked = false;
@@ -313,24 +323,51 @@ export class GameScene extends Phaser.Scene {
       this.refreshObjSprite(o);
     }
     this.applyGateChanges(this.world.syncGates());
+    if (coop) coopRegroup(G.save!, r);
     const cp = this.def.checkpoints[r.checkpoint];
     const me = (this.me = this.addHero(r.active, center(cp.x), center(cp.y)));
-    this.world.visible = me.visible; // what the screen shows is what its hero sees
-    const other = (r.active + 1) % r.heroes.length;
-    if (DEBUG_HERO2 && other !== r.active && r.fallen?.hero !== other) {
-      const spot = [[14, 0], [-14, 0], [0, 14], [0, -14]].find(([ox, oy]) => !this.hits(me.x + ox, me.y + oy, HERO_R, false)) ?? [0, 0];
-      this.addHero(other, me.x + spot[0], me.y + spot[1]).keys = true;
+    if (coop) {
+      // Until each player has their own browser, the rest of the party shares this keyboard (see `readSecondInput`).
+      for (let i = 0; i < r.heroes.length; i++) {
+        if (i === r.active) continue;
+        const spot = this.spotNear(me.x, me.y);
+        this.addHero(i, spot.x, spot.y).keys = true;
+      }
     }
     spawnMonsters(this);
     this.placeFallen();
-    this.updateVision(true);
-    const cam = this.cameras.main;
-    cam.stopFollow();
-    cam.centerOn(me.x, me.y);
-    cam.startFollow(me.spr, true, 0.18, 0.18);
+    this.eye = null;
+    this.watch();
+    this.cameras.main.centerOn(me.x, me.y);
+    this.waitTold = -1e9;
+    this.holdInput = false;
     this.ending = false;
     this.paused = false;
     input.reset();
+  }
+
+  /** Points the camera and the fog at this screen's hero, or while they are down, at a partner who is still standing. */
+  private watch(): void {
+    const me = this.me;
+    if (!me) return;
+    const want = me.dead ? (this.heroes.find((h) => !h.dead) ?? me) : me;
+    if (want === this.eye) return;
+    this.eye = want;
+    this.world.visible = want.visible; // what the screen shows is what that hero sees
+    this.cameras.main.startFollow(want.spr, true, 0.18, 0.18);
+    this.updateVision(true);
+    this.indoors = this.world.indoor(tx(want.x), tx(want.y));
+    audio.music(this.world.bossLocked ? 'boss' : this.def.music[this.indoors ? 'indoor' : 'outdoor']);
+  }
+
+  /** A free place to stand at or beside (x, y), clear of the other heroes. `ok` can rule places out. */
+  private spotNear(x: number, y: number, ok: (x: number, y: number) => boolean = () => true): { x: number; y: number } {
+    for (const [ox, oy] of SPOTS) {
+      const px = x + ox;
+      const py = y + oy;
+      if (!this.hits(px, py, HERO_R, false) && ok(px, py) && !this.heroes.some((h) => Math.hypot(h.x - px, h.y - py) < 10)) return { x: px, y: py };
+    }
+    return { x, y };
   }
 
   /** Puts one of the run's heroes into the world at (x, y). */
@@ -362,9 +399,9 @@ export class GameScene extends Phaser.Scene {
     return this.heroes.some((h) => !h.dead && tx(h.x) === txx && tx(h.y) === tyy);
   }
 
-  /** True when a hero is within r pixels of a point. */
+  /** True when a standing hero is within r pixels of a point. */
   private heroNear(x: number, y: number, r: number): boolean {
-    return this.heroes.some((h) => Math.hypot(h.x - x, h.y - y) < r);
+    return this.heroes.some((h) => !h.dead && Math.hypot(h.x - x, h.y - y) < r);
   }
 
   /** The tiles the living heroes stand on. */
@@ -375,6 +412,7 @@ export class GameScene extends Phaser.Scene {
   /** One frame of a hero's controls. */
   private readInput(h: Hero): HeroInput {
     if (h.keys) return readSecondInput(h.x, h.y);
+    if (this.holdInput) return idleInput(h.input.cx, h.input.cy);
     const cam = this.cameras.main;
     return readHeroInput(controlsOf(profileOf(this.rh(h))), cam.scrollX, cam.scrollY, this.heroes.some((o) => o.keys) ? 'wasd' : 'both');
   }
@@ -576,7 +614,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.updateLantern(h, dt);
     for (const o of this.world.objs) {
-      if (o.def.type === 'campfire' && o.def.index === run().checkpoint + 1 && Math.hypot(center(o.x) - h.x, center(o.y) - h.y) < 22) {
+      if (o.def.type === 'campfire' && o.def.index === run().checkpoint + 1 && Math.hypot(center(o.x) - h.x, center(o.y) - h.y) < CAMP_REACH) {
         this.reachCheckpoint(o);
         break;
       }
@@ -586,38 +624,87 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ rescue
 
-  /** Shows the hero whose life is waiting to be saved, lying where they fell. */
+  /**
+   * Marks every hero waiting where they fell. In turns that hero is not in the world, so a body is laid there;
+   * in co-op the hero's own sprite lies where it went down. A life token floats over each whose life can be won back.
+   */
   private placeFallen(): void {
-    const f = run().fallen;
-    if (!f) return;
-    const color = G.save!.heroes[run().heroes[f.hero].profile].color;
-    const body = this.add.image(f.x, f.y, `hero${color}`, 0).setOrigin(0.5, 0.7).setAngle(90).setAlpha(0.6).setDepth(DEPTH.floor + 3);
-    // above the fog, so it can be seen from across ground the party has already explored
-    const token = this.add.image(f.x, f.y - 14, 'icons', IC.LifeUI).setDepth(DEPTH.top);
-    this.fallenSpr = { body, token };
+    const r = run();
+    for (const f of fallenOf(r)) {
+      if (this.fallenSpr.has(f.hero)) continue;
+      const color = G.save!.heroes[r.heroes[f.hero].profile].color;
+      const body = isCoop(r) ? null : this.add.image(f.x, f.y, `hero${color}`, 0).setOrigin(0.5, 0.7).setAngle(90).setAlpha(0.6).setDepth(DEPTH.floor + 3);
+      // above the fog, so it can be seen from across ground the party has already explored
+      const token = f.life === false ? null : this.add.image(f.x, f.y - 14, 'icons', IC.LifeUI).setDepth(DEPTH.top);
+      this.fallenSpr.set(f.hero, { body, token });
+    }
   }
 
-  private clearFallen(): void {
-    this.fallenSpr?.body.destroy();
-    this.fallenSpr?.token.destroy();
-    this.fallenSpr = null;
+  /** Takes away the marks over one fallen hero, or with no hero named, over all of them. */
+  private clearFallen(hero?: number): void {
+    for (const [idx, spr] of this.fallenSpr) {
+      if (hero !== undefined && idx !== hero) continue;
+      spr.body?.destroy();
+      spr.token?.destroy();
+      this.fallenSpr.delete(idx);
+    }
   }
 
-  /** Bobs the life token over a fallen hero, and saves them when the hero in play reaches the spot. */
+  /** Bobs the life token over each fallen hero, and saves the one this hero has reached. */
   private updateFallen(h: Hero): void {
     const r = run();
-    const f = r.fallen;
-    if (!f || !this.fallenSpr || this.ending) return;
-    this.fallenSpr.token.setY(f.y - 14 + Math.round(Math.sin(this.clock / 260) * 2));
-    if (Math.hypot(f.x - h.x, f.y - h.y) > RESCUE_REACH) return;
+    if (this.ending) return;
+    for (const f of fallenOf(r)) {
+      this.fallenSpr.get(f.hero)?.token?.setY(f.y - 14 + Math.round(Math.sin(this.clock / 260) * 2));
+      if (Math.hypot(f.x - h.x, f.y - h.y) > RESCUE_REACH) continue;
+      if (isCoop(r)) this.helpUp(f, h);
+      else this.rescue();
+      return; // the list has changed under the loop
+    }
+  }
+
+  /** Turns: the hero in play has reached the spot where a hero fell, and the life held there returns to the party. */
+  private rescue(): void {
+    const r = run();
+    const f = fallenOf(r)[0];
     const saved = rescueFallen(r);
     if (saved === null) return;
     const name = G.save!.heroes[r.heroes[saved].profile].name;
     this.fx(F.Poof0, f.x, f.y, 250);
-    this.clearFallen();
+    this.clearFallen(saved);
     this.fogVersion++; // redraws the minimap without the marker
     this.sfx('life');
     this.toast(saved === r.active ? 'You are back where you fell: +1 life.' : `${name} is back on their feet: +1 life.`, 'good');
+  }
+
+  /** Co-op: a partner has reached a hero who is down. They stand up where they lay, at half health, with a moment of safety. */
+  private helpUp(f: Fallen, by: Hero): void {
+    const r = run();
+    const h = this.heroes.find((x) => x.idx === f.hero);
+    if (!h || !reviveDown(G.save!, r, f.hero)) return;
+    // a gate may have shut over them, or the floor gone from under them: they get up beside their rescuer instead
+    if (this.hits(h.x, h.y, HERO_R, false)) {
+      const spot = this.spotNear(by.x, by.y);
+      h.x = spot.x;
+      h.y = spot.y;
+    }
+    h.safeX = h.x;
+    h.safeY = h.y;
+    h.dead = false;
+    h.iframes = REVIVE_SAFE;
+    h.kx = h.ky = 0;
+    h.dash = null;
+    h.blocking = false;
+    h.poisonT = h.slowT = h.stoneT = 0;
+    h.lastTile = -1; // so the plates, gates and monsters notice them again
+    this.tweens.killTweensOf(h.spr);
+    h.spr.setAngle(0).setAlpha(1);
+    this.fx(F.Poof0, h.x, h.y, 250);
+    this.clearFallen(f.hero);
+    this.fogVersion++; // redraws the minimap without the marker
+    this.sfx('life');
+    this.toast(`${profileOf(this.rh(h)).name} is back on their feet${f.life === false ? '' : ': +1 life'}.`, 'good');
+    this.watch();
   }
 
   /** Facing controls: the hero faces the way they move, and the aim follows unless an attack has just turned it. */
@@ -807,6 +894,7 @@ export class GameScene extends Phaser.Scene {
     const a = this.def.boss.arena;
     if (this.boss && !w.bossLocked && htx >= a.x0 && htx <= a.x1 && hty >= a.y0 && hty <= a.y1) {
       w.bossLocked = true;
+      this.gatherInHall(h);
       this.applyGateChanges(w.syncGates());
       this.boss.alerted = true;
       this.boss.boss!.mode = 'break';
@@ -815,13 +903,52 @@ export class GameScene extends Phaser.Scene {
       this.shake(400, 0.006);
       this.toast(this.boss.def.name, 'bad');
     }
-    if (h !== this.me) return;
+    if (h !== this.eye) return;
     this.indoors = w.indoor(htx, hty);
     audio.music(w.bossLocked ? 'boss' : this.def.music[this.indoors ? 'indoor' : 'outdoor']);
   }
 
+  /**
+   * Co-op: the boss hall has sealed behind the first hero in. Anyone left outside, standing or down, is brought
+   * in beside them, so nobody is shut out of the fight and nobody lies where they cannot be reached.
+   */
+  private gatherInHall(first: Hero): void {
+    const a = this.def.boss.arena;
+    const inside = (x: number, y: number) => tx(x) >= a.x0 && tx(x) <= a.x1 && tx(y) >= a.y0 && tx(y) <= a.y1;
+    for (const h of this.heroes) {
+      if (h === first || inside(h.x, h.y)) continue;
+      // someone who is down is set a few steps off: their partner still has to go to them
+      const spot = this.spotNear(first.x, first.y, (x, y) => inside(x, y) && (!h.dead || Math.hypot(x - first.x, y - first.y) > RESCUE_REACH + 4));
+      this.fx(F.Poof0, h.x, h.y, 250);
+      h.x = h.safeX = spot.x;
+      h.y = h.safeY = spot.y;
+      h.kx = h.ky = 0;
+      h.dash = null;
+      h.lastTile = -1;
+      h.spr.setPosition(Math.round(h.x), Math.round(h.y)).setDepth(entDepth(h.y));
+      this.fx(F.Poof0, h.x, h.y, 250);
+      const f = fallenOf(run()).find((x) => x.hero === h.idx);
+      if (f) {
+        f.x = Math.round(h.x);
+        f.y = Math.round(h.y);
+        this.fallenSpr.get(h.idx)?.token?.setPosition(f.x, f.y - 14);
+      }
+    }
+  }
+
+  /** A hero has come to the next campfire. In co-op the camp opens only once everyone still standing is at the fire. */
   private reachCheckpoint(o: Obj): void {
     if (this.ending) return;
+    if (isCoop(run())) {
+      const away = this.heroes.filter((x) => !x.dead && Math.hypot(center(o.x) - x.x, center(o.y) - x.y) >= CAMP_GATHER);
+      if (away.length) {
+        if (this.clock - this.waitTold > 6000) {
+          this.waitTold = this.clock;
+          this.toast(`The fire waits for ${away.map((x) => profileOf(this.rh(x)).name).join(' and ')}.`, 'info');
+        }
+        return;
+      }
+    }
     this.ending = true;
     this.paused = true;
     this.objSpr.get(o)?.setFrame(O.CampfireOn0);
@@ -961,22 +1088,42 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() });
   }
 
+  /**
+   * A hero is out of health. In turns the turn is over. In co-op they are down where they fell until a partner
+   * reaches them, and the attempt is lost only when nobody is left standing.
+   */
   private killHero(h: Hero): void {
+    const r = run();
+    const coop = isCoop(r);
     h.dead = true;
     h.shield.setVisible(false);
     this.sfx('death');
-    this.tweens.add({ targets: h.spr, angle: 90, alpha: 0.2, duration: 700 });
-    // Hot-seat: the hero whose turn it is has fallen, and the turn is over. Any other hero in the world is a
-    // debug aid for now and just stays down; what a downed hero means in co-op comes with the co-op rules.
-    if (h.idx !== run().active) {
-      this.rh(h).hp = h.stats.maxHp;
+    this.tweens.add({ targets: h.spr, angle: 90, alpha: coop ? 0.6 : 0.2, duration: 700 });
+    if (!coop) {
+      this.ending = true;
+      this.time.delayedCall(1100, () => {
+        this.paused = true;
+        G.hooks.onHeroDeath(h.x, h.y);
+      });
       return;
     }
-    this.ending = true;
-    this.time.delayedCall(1100, () => {
-      this.paused = true;
-      G.hooks.onHeroDeath(h.x, h.y);
-    });
+    h.spr.clearTint();
+    h.lantern?.destroy();
+    h.lantern = null;
+    const lost = heroDown(r, h.idx, h.x, h.y);
+    this.placeFallen();
+    this.fogVersion++; // puts the marker on the minimap
+    if (lost) {
+      this.ending = true;
+      this.time.delayedCall(1100, () => {
+        this.paused = true;
+        G.hooks.onAttemptLost();
+      });
+      return;
+    }
+    const waits = fallenOf(r).find((f) => f.hero === h.idx)?.life !== false;
+    this.toast(`${profileOf(this.rh(h)).name} is down. Reach them to get them up${waits ? ' and win the life back' : ''}.`, 'bad');
+    this.watch();
   }
 
   // ------------------------------------------------------------------ abilities
@@ -2052,7 +2199,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Works out what each hero can see, and paints the fog for the hero this screen follows. */
   updateVision(force: boolean): void {
-    const me = this.me;
+    const me = this.eye;
     if (!me || !this.fogData || !this.fogTex) return;
     const w = this.world;
     let repaint = false;

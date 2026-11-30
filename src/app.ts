@@ -5,8 +5,9 @@ import { getMap } from './data/maps';
 import { BOSS_LINES } from './data/monsters';
 import { tierDef } from './data/tiers';
 import { scene } from './game/scene';
-import { advanceTurn, campRest, createRun, discoverItem, finishRun, heroFell } from './run';
+import { advanceTurn, attemptLost, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk } from './run';
 import { loadSlot, writeSlot } from './save';
+import type { RunMode } from './types';
 import { showHud } from './ui/hud';
 import * as ui from './ui/ui';
 
@@ -21,8 +22,8 @@ function nextTurn(): void {
   ui.readyScreen(() => scene.beginTurn());
 }
 
-export function startRun(party: number[], mapId: string, tier: number): void {
-  G.save!.run = createRun(G.save!, party, mapId, tier);
+export function startRun(party: number[], mapId: string, tier: number, mode: RunMode = 'turns'): void {
+  G.save!.run = createRun(G.save!, party, mapId, tier, mode);
   scene.loadRun();
   saveNow();
   nextTurn();
@@ -77,27 +78,43 @@ export function wireHooks(): void {
 
   G.hooks.onCheckpoint = (index) => {
     const r = run();
+    const coop = isCoop(r);
+    // co-op: whoever is still down gets up at the fire, and the life that waited with them is lost
+    const down = fallenOf(r).map((f) => G.save!.heroes[r.heroes[f.hero].profile].name);
+    const lost = livesAtRisk(r);
     r.checkpoint = index;
     campRest(G.save!, r);
     scene.commitKills();
     for (const rh of r.heroes) rh.earned += 5;
     const arrived = r.active;
-    advanceTurn(r);
+    if (!coop) advanceTurn(r);
     saveNow();
     ui.campScreen(index, arrived, () => {
       saveNow();
       nextTurn();
     });
+    if (coop && down.length) {
+      const cost = lost ? ` Nobody reached them: ${lost} ${lost === 1 ? 'life is' : 'lives are'} lost.` : '';
+      ui.toast(`${down.join(' and ')} ${down.length === 1 ? 'gets' : 'get'} up at the fire.${cost}`, lost ? 'bad' : 'info');
+    }
   };
 
   G.hooks.onHeroDeath = (x, y) => {
     const r = run();
     const fallen = r.active;
-    const lostRescue = !!r.fallen; // someone was waiting for this hero to reach them
+    const lostRescue = fallenOf(r).length > 0; // someone was waiting for this hero to reach them
     if (heroFell(G.save!, r, x, y)) return endRun(false);
     advanceTurn(r);
     saveNow();
     ui.deathScreen(fallen, lostRescue, nextTurn);
+  };
+
+  G.hooks.onAttemptLost = () => {
+    const r = run();
+    const lost = livesAtRisk(r);
+    if (attemptLost(G.save!, r)) return endRun(false);
+    saveNow();
+    ui.lostScreen(lost, nextTurn);
   };
 
   G.hooks.onBossPhase = (phase) => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { T } from '../src/art/manifest';
 import { getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
-import { TIERS, scaleDmg, scaleHp, spawnOn, tierDef, tierMonster, tierOnMap } from '../src/data/tiers';
+import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { MUSIC } from '../src/audio/audio';
 import { MASONRY, PIT_TILES, blocksWalk, wallKind, type MapDef } from '../src/world/mapdef';
 import { SHEETS } from '../src/art/manifest';
@@ -11,7 +11,7 @@ import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { CRUMBLE, World } from '../src/game/world';
-import { ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
+import { ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { controlsOf } from '../src/types';
 
@@ -145,7 +145,8 @@ assert.equal(run.active, 0);
   r.heroes[0].hp = 3;
   assert.equal(heroFell(s, r, 100.4, 200.6), false);
   assert.equal(r.lives, 3, 'the life leaves the pool');
-  assert.deepEqual(r.fallen, { hero: 0, x: 100, y: 201 }, 'and waits where the hero fell');
+  assert.deepEqual(r.fallen, [{ hero: 0, x: 100, y: 201 }], 'and waits where the hero fell');
+  assert.equal(livesAtRisk(r), 1);
   assert.equal(r.heroes[0].deaths, 1);
   assert.equal(r.heroes[0].hp, 24, 'the fallen hero comes back at full health');
   assert.equal(r.heroes[0].bonusHp, comebackHp(24), 'with comeback health on top');
@@ -154,7 +155,7 @@ assert.equal(run.active, 0);
   advanceTurn(r);
   assert.equal(rescueFallen(r), 0, 'the next hero reaches the spot');
   assert.equal(r.lives, 4, 'and the life is back');
-  assert.equal(r.fallen, null);
+  assert.deepEqual(r.fallen, []);
   assert.equal(rescueFallen(r), null, 'nobody left to rescue');
   assert.equal(r.lives, 4);
   // the rescuer falls first: both lives are spent and nobody is left waiting
@@ -162,15 +163,15 @@ assert.equal(run.active, 0);
   advanceTurn(r);
   assert.equal(heroFell(s, r, 20, 20), false);
   assert.equal(r.lives, 2);
-  assert.equal(r.fallen, null);
+  assert.deepEqual(r.fallen, []);
   // the last life can still be rescued: the party plays on with none in the pool
   assert.equal(heroFell(s, r, 30, 30), false);
   assert.equal(heroFell(s, r, 40, 40), true, 'lives 2: a death and a failed rescue end the run');
   assert.equal(r.lives, 0);
   r.lives = 1;
-  r.fallen = null;
+  r.fallen = [];
   assert.equal(heroFell(s, r, 30, 30), false, 'the last life is held, not lost');
-  assert.deepEqual([r.lives, (r.fallen as { hero: number } | null)?.hero], [0, r.active]);
+  assert.deepEqual([r.lives, fallenOf(r)[0]?.hero], [0, r.active]);
   assert.equal(rescueFallen(r), r.active);
   assert.equal(r.lives, 1);
   assert.equal(heroFell(s, r, 30, 30), false);
@@ -181,6 +182,16 @@ assert.equal(run.active, 0);
   delete olderRun.fallen;
   assert.equal(heroFell(s, olderRun, 5, 5), false);
   assert.equal(olderRun.lives, 1);
+  // a save from before co-op holds one fallen hero, or null, where the list now is: both still load
+  const single = JSON.parse(JSON.stringify(createRun(s, [0, 1], 'map1')));
+  single.fallen = { hero: 1, x: 8, y: 9 };
+  assert.deepEqual(fallenOf(single), [{ hero: 1, x: 8, y: 9 }]);
+  assert.equal(livesAtRisk(single), 1);
+  assert.equal(rescueFallen(single), 1, 'and the hero in it can still be rescued');
+  single.fallen = null;
+  assert.deepEqual(fallenOf(single), []);
+  assert.equal(heroFell(s, single, 5, 5), false);
+  assert.equal(isCoop(single), false, 'a run with no mode is played in turns');
 
   // campfires: everyone rests up to half health, nobody is lowered, and the arriving hero's comeback health ends
   const c = createRun(s, [0, 1], 'map1');
@@ -196,6 +207,95 @@ assert.equal(run.active, 0);
   c.heroes[1].hp = 1;
   campRest(s, c);
   assert.equal(c.heroes[1].hp, 10, 'half of 20');
+
+  // ---- co-op: everyone is in the world at once
+  const co = createRun(s, [0, 1], 'map1', 1, 'coop');
+  assert.ok(isCoop(co));
+  assert.equal(isCoop(createRun(s, [0, 1], 'map1')), false);
+  assert.deepEqual([co.lives, co.fallen, co.active], [4, [], 0]);
+  // a hero goes down: a life leaves the pool and waits with them, and the attempt goes on
+  co.heroes[1].bonusHp = 3;
+  assert.equal(heroDown(co, 1, 50.4, 60.6), false, 'one hero is still standing');
+  assert.deepEqual([co.lives, livesAtRisk(co), co.heroes[1].hp, co.heroes[1].deaths, co.heroes[1].bonusHp], [3, 1, 0, 1, 0]);
+  assert.deepEqual(co.fallen, [{ hero: 1, x: 50, y: 61 }]);
+  assert.equal(heroDown(co, 1, 0, 0), false, 'going down twice changes nothing');
+  assert.deepEqual([co.lives, co.heroes[1].deaths, fallenOf(co).length], [3, 1, 1]);
+  // a partner reaches them: the life comes back and they stand up at half health
+  assert.equal(reviveDown(s, co, 0), null, 'a standing hero cannot be helped up');
+  assert.deepEqual(reviveDown(s, co, 1), { hero: 1, x: 50, y: 61 });
+  assert.deepEqual([co.lives, co.fallen, co.heroes[1].hp], [4, [], 10]);
+  // everyone down at once: the attempt is lost, and so is every life that waited
+  assert.equal(heroDown(co, 0, 1, 1), false);
+  assert.equal(heroDown(co, 1, 2, 2), true, 'nobody is left standing');
+  assert.deepEqual([co.lives, livesAtRisk(co)], [2, 2]);
+  assert.equal(attemptLost(s, co), false, 'two lives are left in the pool');
+  assert.deepEqual([co.lives, co.fallen], [2, []]);
+  assert.deepEqual(co.heroes.map((h) => [h.hp, h.bonusHp]), [[24, 6], [20, 5]], 'everyone is back at full health with comeback health');
+  // the last lives still buy an attempt: the party starts again with nothing in the pool
+  co.heroes[0].hp = 3;
+  assert.equal(heroDown(co, 0, 1, 1), false);
+  assert.equal(heroDown(co, 1, 2, 2), true);
+  assert.equal(attemptLost(s, co), false, 'two lives were waiting to pay for it');
+  assert.deepEqual([co.lives, co.fallen], [0, []]);
+  assert.deepEqual(co.heroes.map((h) => [h.hp, h.bonusHp]), [[24, 6], [20, 5]]);
+  // everyone down with no life waiting anywhere: the run is over
+  assert.equal(heroDown(co, 0, 1, 1), false);
+  assert.equal(heroDown(co, 1, 2, 2), true);
+  assert.equal(livesAtRisk(co), 0);
+  assert.equal(attemptLost(s, co), true, 'nothing is left to pay for another attempt');
+  assert.deepEqual([co.lives, co.fallen], [0, []]);
+  // with the pool empty a hero is down all the same, and can still be helped up: there is just no life to win back
+  const dry = createRun(s, [0, 1], 'map1', 1, 'coop');
+  dry.lives = 1;
+  assert.equal(heroDown(dry, 0, 5, 5), false);
+  assert.equal(reviveDown(s, dry, 0)?.hero, 0);
+  assert.equal(dry.lives, 1);
+  dry.lives = 0;
+  assert.equal(heroDown(dry, 0, 5, 5), false);
+  assert.deepEqual([dry.lives, livesAtRisk(dry), dry.fallen], [0, 0, [{ hero: 0, x: 5, y: 5, life: false }]]);
+  assert.equal(reviveDown(s, dry, 0)?.life, false);
+  assert.deepEqual([dry.lives, dry.heroes[0].hp], [0, 12], 'no life comes back from an empty pool');
+  // one life left and everyone down: the second hero has no life to leave, and the one life pays for a last attempt
+  dry.lives = 1;
+  heroDown(dry, 0, 5, 5);
+  assert.equal(heroDown(dry, 1, 6, 6), true);
+  assert.deepEqual([dry.lives, livesAtRisk(dry)], [0, 1]);
+  assert.equal(attemptLost(s, dry), false);
+  assert.deepEqual([dry.lives, dry.fallen, dry.heroes[1].hp], [0, [], 20]);
+  // on that last attempt a hero who goes down can still be helped up, and only everyone down at once ends the run
+  assert.equal(heroDown(dry, 1, 6, 6), false);
+  assert.equal(reviveDown(s, dry, 1)?.life, false);
+  heroDown(dry, 0, 5, 5);
+  assert.equal(heroDown(dry, 1, 6, 6), true);
+  assert.equal(attemptLost(s, dry), true);
+  // the campfire: whoever is still down gets up there, the life that waited with them is lost, and all comeback health ends
+  const cf = createRun(s, [0, 1], 'map1', 1, 'coop');
+  cf.heroes[0].hp = 20;
+  cf.heroes[0].bonusHp = 6;
+  cf.heroes[1].bonusHp = 5;
+  heroDown(cf, 1, 9, 9);
+  campRest(s, cf);
+  assert.deepEqual([cf.lives, cf.fallen], [3, []]);
+  assert.deepEqual(cf.heroes.map((h) => [h.hp, h.bonusHp]), [[20, 0], [10, 0]]);
+  // an attempt that was never finished is not charged: the life goes back and the hero stands at half health
+  heroDown(cf, 0, 9, 9);
+  coopRegroup(s, cf);
+  assert.deepEqual([cf.lives, cf.fallen, cf.heroes[0].hp], [3, [], 12]);
+  // a clear "without falling" means never having gone down
+  assert.deepEqual(cf.heroes.map((h) => h.deaths), [1, 1]);
+
+  // ---- co-op: monsters have more health for a party in the world together, and bosses more again
+  const t1 = TIERS[0];
+  assert.equal(tierForParty(t1, 1), t1, 'a party of one plays the table as written');
+  const two = tierForParty(t1, 2);
+  assert.deepEqual(PARTY_HP[1], { hp: 1.5, boss: 1.6 });
+  assert.equal(two.dmg, t1.dmg, 'damage is not changed');
+  assert.equal(scaleHp(10, two), Math.round(10 * t1.hp * 1.5));
+  assert.deepEqual(CHIEF_PHASES.map((h) => scaleBossHp(h, two)), CHIEF_PHASES.map((h) => Math.round(h * t1.hp * 1.6)));
+  assert.deepEqual(CHIEF_PHASES.map((h) => scaleBossHp(h, t1)), CHIEF_PHASES.map((h) => scaleHp(h, t1)), 'in turns a boss is scaled as before');
+  assert.equal(tierForParty(t1, 9).hp, t1.hp * PARTY_HP[PARTY_HP.length - 1].hp, 'a larger party than the table plays as its last row');
+  const twoOnMap = tierForParty(tierOnMap(TIERS[1], { hp: 1.5, dmg: 1.2 }), 2);
+  assert.equal(scaleBossHp(100, twoOnMap), Math.round(100 * TIERS[1].hp * 1.5 * 1.6), "the party's multiplier goes on top of the map's");
 }
 
 // fog packing

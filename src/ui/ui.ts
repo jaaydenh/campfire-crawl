@@ -10,11 +10,11 @@ import type { MapDef } from '../world/mapdef';
 import { TIERS, TIER_COUNT, tierDef } from '../data/tiers';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../data/upgrades';
 import { scene } from '../game/scene';
-import { SLOT_KEYS } from '../input';
-import { KIT_ROLES, buyUpgrade, everCleared, featsOpen, giveItem, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
+import { SECOND_KEYS, SLOT_KEYS } from '../input';
+import { KIT_ROLES, buyUpgrade, everCleared, fallenOf, featsOpen, giveItem, isCoop, livesAtRisk, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
 import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, writeSlot } from '../save';
-import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero } from '../types';
-import { HERO_COLORS, drawMap, esc, ico, itemIco } from './hud';
+import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode } from '../types';
+import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
 import { applyVolumes, musicIcon, musicToggle, toggleMusic } from './sound';
 
@@ -63,16 +63,24 @@ export function closeScreen(): void {
   modal.innerHTML = '';
   handlers = {};
   current = '';
+  if (scene) scene.holdInput = false;
   if (overlayResume) {
     overlayResume = false;
     scene.paused = false;
   }
 }
 
-/** Opens a screen over live play: the world pauses and resumes when it closes. */
+/**
+ * Opens a screen over live play: the world pauses and resumes when it closes.
+ * In co-op only the pause menu stops the world, since it stops it for everyone. Under any other screen the world
+ * goes on, and this screen's hero stands still until it closes.
+ */
 function overlay(name: string, html: string, h: Record<string, Handler>, cls = ''): void {
-  if (!overlayResume) overlayResume = !scene.paused;
-  scene.paused = true;
+  if (name !== 'pause' && !overlayResume && G.save?.run && isCoop(run())) scene.holdInput = true;
+  else {
+    if (!overlayResume) overlayResume = !scene.paused;
+    scene.paused = true;
+  }
   show(name, html, h, cls);
 }
 
@@ -96,7 +104,12 @@ function onKey(e: KeyboardEvent): void {
     }
     return;
   }
-  if (!scene?.loaded || scene.paused || !scene.me || scene.me.dead) return;
+  if (!scene?.loaded || scene.paused || !scene.me) return;
+  if (scene.me.dead) {
+    // co-op: a player whose hero is down can still pause for the party, while someone is standing
+    if (e.code === 'Escape' && scene.heroes.some((h) => !h.dead)) pauseScreen();
+    return;
+  }
   if (e.code === 'Tab' || e.code === 'KeyI') inventoryScreen();
   else if (e.code === 'KeyM') mapScreen();
   else if (e.code === 'Escape') pauseScreen();
@@ -215,6 +228,12 @@ let addingHero = false;
 let selTier = 0;
 /** The map chosen for the next run. Empty: not chosen yet, so the camp suggests one. */
 let selMap = '';
+/**
+ * Debug: `?coop` in the address lets the camp start a run as co-op, with the whole party in the world at once.
+ * Until each player has their own browser the second hero shares this keyboard and has no HUD of their own.
+ */
+const COOP_DEBUG = new URLSearchParams(location.search).has('coop');
+let selMode: RunMode = 'turns';
 
 export function hubScreen(): void {
   const s = G.save!;
@@ -311,10 +330,15 @@ export function hubScreen(): void {
   if (s.run) {
     const r = s.run;
     const def = getMap(r.mapId, r.tier);
-    runBox = `<div class="panel inset"><b class="good">Run in progress</b><p class="muted small">${esc(def.name)} · ${tierDef(r.tier).name} · ${esc(def.sectionNames[r.checkpoint])} · ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left${r.fallen ? ' (+1 to rescue)' : ''} · next up: ${esc(s.heroes[r.heroes[r.active].profile].name)}</p>
+    runBox = `<div class="panel inset"><b class="good">Run in progress</b><p class="muted small">${esc(def.name)} · ${tierDef(r.tier).name} · ${esc(def.sectionNames[r.checkpoint])} · ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left${riskNote(livesAtRisk(r), ' (', ')')} · ${isCoop(r) ? 'co-op' : `next up: ${esc(s.heroes[r.heroes[r.active].profile].name)}`}</p>
       <div class="row"><button class="btn" data-act="resume" data-default>Resume</button><button class="btn ghost danger" data-act="abandon">Abandon</button></div></div>`;
   } else {
     const lives = party.length * LIVES_PER_HERO + party.reduce((n, i) => n + (s.heroes[i].upgrades.wind ?? 0), 0);
+    if (!COOP_DEBUG || party.length < 2) selMode = 'turns';
+    const coop = selMode === 'coop';
+    const modeBtns = !COOP_DEBUG
+      ? ''
+      : `<div class="tiers"><button class="pick ${coop ? '' : 'on'}" data-act="mode" data-m="turns" title="One hero in the world at a time, passing the controls"><span>Turns</span></button><button class="pick ${coop ? 'on' : ''}" data-act="mode" data-m="coop" ${party.length < 2 ? 'disabled' : ''} title="Every hero in the world at once. Needs two heroes. The second shares this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()}"><span>Co-op</span><span class="cost">debug</span></button></div>`;
     const def = getMap(HUB_MAP, selTier);
     const t = tierDef(selTier);
     const tierBtns = TIERS.map((x) => {
@@ -342,7 +366,8 @@ export function hubScreen(): void {
       <div class="tiers">${tierBtns}</div>
       <p class="muted small">${esc(t.blurb)} A clear pays ${t.clearBonus} renown each.</p>
       <p class="small">${toWin.length ? `To win: ${toWin.join(' · ')}` : '<span class="muted">Nothing new is left to win on this tier.</span>'}</p>
-      <p class="muted small">${party.length ? `${party.length} ${party.length === 1 ? 'player' : 'players'}: ${party.map((i) => esc(s.heroes[i].name)).join(', then ')} · ${lives} shared lives` : 'Choose at least one hero to play.'}</p>
+      ${modeBtns}
+      <p class="muted small">${party.length ? `${party.length} ${party.length === 1 ? 'player' : 'players'}: ${party.map((i) => esc(s.heroes[i].name)).join(coop ? ' and ' : ', then ')}${coop ? ', together' : ''} · ${lives} shared lives` : 'Choose at least one hero to play.'}</p>
       <button class="btn big" data-act="start" ${party.length ? '' : 'disabled'} data-default>Start run</button></div>`;
   }
 
@@ -423,9 +448,14 @@ export function hubScreen(): void {
         audio.sfx('ui');
         hubScreen();
       },
+      mode: (el) => {
+        selMode = el.dataset.m === 'coop' ? 'coop' : 'turns';
+        audio.sfx('ui');
+        hubScreen();
+      },
       start: () => {
         closeScreen();
-        app.startRun([...party], HUB_MAP, selTier);
+        app.startRun([...party], HUB_MAP, selTier, selMode);
       },
       resume: () => {
         closeScreen();
@@ -665,9 +695,11 @@ export function inventoryScreen(): void {
         <button class="btn ghost" data-act="drop" ${sel && safe ? '' : 'disabled'}>Drop selected</button></div>
     </div></div>`,
     {
-      cell: (el) => clickCell(el, inventoryScreen),
+      // in co-op the world goes on under this screen, so it may have stopped being safe since it was drawn
+      cell: (el) => (scene.isSafe() ? clickCell(el, inventoryScreen) : inventoryScreen()),
       drop: () => {
         if (!sel) return;
+        if (!scene.isSafe()) return inventoryScreen();
         const item = getAt(sel);
         if (item && scene.me) {
           setAt(sel, null);
@@ -706,7 +738,7 @@ export function pauseScreen(): void {
   const rh = activeHero();
   overlay(
     'pause',
-    `<div class="screen dim"><div class="panel narrow"><h3>Paused</h3>
+    `<div class="screen dim"><div class="panel narrow"><h3>${isCoop(run()) ? 'Paused for everyone' : 'Paused'}</h3>
       <div class="row nowrap volrow"><label class="grow">Music <input type="range" id="vmusic" min="0" max="1" step="0.05" value="${v.music}"></label>${musicToggle()}</div>
       <label>Sound <input type="range" id="vsfx" min="0" max="1" step="0.05" value="${v.sfx}"></label>
       <button class="btn wide" data-act="close" data-default>Resume</button>
@@ -753,8 +785,48 @@ function loadoutIcons(rh: RunHero): string {
   return rh.slots.map((s) => itemIco(s?.id ?? 'fists')).join('') + (rh.passive ? itemIco(rh.passive.id) : '');
 }
 
+/** Co-op: the screen before the party sets out. Everyone is listed with their health, their gear and their keys. */
+function partyReadyScreen(onGo: () => void): void {
+  const r = run();
+  const def = getMap(r.mapId, r.tier);
+  const rows = r.heroes
+    .map((rh, i) => {
+      const p = profileOf(rh);
+      const st = heroStats(G.save!, rh);
+      const mode = controlsOf(p);
+      // until each player has their own browser, everyone but the first hero shares this keyboard
+      const keys = i === r.active ? `W A S D · ${CONTROLS[mode].name.toLowerCase()} · slots on ${SLOT_KEYS[mode].join(', ')} · interact on E` : `${SECOND_KEYS.move} · slots on ${SECOND_KEYS.slots.join(' ')} · interact on ${SECOND_KEYS.interact}`;
+      return `<div class="panel inset"><div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
+        <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(rh.hp)}${rh.bonusHp ? ` <b class="bonus">+${Math.ceil(rh.bonusHp)}</b>` : ''} / ${st.maxHp}</span><br>
+        <span class="muted small">${keys}</span></div><div class="row nowrap">${loadoutIcons(rh)}</div></div></div>`;
+    })
+    .join('');
+  show(
+    'ready',
+    `<div class="screen dim"><div class="panel ready">
+      <p class="muted">Co-op: everyone sets out together</p>
+      <p>${esc(def.sectionNames[r.checkpoint])} <span class="muted">· section ${r.checkpoint + 1} of ${def.sectionNames.length} · ${tierDef(r.tier).name}</span></p>
+      <p>${ico(IC.LifeUI, 'sm')} ${r.lives} shared ${r.lives === 1 ? 'life' : 'lives'}</p>
+      ${r.lives <= 0 ? '<p class="bad small">No lives are left. A hero who goes down can still be helped up, but if everyone is down at once the run is over.</p>' : ''}
+      ${rows}
+      ${r.heroes.some((rh) => rh.bonusHp) ? '<p class="bonus small">Comeback health lasts until the next campfire.</p>' : ''}
+      ${r.lives > 0 ? '<p class="muted small">A hero who goes down lies where they fell until a partner reaches them. If everyone is down at once, the attempt is lost.</p>' : ''}
+      <button class="btn big" data-act="go" data-default>Begin</button>
+      <p class="muted small">Space or Enter to begin</p>
+    </div></div>`,
+    {
+      go: () => {
+        closeScreen();
+        audio.sfx('turn');
+        onGo();
+      },
+    },
+  );
+}
+
 export function readyScreen(onGo: () => void): void {
   const r = run();
+  if (isCoop(r)) return partyReadyScreen(onGo);
   const rh = activeHero();
   const p = profileOf(rh);
   const def = getMap(r.mapId, r.tier);
@@ -786,9 +858,10 @@ export function readyScreen(onGo: () => void): void {
 /** Who is waiting for rescue and what it takes, for the screen before a turn. Empty when nobody is. */
 function rescueNote(): string {
   const r = run();
-  if (!r.fallen) return '';
-  const own = r.fallen.hero === r.active;
-  const name = esc(G.save!.heroes[r.heroes[r.fallen.hero].profile].name);
+  const f = fallenOf(r)[0];
+  if (!f) return '';
+  const own = f.hero === r.active;
+  const name = esc(G.save!.heroes[r.heroes[f.hero].profile].name);
   const last = r.lives <= 0 ? ' It is the last life the party has.' : '';
   return `<p class="good small">${own ? 'Your life waits where you fell' : `${name} lies where they fell`}: reach the spot to win the life back. Fall first and both lives are lost.${last}</p>`;
 }
@@ -804,9 +877,24 @@ export function deathScreen(fallen: number, lostRescue: boolean, onNext: () => v
   show(
     'death',
     `<div class="screen dim red"><div class="panel ready"><h2 style="color:${HERO_COLORS[p.color]}">${esc(p.name)} has fallen</h2>
-      <p>${ico(IC.LifeUI, 'sm')} ${r.lives} shared ${r.lives === 1 ? 'life' : 'lives'} left${r.fallen ? ' <span class="risk">+1 to rescue</span>' : ''}</p>
+      <p>${ico(IC.LifeUI, 'sm')} ${r.lives} shared ${r.lives === 1 ? 'life' : 'lives'} left${riskNote(livesAtRisk(r))}</p>
       <p class="${lostRescue ? 'bad' : 'good'}">${fate}</p>
       <p class="bonus small">${esc(p.name)} returns next turn at full health with +${Math.ceil(rh.bonusHp ?? 0)} comeback health.</p>
+      <p class="muted">The party regroups at the last campfire. Monsters ahead have returned; opened doors, solved puzzles and looted chests stay as they are.</p>
+      <button class="btn big" data-act="go" data-default>Continue</button></div></div>`,
+    { go: () => { closeScreen(); onNext(); } },
+  );
+}
+
+/** Co-op: everyone went down. `lost` is how many lives were waiting at the fallen and went with the attempt. */
+export function lostScreen(lost: number, onNext: () => void): void {
+  const r = run();
+  show(
+    'death',
+    `<div class="screen dim red"><div class="panel ready"><h2>Everyone is down</h2>
+      <p>${ico(IC.LifeUI, 'sm')} ${r.lives} shared ${r.lives === 1 ? 'life' : 'lives'} left</p>
+      <p class="bad">Nobody was left standing to reach the fallen: ${lost} ${lost === 1 ? 'life is' : 'lives are'} lost.${r.lives <= 0 ? ' This is the last attempt.' : ''}</p>
+      <p class="bonus small">Everyone returns at full health, with comeback health until the next campfire.</p>
       <p class="muted">The party regroups at the last campfire. Monsters ahead have returned; opened doors, solved puzzles and looted chests stay as they are.</p>
       <button class="btn big" data-act="go" data-default>Continue</button></div></div>`,
     { go: () => { closeScreen(); onNext(); } },
@@ -827,7 +915,7 @@ export function campScreen(index: number, arrived: number, onLeave: () => void):
       const p = s.heroes[rh.profile];
       const st = heroStats(s, rh);
       return `<div class="panel inset camphero ${merchant && shopBuyer === h ? 'buyer' : ''}">
-        <div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active ? ' <span class="good small">up next</span>' : ''}<br>
+        <div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? ' <span class="good small">up next</span>' : ''}<br>
           <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div>
           <div class="col tight">${merchant ? `<button class="btn tiny ${shopBuyer === h ? '' : 'ghost'}" data-act="buyer" data-h="${h}">${shopBuyer === h ? 'Shopping' : 'Shop as'}</button>` : ''}
           ${r.heroes.length > 1 ? `<button class="btn tiny ghost" data-act="gift" data-h="${h}" ${rh.gold >= 10 ? '' : 'disabled'}>Give 10 gold to ${esc(s.heroes[r.heroes[(h + 1) % r.heroes.length].profile].name)}</button>` : ''}</div></div>
@@ -851,8 +939,8 @@ export function campScreen(index: number, arrived: number, onLeave: () => void):
   show(
     'camp',
     `<div class="screen camp">
-      <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2><span class="muted">${esc(s.heroes[r.heroes[arrived].profile].name)} made it. Progress saved. Everyone earns 5 renown and rests to at least half health.</span><span class="grow"></span>
-        <span>${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${r.fallen ? ' <span class="risk">+1 to rescue</span>' : ''}</span>
+      <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2><span class="muted">${isCoop(r) ? 'The party' : esc(s.heroes[r.heroes[arrived].profile].name)} made it. Progress saved. Everyone earns 5 renown and rests to at least half health.</span><span class="grow"></span>
+        <span>${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
       <div class="campcols"><div class="col grow">${heroPanels}</div>${shop ? `<div class="col shopcol">${shop}</div>` : ''}</div>
       <div id="desc" class="desc"></div>

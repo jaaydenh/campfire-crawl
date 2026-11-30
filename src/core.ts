@@ -6,7 +6,8 @@ export interface Hooks {
   toast(msg: string, kind?: 'good' | 'bad' | 'info'): void;
   dialog(name: string, lines: string[]): void;
   onCheckpoint(index: number): void;
-  onHeroDeath(x: number, y: number): void; // where the hero fell, in world pixels
+  onHeroDeath(x: number, y: number): void; // turns: where the hero fell, in world pixels
+  onAttemptLost(): void; // co-op: every hero is down
   onBossDefeated(): void;
   onBossPhase(phase: number): void;
   frame(): void; // HUD refresh, once per rendered frame
@@ -19,7 +20,7 @@ export const G = {
   save: null as SaveFile | null,
   art: {} as Record<SheetKey, HTMLCanvasElement>,
   artUrl: {} as Record<SheetKey, string>,
-  hooks: { toast: noop, dialog: noop, onCheckpoint: noop, onHeroDeath: noop, onBossDefeated: noop, onBossPhase: noop, frame: noop } as Hooks,
+  hooks: { toast: noop, dialog: noop, onCheckpoint: noop, onHeroDeath: noop, onAttemptLost: noop, onBossDefeated: noop, onBossPhase: noop, frame: noop } as Hooks,
 };
 
 export const run = (): RunState => G.save!.run!;

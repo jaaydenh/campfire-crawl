@@ -4,7 +4,7 @@ import { TIERS, TIER_COUNT, tierDef } from './data/tiers';
 import { UPGRADE } from './data/upgrades';
 import { Rng, seeded } from './rng';
 import type { MapObject } from './world/mapdef';
-import { LIVES_PER_HERO, PACK_SIZE, type HeroProfile, type ItemStack, type MapKnowledge, type RunHero, type RunState, type SaveFile } from './types';
+import { LIVES_PER_HERO, PACK_SIZE, type Fallen, type HeroProfile, type ItemStack, type MapKnowledge, type RunHero, type RunMode, type RunState, type SaveFile } from './types';
 
 export const BASE_HP = 20;
 export const BASE_SPEED = 72;
@@ -318,7 +318,7 @@ export const everCleared = (save: SaveFile, tier: number): boolean => Object.key
  * Hands each hero the starter kit their Prowess covers, and the starter weapon: it goes in the first active
  * slot the kit left empty, or the pack when there is none.
  */
-export function createRun(save: SaveFile, heroIdxs: number[], mapId: string, tier = 1): RunState {
+export function createRun(save: SaveFile, heroIdxs: number[], mapId: string, tier = 1, mode: RunMode = 'turns'): RunState {
   const heroes: RunHero[] = heroIdxs.map((profile) => {
     const p = save.heroes[profile];
     trimKit(save, profile);
@@ -350,9 +350,11 @@ export function createRun(save: SaveFile, heroIdxs: number[], mapId: string, tie
     mapId,
     tier: tierUnlocked(save, mapId, tier) ? tier : 1,
     seed: (Math.random() * 0xffffffff) >>> 0,
+    ...(mode === 'coop' ? { mode } : {}),
     heroes,
     active: 0,
     lives: LIVES_PER_HERO * heroes.length + bonusLives,
+    fallen: [],
     checkpoint: 0,
     flags: [],
     dead: [],
@@ -414,6 +416,22 @@ export const CAMP_REST_SHARE = 0.5;
 
 export const comebackHp = (maxHp: number) => Math.ceil(maxHp * COMEBACK_SHARE);
 
+/** True when every hero of the run is in the world at once. */
+export const isCoop = (run: RunState): boolean => run.mode === 'coop';
+
+/**
+ * The heroes lying where they fell. A save from before co-op holds one hero, null or nothing in this place:
+ * it becomes a list the first time it is read.
+ */
+export function fallenOf(run: RunState): Fallen[] {
+  const f = run.fallen as Fallen[] | Fallen | null | undefined;
+  if (!Array.isArray(f)) run.fallen = f ? [f] : [];
+  return run.fallen!;
+}
+
+/** Lives that have left the pool and wait at a fallen hero: each comes back if its hero is reached. */
+export const livesAtRisk = (run: RunState): number => fallenOf(run).filter((f) => f.life !== false).length;
+
 /**
  * The active hero has died at (x, y). They come back next turn at full health with comeback health on top.
  * With nobody waiting for rescue, their life is held at risk where they fell instead of being spent.
@@ -426,31 +444,103 @@ export function heroFell(save: SaveFile, run: RunState, x: number, y: number): b
   rh.deaths++;
   rh.hp = max;
   rh.bonusHp = comebackHp(max);
-  if (run.fallen) {
-    run.fallen = null;
+  if (fallenOf(run).length) {
+    run.fallen = [];
     const left = run.lives - 1;
     run.lives = Math.max(0, left);
     return left <= 0;
   }
   if (run.lives <= 0) return true;
   run.lives--;
-  run.fallen = { hero: run.active, x: Math.round(x), y: Math.round(y) };
+  run.fallen = [{ hero: run.active, x: Math.round(x), y: Math.round(y) }];
   return false;
 }
 
 /** A hero has reached the fallen one: the life held at risk returns to the party. Returns who was saved. */
 export function rescueFallen(run: RunState): number | null {
-  const f = run.fallen;
+  const f = fallenOf(run).shift();
   if (!f) return null;
-  run.fallen = null;
   run.lives++;
   return f.hero;
 }
 
-/** The party reaches a campfire: the arriving hero's comeback health ends, and everyone rests up to half health. */
+/**
+ * The party reaches a campfire: the arriving hero's comeback health ends, and everyone rests up to half health.
+ * In co-op everyone arrives, so everyone's comeback health ends. A hero still down gets up at the fire, but
+ * nobody reached them: the life that waited at their body is lost.
+ */
 export function campRest(save: SaveFile, run: RunState): void {
-  run.heroes[run.active].bonusHp = 0;
+  if (isCoop(run)) {
+    run.fallen = [];
+    for (const rh of run.heroes) rh.bonusHp = 0;
+  } else run.heroes[run.active].bonusHp = 0;
   for (const rh of run.heroes) rh.hp = Math.max(rh.hp, Math.ceil(heroStats(save, rh).maxHp * CAMP_REST_SHARE));
+}
+
+// ---------------------------------------------------------------- co-op: down, back up, and the lost attempt
+
+/** Share of max HP a hero stands up with when a partner reaches them. */
+export const REVIVE_SHARE = 0.5;
+
+/**
+ * Co-op: a hero has gone down at (x, y), and lies there until a partner reaches them. One life leaves the pool
+ * and waits at the body. With the pool empty the hero is down all the same, and can still be helped up: there is no life to win back.
+ * Returns true when every hero is now down: the attempt is lost.
+ */
+export function heroDown(run: RunState, hero: number, x: number, y: number): boolean {
+  const fallen = fallenOf(run);
+  if (!fallen.some((f) => f.hero === hero)) {
+    const rh = run.heroes[hero];
+    rh.deaths++;
+    rh.hp = 0;
+    rh.bonusHp = 0;
+    const f: Fallen = { hero, x: Math.round(x), y: Math.round(y) };
+    if (run.lives > 0) run.lives--;
+    else f.life = false;
+    fallen.push(f);
+  }
+  return fallen.length >= run.heroes.length;
+}
+
+/**
+ * Co-op: a partner has reached a hero who is down. The life that waited at the body returns to the pool, and the
+ * hero stands up there at half health. Returns where they lay, or null when that hero is not down.
+ */
+export function reviveDown(save: SaveFile, run: RunState, hero: number): Fallen | null {
+  const fallen = fallenOf(run);
+  const i = fallen.findIndex((f) => f.hero === hero);
+  if (i < 0) return null;
+  const [f] = fallen.splice(i, 1);
+  if (f.life !== false) run.lives++;
+  const rh = run.heroes[hero];
+  rh.hp = Math.ceil(heroStats(save, rh).maxHp * REVIVE_SHARE);
+  return f;
+}
+
+/**
+ * Co-op: every hero is down, so the attempt is lost, and every life that waited at a body pays for it.
+ * Returns true when no life was waiting, which means the pool was already empty when the first hero went down:
+ * the run is over. Otherwise everyone starts again at the last campfire, at full health with comeback health
+ * on top, even when that leaves the pool at nothing. So every life buys something, down to the last one.
+ */
+export function attemptLost(save: SaveFile, run: RunState): boolean {
+  const paid = livesAtRisk(run);
+  run.fallen = [];
+  if (!paid) return true;
+  for (const rh of run.heroes) {
+    const max = heroStats(save, rh).maxHp;
+    rh.hp = max;
+    rh.bonusHp = comebackHp(max);
+  }
+  return false;
+}
+
+/**
+ * Co-op: the party sets out from a campfire. Nobody is down at a campfire, so anyone the save still lists as down
+ * was left there by an attempt that was never finished: their life goes back to the pool and they stand at half health.
+ */
+export function coopRegroup(save: SaveFile, run: RunState): void {
+  for (const f of [...fallenOf(run)]) reviveDown(save, run, f.hero);
 }
 
 /** Puts an item on the hero: an empty matching slot first, then the pack. Returns where it went, or null if full. */

@@ -2,7 +2,7 @@
 import { F, O } from '../art/manifest';
 import { G, run } from '../core';
 import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
-import { scaleDmg, scaleHp, spawnOn, tierMonster } from '../data/tiers';
+import { scaleBossHp, scaleDmg, spawnOn, tierMonster } from '../data/tiers';
 import { bowEquipped, hasFlag, setFlag } from '../run';
 import { TILE } from '../types';
 import { angDiff, type Hero, type Mon } from './ents';
@@ -67,7 +67,7 @@ export function spawnMonsters(s: GameScene): void {
   if (!hasFlag(r, 'boss:dead')) {
     const b = s.def.boss;
     const m = makeMon(s, b.type, center(b.x), center(b.y), null, null);
-    m.hp = m.maxHp = scaleHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
+    m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
     m.boss = {
       phase: r.bossPhase, mode: 'idle', t: 0, ang: 0, chargeCd: 3500, throwCd: 2500, whirlCd: 4000, chain: 0, slamCd: 4500, leapCd: 6000, sx: 0, sy: 0, tx: 0, ty: 0,
       cd: { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 },
@@ -290,7 +290,7 @@ function bossBreak(s: GameScene, m: Mon): void {
   const b = m.boss!;
   b.phase++;
   run().bossPhase = b.phase;
-  m.hp = m.maxHp = scaleHp(BOSS_PHASES[m.def.id][b.phase], s.tier);
+  m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[m.def.id][b.phase], s.tier);
   b.mode = 'break';
   b.t = 1700;
   if (m.def.id === 'priest') priestBreak(s, m);

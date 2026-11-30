@@ -58,8 +58,11 @@ export function readHeroInput(mode: ControlMode, camX: number, camY: number, key
   return { mx: x, my: y, cx: input.mx + camX, cy: input.my + camY, slots: [slotHeld(0, mode), slotHeld(1, mode), slotHeld(2, mode)], interact: input.pressed.has('KeyE') };
 }
 
+/** What the keys of a second hero sharing this keyboard are called, for the menus. */
+export const SECOND_KEYS = { move: 'Arrow keys', slots: [',', '.', '/'], interact: 'Right Shift' };
+
 /**
- * Debug: the controls of a second hero sharing this keyboard. Arrow keys move; the three slots are on the numpad's 1, 2 and 3
+ * Co-op on one keyboard, until each player has their own browser: the controls of a second hero sharing this keyboard. Arrow keys move; the three slots are on the numpad's 1, 2 and 3
  * or on comma, full stop and slash; interact is the numpad's 0 or the right Shift. There is no cursor: (x, y) is where the hero stands.
  */
 export function readSecondInput(x: number, y: number): HeroInput {

@@ -5,6 +5,7 @@ import { ITEMS } from '../data/items';
 import { scene } from '../game/scene';
 import { SLOT_KEYS } from '../input';
 import type { World } from '../game/world';
+import { fallenOf, livesAtRisk } from '../run';
 import { TILE, controlsOf } from '../types';
 import { musicIcon, toggleMusic } from './sound';
 
@@ -14,6 +15,9 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 export const ico = (i: number, cls = '') => `<i class="ico ${cls}" style="--i:${i}"></i>`;
 /** An item's icon. Rare items glint and legendary ones glow. */
 export const itemIco = (id: string, cls = '') => ico(ITEMS[id].icon, `${cls} ${['', '', 'rare', 'legend'][ITEMS[id].rarity]}`);
+
+/** The lives waiting at fallen heroes, as shown beside the pool: " +1 to rescue". Empty when there are none. */
+export const riskNote = (n: number, open = ' <span class="risk">', close = '</span>'): string => (n ? `${open}+${n} to rescue${close}` : '');
 
 let el: HTMLElement;
 let mini: CanvasRenderingContext2D;
@@ -96,7 +100,7 @@ export function hudFrame(): void {
   }
   set('gold', String(rh.gold));
   set('keys', r.keys.map((k) => ico(k === 'blue' ? IC.KeyBlueUI : IC.KeyRedUI, 'sm')).join(''));
-  set('lives', String(r.lives) + (r.fallen ? ' <span class="risk">+1 to rescue</span>' : ''));
+  set('lives', String(r.lives) + riskNote(livesAtRisk(r)));
   set('section', `${esc(scene.def.sectionNames[r.checkpoint] ?? '')} · ${scene.tier.name}`);
   const total = scene.def.checkpoints.length;
   set('pips', Array.from({ length: total }, (_, i) => `<i class="pip ${i <= r.checkpoint ? 'on' : ''}"></i>`).join('') + '<i class="pip bosspip"></i>');
@@ -175,11 +179,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: World, x0: number, y0:
     ctx.fillStyle = c;
     ctx.fillRect((o.x - x0) * scale, (o.y - y0) * scale, scale, scale);
   }
-  const fallen = run().fallen;
-  if (fallen) {
-    ctx.fillStyle = '#6dff8a';
-    ctx.fillRect((Math.floor(fallen.x / TILE) - x0) * scale, (Math.floor(fallen.y / TILE) - y0) * scale, scale, scale);
-  }
+  ctx.fillStyle = '#6dff8a';
+  for (const f of fallenOf(run())) ctx.fillRect((Math.floor(f.x / TILE) - x0) * scale, (Math.floor(f.y / TILE) - y0) * scale, scale, scale);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect((hx - x0) * scale - (scale > 1 ? 1 : 0), (hy - y0) * scale - (scale > 1 ? 1 : 0), scale + (scale > 1 ? 2 : 0), scale + (scale > 1 ? 2 : 0));
 }
