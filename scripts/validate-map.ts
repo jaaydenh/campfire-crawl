@@ -102,11 +102,13 @@ for (const info of MAPS)
     if (DEEP_TILES.has(t)) fail(`${o.id} at ${o.x},${o.y} is in deep water`);
   }
   // A marked tree is a tree with open ground in front of it: its trunk, and the mark on it, show only from the south.
+  // Behind it is a hidden wall of the same puzzle, so felling it opens a way through and no ground shows before then.
   for (const o of m.objects) {
     if (o.type !== 'tree') continue;
     if (!TREE_TILES.has(m.tiles[o.y * m.w + o.x])) fail(`${o.id} at ${o.x},${o.y} is not on a tree`);
-    if (blocksWalk(m.tiles[(o.y + 1) * m.w + o.x])) fail(`${o.id} at ${o.x},${o.y} has no open ground in front of it`);
-    if (!blocksWalk(m.tiles[(o.y - 1) * m.w + o.x]) && !m.objects.some((h) => h.type === 'hidden' && h.x === o.x && h.y === o.y - 1)) fail(`open ground shows behind ${o.id} at ${o.x},${o.y}`);
+    if (blocksWalk(m.tiles[(o.y + 1) * m.w + o.x]) || taken0(m, o.x, o.y + 1)) fail(`${o.id} at ${o.x},${o.y} has no open ground in front of it`);
+    if (!m.objects.some((h) => h.type === 'hidden' && h.x === o.x && h.y === o.y - 1 && h.puzzle === o.puzzle))
+      fail(blocksWalk(m.tiles[(o.y - 1) * m.w + o.x]) ? `felling ${o.id} at ${o.x},${o.y} leaves the wall behind it standing` : `open ground shows behind ${o.id} at ${o.x},${o.y}`);
     if (!o.puzzle) fail(`${o.id} has no puzzle to solve`);
   }
   // A wheel is turned from the tile beside it, so that tile must never be water of the wheel's own channel.

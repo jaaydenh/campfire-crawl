@@ -503,12 +503,12 @@ export function rollChest(run: RunState, save: SaveFile, chestId: string, tier: 
 }
 
 /**
- * A chest of chance: what it holds is rolled on this table, not set by the kind of chest. Most of the time it is
- * no better than a pot, and only now and then something very good. `rarity` is the item it holds (-1 for none);
+ * A chest of chance: what it holds is rolled on this table, not set by the kind of chest. Often it is
+ * little better than a pot, and only now and then something very good. `rarity` is the item it holds (-1 for none);
  * the chances add up to 1.
  */
 export const CHANCE_ODDS: { chance: number; rarity: -1 | 0 | 1 | 2 | 3; gold: [number, number]; heart?: boolean }[] = [
-  { chance: 0.4, rarity: -1, gold: [3, 8], heart: true }, // what a pot gives: a few coins and a heart
+  { chance: 0.4, rarity: -1, gold: [3, 8], heart: true }, // no item: a few coins and a heart, a little better than a pot
   { chance: 0.3, rarity: 0, gold: [5, 10] },
   { chance: 0.18, rarity: 1, gold: [8, 14] },
   { chance: 0.1, rarity: 2, gold: [14, 22] },

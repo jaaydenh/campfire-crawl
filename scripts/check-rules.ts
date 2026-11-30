@@ -683,7 +683,12 @@ assert.equal(tierDef(9).tier, 1);
     if (b.item) assert.ok(s.pool.includes(b.item.id) && ITEMS[b.item.id].rarity <= Math.max(0, odds.rarity));
     else assert.ok(odds.rarity < 0);
   }
-  rows.forEach((n, i) => assert.ok(Math.abs(n / N - CHANCE_ODDS[i].chance) < 0.035, `row ${i} comes up about as often as its odds say (${n} of ${N})`));
+  // each row is held to its own sampling error, so the rarest is tested as closely as the commonest. Run seeds are
+  // random, so the band is five standard deviations wide: a fair table fails about once in a million runs.
+  rows.forEach((n, i) => {
+    const p = CHANCE_ODDS[i].chance;
+    assert.ok(Math.abs(n / N - p) < 5 * Math.sqrt((p * (1 - p)) / N), `row ${i} comes up about as often as its odds say (${n} of ${N})`);
+  });
   assert.ok(rows[3] + rows[4] < N * 0.16, 'something very good is rare');
 }
 

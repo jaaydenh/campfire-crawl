@@ -333,7 +333,7 @@ It holds a few pots and a chest of chance, rolled on every run:
 
 | Chance | The chest holds |
 |---|---|
-| 40% | What a pot gives: 3-8 gold and a heart |
+| 40% | No item: 3-8 gold and a heart, a little better than a pot |
 | 30% | A common item and 5-10 gold |
 | 18% | An uncommon item and 8-14 gold |
 | 10% | A rare item and 14-22 gold |
