@@ -106,7 +106,8 @@ for (const info of MAPS)
     if (o.type !== 'tree') continue;
     if (!TREE_TILES.has(m.tiles[o.y * m.w + o.x])) fail(`${o.id} at ${o.x},${o.y} is not on a tree`);
     if (blocksWalk(m.tiles[(o.y + 1) * m.w + o.x])) fail(`${o.id} at ${o.x},${o.y} has no open ground in front of it`);
-    if (!blocksWalk(m.tiles[(o.y - 1) * m.w + o.x]) && !m.objects.some((h) => h.type === 'hidden' && h.x === o.x && h.y === o.y - 1)) fail(`open ground shows behind ${o.id} at ${o.x},${o.y}`);
+    // what is behind it must be solid, so nothing shows through before it is felled (a hidden wall there is solid too, by the check above)
+    if (!blocksWalk(m.tiles[(o.y - 1) * m.w + o.x])) fail(`open ground shows behind ${o.id} at ${o.x},${o.y}`);
     if (!o.puzzle) fail(`${o.id} has no puzzle to solve`);
   }
   // A wheel is turned from the tile beside it, so that tile must never be water of the wheel's own channel.
