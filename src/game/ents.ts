@@ -1,8 +1,8 @@
 import type Phaser from 'phaser';
 import type { MonsterDef } from '../data/monsters';
-import type { HeroInput } from '../input';
+import type { HeroCmd, HeroInput } from '../input';
 import type { HeroStats } from '../run';
-import type { GroundItem } from '../types';
+import type { ControlMode, GroundItem } from '../types';
 import type { Obj } from './world';
 
 type Img = Phaser.GameObjects.Image;
@@ -11,10 +11,16 @@ export interface Hero {
   idx: number; // which of the run's heroes this is
   stats: HeroStats; // what their upgrades and equipment add up to
   input: HeroInput; // this frame's controls
-  keys: boolean; // a debug second hero, played on the arrow keys: no mouse, so always facing controls
+  keys: boolean; // a second hero sharing this keyboard, played on the arrow keys: no mouse, so always facing controls
+  remote: boolean; // played from another browser: `cmds` are the frames of controls it has sent and the host has yet to play
+  cmds: HeroCmd[];
+  seq: number; // the number of the last of those frames played
+  ctl: ControlMode | null; // the control style the other browser says its player uses
   visible: Uint8Array; // the tiles this hero can see
   flow: Int16Array; // walking distance from every tile to this hero, for the monsters hunting them
   lastTile: number; // the tile they stood on last frame
+  /** Co-op: they were at the fire when a partner went down. The camp will not open for them until they have stepped away and come back. */
+  campHold: boolean;
   visionKey: number; // the tile their sight was last worked out from
   pushT: number; // ms spent leaning on a block
   wadeT: number; // ms until the next ripple in the mire

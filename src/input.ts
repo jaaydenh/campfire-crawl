@@ -49,6 +49,13 @@ export interface HeroInput {
   interact: boolean; // the interact key went down this frame
 }
 
+/** One frame of a guest's controls on its way to the host: its number, how long the frame was (ms), and the controls. */
+export interface HeroCmd {
+  q: number;
+  dt: number;
+  i: HeroInput;
+}
+
 /** A frame with nothing pressed and the cursor at (cx, cy). */
 export const idleInput = (cx: number, cy: number): HeroInput => ({ mx: 0, my: 0, cx, cy, slots: [false, false, false], interact: false });
 

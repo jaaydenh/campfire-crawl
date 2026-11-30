@@ -937,13 +937,14 @@ export function updateMonsters(s: GameScene, dt: number): void {
 }
 
 /** Red warning shapes for attacks that are about to land, and the stars over a stunned monster. */
-export function drawTelegraphs(s: GameScene): void {
-  const g = s.tele;
+export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null = null): void {
   g.clear();
   const me = s.me;
   if (!me) return;
+  const w = s.world;
   for (const m of s.mons) {
-    if (m.dead || !m.spr.visible) continue;
+    // on this screen a monster is warned of when it is drawn; for a guest's screen, when the guest's hero can see its tile
+    if (m.dead || !(seen ? seen[w.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE))] : m.spr.visible)) continue;
     const h = m.target ?? me;
     if (m.boss && m.def.id === 'priest') {
       drawPriest(s, g, m);

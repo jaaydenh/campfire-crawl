@@ -2,7 +2,7 @@
 import { IC } from '../art/manifest';
 import { audio } from '../audio/audio';
 import * as app from '../app';
-import { G, activeHero, profileOf, run } from '../core';
+import { G, activeHero, profileOf, run, seatOf } from '../core';
 import { ITEMS, ITEM_LIST, RARITY_NAMES, STARTER_WEAPON, type ItemDef } from '../data/items';
 import { MAPS, getMap } from '../data/maps';
 import { BOSS_LINES, MONSTERS } from '../data/monsters';
@@ -16,6 +16,7 @@ import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, write
 import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
+import { CODE_LENGTH, tidyCode } from '../net/transport';
 import { applyVolumes, musicIcon, musicToggle, toggleMusic } from './sound';
 
 type Handler = (el: HTMLElement, ev: Event) => void;
@@ -51,6 +52,7 @@ export function initUi(root: HTMLElement): void {
 }
 
 function show(name: string, html: string, h: Record<string, Handler>, cls = ''): void {
+  redrawOpen = null; // a screen that can be changed from the other browser sets this again once it is up
   current = name;
   handlers = h;
   modal.className = cls;
@@ -58,7 +60,19 @@ function show(name: string, html: string, h: Record<string, Handler>, cls = ''):
   modal.hidden = false;
 }
 
+/** Set while a screen is opened or closed because the other browser said so: there is nothing to tell it back. */
+let fromRemote = false;
+/** Redraws the open screen from the run as it now stands. Set by the screens another browser can change under you. */
+let redrawOpen: (() => void) | null = null;
+
+/** The other browser changed the run: whatever is open shows it. */
+export function runChanged(): void {
+  if (!modal.hidden) redrawOpen?.();
+}
+
 export function closeScreen(): void {
+  if (current === 'pause' && !fromRemote) app.netPause(false);
+  redrawOpen = null;
   modal.hidden = true;
   modal.innerHTML = '';
   handlers = {};
@@ -161,10 +175,12 @@ export function titleScreen(): void {
       <div class="titlerow"><div class="campfire"></div><h1>${GAME_TITLE}</h1></div>
       <p class="tag">A pass-the-controls dungeon crawl for 1 to 4 players</p>
       <div class="row slots">${[0, 1, 2].map(card).join('')}</div>
+      <div class="row center"><button class="btn ghost" data-act="join">Join a co-op game</button><span class="muted small">Playing with someone who is hosting? Join with the code they give you.</span></div>
       <p class="muted small">Progress is stored in this browser. Export a save to back it up or move it to another computer.</p>
       <input type="file" id="importfile" accept=".json,application/json" hidden>
     </div>`,
     {
+      join: () => app.joinLobby(),
       new: (el) => {
         G.slot = Number(el.dataset.i);
         selTier = 0;
@@ -229,11 +245,12 @@ let selTier = 0;
 /** The map chosen for the next run. Empty: not chosen yet, so the camp suggests one. */
 let selMap = '';
 /**
- * Debug: `?coop` in the address lets the camp start a run as co-op, with the whole party in the world at once.
- * Until each player has their own browser the second hero shares this keyboard and has no HUD of their own.
+ * How the next run is played. 'online' is co-op with the second player on their own browser. 'coop' is co-op on this
+ * keyboard alone, where the second hero has no screen of their own: a debug aid, offered only with `?coop` in the address.
  */
+type HubMode = RunMode | 'online';
 const COOP_DEBUG = new URLSearchParams(location.search).has('coop');
-let selMode: RunMode = 'turns';
+let selMode: HubMode = 'turns';
 
 export function hubScreen(): void {
   const s = G.save!;
@@ -334,11 +351,11 @@ export function hubScreen(): void {
       <div class="row"><button class="btn" data-act="resume" data-default>Resume</button><button class="btn ghost danger" data-act="abandon">Abandon</button></div></div>`;
   } else {
     const lives = party.length * LIVES_PER_HERO + party.reduce((n, i) => n + (s.heroes[i].upgrades.wind ?? 0), 0);
-    if (!COOP_DEBUG || party.length < 2) selMode = 'turns';
-    const coop = selMode === 'coop';
-    const modeBtns = !COOP_DEBUG
-      ? ''
-      : `<div class="tiers"><button class="pick ${coop ? '' : 'on'}" data-act="mode" data-m="turns" title="One hero in the world at a time, passing the controls"><span>Turns</span></button><button class="pick ${coop ? 'on' : ''}" data-act="mode" data-m="coop" ${party.length < 2 ? 'disabled' : ''} title="Every hero in the world at once. Needs two heroes. The second shares this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()}"><span>Co-op</span><span class="cost">debug</span></button></div>`;
+    if (party.length < 2 || (selMode === 'coop' && !COOP_DEBUG)) selMode = 'turns';
+    const coop = selMode !== 'turns';
+    const few = party.length < 2 ? 'disabled' : '';
+    const modeBtn = (m: HubMode, name: string, note: string, title: string) => `<button class="pick ${selMode === m ? 'on' : ''}" data-act="mode" data-m="${m}" ${m === 'turns' ? '' : few} title="${title}"><span>${name}</span><span class="cost">${note}</span></button>`;
+    const modeBtns = `<div class="tiers">${modeBtn('turns', 'Turns', 'one screen', 'One hero in the world at a time, passing the controls')}${modeBtn('online', 'Co-op', 'two browsers', 'Every hero in the world at once, the second player on their own browser. Needs two heroes')}${COOP_DEBUG ? modeBtn('coop', 'Co-op', 'one keyboard · debug', `Every hero in the world at once on this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()} for the second`) : ''}</div>`;
     const def = getMap(HUB_MAP, selTier);
     const t = tierDef(selTier);
     const tierBtns = TIERS.map((x) => {
@@ -449,15 +466,19 @@ export function hubScreen(): void {
         hubScreen();
       },
       mode: (el) => {
-        selMode = el.dataset.m === 'coop' ? 'coop' : 'turns';
+        selMode = (el.dataset.m as HubMode) ?? 'turns';
         audio.sfx('ui');
         hubScreen();
       },
       start: () => {
+        const go = () => app.startRun([...party], HUB_MAP, selTier, selMode === 'turns' ? 'turns' : 'coop');
+        if (selMode === 'online') return app.hostLobby(go, false);
         closeScreen();
-        app.startRun([...party], HUB_MAP, selTier, selMode);
+        go();
       },
       resume: () => {
+        // a co-op run is offered to a second browser again; the host can also carry on without one
+        if (isCoop(s.run!)) return app.hostLobby(app.resumeRun, true);
         closeScreen();
         app.resumeRun();
       },
@@ -622,7 +643,17 @@ function bestiaryScreen(): void {
 
 // ---------------------------------------------------------------- inventory (shared by pack and camp screens)
 
-type Loc = { h: number; where: 'slot' | 'passive' | 'pack'; i: number };
+export type Loc = { h: number; where: 'slot' | 'passive' | 'pack'; i: number };
+
+/**
+ * Something a player does to the run from a menu. On one browser, or on the host, it is done at once. A guest
+ * sends it to the host, who does it and sends the run back.
+ */
+export type Act =
+  | { a: 'move'; from: Loc; to: Loc }
+  | { a: 'drop'; at: Loc }
+  | { a: 'shop'; index: number; buyer: number; key: string }
+  | { a: 'gift'; from: number };
 let sel: Loc | null = null;
 
 const getAt = (l: Loc): ItemStack | null => {
@@ -637,14 +668,63 @@ const setAt = (l: Loc, v: ItemStack | null) => {
 };
 const fits = (v: ItemStack | null, l: Loc) => !v || l.where === 'pack' || ITEMS[v.id].slot === (l.where === 'passive' ? 'passive' : 'active');
 
-function moveItem(a: Loc, b: Loc): boolean {
-  const A = getAt(a);
-  const B = getAt(b);
-  if (!fits(A, b) || !fits(B, a)) return false;
-  setAt(a, B);
-  setAt(b, A);
+const canMove = (a: Loc, b: Loc): boolean => fits(getAt(a), b) && fits(getAt(b), a);
+
+/**
+ * Does what a menu asked for, if the run allows it. `inWorld` is true for an act that comes while the heroes are
+ * out in the world: gear then moves only within one hero's own pack, and only while no monster is after them.
+ */
+export function applyAct(m: Act, inWorld: boolean): boolean {
+  const r = run();
+  const s = G.save!;
+  const safe = (h: number) => scene.isSafe(scene.heroes.find((x) => x.idx === h) ?? null);
+  if (m.a === 'move') {
+    if (!canMove(m.from, m.to) || (inWorld && (m.from.h !== m.to.h || !safe(m.from.h)))) return false;
+    const A = getAt(m.from);
+    setAt(m.from, getAt(m.to));
+    setAt(m.to, A);
+    if (inWorld) scene.refreshStats();
+    return true;
+  }
+  if (m.a === 'drop') {
+    const item = getAt(m.at);
+    const h = scene.heroes.find((x) => x.idx === m.at.h);
+    if (!item || !h || !safe(m.at.h)) return false;
+    setAt(m.at, null);
+    scene.dropGround(item, h.x, h.y + 6);
+    scene.refreshStats();
+    return true;
+  }
+  if (m.a === 'gift') {
+    const from = r.heroes[m.from];
+    const to = r.heroes[(m.from + 1) % r.heroes.length];
+    if (!from || from.gold < 10) return false;
+    from.gold -= 10;
+    to.gold += 10;
+    return true;
+  }
+  const buyer = r.heroes[m.buyer];
+  const e = shopStock(r, s, m.index).find((x) => x.key === m.key);
+  if (!buyer || !e) return false;
+  const price = shopPrice(s, buyer, e);
+  if (price > buyer.gold) return false;
+  if (e.kind === 'item') {
+    if (!giveItem(buyer, outfit(s.heroes[buyer.profile], e.item!))) return false;
+  } else if (e.kind === 'heal') {
+    const max = heroStats(s, buyer).maxHp;
+    if (buyer.hp >= max) return false;
+    buyer.hp = Math.min(max, buyer.hp + 10);
+  } else if (e.kind === 'charmHp') {
+    buyer.charmHp++;
+    buyer.hp += 4;
+  } else buyer.charmDmg++;
+  buyer.gold -= price;
+  if (e.kind !== 'heal') r.flags.push(`shop:${m.index}:${e.key}`);
   return true;
 }
+
+/** Asks for an act: done here, or by the host when this browser is a guest. Returns false when it was refused here. */
+const act = (m: Act): boolean => app.act(m);
 
 function invGrid(h: number, locked: boolean): string {
   const rh = run().heroes[h];
@@ -667,7 +747,7 @@ function clickCell(el: HTMLElement, redraw: () => void): void {
   } else if (sel.h === l.h && sel.where === l.where && sel.i === l.i) {
     sel = null;
   } else {
-    if (moveItem(sel, l)) audio.sfx('pickup');
+    if (canMove(sel, l) && act({ a: 'move', from: sel, to: l })) audio.sfx('pickup');
     else {
       audio.sfx('deny');
       toast('That does not fit there: active items go in the three action slots, passive items in the passive slot.', 'bad');
@@ -688,7 +768,7 @@ export function inventoryScreen(): void {
     `<div class="screen dim"><div class="panel mid">
       <h3>${esc(profileOf(rh).name)}'s pack</h3>
       ${safe ? '<p class="muted small">Click an item, then click where it should go.</p>' : '<p class="bad">Enemies are close. You can look, but you cannot change your gear until it is safe.</p>'}
-      ${invGrid(r.active, !safe)}
+      ${invGrid(seatOf(), !safe)}
       <div id="desc" class="desc">${selItem ? describe(selItem.id, String(selItem.charges ?? '')) : ''}</div>
       <p class="muted small">Max HP ${st.maxHp} · Damage x${st.dmgMult.toFixed(2)} · Light ${st.light} · Gold x${st.goldMult.toFixed(2)}${rh.charmHp || rh.charmDmg ? ` · Charms: ${rh.charmHp} vigor, ${rh.charmDmg} might` : ''}</p>
       <div class="row"><button class="btn" data-act="close" data-default>Close</button>
@@ -700,21 +780,18 @@ export function inventoryScreen(): void {
       drop: () => {
         if (!sel) return;
         if (!scene.isSafe()) return inventoryScreen();
-        const item = getAt(sel);
-        if (item && scene.me) {
-          setAt(sel, null);
-          scene.dropGround(item, scene.me.x, scene.me.y + 6);
-        }
+        act({ a: 'drop', at: sel });
         sel = null;
         inventoryScreen();
       },
       close: () => {
         sel = null;
-        scene.refreshStats();
+        if (G.role !== 'guest') scene.refreshStats();
         closeScreen();
       },
     },
   );
+  redrawOpen = inventoryScreen;
 }
 
 export function mapScreen(): void {
@@ -733,18 +810,25 @@ function musicButton(el: HTMLElement): void {
   el.blur(); // so Space and Enter keep going to the screen's main button
 }
 
-export function pauseScreen(): void {
+/** `by`: the name of the other player, when it was they who paused. */
+export function pauseScreen(by?: string): void {
   const v = G.save!.settings;
   const rh = activeHero();
+  const guest = G.role === 'guest';
+  if (by) pausedBy = by;
+  else if (current !== 'pause' && current !== 'herosettings') {
+    pausedBy = '';
+    app.netPause(true);
+  }
   overlay(
     'pause',
-    `<div class="screen dim"><div class="panel narrow"><h3>${isCoop(run()) ? 'Paused for everyone' : 'Paused'}</h3>
+    `<div class="screen dim"><div class="panel narrow"><h3>${pausedBy ? `Paused by ${esc(pausedBy)}` : isCoop(run()) ? 'Paused for everyone' : 'Paused'}</h3>
       <div class="row nowrap volrow"><label class="grow">Music <input type="range" id="vmusic" min="0" max="1" step="0.05" value="${v.music}"></label>${musicToggle()}</div>
       <label>Sound <input type="range" id="vsfx" min="0" max="1" step="0.05" value="${v.sfx}"></label>
       <button class="btn wide" data-act="close" data-default>Resume</button>
       <button class="btn ghost wide" data-act="settings">${esc(profileOf(rh).name)}'s controls: ${CONTROLS[controlsOf(profileOf(rh))].name}</button>
-      <button class="btn ghost wide" data-act="quit">Quit to camp</button>
-      <p class="muted small">Quitting returns the party to the last campfire when you resume. The run is kept.</p>
+      <button class="btn ghost wide" data-act="quit">${guest ? 'Leave the game' : 'Quit to camp'}</button>
+      <p class="muted small">${guest ? 'Leaving hands your hero to the host. You can join again with the same code.' : 'Quitting returns the party to the last campfire when you resume. The run is kept.'}</p>
     </div></div>`,
     {
       close: closeScreen,
@@ -752,8 +836,11 @@ export function pauseScreen(): void {
       settings: () => heroSettingsScreen(rh.profile, pauseScreen),
       quit: () => {
         overlayResume = false;
+        fromRemote = true; // the session is ending: there is no one to tell that the pause is over
         closeScreen();
-        app.quitToHub();
+        fromRemote = false;
+        if (guest) app.leaveGame();
+        else app.quitToHub();
       },
     },
   );
@@ -764,6 +851,25 @@ export function pauseScreen(): void {
     applyVolumes();
   };
   modal.querySelectorAll('input[type=range]').forEach((n) => n.addEventListener('input', upd));
+}
+
+let pausedBy = '';
+
+/** The other player has resumed: the pause they or this player opened closes without being told back. */
+export function remoteResume(): void {
+  if (current !== 'pause' && current !== 'herosettings') return;
+  fromRemote = true;
+  closeScreen();
+  fromRemote = false;
+}
+
+/** Opens the pause menu because the other player paused. */
+export function remotePause(by: string): void {
+  if (current === 'pause' || current === 'herosettings' || !scene.loaded) return;
+  // a screen that does not pause the world (the pack, the map) gives way to the pause
+  if (current === 'inventory' || current === 'map' || current === 'dialog') closeScreen();
+  if (current) return; // the party is at a screen between attempts: nothing is running to pause
+  pauseScreen(by);
 }
 
 export function dialog(name: string, lines: string[]): void {
@@ -786,7 +892,7 @@ function loadoutIcons(rh: RunHero): string {
 }
 
 /** Co-op: the screen before the party sets out. Everyone is listed with their health, their gear and their keys. */
-function partyReadyScreen(onGo: () => void): void {
+function partyReadyScreen(onGo: ReadyGo): void {
   const r = run();
   const def = getMap(r.mapId, r.tier);
   const rows = r.heroes
@@ -795,7 +901,8 @@ function partyReadyScreen(onGo: () => void): void {
       const st = heroStats(G.save!, rh);
       const mode = controlsOf(p);
       // until each player has their own browser, everyone but the first hero shares this keyboard
-      const keys = i === r.active ? `W A S D · ${CONTROLS[mode].name.toLowerCase()} · slots on ${SLOT_KEYS[mode].join(', ')} · interact on E` : `${SECOND_KEYS.move} · slots on ${SECOND_KEYS.slots.join(' ')} · interact on ${SECOND_KEYS.interact}`;
+      // everyone but this screen's hero is on another browser, or failing that shares this keyboard
+      const keys = i === seatOf() ? `W A S D · ${CONTROLS[mode].name.toLowerCase()} · slots on ${SLOT_KEYS[mode].join(', ')} · interact on E` : app.partnerHere(i) ? 'on their own browser' : `${SECOND_KEYS.move} · slots on ${SECOND_KEYS.slots.join(' ')} · interact on ${SECOND_KEYS.interact}`;
       return `<div class="panel inset"><div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
         <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(rh.hp)}${rh.bonusHp ? ` <b class="bonus">+${Math.ceil(rh.bonusHp)}</b>` : ''} / ${st.maxHp}</span><br>
         <span class="muted small">${keys}</span></div><div class="row nowrap">${loadoutIcons(rh)}</div></div></div>`;
@@ -811,20 +918,28 @@ function partyReadyScreen(onGo: () => void): void {
       ${rows}
       ${r.heroes.some((rh) => rh.bonusHp) ? '<p class="bonus small">Comeback health lasts until the next campfire.</p>' : ''}
       ${r.lives > 0 ? '<p class="muted small">A hero who goes down lies where they fell until a partner reaches them. If everyone is down at once, the attempt is lost.</p>' : ''}
-      <button class="btn big" data-act="go" data-default>Begin</button>
-      <p class="muted small">Space or Enter to begin</p>
+      <button class="btn big" data-act="go" data-default>${G.role === 'guest' ? 'Ready' : 'Begin'}</button>
+      <p class="muted small">Space or Enter</p>
     </div></div>`,
-    {
-      go: () => {
-        closeScreen();
-        audio.sfx('turn');
-        onGo();
-      },
-    },
+    { go: (el) => readyGo(el, onGo) },
   );
 }
 
-export function readyScreen(onGo: () => void): void {
+/**
+ * What a ready screen does when its button is pressed. It returns nothing when play begins, or the words to put
+ * on the button while this player waits for the other.
+ */
+type ReadyGo = () => string | void;
+
+function readyGo(el: HTMLElement, onGo: ReadyGo): void {
+  audio.sfx('turn');
+  const wait = onGo();
+  if (!wait) return closeScreen();
+  el.textContent = wait;
+  (el as HTMLButtonElement).disabled = true;
+}
+
+export function readyScreen(onGo: ReadyGo): void {
   const r = run();
   if (isCoop(r)) return partyReadyScreen(onGo);
   const rh = activeHero();
@@ -845,13 +960,7 @@ export function readyScreen(onGo: () => void): void {
       <button class="btn big" data-act="go" data-default>Begin</button>
       <p class="muted small">Space or Enter to begin</p>
     </div></div>`,
-    {
-      go: () => {
-        closeScreen();
-        audio.sfx('turn');
-        onGo();
-      },
-    },
+    { go: (el) => readyGo(el, onGo) },
   );
 }
 
@@ -887,7 +996,7 @@ export function deathScreen(fallen: number, lostRescue: boolean, onNext: () => v
 }
 
 /** Co-op: everyone went down. `lost` is how many lives were waiting at the fallen and went with the attempt. */
-export function lostScreen(lost: number, onNext: () => void): void {
+export function lostScreen(lost: number, onNext: (() => void) | null): void {
   const r = run();
   show(
     'death',
@@ -896,14 +1005,15 @@ export function lostScreen(lost: number, onNext: () => void): void {
       <p class="bad">Nobody was left standing to reach the fallen: ${lost} ${lost === 1 ? 'life is' : 'lives are'} lost.${r.lives <= 0 ? ' This is the last attempt.' : ''}</p>
       <p class="bonus small">Everyone returns at full health, with comeback health until the next campfire.</p>
       <p class="muted">The party regroups at the last campfire. Monsters ahead have returned; opened doors, solved puzzles and looted chests stay as they are.</p>
-      <button class="btn big" data-act="go" data-default>Continue</button></div></div>`,
-    { go: () => { closeScreen(); onNext(); } },
+      ${onNext ? '<button class="btn big" data-act="go" data-default>Continue</button>' : '<p class="muted small">Waiting for the host to continue.</p>'}</div></div>`,
+    { go: () => { closeScreen(); onNext?.(); } },
   );
 }
 
 let shopBuyer = 0;
 
-export function campScreen(index: number, arrived: number, onLeave: () => void): void {
+/** `onLeave` is null on a guest's screen: the host breaks camp for the party. */
+export function campScreen(index: number, arrived: number, onLeave: (() => void) | null): void {
   const r = run();
   const s = G.save!;
   const def = getMap(r.mapId, r.tier);
@@ -945,7 +1055,7 @@ export function campScreen(index: number, arrived: number, onLeave: () => void):
       <div class="campcols"><div class="col grow">${heroPanels}</div>${shop ? `<div class="col shopcol">${shop}</div>` : ''}</div>
       <div id="desc" class="desc"></div>
       <div class="row"><span class="muted small grow">Trade by clicking an item, then a space on any hero. ${last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`}</span>
-        <button class="btn big" data-act="leave" data-default>Break camp</button></div>
+        <button class="btn big" data-act="leave" ${onLeave ? 'data-default' : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div>
     </div>`,
     {
       cell: (el) => clickCell(el, redraw),
@@ -955,42 +1065,30 @@ export function campScreen(index: number, arrived: number, onLeave: () => void):
         redraw();
       },
       gift: (el) => {
-        const from = r.heroes[Number(el.dataset.h)];
-        const to = r.heroes[(Number(el.dataset.h) + 1) % r.heroes.length];
-        if (from.gold < 10) return;
-        from.gold -= 10;
-        to.gold += 10;
+        if (!act({ a: 'gift', from: Number(el.dataset.h) })) return;
         audio.sfx('coin');
         redraw();
       },
       shop: (el) => {
         const buyer = r.heroes[shopBuyer];
         const e = shopStock(r, s, index).find((x) => x.key === el.dataset.key);
-        if (!e) return;
-        const price = shopPrice(s, buyer, e);
-        if (price > buyer.gold) return;
-        if (e.kind === 'item') {
-          if (!giveItem(buyer, outfit(s.heroes[buyer.profile], e.item!))) return toast('Their pack is full.', 'bad');
-        } else if (e.kind === 'heal') {
-          const max = heroStats(s, buyer).maxHp;
-          if (buyer.hp >= max) return toast('Already at full health.', 'info');
-          buyer.hp = Math.min(max, buyer.hp + 10);
-        } else if (e.kind === 'charmHp') {
-          buyer.charmHp++;
-          buyer.hp += 4;
-        } else buyer.charmDmg++;
-        buyer.gold -= price;
-        if (e.kind !== 'heal') r.flags.push(`shop:${index}:${e.key}`);
+        if (!e || shopPrice(s, buyer, e) > buyer.gold) return;
+        // say why before asking: a guest only hears back through the run changing
+        if (e.kind === 'item' && !buyer.slots.some((x) => !x) && !buyer.pack.some((x) => !x) && !(ITEMS[e.item!.id].slot === 'passive' && !buyer.passive)) return toast('Their pack is full.', 'bad');
+        if (e.kind === 'heal' && buyer.hp >= heroStats(s, buyer).maxHp) return toast('Already at full health.', 'info');
+        if (!act({ a: 'shop', index, buyer: shopBuyer, key: e.key })) return toast('Their pack is full.', 'bad');
         audio.sfx('buy');
         redraw();
       },
       leave: () => {
+        if (!onLeave) return;
         sel = null;
         closeScreen();
         onLeave();
       },
     },
   );
+  redrawOpen = redraw;
 }
 
 export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void): void {
@@ -1014,4 +1112,60 @@ export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void):
       <button class="btn big" data-act="done" data-default>Back to camp</button></div></div>`,
     { done: onDone },
   );
+}
+
+// ---------------------------------------------------------------- co-op across two browsers
+
+/** The host's waiting room: the code to give out, and whether the other player has arrived. */
+export function lobbyScreen(v: { code: string; open: boolean; partner: boolean; note: string; resume: boolean; start: () => void; cancel: () => void }): void {
+  const go = v.resume ? 'Resume' : 'Start';
+  show(
+    'lobby',
+    `<div class="screen dim"><div class="panel ready"><h2>Co-op room</h2>
+      ${v.open ? `<p class="muted">Give this code to the other player. They choose "Join a co-op game" on the title screen.</p><h1 style="letter-spacing:.3em">${esc(v.code)}</h1>` : '<p class="muted">Opening a room...</p>'}
+      ${v.open ? `<p class="${v.partner ? 'good' : 'muted'}">${v.partner ? 'The other player has joined.' : 'Waiting for the other player to join...'}</p>` : ''}
+      ${v.note ? `<p class="bad small">${esc(v.note)}</p>` : ''}
+      <div class="row center"><button class="btn big" data-act="start" data-default>${v.partner ? go : `${go} without them`}</button><button class="btn ghost" data-act="cancel">Cancel</button></div>
+      ${v.partner ? '' : `<p class="muted small">Without a second player, their hero shares this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()}. They can still join later with the same code.</p>`}
+    </div></div>`,
+    { start: v.start, cancel: v.cancel },
+  );
+}
+
+/** The guest's side: typing the code, then waiting for the host to start. */
+export function joinScreen(v: { state: 'ask' | 'trying' | 'in'; code: string; note: string; join: (code: string) => void; cancel: () => void }): void {
+  const body =
+    v.state === 'in'
+      ? '<p class="good">Connected. Waiting for the host to start.</p>'
+      : v.state === 'trying'
+        ? `<p class="muted">Looking for game ${esc(v.code)}...</p>`
+        : `<p class="muted">Type the code the host gives you.</p>
+           <input id="roomcode" maxlength="${CODE_LENGTH}" value="${esc(v.code)}" placeholder="CODE" autocomplete="off" spellcheck="false" style="text-transform:uppercase;letter-spacing:.3em;text-align:center">`;
+  show(
+    'join',
+    `<div class="screen dim"><div class="panel ready"><h2>Join a co-op game</h2>${body}
+      ${v.note ? `<p class="bad small">${esc(v.note)}</p>` : ''}
+      <div class="row center">${v.state === 'ask' ? '<button class="btn big" data-act="join" data-default>Join</button>' : ''}<button class="btn ghost" data-act="cancel">${v.state === 'in' ? 'Leave' : 'Cancel'}</button></div>
+      <p class="muted small">You play one of the host's heroes. The run and everything it earns are kept in the host's browser.</p>
+    </div></div>`,
+    {
+      join: () => {
+        const code = tidyCode((modal.querySelector('#roomcode') as HTMLInputElement).value);
+        if (code.length === CODE_LENGTH) v.join(code);
+        else toast(`A code is ${CODE_LENGTH} letters and numbers.`, 'bad');
+      },
+      cancel: v.cancel,
+    },
+  );
+  const box = modal.querySelector('#roomcode') as HTMLInputElement | null;
+  if (!box) return;
+  box.focus();
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') (modal.querySelector('[data-act="join"]') as HTMLElement).click();
+  });
+}
+
+/** One line over everything, for news about the other player. */
+export function notice(msg: string, onOk: () => void): void {
+  show('notice', `<div class="screen dim"><div class="panel narrow"><p>${esc(msg)}</p><button class="btn" data-act="ok" data-default>OK</button></div></div>`, { ok: onOk });
 }

@@ -134,11 +134,13 @@ export class Scenery {
       if (t === 'campfire' || t === 'brazier') {
         const img = this.scene.add.image(center(o.x), center(o.y) - 2, 'glow-fire').setBlendMode(Phaser.BlendModes.ADD).setTint(t === 'campfire' ? 0xff9440 : 0xffa860).setDepth(lightDepth()).setVisible(false);
         if (t === 'brazier') img.setScale(0.5);
+        this.scene.localOnly.add(img);
         this.lights.push({ img, obj: o, seed: (o.x * 31 + o.y * 17) % 97 });
       }
     }
     for (const i of this.kept) this.canopy.getTileAt(i % world.w, Math.floor(i / world.w))?.setAlpha(CANOPY_FADE);
     this.heroLight = this.scene.add.image(0, 0, 'glow-hero').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb468).setDepth(lightDepth()).setVisible(false);
+    this.scene.localOnly.add(this.heroLight);
   }
 
   /** Lays the scenery for one tile, from what the terrain is there and round it. */
@@ -167,9 +169,15 @@ export class Scenery {
   // ------------------------------------------------------------------ shadows
 
   /** Puts a shadow on the ground under a sprite. It goes when the sprite does. */
-  shadow(owner: Img, size: ShadowSize, at: { x: number; y: number } = owner, dy = 5): void {
+  shadow(owner: Img, size: ShadowSize, at: { x: number; y: number } = owner, dy = 5): Img {
     const img = this.scene.add.image(0, 0, `shadow-${size}`).setDepth(shadowDepth()).setVisible(false);
     this.shadows.push({ owner, at, dy, img });
+    return img;
+  }
+
+  /** Every shadow and what casts it, for a host sending its sprites to a guest. */
+  shadowList(): ReadonlyArray<{ owner: Img; at: { x: number; y: number }; dy: number; img: Img }> {
+    return this.shadows;
   }
 
   // ------------------------------------------------------------------ every frame
@@ -266,6 +274,7 @@ export class Scenery {
     }
     const add = (x: number, y: number, vx: number, vy: number, life: number, ember: boolean): void => {
       const img = s.add.image(x, y, 'mote').setBlendMode(Phaser.BlendModes.ADD).setTint(ember ? 0xffa040 : 0xd8f070).setDepth(lightDepth() + 1).setAlpha(0);
+      s.localOnly.add(img);
       this.motes.push({ img, x, y, vx, vy, age: 0, life, seed: Math.random() * 100, ember });
     };
     if (flies < 9 && Math.random() < dt / 420) {

@@ -16,6 +16,10 @@ export interface Hooks {
 const noop = () => {};
 
 export const G = {
+  /** 'solo': one browser. 'host': this browser runs the game for a guest as well. 'guest': this browser shows the host's game. */
+  role: 'solo' as 'solo' | 'host' | 'guest',
+  /** With a host or guest role: which of the run's heroes this browser plays. */
+  seat: 0,
   slot: 0,
   save: null as SaveFile | null,
   art: {} as Record<SheetKey, HTMLCanvasElement>,
@@ -24,5 +28,7 @@ export const G = {
 };
 
 export const run = (): RunState => G.save!.run!;
-export const activeHero = (): RunHero => run().heroes[run().active];
+/** The hero this screen plays: in one browser the hero whose turn it is, and across two, each browser's own. */
+export const seatOf = (): number => (G.role === 'solo' ? run().active : G.seat);
+export const activeHero = (): RunHero => run().heroes[seatOf()];
 export const profileOf = (rh: RunHero) => G.save!.heroes[rh.profile];
