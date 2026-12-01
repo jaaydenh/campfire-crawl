@@ -15,6 +15,9 @@ npm run dev
 
 Then open http://localhost:5183.
 
+On `localhost` the game starts with music and sound off on every load, so testing stays quiet.
+To hear it, open http://localhost:5183/?sound, or press a music button in the game.
+
 ## Controls
 
 | Input | Action |

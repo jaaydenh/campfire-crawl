@@ -16,7 +16,7 @@ import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, write
 import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco } from './hud';
 import { mountCampfire } from './campfire';
-import { applyVolumes, musicIcon, musicToggle, toggleMusic } from './sound';
+import { applyVolumes, musicIcon, musicToggle, soundHushed, toggleMusic } from './sound';
 
 type Handler = (el: HTMLElement, ev: Event) => void;
 
@@ -698,6 +698,7 @@ export function mapScreen(): void {
 function musicButton(el: HTMLElement): void {
   toggleMusic();
   el.innerHTML = musicIcon();
+  modal.querySelector('.hushnote')?.remove(); // pressing the button is what ends the hush
   el.blur(); // so Space and Enter keep going to the screen's main button
 }
 
@@ -709,6 +710,7 @@ export function pauseScreen(): void {
     `<div class="screen dim"><div class="panel narrow"><h3>Paused</h3>
       <div class="row nowrap volrow"><label class="grow">Music <input type="range" id="vmusic" min="0" max="1" step="0.05" value="${v.music}"></label>${musicToggle()}</div>
       <label>Sound <input type="range" id="vsfx" min="0" max="1" step="0.05" value="${v.sfx}"></label>
+      ${soundHushed() ? '<p class="muted small hushnote">All sound is off while testing on this computer. Press the music button to hear it, or add ?sound to the address.</p>' : ''}
       <button class="btn wide" data-act="close" data-default>Resume</button>
       <button class="btn ghost wide" data-act="settings">${esc(profileOf(rh).name)}'s controls: ${CONTROLS[controlsOf(profileOf(rh))].name}</button>
       <button class="btn ghost wide" data-act="quit">Quit to camp</button>
