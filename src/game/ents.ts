@@ -16,6 +16,7 @@ export interface Hero {
   cmds: HeroCmd[];
   seq: number; // the number of the last of those frames played
   ctl: ControlMode | null; // the control style the other browser says its player uses
+  shown: number; // slots whose swing that browser has already drawn for the frame being played, one bit a slot
   visible: Uint8Array; // the tiles this hero can see
   flow: Int16Array; // walking distance from every tile to this hero, for the monsters hunting them
   lastTile: number; // the tile they stood on last frame

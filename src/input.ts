@@ -54,6 +54,8 @@ export interface HeroCmd {
   q: number;
   dt: number;
   i: HeroInput;
+  /** Slots whose swing the guest's own screen has already shown for this frame, one bit a slot. Missing means none. */
+  p?: number;
 }
 
 /** A frame with nothing pressed and the cursor at (cx, cy). */

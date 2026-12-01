@@ -125,7 +125,7 @@ function aimReach(id: string): Reach | null {
 
 /** Something in the world that every screen has to hear or see. `seat` names the one hero whose screen alone gets it. */
 export type WorldEvent =
-  | { k: 'sfx'; name: SfxName; seat?: number }
+  | { k: 'sfx'; name: SfxName; seat?: number; not?: number }
   | { k: 'toast'; msg: string; kind?: 'good' | 'bad' | 'info'; seat?: number }
   | { k: 'shake'; ms: number; n: number; seat?: number }
   | { k: 'flash'; ms: number; r: number; g: number; b: number; seat?: number }
@@ -166,6 +166,10 @@ export class GameScene extends Phaser.Scene {
   private stopped = true;
   /** Guest: whether the host counts this screen's hero as safe to change gear. */
   calm = true;
+  /** Host: a guest's hero has just used an ability, so the next snapshot should go out at once and not wait its turn. */
+  netUrgent = false;
+  /** Host: effects a guest's own screen has already drawn for itself, by that guest's hero: they are not sent to it again. */
+  ownFx = new WeakMap<object, number>();
   mons: Mon[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
@@ -457,7 +461,7 @@ export class GameScene extends Phaser.Scene {
     const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
     const n = this.world.w * this.world.h;
     const h: Hero = {
-      idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
+      idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
       pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
       x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
       slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield,
@@ -565,6 +569,7 @@ export class GameScene extends Phaser.Scene {
       h.seq = c.q;
       if (h.dead) continue;
       h.input = c.i;
+      h.shown = c.p ?? 0;
       this.updateHero(h, Math.min(Math.max(c.dt, 0), 34));
     }
   }
@@ -1292,6 +1297,7 @@ export class GameScene extends Phaser.Scene {
     const stack = rh.slots[i];
     const id = stack?.id ?? 'fists';
     if (id === 'shield' || h.cd[i] > 0) return;
+    if (h.remote) this.netUrgent = true; // the guest is waiting to see what their click did
     const def = ITEMS[id];
     if (def.ammo && stack && (stack.charges ?? 0) <= 0) {
       // an empty bow stays equipped: it just clicks until arrows are found
@@ -1301,7 +1307,7 @@ export class GameScene extends Phaser.Scene {
     }
     const mult = h.stats.dmgMult * (this.raging(h) ? RAGE_MULT : 1);
     const target = this.assist(h, id);
-    if (MELEE[id]) this.melee(h, MELEE[id], mult);
+    if (MELEE[id]) this.melee(h, MELEE[id], mult, h.remote && ((h.shown >> i) & 1) === 1);
     else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult);
     else {
       switch (id) {
@@ -1414,11 +1420,9 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private melee(h: Hero, sw: Swing, mult: number): void {
-    const { range, half, scale, frame } = sw;
-    const dmg = sw.dmg * mult;
-    const knock = sw.knock * h.stats.knockMult;
-    this.sfx(sw.sfx);
+  /** Draws a swing's arc in front of a hero, the way they aim. It decides nothing: `melee` does that. */
+  private swingArc(h: Hero, sw: Swing): Img {
+    const { range, scale, frame } = sw;
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
     const reach = frame === F.Thrust ? range * 0.55 : range * 0.6;
@@ -1426,6 +1430,35 @@ export class GameScene extends Phaser.Scene {
     if (sw.tint) spr.setTint(sw.tint);
     this.time.delayedCall(60, () => frame === F.Slash0 && spr.active && spr.setFrame(F.Slash1));
     this.tweens.add({ targets: spr, alpha: 0, duration: 130, delay: 40, onComplete: () => spr.destroy() });
+    return spr;
+  }
+
+  /**
+   * Guest: this screen's hero swings the weapon in a slot here and now, for the eye and the ear only: the arc, the
+   * sound, and the cooldown starting. The host makes the same swing when it plays this frame and decides what it
+   * hit. Only with mouse controls, where both sides work out the same aim; with facing controls the host's aim
+   * assist chooses the direction. Returns true if a swing was shown.
+   */
+  predictSwing(h: Hero, i: number): boolean {
+    const id = this.rh(h).slots[i]?.id ?? 'fists';
+    const sw = MELEE[id];
+    if (!sw || h.dead || h.dash || h.cd[i] > 0 || this.facingOf(h)) return false;
+    this.swingArc(h, sw);
+    audio.sfx(sw.sfx);
+    h.cd[i] = h.cdMax[i] = ITEMS[id].cooldown * h.stats.cdMult;
+    return true;
+  }
+
+  /** `shown`: the swing is a guest's and their own screen has already drawn and sounded it, so neither is sent to them again. */
+  private melee(h: Hero, sw: Swing, mult: number, shown = false): void {
+    const { range, half } = sw;
+    const dmg = sw.dmg * mult;
+    const knock = sw.knock * h.stats.knockMult;
+    this.sfx(sw.sfx, undefined, shown ? h : undefined);
+    const c = Math.cos(h.aim);
+    const s = Math.sin(h.aim);
+    const arc = this.swingArc(h, sw);
+    if (shown) this.ownFx.set(arc, h.idx);
     const inArc = (x: number, y: number, r: number) => {
       const d = Math.hypot(x - h.x, y - h.y) - r;
       if (d > range) return false;
@@ -2326,10 +2359,10 @@ export class GameScene extends Phaser.Scene {
     return !only || only === this.me;
   }
 
-  /** A sound from the game world. */
-  sfx(name: SfxName, only?: Hero): void {
-    if (this.mine(only)) audio.sfx(name);
-    this.net?.event({ k: 'sfx', name, seat: only?.idx });
+  /** A sound from the game world. `not`: every screen but this hero's own, which has already played it. */
+  sfx(name: SfxName, only?: Hero, not?: Hero): void {
+    if (this.mine(only) && not !== this.me) audio.sfx(name);
+    this.net?.event({ k: 'sfx', name, seat: only?.idx, not: not?.idx });
   }
 
   /** A line of text across the top of the screen. */

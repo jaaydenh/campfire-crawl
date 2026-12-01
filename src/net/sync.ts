@@ -140,7 +140,9 @@ export function syncRun(): void {
 
 function hostFrame(delta: number): void {
   snapT += delta;
-  if (snapT < SNAP_MS) return;
+  // on its beat, or at once when a guest's hero has just used an ability: they are waiting to see what it did
+  if (snapT < SNAP_MS && !scene.netUrgent) return;
+  scene.netUrgent = false;
   snapT = 0;
   syncRun();
   if (scene.loaded && scene.heroes.length) send(snapshot());
@@ -196,7 +198,7 @@ function snapshot(): SyncMsg {
 
   put(TELE_ID, { g: 1, cb: buffer(scene.teleNet) });
   for (const o of scene.children.list) {
-    if (scene.localOnly.has(o)) continue;
+    if (scene.localOnly.has(o) || scene.ownFx.get(o) === guestSeat) continue;
     let id = ids.get(o);
     if (!id) ids.set(o, (id = nextId++));
     if (o.type === 'Image') {
@@ -267,6 +269,7 @@ function cleanCmd(c: unknown): HeroCmd | null {
     q: o.q as number,
     dt: Math.min(Math.max(o.dt, 0), 34),
     i: { mx: axis(i.mx), my: axis(i.my), cx: i.cx, cy: i.cy, slots: [i.slots[0] === true, i.slots[1] === true, i.slots[2] === true], interact: i.interact === true },
+    ...(Number.isInteger(o.p) ? { p: (o.p as number) & 7 } : {}),
   };
 }
 
@@ -330,6 +333,10 @@ let outbox: HeroCmd[] = [];
 let seq = 0;
 let sendT = 0;
 let eyeTile = -1;
+/** The slots held last frame, to tell a fresh press from a hold. */
+let heldBefore = [false, false, false];
+/** By slot: the frame in which this screen showed a swing of its own. Until the host has played that frame, its word on the slot's cooldown is out of date. */
+let swung = [0, 0, 0];
 
 /** Guest: the link to the host is open. */
 export function startGuest(sendMsg: (m: SyncMsg) => void, runChanged: () => void): void {
@@ -337,6 +344,7 @@ export function startGuest(sendMsg: (m: SyncMsg) => void, runChanged: () => void
   onRun = runChanged;
   pending = [];
   outbox = [];
+  swung = [0, 0, 0];
   scene.net = { remote: () => false, event: () => {}, guestFrame, frame: () => {} };
 }
 
@@ -415,7 +423,9 @@ function playEvent(e: WorldEvent): void {
   const mine = !('seat' in e) || e.seat === undefined || e.seat === G.seat;
   if (e.k === 'tiles') scene.putTiles(e.c);
   else if (!mine) return;
-  else if (e.k === 'sfx') audio.sfx(e.name);
+  else if (e.k === 'sfx') {
+    if (e.not !== G.seat) audio.sfx(e.name); // this screen made that sound itself, when its hero swung
+  }
   else if (e.k === 'toast') G.hooks.toast(e.msg, e.kind);
   else if (e.k === 'shake') scene.cameras.main.shake(e.ms, e.n);
   else if (e.k === 'flash') scene.cameras.main.flash(e.ms, e.r, e.g, e.b);
@@ -474,8 +484,13 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
     }
     h.iframes = hs.safe;
     h.poisonT = hs.poison;
-    h.cd = hs.cd;
-    h.cdMax = hs.cdMax;
+    // A slot this screen has just swung keeps its own cooldown until the host has played that frame too.
+    for (let i = 0; i < 3; i++) {
+      if (h === scene.me && swung[i] > hs.q) continue;
+      if (h === scene.me) swung[i] = 0;
+      h.cd[i] = hs.cd[i];
+      h.cdMax[i] = hs.cdMax[i];
+    }
     h.prompt = hs.prompt;
     // this screen's own hero walks in step with its own controls; everyone else is posed as the host drew them
     if (h !== scene.me || h.dead) h.spr.setFrame(hs.spr[0]).setFlipX(hs.spr[1]);
@@ -516,7 +531,20 @@ function guestFrame(dt: number): void {
   pending.push(cmd);
   if (pending.length > 240) pending.shift(); // the host has gone quiet: do not hoard
   outbox.push(cmd);
+  // a fresh press, or the interact key, goes to the host at once and does not wait for the next batch
+  const pressed = cmd.i.interact || cmd.i.slots.some((v, i) => v && !heldBefore[i]);
+  heldBefore = [...cmd.i.slots];
+  for (let i = 0; i < 3; i++) me.cd[i] = Math.max(0, me.cd[i] - dt);
   if (!me.dead) {
+    // A swing shows and sounds here the moment it is made. The frame tells the host which slots were shown, so the
+    // host does not send that arc and that sound back; what the swing hit is still the host's to say.
+    if (!me.dash) {
+      for (let i = 0; i < 3; i++) {
+        if (!cmd.i.slots[i] || !scene.predictSwing(me, i)) continue;
+        cmd.p = (cmd.p ?? 0) | (1 << i);
+        swung[i] = cmd.q;
+      }
+    }
     const step = scene.stepHero(me, cmd.i, dt);
     // The hero turns to the cursor and walks in step here and now. The host works out the same aim from the same
     // cursor when it plays this frame, so what it then does (a swing, a shot) goes the way the hero already faces.
@@ -524,7 +552,7 @@ function guestFrame(dt: number): void {
     if (step.mx || step.my || me.dash) me.walkT += dt;
   }
   sendT += dt;
-  if (sendT >= INPUT_MS) {
+  if (sendT >= INPUT_MS || pressed || cmd.p) {
     sendT = 0;
     send({ t: 'in', m: controlsOf(profileOf(scene.rh(me))), c: outbox });
     outbox = [];
