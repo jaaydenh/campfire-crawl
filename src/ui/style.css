@@ -265,6 +265,7 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 @keyframes used { 40% { transform: translateY(3px) scale(0.94); } }
 @media (prefers-reduced-motion: reduce) {
   .btn, .toast, .enter .panel:not(.inset), .enter .screen.dim, .bump, .hpbar.hurt, .slot.used { animation: none; transition: none; }
+  .btn:hover:not(:disabled), .btn:active:not(:disabled) { transform: none; }
 }
 
 .gold { color: var(--gold); }

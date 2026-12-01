@@ -197,11 +197,6 @@ export function summon(s: GameScene, type: string, x: number, y: number, parent:
   return null;
 }
 
-/**
- * Hurts a monster and shoves it. `stun` is how long, in ms, the hit leaves it unable to act.
- * `by` is the hero who dealt it: their damage bonuses apply, the monster turns on them, and a kill is theirs.
- * It is null for what no hero did: a floor giving way, rising water.
- */
 const unit = (v: number): number => Math.max(0, Math.min(1, v));
 
 /**
@@ -236,6 +231,11 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
   return { sx: sx + hit * 0.2, sy: sy - hit * 0.16, lift };
 }
 
+/**
+ * Hurts a monster and shoves it. `stun` is how long, in ms, the hit leaves it unable to act.
+ * `by` is the hero who dealt it: their damage bonuses apply, the monster turns on them, and a kill is theirs.
+ * It is null for what no hero did: a floor giving way, rising water.
+ */
 export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null): void {
   if (m.dead) return;
   if (m.boss) {
@@ -941,9 +941,12 @@ export function updateMonsters(s: GameScene, dt: number): void {
       spr.setFrame(F.Ripple0 + (Math.floor((s.clock + m.seed * 40) / 420) % 2)).setFlipX(false);
     } else if (ai !== 'generator') {
       if (spr.texture.key !== m.def.sheet) spr.setTexture(m.def.sheet, 0).setOrigin(0.5, 0.65);
-      const shape = bodyShape(m, stunned);
-      spr.setScale((m.def.scale ?? 1) * shape.sx, (m.def.scale ?? 1) * shape.sy);
-      spr.y -= shape.lift;
+      // a boss is left alone: it sets its own size, as the Drowned Priest does when he sinks and rises
+      if (!m.boss) {
+        const shape = bodyShape(m, stunned);
+        spr.setScale((m.def.scale ?? 1) * shape.sx, (m.def.scale ?? 1) * shape.sy);
+        spr.y -= shape.lift;
+      }
       if (ai === 'leaper') spr.setFrame(m.state === 'attack' ? 1 : 0);
       else if (!m.boss) spr.setFrame(Math.floor(m.anim / (fly ? 110 : 230)) % 2);
       spr.setFlipX(m.face < 0);

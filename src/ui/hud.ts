@@ -156,7 +156,7 @@ export function hudFrame(): void {
     style('hpfill', 'width', `${Math.max(0, Math.min(100, (rh.hp / st.maxHp) * 100)).toFixed(0)}%`);
     // low health keeps its red warning even while poisoned: the poison mark beside the number still shows
     style('hpfill', 'background', rh.hp / st.maxHp < 0.3 ? '#e0483a' : poisoned ? '#9a5fd0' : '#5fc24f');
-    if (rh.hp < lastHp) replay(el.querySelector('.hpbar') as HTMLElement, 'hurt');
+    if (lastHp !== Infinity && rh.hp < lastHp) replay(el.querySelector('.hpbar') as HTMLElement, 'hurt'); // not on the first frame, when there is nothing to compare with
     lastHp = rh.hp;
   }
   const gold = set('gold', String(rh.gold));

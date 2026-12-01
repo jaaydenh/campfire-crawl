@@ -710,9 +710,10 @@ upgrades, so map 2 is close to impossible on a first run.
   monster flattens for a moment, a slime leaves the ground as it hops and squashes as it lands,
   a wolf bunches before it springs, and a beaten monster bursts into puffs and stars. Coins and
   hearts hop as they drop, chests and pots spring when opened, damage numbers land big and
-  settle. Heroes kick up dust on dry ground and leaves in long grass. Screens ease in, and the
-  gold count, health bar and ability slots move when they change. Reduced-motion settings turn
-  the menu and HUD movement off.
+  settle. Heroes kick up dust on dry ground and leaves in long grass. A screen's panels ease in
+  when it opens. The gold count jumps when gold is gained, the health bar jolts when health is
+  lost, and an ability's slot dips when it is used. Reduced-motion settings turn the menu and
+  HUD movement off.
 - **HUD:** HP (comeback health as a gold strip), the 3 active slots with cooldown
   sweeps, the passive slot, gold, party lives and any life waiting for rescue,
   whose turn it is, a small minimap. In co-op, a name and health bar over the other
