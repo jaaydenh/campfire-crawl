@@ -194,9 +194,13 @@ export class GameScene extends Phaser.Scene {
   tier: TierDef = TIERS[0];
   fogVersion = 0;
   indoors = false;
-  /** Where the last footfall of this screen's hero landed. */
+  /** Where this screen's hero stood last frame, how far their walk cycle had turned, and the ground walked since their last footfall. */
   private strideX = 0;
   private strideY = 0;
+  private strideT = 0;
+  private walked = 0;
+  /** The furthest campfire that has been lit on this screen, which may be one ahead of the run's own count. */
+  private litAhead = 0;
   tele!: Phaser.GameObjects.Graphics;
   /** Host: the same warning shapes as a guest should see them, drawn here only to be sent. */
   teleNet!: Phaser.GameObjects.Graphics;
@@ -306,6 +310,7 @@ export class GameScene extends Phaser.Scene {
     audio.ambience(null);
     audio.fire(0);
     audio.room('open');
+    this.litAhead = 0;
     this.scenery.clear();
     this.objSpr.forEach((s) => s.destroy());
     this.itemSpr.forEach((s) => s.destroy());
@@ -475,18 +480,34 @@ export class GameScene extends Phaser.Scene {
   private soundscape(): void {
     const me = this.me;
     if (me && !me.dead) {
-      const d = Math.hypot(me.x - this.strideX, me.y - this.strideY);
-      // a dash, a fall or a fresh start covers ground without a step
-      if (d >= STRIDE || me.dash) {
-        if (d < STRIDE * 2 && !me.dash) audio.sfx(FOOTING[this.world.tile(tx(me.x), tx(me.y))] ?? 'stepDirt');
-        this.strideX = me.x;
-        this.strideY = me.y;
+      const moved = Math.hypot(me.x - this.strideX, me.y - this.strideY);
+      // a hero's walk cycle turns only while their player is steering them, on the host's screen and on a guest's
+      const walking = me.walkT !== this.strideT && !me.dash;
+      this.strideX = me.x;
+      this.strideY = me.y;
+      this.strideT = me.walkT;
+      // Only ground walked counts, however it winds about: a dash, a shove, a fall or being set down somewhere
+      // new covers ground without a step.
+      if (walking && moved < STRIDE) {
+        this.walked += moved;
+        if (this.walked >= STRIDE) {
+          this.walked -= STRIDE;
+          audio.sfx(FOOTING[this.world.tile(tx(me.x), tx(me.y))] ?? 'stepDirt');
+        }
       }
     }
+    this.hearFire();
+  }
+
+  /**
+   * Sets how loud the nearest burning campfire is for the hero this screen follows. It is kept up while the world is
+   * stopped too, so the fire a party has just reached is heard on the camp screen.
+   */
+  private hearFire(): void {
     const eye = this.eye;
     let near = 0;
     if (eye) {
-      const lit = run().checkpoint;
+      const lit = Math.max(run().checkpoint, this.litAhead);
       for (const o of this.world.objs) {
         if (o.def.type === 'campfire' && o.def.index! <= lit) near = Math.max(near, 1 - Math.hypot(center(o.x) - eye.x, center(o.y) - eye.y) / FIRE_EARSHOT);
       }
@@ -564,7 +585,10 @@ export class GameScene extends Phaser.Scene {
       }
       this.soundscape();
       this.stopped = false;
-    } else this.stopped = true;
+    } else {
+      this.stopped = true;
+      if (this.loaded && this.eye) this.hearFire();
+    }
     this.net?.frame(delta);
     G.hooks.frame();
     input.endFrame();
@@ -1173,6 +1197,7 @@ export class GameScene extends Phaser.Scene {
     this.ending = true;
     this.paused = true;
     this.objSpr.get(o)?.setFrame(O.CampfireOn0);
+    this.litAhead = o.def.index!; // burning from now, though the run does not count it as reached until the camp opens
     this.sfx('checkpoint');
     this.time.delayedCall(700, () => G.hooks.onCheckpoint(o.def.index!));
   }
