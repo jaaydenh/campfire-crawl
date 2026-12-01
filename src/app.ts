@@ -328,6 +328,9 @@ function welcomeLate(): void {
   if (h) {
     h.keys = false;
     h.remote = true;
+    // a browser that has just joined numbers its frames from the start again
+    h.cmds = [];
+    h.seq = 0;
   }
   ui.toast(`${partnerName()} has joined.`, 'good');
   S.ready[1] = false;

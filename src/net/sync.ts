@@ -261,9 +261,13 @@ function takeInput(m: { m: ControlMode; c: HeroCmd[] }): void {
   // A control style the guest changes from the pause menu is theirs to keep: it goes into the host's save with the hero.
   const p = profileOf(scene.rh(h));
   if (controlsOf(p) !== m.m) p.controls = m.m;
-  // Frames that arrive while the world is stopped are not played, but they are still counted, so the guest lets go of them.
-  if (scene.paused) h.seq = m.c[m.c.length - 1].q;
-  else h.cmds.push(...m.c);
+  if (scene.paused) {
+    // Frames that arrive while the world is stopped are not played, but they are still counted, so the guest lets
+    // go of them. Anything still waiting from just before the pause goes with them: played after the resume it
+    // would act on controls the guest let go of long ago, and out of order.
+    h.cmds = [];
+    h.seq = Math.max(h.seq, m.c[m.c.length - 1].q);
+  } else h.cmds.push(...m.c);
 }
 
 /** Host: the guest has gone. Their hero falls to this keyboard's second set of keys. */

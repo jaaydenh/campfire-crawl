@@ -542,6 +542,7 @@ export class GameScene extends Phaser.Scene {
   private playRemote(h: Hero): void {
     const n = Math.max(6, Math.ceil(h.cmds.length / 2)); // a couple arrive each frame; a backlog is worked off quickly
     for (const c of h.cmds.splice(0, n)) {
+      if (c.q <= h.seq) continue; // already counted: never played twice, and the count never goes back
       h.seq = c.q;
       if (h.dead) continue;
       h.input = c.i;
