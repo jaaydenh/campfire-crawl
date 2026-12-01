@@ -480,6 +480,15 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * The guest's screen is starting afresh, with its music in the quiet mood: at the start of an attempt, or because
+   * the guest has just come back in the middle of one. Whatever mood was last sent no longer holds there, so the
+   * next frame sends the true one again if it is anything else.
+   */
+  guestBegan(): void {
+    this.moods.theirs.mood = 'calm';
+  }
+
   /** Puts the music back in its quiet mood on both screens: a turn or an attempt is starting, or the world is going away. */
   private calmMoods(): void {
     const guest = this.heroes.find((h) => h.remote);
