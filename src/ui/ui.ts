@@ -720,6 +720,8 @@ export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boole
     to.gold += 10;
     return true;
   }
+  // the merchant sells only at the campfire the party has just reached, and only if that campfire has one
+  if (m.index !== r.checkpoint || !getMap(r.mapId, r.tier).objects.some((o) => o.type === 'campfire' && o.index === m.index && o.merchant)) return false;
   const buyer = r.heroes[m.buyer];
   const e = shopStock(r, s, m.index).find((x) => x.key === m.key);
   if (!buyer || !e) return false;

@@ -366,7 +366,11 @@ function hostMessage(m: FlowMsg | sync.SyncMsg): void {
     else if (!tryBegin()) ui.closeScreen();
   } else if (f.t === 'profile') takeProfile(f.idx, f.p);
   else if (f.t === 'act') {
-    if (G.save?.run && ui.applyAct(f.act, scene.loaded && !scene.paused, GUEST_SEAT)) ui.runChanged();
+    // A guest's menus can change the run in two places only: out in the world, where it is their own hero's gear,
+    // and at the camp both players are looking at. Not from a pause, a ready screen or a lost-attempt screen.
+    const inWorld = scene.loaded && !scene.paused;
+    if (!G.save?.run || !f.act || (!inWorld && S.screen?.s !== 'camp')) return;
+    if (ui.applyAct(f.act, inWorld, GUEST_SEAT)) ui.runChanged();
   } else if (f.t === 'pause') {
     if (f.on) ui.remotePause(f.by);
     else ui.remoteResume();
