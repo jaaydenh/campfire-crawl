@@ -357,6 +357,7 @@ function guestLeft(t: Transport): void {
 }
 
 function hostMessage(m: FlowMsg | sync.SyncMsg): void {
+  if (!m || typeof m !== 'object') return; // not a message at all
   if (sync.receive(m)) return;
   const f = m as FlowMsg;
   if (f.t === 'ready') {
@@ -473,6 +474,7 @@ export function joinLobby(): void {
 }
 
 function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (why: string) => void): void {
+  if (!m || typeof m !== 'object') return; // not a message at all
   if (m.t === 'begin') ui.closeScreen();
   if (sync.receive(m)) return;
   const f = m as FlowMsg;

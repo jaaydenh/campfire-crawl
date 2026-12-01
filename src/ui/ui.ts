@@ -489,6 +489,13 @@ export function hubScreen(): void {
         go();
       },
       resume: () => {
+        // Co-op takes a party of exactly two. A co-op run saved with any other party, from before that was the
+        // rule, carries on in turns: at a campfire the two kinds of run are stored the same way.
+        if (isCoop(s.run!) && s.run!.heroes.length !== 2) {
+          delete s.run!.mode;
+          app.saveNow();
+          toast('Co-op takes a party of two. This run carries on in turns.', 'info');
+        }
         // a co-op run is offered to a second browser again; the host can also carry on without one
         if (isCoop(s.run!)) return app.hostLobby(app.resumeRun, true, s.run!.heroes[1]?.profile ?? -1);
         closeScreen();

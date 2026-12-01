@@ -253,10 +253,35 @@ function snapshot(): SyncMsg {
 }
 
 /** Host: frames of controls from the guest. Each is played once, in order, by the world's own loop. */
-function takeInput(m: { m: ControlMode; c: HeroCmd[] }): void {
+/**
+ * A frame of controls as it came off the wire, made safe to play, or null if it is not one. Nothing a guest sends
+ * is trusted to have the right shape: a frame the world cannot play would stop the host's game for both players.
+ */
+function cleanCmd(c: unknown): HeroCmd | null {
+  const o = c as Partial<HeroCmd> | null;
+  const i = (o && typeof o === 'object' ? o.i : null) as Partial<HeroCmd['i']> | null;
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  if (!o || !i || typeof i !== 'object' || !Number.isInteger(o.q) || !num(o.dt) || !num(i.cx) || !num(i.cy) || !Array.isArray(i.slots)) return null;
+  const axis = (v: unknown) => (v === 1 || v === -1 ? v : 0);
+  return {
+    q: o.q as number,
+    dt: Math.min(Math.max(o.dt, 0), 34),
+    i: { mx: axis(i.mx), my: axis(i.my), cx: i.cx, cy: i.cy, slots: [i.slots[0] === true, i.slots[1] === true, i.slots[2] === true], interact: i.interact === true },
+  };
+}
+
+function takeInput(msg: { m: ControlMode; c: HeroCmd[] }): void {
   const h = scene.heroes.find((x) => x.remote && x.idx === guestSeat);
-  if (!h || !m.c.length) return;
-  if (m.m !== 'mouse' && m.m !== 'facing') return;
+  if (!h || !msg || !Array.isArray(msg.c) || !msg.c.length || msg.c.length > 240) return;
+  if (msg.m !== 'mouse' && msg.m !== 'facing') return;
+  // one frame that cannot be played and the whole batch is refused
+  const cmds: HeroCmd[] = [];
+  for (const c of msg.c) {
+    const ok = cleanCmd(c);
+    if (!ok) return;
+    cmds.push(ok);
+  }
+  const m = { m: msg.m, c: cmds };
   h.ctl = m.m;
   // A control style the guest changes from the pause menu is theirs to keep: it goes into the host's save with the hero.
   const p = profileOf(scene.rh(h));
