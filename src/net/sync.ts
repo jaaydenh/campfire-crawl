@@ -462,6 +462,7 @@ function playEvent(e: WorldEvent): void {
   else if (e.k === 'shake') scene.cameras.main.shake(e.ms, e.n);
   else if (e.k === 'flash') scene.cameras.main.flash(e.ms, e.r, e.g, e.b);
   else if (e.k === 'dialog') G.hooks.dialog(e.name, e.lines);
+  else if (e.k === 'mood') audio.mood(e.mood);
 }
 
 function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {

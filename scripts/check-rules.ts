@@ -1275,4 +1275,19 @@ for (const h of ['localhost', 'LOCALHOST', '127.0.0.1', '[::1]', 'game.localhost
 for (const h of ['', 'jaaydenh.github.io', 'localhost.example.com', 'notlocalhost', '192.168.1.20', '127.0.0.1.example.com', '.localhost']) assert.ok(!isLocalHost(h), `${h} is not a local host`);
 assert.ok(!soundHushed() && musicOn(), 'nothing is hushed where there is no address at all');
 
+// every piece of music is written in whole bars, and all its parts come round together
+for (const [name, track] of Object.entries(MUSIC)) {
+  for (const ch of track.channels) {
+    ch.parts.forEach((steps, bar) => assert.equal(steps, track.stepsPerBar, `${name}, ${ch.name}, bar ${bar + 1} is a whole bar`));
+    assert.equal(track.steps % ch.steps, 0, `${name}, ${ch.name} fits the loop`);
+  }
+  // a piece that changes with the mood has something left to play when the fight is over, and a tune for the music box
+  if (track.moods) {
+    assert.ok(track.channels.some((ch) => !ch.when), `${name} has parts that always play`);
+    assert.ok(track.channels.some((ch) => ch.name === 'lead' && !ch.when), `${name} has a tune`);
+  }
+}
+for (const name of ['forest', 'cave', 'swamp', 'temple'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
+for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${name} is always played whole`);
+
 console.log('All rule checks passed');

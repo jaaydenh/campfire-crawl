@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { F, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
-import type { SfxName } from '../audio/manifest';
+import type { Mood, SfxName } from '../audio/manifest';
 import { G, profileOf, run, seatOf } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
@@ -26,6 +26,9 @@ const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
+const FIGHT_EARSHOT = 9 * TILE; // a monster that has noticed the party, this near a hero, puts the music in its fighting mood
+const FIGHT_LINGER = 2500; // ms the fighting mood outlasts the last such monster, so it does not flicker
+const CAMP_EARSHOT = 4 * TILE; // this near a burning campfire, with no fight on, the music is a music box
 const REMOTE_SLACK = 250; // co-op: ms of a guest hero's time the host will play ahead of its own clock
 const REMOTE_QUEUE = 90; // co-op: the most frames of a guest's controls the host keeps waiting
 const CAMP_REACH = 22; // how close (px) a hero must come to a campfire to reach it
@@ -133,7 +136,8 @@ export type WorldEvent =
   | { k: 'flash'; ms: number; r: number; g: number; b: number; seat?: number }
   | { k: 'tiles'; c: TileChange[] }
   | { k: 'shotEnd'; seat: number; q: number; slot: number }
-  | { k: 'dialog'; seat: number; name: string; lines: string[] };
+  | { k: 'dialog'; seat: number; name: string; lines: string[] }
+  | { k: 'mood'; mood: Mood; seat: number };
 
 /** What the scene asks of the network code when co-op runs across two browsers. Null in one browser. */
 export interface NetHooks {
@@ -183,6 +187,8 @@ export class GameScene extends Phaser.Scene {
   tier: TierDef = TIERS[0];
   fogVersion = 0;
   indoors = false;
+  /** The mood of the music on this screen and on the other browser's, and how long each one's fight has left to linger. */
+  private moods = { mine: { mood: 'calm' as Mood, fight: 0 }, theirs: { mood: 'calm' as Mood, fight: 0 } };
   tele!: Phaser.GameObjects.Graphics;
   /** Host: the same warning shapes as a guest should see them, drawn here only to be sent. */
   teleNet!: Phaser.GameObjects.Graphics;
@@ -312,6 +318,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   clearActors(): void {
+    this.calmMoods();
     this.aimMark?.clear();
     for (const h of this.heroes) {
       h.spr.destroy();
@@ -445,6 +452,42 @@ export class GameScene extends Phaser.Scene {
     audio.music(this.world.bossLocked ? 'boss' : this.def.music[this.indoors ? 'indoor' : 'outdoor']);
   }
 
+  /** The mood of the music for the hero a screen is following, from what is round them. */
+  private moodFor(h: Hero, st: { mood: Mood; fight: number }, dt: number): Mood {
+    const fight = this.mons.some((m) => !m.dead && m.alerted && m.def.ai !== 'generator' && Math.hypot(m.x - h.x, m.y - h.y) < FIGHT_EARSHOT);
+    st.fight = fight ? FIGHT_LINGER : st.fight - dt;
+    if (st.fight > 0) return 'fight';
+    const lit = run().checkpoint;
+    const camp = this.world.objs.some((o) => o.def.type === 'campfire' && o.def.index! <= lit && Math.hypot(center(o.x) - h.x, center(o.y) - h.y) < CAMP_EARSHOT);
+    return camp ? 'camp' : 'calm';
+  }
+
+  /**
+   * Keeps each screen's music in the mood of the hero it follows: this screen's is set here, and the other browser's
+   * is sent to it when it changes.
+   */
+  private setMoods(dt: number): void {
+    const mine = this.moods.mine;
+    if (this.eye) {
+      const mood = this.moodFor(this.eye, mine, dt);
+      if (mood !== mine.mood) audio.mood((mine.mood = mood));
+    }
+    const theirs = this.moods.theirs;
+    const guest = this.heroes.find((h) => h.remote);
+    if (this.netEye && guest) {
+      const mood = this.moodFor(this.netEye, theirs, dt);
+      if (mood !== theirs.mood) this.net?.event({ k: 'mood', mood: (theirs.mood = mood), seat: guest.idx });
+    }
+  }
+
+  /** Puts the music back in its quiet mood on both screens: a turn or an attempt is starting, or the world is going away. */
+  private calmMoods(): void {
+    const guest = this.heroes.find((h) => h.remote);
+    if (guest && this.moods.theirs.mood !== 'calm') this.net?.event({ k: 'mood', mood: 'calm', seat: guest.idx });
+    this.moods = { mine: { mood: 'calm', fight: 0 }, theirs: { mood: 'calm', fight: 0 } };
+    audio.mood('calm');
+  }
+
   /** A free place to stand at or beside (x, y), clear of the other heroes. `ok` can rule places out. */
   private spotNear(x: number, y: number, ok: (x: number, y: number) => boolean = () => true): { x: number; y: number } {
     for (const [ox, oy] of SPOTS) {
@@ -543,6 +586,7 @@ export class GameScene extends Phaser.Scene {
       if (this.netEye) drawTelegraphs(this, this.teleNet, this.netEye.visible);
       else this.teleNet.clear();
       this.updateHazards(dt);
+      this.setMoods(dt);
       this.drawAimMark();
       this.scenery.update(dt);
     }
