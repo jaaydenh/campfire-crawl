@@ -136,6 +136,9 @@ export interface Mon {
   boss: BossState | null;
   spr: Img;
   mark: Img | null; // "!" shown briefly when it notices the hero
+  doze: boolean; // it sleeps where it was put until it notices someone, and does not wander
+  startle: number; // ms left of the little jump it gives on noticing someone
+  zT: number; // ms until the next "z" drifts up from it while it sleeps
 }
 
 export interface Proj {

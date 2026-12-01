@@ -151,6 +151,12 @@ export enum F {
   Splash, // a burst of water
   Poison, // small green drip shown over poisoned creatures
   Zap, // a wisp's spark
+  // --- small life ---
+  Zzz, // a "z" drifting up from something asleep
+  Bird0, // a small bluebird on the ground
+  Bird1, // the same, pecking
+  BirdFly0, // in flight, wings up
+  BirdFly1, // wings down
   COUNT,
 }
 
@@ -327,26 +333,26 @@ export const SHEETS = {
   hero2: { w: 16, h: 16, frames: 6 }, // green tunic
   hero3: { w: 16, h: 16, frames: 6 }, // gold tunic
   hero4: { w: 16, h: 16, frames: 6 }, // heroine: purple hair, pink dress
-  // Monsters: 2 animation frames each.
-  slime: { w: 16, h: 16, frames: 2 }, // green blob, squash and stretch
-  wolf: { w: 16, h: 16, frames: 2 }, // grey wolf in profile
+  // Monsters: 2 animation frames each. Some have more after those: the same two with eyes shut, and one asleep.
+  slime: { w: 16, h: 16, frames: 5 }, // green blob seen from the front: [tall, squashed, each of those blinking, asleep]
+  wolf: { w: 16, h: 16, frames: 5 }, // grey wolf in profile: [stand, run, each of those blinking, asleep]
   bandit: { w: 16, h: 16, frames: 2 }, // hooded thug with a club
   archer: { w: 16, h: 16, frames: 2 }, // hooded bandit with a bow
-  bat: { w: 16, h: 16, frames: 2 }, // wings up / wings down
+  bat: { w: 16, h: 16, frames: 3 }, // wings up / wings down / at roost, wings wrapped
   spider: { w: 16, h: 16, frames: 2 }, // cave spider seen from above
   // Variants met on the higher difficulty tiers: recoloured from the monster they grow out of
-  brood: { w: 16, h: 16, frames: 2 }, // Brood Slime: purple slime
-  dire: { w: 16, h: 16, frames: 2 }, // Dire Wolf: near-black wolf with a red eye
+  brood: { w: 16, h: 16, frames: 5 }, // Brood Slime: purple slime
+  dire: { w: 16, h: 16, frames: 5 }, // Dire Wolf: near-black wolf with a red eye
   marksman: { w: 16, h: 16, frames: 2 }, // Bandit Marksman: archer in a red hood
   brute: { w: 16, h: 16, frames: 2 }, // Bandit Brute: bandit in steel plate
   // Map 2: the swamp and the sunken temple
-  toad: { w: 16, h: 16, frames: 2 }, // bog toad: squat / stretched mid-leap
+  toad: { w: 16, h: 16, frames: 3 }, // bog toad: squat / stretched mid-leap / squat, blinking
   leech: { w: 16, h: 16, frames: 2 }, // a fat black leech, wriggling
   wisp: { w: 16, h: 16, frames: 2 }, // will-o'-wisp: a pale blue-green flame with a face
   lizard: { w: 16, h: 16, frames: 2 }, // lizardfolk spearman
   shaman: { w: 16, h: 16, frames: 2 }, // lizardfolk shaman: feathered mask and staff
   drowned: { w: 16, h: 16, frames: 2 }, // drowned dead: bloated, weed-hung corpse
-  bloat: { w: 16, h: 16, frames: 2 }, // Bloat Toad: sickly yellow toad
+  bloat: { w: 16, h: 16, frames: 3 }, // Bloat Toad: sickly yellow toad
   gravelight: { w: 16, h: 16, frames: 2 }, // Grave Light: a violet wisp
   stalker: { w: 16, h: 16, frames: 2 }, // Marsh Stalker: lizardfolk in dark scales with a red crest
   witch: { w: 16, h: 16, frames: 2 }, // Mire Witch: shaman in a bone-white mask
