@@ -214,13 +214,17 @@ function snapshot(): SyncMsg {
         y = Math.round(sh.at.y) + sh.dy;
       }
       if (!v || !near(x, y)) continue;
+      // What floats over the ground, an effect or a damage number, is sent only where the guest's hero can see.
+      // The numbers are drawn above the fog, and would give away a fight the guest cannot see. A life token is
+      // meant to show from afar, and monsters, shots and shadows have been judged above.
+      if (!sh && !shown.has(im) && im.depth >= DEPTH.fx && im.texture.key !== 'icons' && !sees(x, y)) continue;
       put(id, {
         k: im.texture.key, f: im.frame.name, x: r1(x), y: r1(y), sx: r3(im.scaleX), sy: r3(im.scaleY), r: r3(im.rotation), a: r3(im.alpha),
         t: im.isTinted ? im.tintTopLeft : 0xffffff, fl: Number(im.flipX), d: r3(im.depth), ox: im.originX, oy: im.originY, b: Number(im.blendMode),
       });
     } else if (o.type === 'Arc') {
       const c = o as Arc;
-      if (!c.visible || !near(c.x, c.y)) continue;
+      if (!c.visible || !near(c.x, c.y) || !sees(c.x, c.y)) continue; // a ring of effect, like the rest: only in the guest's sight
       put(id, {
         c: 1, x: r1(c.x), y: r1(c.y), rad: c.radius, fc: c.fillColor, fa: r3(c.fillAlpha), fi: Number(c.isFilled), sc: c.strokeColor, sa: r3(c.strokeAlpha),
         lw: c.lineWidth, st: Number(c.isStroked), sx: r3(c.scaleX), sy: r3(c.scaleY), a: r3(c.alpha), d: r3(c.depth),
