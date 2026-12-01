@@ -10,7 +10,7 @@ import { UPGRADE } from './data/upgrades';
 import * as sync from './net/sync';
 import { hostRoom, joinRoom, newCode, type Opening, type Transport } from './net/transport';
 import { loadSlot, newSave, writeSlot } from './save';
-import type { HeroProfile, RunMode, SaveFile } from './types';
+import type { ControlMode, HeroProfile, RunMode, SaveFile } from './types';
 import type { MapDef } from './world/mapdef';
 import type { RunSummary } from './run';
 import { showHud } from './ui/hud';
@@ -193,6 +193,7 @@ type FlowMsg =
   | { t: 'ready' }
   | { t: 'act'; act: ui.Act }
   | { t: 'pause'; on: boolean; by: string }
+  | { t: 'controls'; m: ControlMode }
   | { t: 'bye'; why: string };
 
 const S = {
@@ -229,6 +230,14 @@ export function act(m: ui.Act): boolean {
   if (G.role !== 'guest') return ui.applyAct(m, scene.loaded && !scene.paused);
   send({ t: 'act', act: m });
   return true;
+}
+
+/**
+ * A guest changed their hero's control style in the middle of a run. The host is told at once, so the choice is in
+ * the host's save even if the guest leaves before playing another frame.
+ */
+export function controlsChanged(m: ControlMode): void {
+  if (G.role === 'guest' && S.link) send({ t: 'controls', m });
 }
 
 /** This player opened or closed the pause menu: the other browser pauses and resumes with it. */
@@ -356,6 +365,9 @@ function hostMessage(m: FlowMsg | sync.SyncMsg): void {
   } else if (f.t === 'pause') {
     if (f.on) ui.remotePause(f.by);
     else ui.remoteResume();
+  } else if (f.t === 'controls') {
+    const rh = G.save?.run?.heroes[GUEST_SEAT];
+    if (rh && (f.m === 'mouse' || f.m === 'facing')) profileOf(rh).controls = f.m;
   }
 }
 

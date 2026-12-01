@@ -634,6 +634,7 @@ function heroSettingsScreen(heroIdx: number, back: () => void): void {
         audio.sfx('ui');
         // in the middle of a turn the save on disk is still the last campfire: the choice is written with the next save
         if (!scene.loaded) app.saveNow();
+        else app.controlsChanged(p.controls);
         heroSettingsScreen(heroIdx, back);
       },
       back,
