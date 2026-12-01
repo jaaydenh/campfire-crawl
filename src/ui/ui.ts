@@ -53,9 +53,11 @@ export function initUi(root: HTMLElement): void {
 
 function show(name: string, html: string, h: Record<string, Handler>, cls = ''): void {
   redrawOpen = null; // a screen that can be changed from the other browser sets this again once it is up
+  // a screen eases in when it opens, and stays put when it only redraws itself
+  const fresh = current !== name || modal.hidden;
   current = name;
   handlers = h;
-  modal.className = cls;
+  modal.className = fresh ? `${cls} enter`.trim() : cls;
   modal.innerHTML = html;
   modal.hidden = false;
 }

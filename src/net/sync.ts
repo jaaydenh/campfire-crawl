@@ -223,7 +223,7 @@ function snapshot(): SyncMsg {
       if (!sh && !shown.has(im) && im.depth >= DEPTH.fx && im.texture.key !== 'icons' && !sees(x, y)) continue;
       put(id, {
         k: im.texture.key, f: im.frame.name, x: r1(x), y: r1(y), sx: r3(im.scaleX), sy: r3(im.scaleY), r: r3(im.rotation), a: r3(im.alpha),
-        t: im.isTinted ? im.tintTopLeft : 0xffffff, fl: Number(im.flipX), d: r3(im.depth), ox: im.originX, oy: im.originY, b: Number(im.blendMode),
+        t: im.isTinted ? im.tintTopLeft : 0xffffff, tf: Number(im.tintFill), fl: Number(im.flipX), d: r3(im.depth), ox: im.originX, oy: im.originY, b: Number(im.blendMode),
         mr: bodies.get(im) ?? 0, // not 0: this is a monster's body, this wide
       });
     } else if (o.type === 'Arc') {
@@ -440,7 +440,12 @@ function applyRec(r: Rec, now: number): void {
     }
     if (r.ox !== undefined || r.oy !== undefined) im.setOrigin((r.ox as number) ?? im.originX, (r.oy as number) ?? im.originY);
     if (r.r !== undefined) im.setRotation(r.r as number);
-    if (r.t !== undefined) im.setTint(r.t as number);
+    if (r.t !== undefined || r.tf !== undefined) {
+      // a solid tint paints the whole shape one colour: the white flash of a monster that has just been struck
+      const tint = (r.t as number) ?? im.tintTopLeft;
+      if ((r.tf ?? Number(im.tintFill)) === 1) im.setTintFill(tint);
+      else im.setTint(tint);
+    }
     if (r.fl !== undefined) im.setFlipX(r.fl === 1);
     if (r.b !== undefined) im.setBlendMode(r.b as number);
   }

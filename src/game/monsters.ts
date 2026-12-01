@@ -17,6 +17,8 @@ const BODY = 4;
 const LUNGE_SPEED = 250; // px per second
 const LUNGE_RANGE = 39; // ground a wolf covers in one lunge
 const LUNGE_FROM = 28; // a wolf crouches to lunge once the hero is this close
+const HOP_MS = 360; // a slime's hop: this long moving
+const HOP_REST_MS = 480; // and this long gathering itself for the next
 const ARROW_SPEED = 155;
 const ARROW_REACH = 195; // an archer's arrow fades after flying this far
 const ARCHER_RANGE = 95; // an archer draws once the hero is this close
@@ -200,6 +202,40 @@ export function summon(s: GameScene, type: string, x: number, y: number, parent:
  * `by` is the hero who dealt it: their damage bonuses apply, the monster turns on them, and a kill is theirs.
  * It is null for what no hero did: a floor giving way, rising water.
  */
+const unit = (v: number): number => Math.max(0, Math.min(1, v));
+
+/**
+ * How a monster's body is drawn out of true this frame, and how far off the ground: flattened for a moment by a
+ * blow, drawn up as a slime hops and squashed as it lands, bunched as a wolf crouches and long as it springs.
+ * Only the drawing changes: nothing here is read by the rules.
+ */
+function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: number } {
+  let sx = 1;
+  let sy = 1;
+  let lift = 0;
+  const ai = m.def.ai;
+  if (ai === 'hopper' && m.alerted && !stunned) {
+    if (m.state === 'chase') {
+      const k = Math.sin((1 - unit(m.t / HOP_MS)) * Math.PI); // 0 on the ground, 1 at the top of the hop
+      lift = k * 4;
+      sy += k * 0.14;
+      sx -= k * 0.1;
+    } else {
+      const k = unit((m.t - (HOP_REST_MS - 140)) / 140); // 1 as it lands, 0 once it has settled
+      sy -= k * 0.22;
+      sx += k * 0.2;
+    }
+  } else if (ai === 'lunger' && m.state === 'windup') {
+    sy -= 0.14;
+    sx += 0.1;
+  } else if (ai === 'lunger' && m.state === 'attack') {
+    sy -= 0.08;
+    sx += 0.16;
+  }
+  const hit = unit(m.flashT / 90);
+  return { sx: sx + hit * 0.2, sy: sy - hit * 0.16, lift };
+}
+
 export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null): void {
   if (m.dead) return;
   if (m.boss) {
@@ -248,6 +284,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
 function kill(s: GameScene, m: Mon, by: Hero | null): void {
   const r = run();
   m.dead = true;
+  if (m.spr.visible && m.spr.texture.key !== 'fx') s.burst(m.spr, m.x, m.y - 2);
   m.spr.setVisible(false);
   m.mark?.destroy();
   m.mark = null;
@@ -629,11 +666,11 @@ export function updateMonsters(s: GameScene, dt: number): void {
             steer(s, m, h.x, h.y, speed * 2.2, dt, false, true);
             if (m.t <= 0) {
               m.state = 'recover';
-              m.t = 480;
+              m.t = HOP_REST_MS;
             }
           } else if (m.t <= 0) {
             m.state = 'chase';
-            m.t = 360;
+            m.t = HOP_MS;
           }
           if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 800;
           break;
@@ -903,7 +940,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
       if (spr.texture.key !== 'fx') spr.setTexture('fx', F.Ripple0).setOrigin(0.5).setScale(1);
       spr.setFrame(F.Ripple0 + (Math.floor((s.clock + m.seed * 40) / 420) % 2)).setFlipX(false);
     } else if (ai !== 'generator') {
-      if (spr.texture.key !== m.def.sheet) spr.setTexture(m.def.sheet, 0).setOrigin(0.5, 0.65).setScale(m.def.scale ?? 1);
+      if (spr.texture.key !== m.def.sheet) spr.setTexture(m.def.sheet, 0).setOrigin(0.5, 0.65);
+      const shape = bodyShape(m, stunned);
+      spr.setScale((m.def.scale ?? 1) * shape.sx, (m.def.scale ?? 1) * shape.sy);
+      spr.y -= shape.lift;
       if (ai === 'leaper') spr.setFrame(m.state === 'attack' ? 1 : 0);
       else if (!m.boss) spr.setFrame(Math.floor(m.anim / (fly ? 110 : 230)) % 2);
       spr.setFlipX(m.face < 0);
