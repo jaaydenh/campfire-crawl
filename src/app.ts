@@ -289,7 +289,9 @@ export function hostLobby(go: () => void, resume: boolean, guestHero: number): v
         const m = raw as FlowMsg;
         if (S.link === t) return hostMessage(m);
         if (m.t !== 'hello') return;
-        const why = m.v !== NET_VERSION ? 'The two browsers are running different versions of the game. Reload both pages and try again.' : S.link ? 'That game already has its second player.' : '';
+        // once a run has ended there is nothing to join until the host opens a room for the next one
+        const over = !lobby() && !G.save?.run;
+        const why = m.v !== NET_VERSION ? 'The two browsers are running different versions of the game. Reload both pages and try again.' : S.link ? 'That game already has its second player.' : over ? 'That run has just ended. Ask the host to open a room for the next one.' : '';
         if (why) {
           t.send({ t: 'refuse', why });
           return setTimeout(() => t.close(), 200);
@@ -485,6 +487,7 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
     link?.close();
     refused(f.why);
   } else if (f.t === 'start') {
+    if (!f.save?.run) return; // nothing to load: a run that has ended is not started again
     G.role = 'guest';
     G.seat = f.seat;
     G.slot = -1;
