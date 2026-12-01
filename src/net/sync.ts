@@ -162,13 +162,15 @@ function snapshot(): SyncMsg {
   const eye = scene.netEye ?? guest ?? scene.heroes[0];
   const sees = (x: number, y: number) => !!eye.visible[w.idx(Math.floor(x / TILE), Math.floor(y / TILE))];
 
-  // A monster shows on this screen while this screen's hero can see its tile. For the guest it is the guest's hero.
+  // A monster shows on this screen while this screen's hero can see its tile, and so does a shot in flight.
+  // For the guest it is the guest's hero who has to see it: the host hides these sprites by its own hero's sight.
   const shown = new Map<object, boolean>();
   for (const m of scene.mons) {
     const v = !m.dead && sees(m.x, m.y);
     shown.set(m.spr, v);
     if (m.mark) shown.set(m.mark, v);
   }
+  for (const p of scene.projs) shown.set(p.spr, sees(p.x, p.y));
   const shadows = new Map<object, { owner: Img; at: { x: number; y: number }; dy: number }>();
   for (const sh of scene.scenery.shadowList()) shadows.set(sh.img, sh);
 

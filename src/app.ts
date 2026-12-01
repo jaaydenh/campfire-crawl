@@ -416,24 +416,37 @@ function endSession(why: string): void {
 
 /** The title screen's "Join a co-op game": asks for the host's code and waits to be let in. */
 export function joinLobby(): void {
-  let opening: Opening | null = null;
+  // One try at joining. Cancelling ends it for good: whatever it had opened is shut, and nothing it does later counts.
+  let attempt: { opening: Opening | null; link: Transport | null; over: boolean } | null = null;
   const back = () => {
-    opening?.close();
+    const a = attempt;
+    attempt = null;
+    if (a) {
+      a.over = true;
+      a.opening?.close();
+      a.link?.close();
+      if (S.link === a.link) S.link = null;
+    }
     ui.titleScreen();
   };
   const draw = (state: 'ask' | 'trying' | 'in', code: string, note: string) => ui.joinScreen({ state, code, note, join, cancel: state === 'in' ? () => leaveGame() : back });
   const join = (code: string) => {
+    const a = (attempt = { opening: null as Opening | null, link: null as Transport | null, over: false });
     draw('trying', code, '');
     joinRoom(code, {
       open: (t) => {
-        S.link = t;
+        if (a.over) return t.close(); // cancelled while the link was opening
+        a.link = S.link = t;
         S.code = code;
-        t.onMessage = (raw) => guestMessage(raw as FlowMsg, () => draw('in', code, ''), (why) => draw('ask', code, why));
-        t.onClose = () => hostGone('The connection to the host was lost.');
+        t.onMessage = (raw) => !a.over && guestMessage(raw as FlowMsg, () => draw('in', code, ''), (why) => draw('ask', code, why));
+        t.onClose = () => !a.over && hostGone('The connection to the host was lost.');
         t.send({ t: 'hello', v: NET_VERSION });
       },
-      error: (msg) => draw('ask', code, msg),
-    }).then((o) => (opening = o));
+      error: (msg) => !a.over && draw('ask', code, msg),
+    }).then((o) => {
+      if (a.over) o.close(); // cancelled before the search had even been set up
+      else a.opening = o;
+    });
   };
   draw('ask', '', '');
 }
