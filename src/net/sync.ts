@@ -231,7 +231,11 @@ function snapshot(): SyncMsg {
       });
     } else if (o.type === 'Graphics') {
       const g = o as Gfx;
-      if (g.visible) put(id, { g: 1, cb: buffer(g), a: r3(g.alpha), d: r3(g.depth) });
+      // A drawn line has no place of its own, so a bolt carries its two ends. Like any effect it is sent only
+      // where the guest's hero can see: under the thin fog of explored ground it would give away what made it.
+      const ends = g.data?.get('ends') as number[] | undefined;
+      if (!g.visible || (ends && !sees(ends[0], ends[1]) && !sees(ends[2], ends[3]))) continue;
+      put(id, { g: 1, cb: buffer(g), a: r3(g.alpha), d: r3(g.depth) });
     }
   }
   const gone: number[] = [];

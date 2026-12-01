@@ -1248,7 +1248,8 @@ export class GameScene extends Phaser.Scene {
 
   /** A jagged line that flashes and fades: a wisp's strike. */
   bolt(x0: number, y0: number, x1: number, y1: number, color: number): void {
-    const g = this.add.graphics().setDepth(DEPTH.fx);
+    // its two ends are kept with it: a host sends it to a guest only if the guest's hero can see one of them
+    const g = this.add.graphics().setDepth(DEPTH.fx).setData('ends', [x0, y0, x1, y1]);
     g.lineStyle(1, color, 1);
     g.beginPath();
     g.moveTo(x0, y0);

@@ -206,6 +206,8 @@ const S = {
   screen: null as ScreenMsg | null,
   /** Host: redraws the waiting room, while it is up. */
   lobby: null as (() => void) | null,
+  /** Host: the room this session opened, as a token. A room from an earlier try at hosting is not this one, and counts for nothing. */
+  hosting: null as object | null,
   /** Which of the save's heroes the guest plays, or -1. At the camp the guest sets this hero up themselves. */
   guestHero: -1,
 };
@@ -266,6 +268,10 @@ export function hostLobby(go: () => void, resume: boolean, guestHero: number): v
   G.role = 'host';
   G.seat = 0;
   S.guestHero = guestHero;
+  // Opening a room takes a moment. If this lobby is cancelled and another opened meanwhile, the first room must
+  // not arrive late and pass for the second: everything it does is checked against this token.
+  const mine = (S.hosting = {});
+  const live = () => S.hosting === mine;
   S.code = newCode();
   let open = false;
   let note = '';
@@ -288,11 +294,14 @@ export function hostLobby(go: () => void, resume: boolean, guestHero: number): v
   draw();
   hostRoom(S.code, {
     ready: () => {
+      if (!live()) return;
       open = true;
       if (lobby()) draw();
     },
     peer: (t) => {
+      if (!live()) return t.close();
       t.onMessage = (raw) => {
+        if (!live()) return;
         const m = raw as FlowMsg;
         if (S.link === t) return hostMessage(m);
         if (m.t !== 'hello') return;
@@ -313,12 +322,13 @@ export function hostLobby(go: () => void, resume: boolean, guestHero: number): v
       };
     },
     error: (msg) => {
+      if (!live()) return;
       note = msg;
       if (lobby()) draw();
       else ui.toast(msg, 'bad');
     },
   }).then((room) => {
-    if (G.role === 'host') S.room = room;
+    if (live()) S.room = room;
     else room.close();
   });
 }
@@ -434,6 +444,7 @@ function endSession(why: string): void {
   S.room = null;
   S.screen = null;
   S.lobby = null;
+  S.hosting = null;
   S.guestHero = -1;
   if (scene) sync.stopHost();
   G.role = 'solo';
