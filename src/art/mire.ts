@@ -1133,13 +1133,13 @@ export type MireMonster = 'toad' | 'leech' | 'wisp' | 'lizard' | 'shaman' | 'dro
 export function buildMireMonsters(): Record<MireMonster, Img[]> {
   const v = (name: string, src: string, map: Record<string, string>): Img => outline(recolour(spr(name, src), map));
   return {
-    toad: [ol('Toad0', TOAD0), ol('Toad1', TOAD1), ol('Toad2', blinkOf(TOAD0, 'O', 'G', 'g'))],
+    toad: [ol('Toad0', TOAD0), ol('Toad1', TOAD1), ol('Toad2', blinkOf(TOAD0, 'O', 'G'))],
     leech: [ol('Leech0', LEECH0), ol('Leech1', LEECH1)],
     wisp: [ol('Wisp0', WISP0, 'U'), ol('Wisp1', WISP1, 'U')],
     lizard: [ol('Lizard0', LIZARD), outline(stride('Lizard1', LIZARD, 'G'))],
     shaman: [ol('Shaman0', SHAMAN), outline(stride('Shaman1', SHAMAN, 'G'))],
     drowned: [ol('Drowned0', DROWNED), outline(stride('Drowned1', DROWNED, 'U'))],
-    bloat: [v('Bloat0', TOAD0, BLOAT), v('Bloat1', TOAD1, BLOAT), v('Bloat2', blinkOf(TOAD0, 'O', 'G', 'g'), BLOAT)],
+    bloat: [v('Bloat0', TOAD0, BLOAT), v('Bloat1', TOAD1, BLOAT), v('Bloat2', blinkOf(TOAD0, 'O', 'G'), BLOAT)],
     gravelight: [outline(recolour(spr('Grave0', WISP0), GRAVE), 'p'), outline(recolour(spr('Grave1', WISP1), GRAVE), 'p')],
     stalker: [v('Stalker0', LIZARD, STALKER), outline(recolour(stride('Stalker1', LIZARD, 'G'), STALKER))],
     witch: [v('Witch0', SHAMAN, WITCH), outline(recolour(stride('Witch1', SHAMAN, 'G'), WITCH))],

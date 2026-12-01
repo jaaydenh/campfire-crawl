@@ -65,7 +65,9 @@ function idleLook(s: GameScene, m: Mon, spr: Mon['spr'], frame: number, dt: numb
   if (!m.alerted && m.doze && look?.sleep !== undefined) {
     spr.setFrame(look.sleep).setFlipX(false);
     m.zT -= dt;
-    if (m.zT <= 0 && spr.visible) {
+    // only where a screen can see it: this one, or in co-op the other browser's, which is sent what its hero sees
+    const tile = s.world.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE));
+    if (m.zT <= 0 && (spr.visible || !!s.netEye?.visible[tile])) {
       m.zT = 900 + Math.random() * 500;
       const z = s.add.image(m.x + 5, m.y - 9, 'fx', F.Zzz).setDepth(DEPTH.fx).setAlpha(0);
       s.tweens.add({ targets: z, x: m.x + 9 + Math.random() * 4, y: m.y - 22, alpha: { from: 0.9, to: 0 }, duration: 1500, ease: 'Sine.easeOut', onComplete: () => z.destroy() });
@@ -133,6 +135,7 @@ function alert(s: GameScene, m: Mon): void {
   }
   if (m.def.ai === 'generator' || m.boss) return;
   m.mark?.destroy();
+  m.doze = false; // awake for good: if it loses the hero it wanders like any other, and hears as far
   m.startle = STARTLE_MS;
   const mark = s.add.image(m.x, m.y - 14, 'fx', F.Alert).setDepth(DEPTH.top);
   s.tweens.add({ targets: mark, scale: { from: 0.2, to: 1 }, duration: 220, ease: 'Back.easeOut' });

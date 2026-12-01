@@ -295,7 +295,7 @@ export class Scenery {
           else {
             if (Math.random() < 0.3) b.face = -b.face;
             const nx = b.x + b.face * 3;
-            if (LAWN.has(w.tile(tx(nx), tx(b.y)))) b.x = nx;
+            if (LAWN.has(w.tile(tx(nx), tx(b.y))) && !w.objAt(tx(nx), tx(b.y))) b.x = nx;
           }
         }
         b.img.setDepth(DEPTH.ent + b.y / 100).setAlpha(1);
@@ -314,6 +314,7 @@ export class Scenery {
     const x = cam.scrollX + (Math.random() * 1.3 - 0.15) * VIEW_W;
     const y = cam.scrollY + (Math.random() * 1.3 - 0.15) * VIEW_H;
     if (!w.inside(tx(x), tx(y)) || w.indoor(tx(x), tx(y)) || !LAWN.has(w.tile(tx(x), tx(y))) || w.visible[w.idx(tx(x), tx(y))]) return;
+    if (w.objAt(tx(x), tx(y))) return; // not on a tile with a fire, a chest or anything else standing on it
     if (s.heroes.some((h) => Math.hypot(h.x - x, h.y - y) < BIRD_SCARE * 2)) return;
     if (isTreetop(this.canopy?.getTileAt(tx(x), tx(y))?.index ?? -1)) return; // not under the top of a tree, where it would be half hidden
     const img = s.add.image(x, y, 'fx', F0).setOrigin(0.5, 0.72).setVisible(false);
