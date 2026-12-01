@@ -26,6 +26,8 @@ const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
+const REMOTE_SLACK = 250; // co-op: ms of a guest hero's time the host will play ahead of its own clock
+const REMOTE_QUEUE = 90; // co-op: the most frames of a guest's controls the host keeps waiting
 const CAMP_REACH = 22; // how close (px) a hero must come to a campfire to reach it
 const CAMP_GATHER = 44; // co-op: how close the rest of the party must be for the camp to open
 const REVIVE_SAFE = 2000; // co-op: ms of safety for a hero who has just been helped up
@@ -461,7 +463,7 @@ export class GameScene extends Phaser.Scene {
     const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
     const n = this.world.w * this.world.h;
     const h: Hero = {
-      idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
+      idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, credit: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
       pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
       x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
       slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield,
@@ -521,7 +523,7 @@ export class GameScene extends Phaser.Scene {
   private simulate(dt: number): void {
     {
       for (const h of this.heroes) {
-        if (h.remote) this.playRemote(h);
+        if (h.remote) this.playRemote(h, dt);
         else if (!h.dead) {
           h.input = this.readInput(h);
           this.updateHero(h, dt);
@@ -562,16 +564,28 @@ export class GameScene extends Phaser.Scene {
    * Plays the frames of controls a guest has sent for their hero: each once, with the frame length the guest
    * made it with. That is what lets the guest work out exactly where its own hero is before the host says so.
    */
-  private playRemote(h: Hero): void {
-    const n = Math.max(6, Math.ceil(h.cmds.length / 2)); // a couple arrive each frame; a backlog is worked off quickly
-    for (const c of h.cmds.splice(0, n)) {
-      if (c.q <= h.seq) continue; // already counted: never played twice, and the count never goes back
+  private playRemote(h: Hero, dt: number): void {
+    // The guest's hero lives only as much time as passes here, with a little slack for frames that arrive in
+    // bunches. However many frames a guest sends, and whatever lengths it claims for them, its hero cannot be
+    // played faster than the rest of the world.
+    h.credit = Math.min(REMOTE_SLACK, h.credit + dt);
+    while (h.cmds.length) {
+      const c = h.cmds[0];
+      const len = Math.min(Math.max(c.dt, 0), 34);
+      const fresh = c.q > h.seq; // one at or below the count was already counted: never played twice
+      if (fresh && !h.dead && len > h.credit) break; // not yet: its time has not passed here
+      h.cmds.shift();
+      if (!fresh) continue;
       h.seq = c.q;
       if (h.dead) continue;
+      h.credit -= len;
       h.input = c.i;
       h.shown = c.p ?? 0;
-      this.updateHero(h, Math.min(Math.max(c.dt, 0), 34));
+      this.updateHero(h, len);
     }
+    // Frames are arriving faster than time passes: the oldest are counted and let go, so the hero does not fall
+    // further and further behind its player.
+    while (h.cmds.length > REMOTE_QUEUE) h.seq = Math.max(h.seq, h.cmds.shift()!.q);
   }
 
   // ------------------------------------------------------------------ movement and collision

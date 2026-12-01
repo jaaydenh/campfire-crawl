@@ -174,14 +174,16 @@ export function hudFrame(): void {
     set('bosspips', [0, 1, 2].map((i) => `<i class="pip ${i < boss.boss!.phase ? 'broken' : 'on'}"></i>`).join(''));
   }
 
-  if (h) {
+  // the minimap follows the hero the screen follows: this player's own, or their partner while they are down
+  const eye = scene.eye ?? h;
+  if (eye) {
     // the minimap is drawn again when anyone on it changes tile
     const ht = scene.heroes.reduce((key, o) => key * 31 + scene.world.idx(Math.floor(o.x / TILE), Math.floor(o.y / TILE)), 7) % 1e9;
     if (scene.fogVersion !== lastFog || ht !== lastHeroTile) {
       lastFog = scene.fogVersion;
       lastHeroTile = ht;
-      const hx = Math.floor(h.x / TILE);
-      const hy = Math.floor(h.y / TILE);
+      const hx = Math.floor(eye.x / TILE);
+      const hy = Math.floor(eye.y / TILE);
       drawMap(mini, scene.world, hx - 24, hy - 18, 48, 36, 1, hx, hy);
     }
   }
@@ -228,7 +230,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, w: World, x0: number, y0:
   for (const f of fallenOf(run())) ctx.fillRect((Math.floor(f.x / TILE) - x0) * scale, (Math.floor(f.y / TILE) - y0) * scale, scale, scale);
   // the rest of the party, each in their own colour; then this screen's hero in white, on top
   for (const o of scene.heroes) {
-    if (o === scene.me || o.dead) continue;
+    if (o === (scene.eye ?? scene.me) || o.dead) continue;
     ctx.fillStyle = HERO_COLORS[profileOf(scene.rh(o)).color];
     ctx.fillRect((Math.floor(o.x / TILE) - x0) * scale - 1, (Math.floor(o.y / TILE) - y0) * scale - 1, scale + 2, scale + 2);
   }

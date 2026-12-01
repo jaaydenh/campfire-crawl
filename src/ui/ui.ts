@@ -827,7 +827,7 @@ export function mapScreen(): void {
     <p class="muted small">Orange: campfires · Yellow: unopened chests · Red: closed doors and gates · Cyan: shrines · Pink: pedestals · Green: a fallen hero to rescue</p>
     <button class="btn" data-act="close" data-default>Close</button></div></div>`, { close: closeScreen });
   const ctx = (modal.querySelector('#bigmap') as HTMLCanvasElement).getContext('2d')!;
-  const h = scene.me!;
+  const h = scene.eye ?? scene.me!; // the hero the screen follows
   drawMap(ctx, scene.world, 0, 0, scene.world.w, scene.world.h, 2, Math.floor(h.x / 16), Math.floor(h.y / 16));
 }
 
