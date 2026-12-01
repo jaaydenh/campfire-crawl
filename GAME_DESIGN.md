@@ -711,6 +711,10 @@ upgrades, so map 2 is close to impossible on a first run.
   whose turn it is, a small minimap. In co-op, a name and health bar over the other
   hero, or at the screen's edge with an arrow when they are out of view.
 - **Audio:** sound effects and looping chiptune tracks synthesised in the browser.
+  Menus, pickups and jingles are played on a soft struck-bar voice, and coins picked up in a run climb a scale.
+  Each place has its own air under the music (wind and birdsong, cave drips, frogs and crickets, running water),
+  a campfire crackles louder as a hero walks up to it, footfalls change with the ground, and caves and
+  temples echo. Footfalls and the campfire are heard only on a hero's own screen.
 
 ## 11. Technology
 
