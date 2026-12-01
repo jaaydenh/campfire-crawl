@@ -12,6 +12,7 @@ import { GameScene, scene } from './game/scene';
 import { initInput } from './input';
 import { UI_SCALE, VIEW_H, VIEW_W } from './types';
 import { HERO_COLORS, hudFrame, initHud } from './ui/hud';
+import { applyVolumes } from './ui/sound';
 import { initUi, titleScreen } from './ui/ui';
 
 const stage = document.getElementById('stage')!;
@@ -44,6 +45,7 @@ initUi(uiEl);
 wireHooks();
 G.hooks.frame = hudFrame;
 
+applyVolumes(); // before any save is open: a local host starts silent, title screen included
 const unlock = () => audio.unlock();
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);

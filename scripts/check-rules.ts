@@ -14,6 +14,7 @@ import { CRUMBLE, World } from '../src/game/world';
 import { ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { controlsOf } from '../src/types';
+import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
 
 const save = newSave();
 save.created = 1764000000000; // fixed, so the starter kit offers below are the same on every run of this script
@@ -1268,5 +1269,10 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
   assert.deepEqual(s.heroes[0].feats, ['half:map2'], 'the temple gate is the halfway campfire');
   assert.deepEqual(half.rows[0].feats, [FEATS.half]);
 }
+
+// sound is hushed only where the game is tested: this computer, by any of its names
+for (const h of ['localhost', 'LOCALHOST', '127.0.0.1', '[::1]', 'game.localhost']) assert.ok(isLocalHost(h), `${h} is a local host`);
+for (const h of ['', 'jaaydenh.github.io', 'localhost.example.com', 'notlocalhost', '192.168.1.20', '127.0.0.1.example.com', '.localhost']) assert.ok(!isLocalHost(h), `${h} is not a local host`);
+assert.ok(!soundHushed() && musicOn(), 'nothing is hushed where there is no address at all');
 
 console.log('All rule checks passed');
