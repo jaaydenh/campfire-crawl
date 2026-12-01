@@ -132,6 +132,7 @@ export type WorldEvent =
   | { k: 'shake'; ms: number; n: number; seat?: number }
   | { k: 'flash'; ms: number; r: number; g: number; b: number; seat?: number }
   | { k: 'tiles'; c: TileChange[] }
+  | { k: 'shotEnd'; seat: number; q: number; slot: number }
   | { k: 'dialog'; seat: number; name: string; lines: string[] };
 
 /** What the scene asks of the network code when co-op runs across two browsers. Null in one browser. */
@@ -1322,8 +1323,10 @@ export class GameScene extends Phaser.Scene {
     }
     const mult = h.stats.dmgMult * (this.raging(h) ? RAGE_MULT : 1);
     const target = this.assist(h, id);
-    if (MELEE[id]) this.melee(h, MELEE[id], mult, h.remote && ((h.shown >> i) & 1) === 1);
-    else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult);
+    // a guest's own screen has already shown this slot's swing or shot for the frame being played
+    const shown = h.remote && ((h.shown >> i) & 1) === 1;
+    if (MELEE[id]) this.melee(h, MELEE[id], mult, shown);
+    else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult, shown ? i : -1);
     else {
       switch (id) {
         case 'frost': {
@@ -1502,11 +1505,37 @@ export class GameScene extends Phaser.Scene {
     if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, trail: true, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
   }
 
-  private shoot(h: Hero, sh: Shot, mult: number): void {
+  /** `shownSlot`: the slot of a guest's shot that their own screen has already fired and sounded, or -1. */
+  private shoot(h: Hero, sh: Shot, mult: number, shownSlot = -1): void {
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
-    this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, owner: h, fire: !!sh.fire, poison: sh.poison });
-    this.sfx(sh.sfx);
+    const p = this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, owner: h, fire: !!sh.fire, poison: sh.poison });
+    if (shownSlot >= 0) {
+      p.tag = { seat: h.idx, q: h.seq, slot: shownSlot };
+      this.ownFx.set(p.spr, h.idx);
+    }
+    this.sfx(sh.sfx, undefined, shownSlot >= 0 ? h : undefined);
+  }
+
+  /**
+   * Guest: this screen's hero looses the shot in a slot here and now, for the eye and the ear only: the missile,
+   * the sound, and the cooldown starting. The host fires the real one when it plays this frame, decides what it
+   * hits, and says where it ended. Only with mouse controls, as for a swing. Returns the missile to fly, or null.
+   */
+  predictShot(h: Hero, i: number): { spr: Img; x: number; y: number; vx: number; vy: number; life: number; fire: boolean } | null {
+    const stack = this.rh(h).slots[i];
+    const sh = stack ? SHOTS[stack.id] : undefined;
+    if (!stack || !sh || h.dead || h.dash || h.cd[i] > 0 || this.facingOf(h)) return null;
+    const def = ITEMS[stack.id];
+    if (def.ammo && (stack.charges ?? 0) <= 0) return null; // an empty bow only clicks, and the host makes that sound
+    const c = Math.cos(h.aim);
+    const s = Math.sin(h.aim);
+    const x = h.x + c * 6;
+    const y = h.y - 2 + s * 6;
+    const spr = this.add.image(x, y, 'fx', sh.frame).setRotation(h.aim).setDepth(DEPTH.fx);
+    audio.sfx(sh.sfx);
+    h.cd[i] = h.cdMax[i] = def.cooldown * h.stats.cdMult;
+    return { spr, x, y, vx: c * sh.speed, vy: s * sh.speed, life: sh.life, fire: !!sh.fire };
   }
 
   addProj(
@@ -1515,11 +1544,13 @@ export class GameScene extends Phaser.Scene {
     vx: number,
     vy: number,
     o: { frame: F; dmg: number; life: number; owner: Hero | null; trap?: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; trail?: boolean; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back'] },
-  ): void {
+  ): Proj {
     const spr = this.add.image(x, y, 'fx', o.frame).setRotation(Math.atan2(vy, vx)).setDepth(DEPTH.fx);
     if (o.tint) spr.setTint(o.tint);
     if (o.scale) spr.setScale(o.scale);
-    this.projs.push({ x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr });
+    const p: Proj = { x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr };
+    this.projs.push(p);
+    return p;
   }
 
   /** True while the Berserker Charm is doing its work: its hero is at half health or less. */
@@ -1605,6 +1636,7 @@ export class GameScene extends Phaser.Scene {
         this.sfx('pickup');
       }
       if (gone) {
+        if (p.tag) this.net?.event({ k: 'shotEnd', ...p.tag }); // the guest's own copy of this shot stops here too
         if (p.fire) this.explode(p.x, p.y, 16, p.dmg * 0.6, false, h);
         else if (p.life > 0 && !caught) this.fx(F.Spark, p.x, p.y, 120);
         p.life = -1;

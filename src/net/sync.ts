@@ -6,6 +6,7 @@
 // keeps its own fog and camera, and moves its own hero at once from its own controls, then corrects to the
 // host's answer: it takes the host's position and plays again the frames the host had not yet played.
 import Phaser from 'phaser';
+import { F } from '../art/manifest';
 import { audio } from '../audio/audio';
 import { G, profileOf, run } from '../core';
 import type { Hero, Mon } from '../game/ents';
@@ -168,10 +169,12 @@ function snapshot(): SyncMsg {
   // A monster shows on this screen while this screen's hero can see its tile, and so does a shot in flight.
   // For the guest it is the guest's hero who has to see it: the host hides these sprites by its own hero's sight.
   const shown = new Map<object, boolean>();
+  const bodies = new Map<object, number>(); // a monster's sprite, and how wide the monster is
   for (const m of scene.mons) {
     const v = !m.dead && sees(m.x, m.y);
     shown.set(m.spr, v);
     if (m.mark) shown.set(m.mark, v);
+    if (!m.dead) bodies.set(m.spr, m.r);
   }
   for (const p of scene.projs) shown.set(p.spr, sees(p.x, p.y));
   const shadows = new Map<object, { owner: Img; at: { x: number; y: number }; dy: number }>();
@@ -221,6 +224,7 @@ function snapshot(): SyncMsg {
       put(id, {
         k: im.texture.key, f: im.frame.name, x: r1(x), y: r1(y), sx: r3(im.scaleX), sy: r3(im.scaleY), r: r3(im.rotation), a: r3(im.alpha),
         t: im.isTinted ? im.tintTopLeft : 0xffffff, fl: Number(im.flipX), d: r3(im.depth), ox: im.originX, oy: im.originY, b: Number(im.blendMode),
+        mr: bodies.get(im) ?? 0, // not 0: this is a monster's body, this wide
       });
     } else if (o.type === 'Arc') {
       const c = o as Arc;
@@ -329,6 +333,8 @@ export function stopHost(): void {
 
 interface Mirror {
   o: Img | Arc | Gfx;
+  /** Above 0 for a monster's body: how wide the monster is. */
+  mr: number;
   fx: number;
   fy: number;
   tx: number;
@@ -348,6 +354,11 @@ let sendT = 0;
 let eyeTile = -1;
 /** The slots held last frame, to tell a fresh press from a hold. */
 let heldBefore = [false, false, false];
+/**
+ * Shots this screen fired for itself the moment its player clicked, by the frame and slot of the click. Each flies
+ * here for the eye only. The host's real one decides what is hit, and says when it has ended.
+ */
+let shots = new Map<string, { spr: Img; x: number; y: number; vx: number; vy: number; life: number; fire: boolean }>();
 /** By slot: the frame in which this screen showed a swing of its own. Until the host has played that frame, its word on the slot's cooldown is out of date. */
 let swung = [0, 0, 0];
 
@@ -368,6 +379,8 @@ export function stopGuest(): void {
 }
 
 function clearMirrors(): void {
+  for (const sh of shots.values()) sh.spr.destroy();
+  shots = new Map();
   for (const m of mirrors.values()) m.o.destroy();
   mirrors = new Map();
   glide = new Map();
@@ -386,7 +399,7 @@ function applyRec(r: Rec, now: number): void {
   let m = mirrors.get(id);
   if (!m) {
     const o = r.g ? scene.add.graphics() : r.c ? scene.add.circle(r.x as number, r.y as number, r.rad as number) : scene.add.image(r.x as number, r.y as number, r.k as string, r.f === '__BASE' ? undefined : r.f);
-    m = { o, fx: 0, fy: 0, tx: 0, ty: 0, t0: -1e9 };
+    m = { o, mr: 0, fx: 0, fy: 0, tx: 0, ty: 0, t0: -1e9 };
     mirrors.set(id, m);
   }
   const o = m.o;
@@ -401,6 +414,7 @@ function applyRec(r: Rec, now: number): void {
     m.t0 = now;
     if (jump) o.setPosition(x, y);
   }
+  if (r.mr !== undefined) m.mr = r.mr as number;
   if (r.a !== undefined) o.setAlpha(r.a as number);
   if (r.d !== undefined) o.setDepth(r.d as number);
   if (r.sx !== undefined || r.sy !== undefined) o.setScale((r.sx as number) ?? o.scaleX, (r.sy as number) ?? o.scaleY);
@@ -435,7 +449,12 @@ function applyRec(r: Rec, now: number): void {
 function playEvent(e: WorldEvent): void {
   const mine = !('seat' in e) || e.seat === undefined || e.seat === G.seat;
   if (e.k === 'tiles') scene.putTiles(e.c);
-  else if (!mine) return;
+  else if (e.k === 'shotEnd') {
+    // the host's shot has hit something or run out: this screen's own copy of it goes too
+    const key = `${e.q}:${e.slot}`;
+    if (e.seat === G.seat) shots.get(key)?.spr.destroy();
+    if (e.seat === G.seat) shots.delete(key);
+  } else if (!mine) return;
   else if (e.k === 'sfx') {
     if (e.not !== G.seat) audio.sfx(e.name); // this screen made that sound itself, when its hero swung
   }
@@ -558,7 +577,11 @@ function guestFrame(dt: number): void {
     // host does not send that arc and that sound back; what the swing hit is still the host's to say.
     if (!dashing) {
       for (let i = 0; i < 3; i++) {
-        if (!cmd.i.slots[i] || !scene.predictSwing(me, i)) continue;
+        if (!cmd.i.slots[i]) continue;
+        const swing = scene.predictSwing(me, i);
+        const shot = swing ? null : scene.predictShot(me, i);
+        if (!swing && !shot) continue; // nothing this screen can show ahead of the host
+        if (shot) shots.set(`${cmd.q}:${i}`, shot);
         cmd.p = (cmd.p ?? 0) | (1 << i);
         swung[i] = cmd.q;
       }
@@ -594,6 +617,21 @@ function guestFrame(dt: number): void {
     if (m.o.type === 'Graphics') continue;
     const a = k(m.t0);
     m.o.setPosition(m.fx + (m.tx - m.fx) * a, m.fy + (m.ty - m.fy) * a);
+  }
+
+  // This screen's own shots fly on. One stops, for the eye, at a wall, at the end of its reach, or at a monster as
+  // this screen sees it; the host's word that the real one has ended removes it wherever it is.
+  for (const [key, sh] of shots) {
+    sh.x += (sh.vx * dt) / 1000;
+    sh.y += (sh.vy * dt) / 1000;
+    sh.life -= dt;
+    sh.spr.setPosition(sh.x, sh.y);
+    if (sh.fire) sh.spr.setFrame(Math.floor(scene.clock / 90) % 2 ? F.Firebolt1 : F.Firebolt0);
+    let gone = sh.life <= 0 || scene.world.solid(Math.floor(sh.x / TILE), Math.floor(sh.y / TILE));
+    if (!gone) for (const m of mirrors.values()) if (m.mr > 0 && m.o.visible && Math.hypot(m.o.x - sh.x, m.o.y - 3 - sh.y) <= 3 + m.mr + 1) gone = true;
+    if (!gone) continue;
+    sh.spr.destroy();
+    shots.delete(key);
   }
 
   const eye = scene.eye ?? me;

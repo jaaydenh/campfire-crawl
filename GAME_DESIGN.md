@@ -197,16 +197,18 @@ here. The numbers are first guesses and have not been tuned by play.
   set that hero up at the host's camp themselves: starter kit, pinned items,
   upgrades and controls. The host's game checks and pays for each change.
 - The host's game decides everything. The joined player's own hero moves and turns
-  on their screen at once. With mouse controls a melee swing also shows, sounds and
-  starts its cooldown there the moment it is made; what it hit comes back from the
-  host a moment later. Shots, dashes and other abilities wait for the host, and so
-  does every attack with facing controls, where the host's aim assist picks the
+  on their screen at once. With mouse controls a melee swing or a shot (bow, knives,
+  firebolt, blowpipe) also shows, sounds and starts its cooldown there the moment it
+  is made. A shot flies on their screen and stops at a wall, at a monster as they
+  see it, or when the host says the real one has ended. What was hit comes back from
+  the host a moment later. Dashes, bombs and other abilities wait for the host, and
+  so does every attack with facing controls, where the host's aim assist picks the
   direction.
 - If the joined player drops out, the host is told, their hero goes to the host's
   arrow keys, and they can join again with the same code, in the middle of an
   attempt if need be. If the host leaves, the joined player returns to the title
   screen and the run waits in the host's save at its last campfire.
-- If the host's window is hidden, the game pauses for both.
+- If either player's window is hidden, the game pauses for both.
 
 ### Bosses
 
@@ -766,10 +768,10 @@ higher tier's own secrets, and four tier-only items.
   the last hero left them.
 - Co-op numbers: monster and boss health for two, heart drops, and both bosses have
   not been tuned by play. Neither has the last-life rule or the campfire rule.
-- Co-op: how the joined player's attacks feel over a real connection. A melee swing
-  now shows at once, but its result still waits for the host, and shots, dashes and
-  facing-control attacks wait entirely. Next steps if it is not enough: judging a
-  hit by where the monsters were when the player clicked, and starting shots and
+- Co-op: how the joined player's attacks feel over a real connection. Swings and
+  shots now show at once, but their results still wait for the host, and dashes,
+  bombs and facing-control attacks wait entirely. Next steps if it is not enough:
+  judging a hit by where the monsters were when the player clicked, and starting
   dashes at once.
 - Co-op for three and four players. A co-op run takes exactly two heroes: the room
   takes one guest, and there are controls for two.

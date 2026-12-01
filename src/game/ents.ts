@@ -158,6 +158,11 @@ export interface Proj {
   spin: number; // radians per second
   hit: Set<Mon>;
   spr: Img;
+  /**
+   * Co-op: a guest's own screen fired this shot for itself when the guest clicked, so the host does not send it
+   * this sprite, only word of where the shot ended. `q` and `slot` say which click it was.
+   */
+  tag?: { seat: number; q: number; slot: number };
 }
 
 export interface Pickup {
