@@ -162,6 +162,8 @@ export class GameScene extends Phaser.Scene {
   holdInput = false;
   /** Set while co-op runs across two browsers. */
   net: NetHooks | null = null;
+  /** The world did not run last frame: it was paused, or between attempts. */
+  private stopped = true;
   /** Guest: whether the host counts this screen's hero as safe to change gear. */
   calm = true;
   mons: Mon[] = [];
@@ -500,8 +502,12 @@ export class GameScene extends Phaser.Scene {
       const dt = Math.min(delta, 34);
       this.clock += dt;
       if (G.role === 'guest') this.net?.guestFrame(dt);
-      else this.simulate(dt);
-    }
+      else {
+        if (this.stopped) this.dropRemoteInput();
+        this.simulate(dt);
+      }
+      this.stopped = false;
+    } else this.stopped = true;
     this.net?.frame(delta);
     G.hooks.frame();
     input.endFrame();
@@ -532,6 +538,19 @@ export class GameScene extends Phaser.Scene {
       this.updateHazards(dt);
       this.drawAimMark();
       this.scenery.update(dt);
+    }
+  }
+
+  /**
+   * The world is starting again after a stop: a pause, a menu between attempts. Whatever a guest sent just before
+   * the stop and the host had not yet played is let go, counted but not played. Played now it would move, strike or
+   * interact on controls the guest released when the world stopped.
+   */
+  private dropRemoteInput(): void {
+    for (const h of this.heroes) {
+      if (!h.remote || !h.cmds.length) continue;
+      h.seq = Math.max(h.seq, h.cmds[h.cmds.length - 1].q);
+      h.cmds = [];
     }
   }
 
