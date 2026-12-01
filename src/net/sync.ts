@@ -25,6 +25,7 @@ const INPUT_MS = 33; // the guest sends its frames of controls this often
 const RANGE_X = VIEW_W / 2 + 96; // how far from the guest's hero a sprite is still sent
 const RANGE_Y = VIEW_H / 2 + 96;
 const TELE_ID = 0; // the warning shapes travel as sprite 0
+const SEQ_WINDOW = 600; // how far ahead of the last frame's number a guest's next frame may be
 
 interface HeroSnap {
   x: number;
@@ -254,7 +255,6 @@ function snapshot(): SyncMsg {
   };
 }
 
-/** Host: frames of controls from the guest. Each is played once, in order, by the world's own loop. */
 /**
  * A frame of controls as it came off the wire, made safe to play, or null if it is not one. Nothing a guest sends
  * is trusted to have the right shape: a frame the world cannot play would stop the host's game for both players.
@@ -273,15 +273,20 @@ function cleanCmd(c: unknown): HeroCmd | null {
   };
 }
 
+/** Host: frames of controls from the guest. Each is played once, in order, by the world's own loop. */
 function takeInput(msg: { m: ControlMode; c: HeroCmd[] }): void {
   const h = scene.heroes.find((x) => x.remote && x.idx === guestSeat);
   if (!h || !msg || !Array.isArray(msg.c) || !msg.c.length || msg.c.length > 240) return;
   if (msg.m !== 'mouse' && msg.m !== 'facing') return;
-  // one frame that cannot be played and the whole batch is refused
+  // One frame that cannot be played and the whole batch is refused. So is one whose number does not follow on:
+  // each must be above the last and close to it. The first of an attempt sets the numbering, since a guest counts
+  // on from its last attempt; after that a wild number cannot push the count out of reach of the frames that follow.
+  let last = h.cmds.length ? h.cmds[h.cmds.length - 1].q : h.seq;
   const cmds: HeroCmd[] = [];
   for (const c of msg.c) {
     const ok = cleanCmd(c);
-    if (!ok) return;
+    if (!ok || ok.q <= last || (last > 0 && ok.q > last + SEQ_WINDOW)) return;
+    last = ok.q;
     cmds.push(ok);
   }
   const m = { m: msg.m, c: cmds };
@@ -536,19 +541,20 @@ function guestFrame(dt: number): void {
   heldBefore = [...cmd.i.slots];
   for (let i = 0; i < 3; i++) me.cd[i] = Math.max(0, me.cd[i] - dt);
   if (!me.dead) {
+    // The same order as the host plays a frame in: turn to the cursor, move, then use what is held. So the arc or
+    // the shot this screen shows goes the way the host's will, from where the host's will start.
+    if (!scene.facingOf(me)) me.aim = me.face = Math.atan2(cmd.i.cy - me.y, cmd.i.cx - me.x);
+    const dashing = !!me.dash;
+    const step = scene.stepHero(me, cmd.i, dt);
     // A swing shows and sounds here the moment it is made. The frame tells the host which slots were shown, so the
     // host does not send that arc and that sound back; what the swing hit is still the host's to say.
-    if (!me.dash) {
+    if (!dashing) {
       for (let i = 0; i < 3; i++) {
         if (!cmd.i.slots[i] || !scene.predictSwing(me, i)) continue;
         cmd.p = (cmd.p ?? 0) | (1 << i);
         swung[i] = cmd.q;
       }
     }
-    const step = scene.stepHero(me, cmd.i, dt);
-    // The hero turns to the cursor and walks in step here and now. The host works out the same aim from the same
-    // cursor when it plays this frame, so what it then does (a swing, a shot) goes the way the hero already faces.
-    if (!scene.facingOf(me)) me.aim = me.face = Math.atan2(cmd.i.cy - me.y, cmd.i.cx - me.x);
     if (step.mx || step.my || me.dash) me.walkT += dt;
   }
   sendT += dt;
