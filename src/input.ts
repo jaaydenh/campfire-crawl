@@ -29,16 +29,59 @@ export function slotHeld(i: number, mode: ControlMode): boolean {
   return input.buttons[i === 0 ? 0 : 2] || (mode === 'facing' && input.down.has(i === 0 ? 'KeyJ' : 'KeyK'));
 }
 
-/** Movement keys as a direction: each axis is -1, 0 or 1. */
-export function moveKeys(): { x: number; y: number } {
+/** Movement keys as a direction: each axis is -1, 0 or 1. Either set of keys moves the hero unless `keys` names one. */
+export function moveKeys(keys: 'both' | 'wasd' | 'arrows' = 'both'): { x: number; y: number } {
   const d = input.down;
-  return {
-    x: (d.has('KeyD') || d.has('ArrowRight') ? 1 : 0) - (d.has('KeyA') || d.has('ArrowLeft') ? 1 : 0),
-    y: (d.has('KeyS') || d.has('ArrowDown') ? 1 : 0) - (d.has('KeyW') || d.has('ArrowUp') ? 1 : 0),
-  };
+  const on = (wasd: string, arrow: string) => ((keys !== 'arrows' && d.has(wasd)) || (keys !== 'wasd' && d.has(arrow)) ? 1 : 0);
+  return { x: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), y: on('KeyS', 'ArrowDown') - on('KeyW', 'ArrowUp') };
 }
 
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'Tab', 'KeyI', 'KeyM', 'Escape']);
+/**
+ * One frame of one hero's controls, as plain data. The hero update reads only this, never the keyboard or mouse,
+ * so in co-op the guest's can be sent to the host and played there.
+ */
+export interface HeroInput {
+  mx: number; // movement keys: each axis is -1, 0 or 1
+  my: number;
+  cx: number; // the cursor, in world pixels: where mouse controls aim, and how far a throw goes
+  cy: number;
+  slots: [boolean, boolean, boolean]; // the input for each active slot is held
+  interact: boolean; // the interact key went down this frame
+}
+
+/** One frame of a guest's controls on its way to the host: its number, how long the frame was (ms), and the controls. */
+export interface HeroCmd {
+  q: number;
+  dt: number;
+  i: HeroInput;
+  /** Slots whose swing the guest's own screen has already shown for this frame, one bit a slot. Missing means none. */
+  p?: number;
+}
+
+/** A frame with nothing pressed and the cursor at (cx, cy). */
+export const idleInput = (cx: number, cy: number): HeroInput => ({ mx: 0, my: 0, cx, cy, slots: [false, false, false], interact: false });
+
+/** Reads the keyboard and mouse into one frame of hero input. (camX, camY) is the camera's top-left corner in world pixels. */
+export function readHeroInput(mode: ControlMode, camX: number, camY: number, keys: 'both' | 'wasd' = 'both'): HeroInput {
+  const { x, y } = moveKeys(keys);
+  return { mx: x, my: y, cx: input.mx + camX, cy: input.my + camY, slots: [slotHeld(0, mode), slotHeld(1, mode), slotHeld(2, mode)], interact: input.pressed.has('KeyE') };
+}
+
+/** What the keys of a second hero sharing this keyboard are called, for the menus. */
+export const SECOND_KEYS = { move: 'Arrow keys', slots: [',', '.', '/'], interact: 'Right Shift' };
+
+/**
+ * Co-op on one keyboard, until each player has their own browser: the controls of a second hero sharing this keyboard. Arrow keys move; the three slots are on the numpad's 1, 2 and 3
+ * or on comma, full stop and slash; interact is the numpad's 0 or the right Shift. There is no cursor: (x, y) is where the hero stands.
+ */
+export function readSecondInput(x: number, y: number): HeroInput {
+  const d = input.down;
+  const m = moveKeys('arrows');
+  const slot = (a: string, b: string) => d.has(a) || d.has(b);
+  return { mx: m.x, my: m.y, cx: x, cy: y, slots: [slot('Numpad1', 'Comma'), slot('Numpad2', 'Period'), slot('Numpad3', 'Slash')], interact: input.pressed.has('Numpad0') || input.pressed.has('ShiftRight') };
+}
+
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'Tab', 'KeyI', 'KeyM', 'Escape', 'Slash']);
 
 export function initInput(gameEl: HTMLElement): void {
   window.addEventListener('keydown', (e) => {

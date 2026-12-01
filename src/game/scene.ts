@@ -2,13 +2,14 @@
 import Phaser from 'phaser';
 import { F, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
-import { G, activeHero, profileOf, run } from '../core';
+import type { SfxName } from '../audio/manifest';
+import { G, profileOf, run, seatOf } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
-import { TIERS, tierDef, tierOnMap, type TierDef } from '../data/tiers';
-import { input, moveKeys, slotHeld } from '../input';
-import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, discoverItem, fillMissingCharges, giveItem, knowledgeOf, outfit, hasFlag, heroStats, packBits, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type HeroStats, type LootTier } from '../run';
-import { TILE, VIEW_H, VIEW_W, controlsOf, type GroundItem, type ItemStack } from '../types';
+import { TIERS, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
+import { idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
+import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, heroStats, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
+import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj } from './ents';
@@ -25,6 +26,13 @@ const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
+const REMOTE_SLACK = 250; // co-op: ms of a guest hero's time the host will play ahead of its own clock
+const REMOTE_QUEUE = 90; // co-op: the most frames of a guest's controls the host keeps waiting
+const CAMP_REACH = 22; // how close (px) a hero must come to a campfire to reach it
+const CAMP_GATHER = 44; // co-op: how close the rest of the party must be for the camp to open
+const REVIVE_SAFE = 2000; // co-op: ms of safety for a hero who has just been helped up
+/** Places to stand around a point, nearest first: for setting heroes down beside a campfire or beside each other. */
+const SPOTS = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [14, 14], [-14, 14], [14, -14], [-14, -14], [28, 0], [-28, 0], [0, 28], [0, -28]];
 const tx = (px: number) => Math.floor(px / TILE);
 const center = (t: number) => t * TILE + TILE / 2;
 
@@ -117,6 +125,28 @@ function aimReach(id: string): Reach | null {
   return null;
 }
 
+/** Something in the world that every screen has to hear or see. `seat` names the one hero whose screen alone gets it. */
+export type WorldEvent =
+  | { k: 'sfx'; name: SfxName; seat?: number; not?: number }
+  | { k: 'toast'; msg: string; kind?: 'good' | 'bad' | 'info'; seat?: number }
+  | { k: 'shake'; ms: number; n: number; seat?: number }
+  | { k: 'flash'; ms: number; r: number; g: number; b: number; seat?: number }
+  | { k: 'tiles'; c: TileChange[] }
+  | { k: 'shotEnd'; seat: number; q: number; slot: number }
+  | { k: 'dialog'; seat: number; name: string; lines: string[] };
+
+/** What the scene asks of the network code when co-op runs across two browsers. Null in one browser. */
+export interface NetHooks {
+  /** True when this hero of the run is played from another browser. */
+  remote(idx: number): boolean;
+  /** Host: something happened that the other screen has to hear or see. */
+  event(e: WorldEvent): void;
+  /** Guest: one frame of play. The guest does not run the world; it shows the host's. */
+  guestFrame(dt: number): void;
+  /** Every rendered frame, paused or not. */
+  frame(delta: number): void;
+}
+
 export let scene: GameScene;
 
 export class GameScene extends Phaser.Scene {
@@ -125,8 +155,24 @@ export class GameScene extends Phaser.Scene {
   loaded = false;
   paused = true;
   clock = 0;
-  hero: Hero | null = null;
-  stats!: HeroStats;
+  /** Every hero in the world. Hot-seat play has one: the hero whose turn it is. Co-op has the whole party. */
+  heroes: Hero[] = [];
+  /** This screen's hero: HUD, aim mark, and the controls of this keyboard and mouse. */
+  me: Hero | null = null;
+  /** The hero the camera, fog, light and music follow: `me`, or while they are down, a partner who is still standing. */
+  eye: Hero | null = null;
+  /** A menu is open over a world that has not paused (co-op): this screen's hero stands still until it closes. */
+  holdInput = false;
+  /** Set while co-op runs across two browsers. */
+  net: NetHooks | null = null;
+  /** The world did not run last frame: it was paused, or between attempts. */
+  private stopped = true;
+  /** Guest: whether the host counts this screen's hero as safe to change gear. */
+  calm = true;
+  /** Host: a guest's hero has just used an ability, so the next snapshot should go out at once and not wait its turn. */
+  netUrgent = false;
+  /** Host: effects a guest's own screen has already drawn for itself, by that guest's hero: they are not sent to it again. */
+  ownFx = new WeakMap<object, number>();
   mons: Mon[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
@@ -135,16 +181,17 @@ export class GameScene extends Phaser.Scene {
   attemptKills: string[] = [];
   /** The difficulty tier of the loaded run. */
   tier: TierDef = TIERS[0];
-  /** Secrets the Treasure Nose upgrade has already chimed for this turn. */
-  private sniffed = new Set<string>();
-  prompt = '';
   fogVersion = 0;
   indoors = false;
   tele!: Phaser.GameObjects.Graphics;
+  /** Host: the same warning shapes as a guest should see them, drawn here only to be sent. */
+  teleNet!: Phaser.GameObjects.Graphics;
+  /** Host: the hero a guest's screen follows, or null with no guest. */
+  netEye: Hero | null = null;
   /** Poison clouds hanging in the air: from gas vents and from bloat toads. */
   clouds: { x: number; y: number; r: number; t: number; puff: number }[] = [];
   /** Whirlpools the hero has opened with the Drowned Crown. */
-  pools: { x: number; y: number; t: number; tick: number; dmg: number }[] = [];
+  pools: { x: number; y: number; t: number; tick: number; dmg: number; owner: Hero }[] = [];
   /** Whirlpools the Drowned Priest has opened under the hero. */
   vortices: { x: number; y: number; t: number; tick: number; dmg: number }[] = [];
   /** Facing controls: the facing tick and the brackets around what the aim assist would pick. */
@@ -158,27 +205,25 @@ export class GameScene extends Phaser.Scene {
   private layer: Phaser.Tilemaps.TilemapLayer | null = null;
   private fogTex: Phaser.Textures.CanvasTexture | null = null;
   private fogImg: Img | null = null;
+  /** Things this screen draws for itself. A host does not send them to a guest, who draws its own. */
+  localOnly = new WeakSet<object>();
   private fogData: ImageData | null = null;
   private objSpr = new Map<Obj, Img>();
   private itemSpr = new Map<Obj, Img>();
   private groundSpr = new Map<GroundItem, Img>();
-  /** The fallen hero waiting for rescue: the body, and the life token that floats over it. */
-  private fallenSpr: { body: Img; token: Img } | null = null;
-  private lastTile = -1;
-  private pushT = 0;
-  private promptObj: Obj | null = null;
-  private promptGround: GroundItem | null = null;
+  /**
+   * By hero: what marks one waiting where they fell. A body, for a hero who is not in the world (turns), and
+   * the life token that floats over them while their life can still be won back.
+   */
+  private fallenSpr = new Map<number, { body: Img | null; token: Img | null }>();
+  /** Co-op: when the party was last told who the fire is waiting for. */
+  private waitTold = -1e9;
   private leverDebounce = new Map<Obj, number>();
   /** Cuts a marked tree has taken this turn, and when it can next be cut: one swing is one cut. */
   private cuts = new WeakMap<Obj, number>();
   private cutDebounce = new WeakMap<Obj, number>();
   private ending = false;
-  private lanternSpr: Img | null = null;
-  private lanternT = 0;
-  private wadeT = 0;
   private valveT = 0;
-  private wasRaging = false;
-  private rageTold = false; // the Berserker Charm explains itself once a turn
 
   constructor() {
     super('game');
@@ -196,6 +241,8 @@ export class GameScene extends Phaser.Scene {
     this.scenery = new Scenery(this);
     this.tele = this.add.graphics().setDepth(DEPTH.fx - 1);
     this.aimMark = this.add.graphics().setDepth(DEPTH.fx - 1);
+    this.teleNet = this.add.graphics().setVisible(false);
+    this.localOnly.add(this.tele).add(this.aimMark).add(this.teleNet);
     this.cameras.main.setRoundPixels(true);
     this.events.emit('ready');
   }
@@ -208,7 +255,7 @@ export class GameScene extends Phaser.Scene {
     const r = run();
     fillMissingCharges(r);
     this.def = getMap(r.mapId, r.tier);
-    this.tier = tierOnMap(tierDef(r.tier), this.def.scale);
+    this.tier = tierForParty(tierOnMap(tierDef(r.tier), this.def.scale), isCoop(r) ? r.heroes.length : 1);
     this.world = new World(this.def, r, G.save!);
     const { w, h } = this.world;
     const data: number[][] = [];
@@ -217,12 +264,16 @@ export class GameScene extends Phaser.Scene {
     const ts = this.map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
     this.layer = this.map.createLayer(0, ts, 0, 0)!.setDepth(0);
     this.scenery.build(this.map, this.world);
-    for (const o of this.world.objs) this.makeObjSprite(o);
-    for (const g of r.ground) this.addGroundSprite(g);
+    // a guest is sent every sprite the host draws, the objects' among them, so it makes none of its own
+    if (G.role !== 'guest') {
+      for (const o of this.world.objs) this.makeObjSprite(o);
+      for (const g of r.ground) this.addGroundSprite(g);
+    }
     this.fogTex = this.textures.createCanvas('fog', w, h)!;
     this.fogData = this.fogTex.getContext().createImageData(w, h);
     for (let i = 0; i < w * h; i++) this.fogData.data.set(NIGHT, i * 4);
     this.fogImg = this.add.image(0, 0, 'fog').setOrigin(0).setScale(TILE).setDepth(DEPTH.fog);
+    this.localOnly.add(this.fogImg);
     this.cameras.main.setBounds(0, 0, w * TILE, h * TILE);
     // until a hero is placed, show only what the party has already explored
     const px = this.fogData.data;
@@ -260,13 +311,15 @@ export class GameScene extends Phaser.Scene {
     this.boss = null;
   }
 
-  private clearActors(): void {
+  clearActors(): void {
     this.aimMark?.clear();
-    if (this.hero) {
-      this.hero.spr.destroy();
-      this.hero.shield.destroy();
-      this.hero = null;
+    for (const h of this.heroes) {
+      h.spr.destroy();
+      h.shield.destroy();
+      h.lantern?.destroy();
     }
+    this.heroes = [];
+    this.me = this.eye = null;
     for (const m of this.mons) {
       m.spr.destroy();
       m.mark?.destroy();
@@ -275,8 +328,6 @@ export class GameScene extends Phaser.Scene {
     for (const p of this.picks) p.spr.destroy();
     for (const b of this.bombs) b.spr.destroy();
     this.clearFallen();
-    this.lanternSpr?.destroy();
-    this.lanternSpr = null;
     this.clouds = [];
     this.pools = [];
     this.vortices = [];
@@ -299,15 +350,16 @@ export class GameScene extends Phaser.Scene {
     this.attemptKills = [];
   }
 
-  /** Puts the active hero at the last checkpoint and resets everything that resets between turns. */
+  /**
+   * Starts a turn, or in co-op an attempt: resets everything that resets between them, and sets the heroes down at
+   * the last checkpoint. In turns that is the hero whose turn it is; in co-op, the whole party, side by side.
+   */
   beginTurn(): void {
     const r = run();
-    const rh = activeHero();
+    const coop = isCoop(r);
     this.clearActors();
     this.attemptKills = [];
-    this.sniffed.clear();
     this.cuts = new WeakMap(); // a tree half cut through is whole again
-    this.wasRaging = this.rageTold = false;
     this.world.bossLocked = false;
     this.world.resetPuzzlePieces();
     // the water stands where it started, fallen floors are back, and the sanctum is as flooded as the Priest's phase left it
@@ -317,34 +369,167 @@ export class GameScene extends Phaser.Scene {
       this.refreshObjSprite(o);
     }
     this.applyGateChanges(this.world.syncGates());
-    this.stats = heroStats(G.save!, rh);
-    rh.hp = Math.min(rh.hp, this.stats.maxHp);
+    if (coop) coopRegroup(G.save!, r);
     const cp = this.def.checkpoints[r.checkpoint];
-    const color = profileOf(rh).color;
-    const spr = this.add.image(0, 0, `hero${color}`, 0).setOrigin(0.5, 0.7);
-    const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
-    this.hero = { x: center(cp.x), y: center(cp.y), kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000, slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: center(cp.x), safeY: center(cp.y), blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield };
-    this.scenery.shadow(spr, 'mid', this.hero, 4);
+    const seat = seatOf();
+    const me = (this.me = this.addHero(seat, center(cp.x), center(cp.y)));
+    if (coop) {
+      // The rest of the party is played from another browser, or failing that shares this keyboard (see `readSecondInput`).
+      for (let i = 0; i < r.heroes.length; i++) {
+        if (i === seat) continue;
+        const spot = this.spotNear(me.x, me.y);
+        const h = this.addHero(i, spot.x, spot.y);
+        if (this.net?.remote(i)) h.remote = true;
+        else h.keys = true;
+      }
+      this.heroes.sort((a, b) => a.idx - b.idx);
+    }
     spawnMonsters(this);
     this.placeFallen();
-    this.lastTile = -1;
-    this.updateVision(true);
-    const cam = this.cameras.main;
-    cam.stopFollow();
-    cam.centerOn(this.hero.x, this.hero.y);
-    cam.startFollow(spr, true, 0.18, 0.18);
+    this.eye = null;
+    this.watch();
+    this.cameras.main.centerOn(me.x, me.y);
+    this.waitTold = -1e9;
+    this.holdInput = false;
     this.ending = false;
     this.paused = false;
     input.reset();
   }
 
+  /**
+   * Guest: sets the world up for an attempt as the host has it: its tiles, and every hero where the host put them.
+   * The host's snapshots do the rest.
+   */
+  beginGuest(tiles: Uint8Array, heroes: { x: number; y: number }[]): void {
+    this.clearActors();
+    const w = this.world;
+    const changes: TileChange[] = [];
+    for (let i = 0; i < tiles.length; i++) if (w.tiles[i] !== tiles[i]) changes.push({ i, t: tiles[i] });
+    this.putTiles(changes);
+    heroes.forEach((p, i) => this.addHero(i, p.x, p.y));
+    const me = (this.me = this.heroes[G.seat] ?? this.heroes[0]);
+    this.eye = null;
+    this.watch();
+    this.cameras.main.centerOn(me.x, me.y);
+    this.holdInput = false;
+    this.ending = false;
+    this.paused = false;
+    input.reset();
+  }
+
+  /** Guest: tiles the host says have changed. */
+  putTiles(changes: TileChange[]): void {
+    for (const c of changes) this.world.tiles[c.i] = c.t;
+    this.applyTiles(changes);
+    if (changes.length) this.updateVision(true);
+  }
+
+  /** Points the camera and the fog at this screen's hero, or while they are down, at a partner who is still standing. */
+  watch(): void {
+    const me = this.me;
+    if (!me) return;
+    const want = me.dead ? (this.heroes.find((h) => !h.dead) ?? me) : me;
+    if (want === this.eye) return;
+    this.eye = want;
+    this.world.visible = want.visible; // what the screen shows is what that hero sees
+    this.cameras.main.startFollow(want.spr, true, 0.18, 0.18);
+    this.updateVision(true);
+    this.ambience();
+  }
+
+  /** Sets the music for where the followed hero stands: outdoors, indoors, or shut in with the boss. */
+  ambience(): void {
+    const e = this.eye;
+    if (!e) return;
+    this.indoors = this.world.indoor(tx(e.x), tx(e.y));
+    audio.music(this.world.bossLocked ? 'boss' : this.def.music[this.indoors ? 'indoor' : 'outdoor']);
+  }
+
+  /** A free place to stand at or beside (x, y), clear of the other heroes. `ok` can rule places out. */
+  private spotNear(x: number, y: number, ok: (x: number, y: number) => boolean = () => true): { x: number; y: number } {
+    for (const [ox, oy] of SPOTS) {
+      const px = x + ox;
+      const py = y + oy;
+      if (!this.hits(px, py, HERO_R, false) && ok(px, py) && !this.heroes.some((h) => Math.hypot(h.x - px, h.y - py) < 10)) return { x: px, y: py };
+    }
+    return { x, y };
+  }
+
+  /** Puts one of the run's heroes into the world at (x, y). */
+  addHero(idx: number, x: number, y: number): Hero {
+    const rh = run().heroes[idx];
+    const stats = heroStats(G.save!, rh);
+    rh.hp = Math.min(rh.hp, stats.maxHp);
+    const spr = this.add.image(0, 0, `hero${profileOf(rh).color}`, 0).setOrigin(0.5, 0.7);
+    const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
+    const n = this.world.w * this.world.h;
+    const h: Hero = {
+      idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, credit: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
+      pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
+      x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
+      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield,
+    };
+    this.localOnly.add(spr).add(shield).add(this.scenery.shadow(spr, 'mid', h, 4));
+    this.heroes.push(h);
+    return h;
+  }
+
+  /** The run's record of a hero: health, gold, pack and slots. */
+  rh(h: Hero): RunHero {
+    return run().heroes[h.idx];
+  }
+
+  /** True when a living hero stands on a tile. */
+  private heroOn(txx: number, tyy: number): boolean {
+    return this.heroes.some((h) => !h.dead && tx(h.x) === txx && tx(h.y) === tyy);
+  }
+
+  /** True when a standing hero is within r pixels of a point. */
+  private heroNear(x: number, y: number, r: number): boolean {
+    return this.heroes.some((h) => !h.dead && Math.hypot(h.x - x, h.y - y) < r);
+  }
+
+  /** The tiles the living heroes stand on. */
+  private heroTiles(): { x: number; y: number }[] {
+    return this.heroes.filter((h) => !h.dead).map((h) => ({ x: tx(h.x), y: tx(h.y) }));
+  }
+
+  /** One frame of a hero's controls. */
+  readInput(h: Hero): HeroInput {
+    if (h.keys) return readSecondInput(h.x, h.y);
+    if (this.holdInput) return idleInput(h.input.cx, h.input.cy);
+    const cam = this.cameras.main;
+    return readHeroInput(controlsOf(profileOf(this.rh(h))), cam.scrollX, cam.scrollY, this.heroes.some((o) => o.keys) ? 'wasd' : 'both');
+  }
+
   // ------------------------------------------------------------------ main loop
 
   update(_time: number, delta: number): void {
-    if (this.loaded && !this.paused && this.hero) {
+    if (this.loaded && !this.paused && this.me) {
       const dt = Math.min(delta, 34);
       this.clock += dt;
-      if (!this.hero.dead) this.updateHero(dt);
+      if (G.role === 'guest') this.net?.guestFrame(dt);
+      else {
+        if (this.stopped) this.dropRemoteInput();
+        this.simulate(dt);
+      }
+      this.stopped = false;
+    } else this.stopped = true;
+    this.net?.frame(delta);
+    G.hooks.frame();
+    input.endFrame();
+  }
+
+  /** One frame of the world: every hero, every monster, everything that flies, burns or falls. */
+  private simulate(dt: number): void {
+    {
+      for (const h of this.heroes) {
+        if (h.remote) this.playRemote(h, dt);
+        else if (!h.dead) {
+          h.input = this.readInput(h);
+          this.updateHero(h, dt);
+        }
+      }
       updateMonsters(this, dt);
       this.trackMonsters(dt);
       this.updateProjectiles(dt);
@@ -352,13 +537,56 @@ export class GameScene extends Phaser.Scene {
       this.updatePickups(dt);
       this.updateObjects(dt);
       this.updateVision(false);
+      const guest = this.heroes.find((h) => h.remote);
+      this.netEye = guest ? (guest.dead ? (this.heroes.find((h) => !h.dead) ?? guest) : guest) : null;
       drawTelegraphs(this);
+      if (this.netEye) drawTelegraphs(this, this.teleNet, this.netEye.visible);
+      else this.teleNet.clear();
       this.updateHazards(dt);
       this.drawAimMark();
       this.scenery.update(dt);
     }
-    G.hooks.frame();
-    input.endFrame();
+  }
+
+  /**
+   * The world is starting again after a stop: a pause, a menu between attempts. Whatever a guest sent just before
+   * the stop and the host had not yet played is let go, counted but not played. Played now it would move, strike or
+   * interact on controls the guest released when the world stopped.
+   */
+  private dropRemoteInput(): void {
+    for (const h of this.heroes) {
+      if (!h.remote || !h.cmds.length) continue;
+      h.seq = Math.max(h.seq, h.cmds[h.cmds.length - 1].q);
+      h.cmds = [];
+    }
+  }
+
+  /**
+   * Plays the frames of controls a guest has sent for their hero: each once, with the frame length the guest
+   * made it with. That is what lets the guest work out exactly where its own hero is before the host says so.
+   */
+  private playRemote(h: Hero, dt: number): void {
+    // The guest's hero lives only as much time as passes here, with a little slack for frames that arrive in
+    // bunches. However many frames a guest sends, and whatever lengths it claims for them, its hero cannot be
+    // played faster than the rest of the world.
+    h.credit = Math.min(REMOTE_SLACK, h.credit + dt);
+    while (h.cmds.length) {
+      const c = h.cmds[0];
+      const len = Math.min(Math.max(c.dt, 0), 34);
+      const fresh = c.q > h.seq; // one at or below the count was already counted: never played twice
+      if (fresh && !h.dead && len > h.credit) break; // not yet: its time has not passed here
+      h.cmds.shift();
+      if (!fresh) continue;
+      h.seq = c.q;
+      if (h.dead) continue;
+      h.credit -= len;
+      h.input = c.i;
+      h.shown = c.p ?? 0;
+      this.updateHero(h, len);
+    }
+    // Frames are arriving faster than time passes: the oldest are counted and let go, so the hero does not fall
+    // further and further behind its player.
+    while (h.cmds.length > REMOTE_QUEUE) h.seq = Math.max(h.seq, h.cmds.shift()!.q);
   }
 
   // ------------------------------------------------------------------ movement and collision
@@ -389,9 +617,9 @@ export class GameScene extends Phaser.Scene {
     const w = this.world;
     for (const c of changes) this.layer?.putTileAt(c.t, c.i % w.w, Math.floor(c.i / w.w));
     for (const c of changes) this.scenery.retile(c.i % w.w, Math.floor(c.i / w.w));
+    this.net?.event({ k: 'tiles', c: changes });
     this.fogVersion++; // the minimap shows water levels
-    const h = this.hero;
-    if (h) w.computeFlow(tx(h.x), tx(h.y));
+    for (const h of this.heroes) w.computeFlow(tx(h.x), tx(h.y), h.flow);
     this.sweepMonsters();
   }
 
@@ -404,7 +632,7 @@ export class GameScene extends Phaser.Scene {
       const my = tx(m.y);
       if (this.world.walkable(mx, my) || (m.def.swims && this.world.deep(mx, my))) continue;
       this.fx(F.Splash, m.x, m.y, 300);
-      damageMon(this, m, 9999, 0, 0);
+      damageMon(this, m, 9999, 0, 0, 0, null);
     }
   }
 
@@ -424,98 +652,113 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ hero
 
-  /** True when the hero in play uses facing controls: abilities go where the hero faces, not toward the cursor. */
-  private get facing(): boolean {
-    return controlsOf(profileOf(activeHero())) === 'facing';
+  /** True when a hero uses facing controls: abilities go where the hero faces, not toward the cursor. */
+  facingOf(h: Hero): boolean {
+    return h.keys || (h.ctl ?? controlsOf(profileOf(this.rh(h)))) === 'facing';
   }
 
-  private slotHeld(i: number): boolean {
-    return slotHeld(i, controlsOf(profileOf(activeHero())));
-  }
-
-  private updateHero(dt: number): void {
-    const h = this.hero!;
-    const rh = activeHero();
-    const s = dt / 1000;
-    for (let i = 0; i < 3; i++) h.cd[i] = Math.max(0, h.cd[i] - dt);
-    h.iframes -= dt;
-    h.slowT -= dt;
-    h.stoneT -= dt;
-    if (h.poisonT > 0) {
-      h.poisonT -= dt;
-      h.poisonTick -= dt;
-      if (h.poisonTick <= 0) {
-        h.poisonTick = POISON_TICK;
-        this.poisonBite();
-        if (h.dead) return;
-      }
-    }
-    const facing = this.facing;
-    if (!facing) {
-      const cam = this.cameras.main;
-      h.aim = h.face = Math.atan2(input.my + cam.scrollY - h.y, input.mx + cam.scrollX - h.x);
-    }
-
-    let mx = 0;
-    let my = 0;
-    if (h.dash) {
-      h.dash.t += dt;
-      const k = Math.min(1, h.dash.t / h.dash.dur);
-      h.x = h.dash.x0 + (h.dash.x1 - h.dash.x0) * k;
-      h.y = h.dash.y0 + (h.dash.y1 - h.dash.y0) * k;
-      if (k >= 1) h.dash = null;
-    } else {
-      ({ x: mx, y: my } = moveKeys());
-      h.blocking = [0, 1, 2].some((i) => rh.slots[i]?.id === 'shield' && this.slotHeld(i));
-      if (facing) this.turnHero(mx, my, dt);
-      const len = Math.hypot(mx, my) || 1;
-      const wading = this.world.bog(tx(h.x), tx(h.y));
-      const sp = this.stats.speed * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !this.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1);
-      if (wading && (mx || my) && (this.wadeT -= dt) <= 0) {
-        this.wadeT = 260;
-        this.fx(F.Ripple0, h.x, h.y + 3, 320);
-      }
-      const free = this.moveBody(h, ((mx / len) * sp + h.kx) * s, ((my / len) * sp + h.ky) * s, HERO_R, false);
-      const damp = Math.min(1, dt * 0.012);
-      h.kx -= h.kx * damp;
-      h.ky -= h.ky * damp;
-      // leaning on a block for a moment shoves it one tile
-      if (!free && (mx !== 0) !== (my !== 0)) {
-        const bx = tx(h.x + mx * (HERO_R + 3));
-        const by = tx(h.y + my * (HERO_R + 3));
-        const block = this.world.objAt(bx, by, 'block');
-        if (block) {
-          this.pushT += dt;
-          if (this.pushT > 220) {
-            this.pushT = 0;
-            this.pushBlock(block, mx, my);
-          }
-        } else this.pushT = 0;
-      } else this.pushT = 0;
-      for (let i = 0; i < 3; i++) if (this.slotHeld(i)) this.useSlot(i);
-    }
-    h.moving = mx !== 0 || my !== 0 || !!h.dash;
-
-    this.findPrompt();
-    if (input.pressed.has('KeyE')) this.interact();
-
-    // sprite
-    if (h.moving) h.walkT += dt;
+  /** Turns a hero's sprite the way they aim, in step with their walking, and puts it where they stand. */
+  poseHero(h: Hero): void {
     const step = Math.floor(h.walkT / 150) % 2;
     const c = Math.cos(h.aim);
     const sn = Math.sin(h.aim);
     const base = Math.abs(c) > Math.abs(sn) ? 4 : sn > 0 ? 0 : 2;
     h.spr.setFrame(base + step).setFlipX(base === 4 && c < 0);
     h.spr.setPosition(Math.round(h.x), Math.round(h.y)).setDepth(entDepth(h.y));
-    h.spr.setAlpha(h.iframes > 0 && Math.floor(this.clock / 70) % 2 ? 0.35 : 1);
-    const rage = this.raging();
-    if (rage && !this.wasRaging) {
-      audio.sfx('bossRoar');
-      this.fx(F.Spark, h.x, h.y - 12, 300);
-      if (!this.rageTold) G.hooks.toast(`Berserker Charm: +${Math.round((RAGE_MULT - 1) * 100)}% damage while at half health or less.`, 'info');
-      this.rageTold = true;
+  }
+
+  /**
+   * Moves a hero for one frame of their controls: along the dash they are in, or by their walking and whatever is
+   * knocking them about. Nothing here needs the monsters, so a guest runs the same step on its own hero ahead of
+   * the host's answer. `free` is false when a wall stopped them.
+   */
+  stepHero(h: Hero, inp: HeroInput, dt: number): { mx: number; my: number; free: boolean } {
+    const s = dt / 1000;
+    h.slowT -= dt;
+    h.stoneT -= dt;
+    if (h.dash) {
+      h.dash.t += dt;
+      const k = Math.min(1, h.dash.t / h.dash.dur);
+      h.x = h.dash.x0 + (h.dash.x1 - h.dash.x0) * k;
+      h.y = h.dash.y0 + (h.dash.y1 - h.dash.y0) * k;
+      if (k >= 1) h.dash = null;
+      return { mx: 0, my: 0, free: true };
     }
-    this.wasRaging = rage;
+    const rh = this.rh(h);
+    const mx = inp.mx;
+    const my = inp.my;
+    h.blocking = [0, 1, 2].some((i) => rh.slots[i]?.id === 'shield' && inp.slots[i]);
+    const len = Math.hypot(mx, my) || 1;
+    const wading = this.world.bog(tx(h.x), tx(h.y));
+    const sp = h.stats.speed * (h.blocking ? 0.5 : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !h.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1);
+    const free = this.moveBody(h, ((mx / len) * sp + h.kx) * s, ((my / len) * sp + h.ky) * s, HERO_R, false);
+    const damp = Math.min(1, dt * 0.012);
+    h.kx -= h.kx * damp;
+    h.ky -= h.ky * damp;
+    // the last of a knock is dropped: it moves nobody, and numbers that small do not survive the trip between browsers
+    if (Math.abs(h.kx) < 0.01) h.kx = 0;
+    if (Math.abs(h.ky) < 0.01) h.ky = 0;
+    return { mx, my, free };
+  }
+
+  private updateHero(h: Hero, dt: number): void {
+    const inp = h.input;
+    for (let i = 0; i < 3; i++) h.cd[i] = Math.max(0, h.cd[i] - dt);
+    h.iframes -= dt;
+    if (h.poisonT > 0) {
+      h.poisonT -= dt;
+      h.poisonTick -= dt;
+      if (h.poisonTick <= 0) {
+        h.poisonTick = POISON_TICK;
+        this.poisonBite(h);
+        if (h.dead) return;
+      }
+    }
+    const facing = this.facingOf(h);
+    if (!facing) h.aim = h.face = Math.atan2(inp.cy - h.y, inp.cx - h.x);
+
+    const dashing = !!h.dash;
+    const { mx, my, free } = this.stepHero(h, inp, dt);
+    if (!dashing) {
+      if (facing) this.turnHero(h, mx, my, dt);
+      if ((mx || my) && this.world.bog(tx(h.x), tx(h.y)) && (h.wadeT -= dt) <= 0) {
+        h.wadeT = 260;
+        this.fx(F.Ripple0, h.x, h.y + 3, 320);
+      }
+      // leaning on a block for a moment shoves it one tile
+      if (!free && (mx !== 0) !== (my !== 0)) {
+        const bx = tx(h.x + mx * (HERO_R + 3));
+        const by = tx(h.y + my * (HERO_R + 3));
+        const block = this.world.objAt(bx, by, 'block');
+        if (block) {
+          h.pushT += dt;
+          if (h.pushT > 220) {
+            h.pushT = 0;
+            this.pushBlock(block, mx, my);
+          }
+        } else h.pushT = 0;
+      } else h.pushT = 0;
+      for (let i = 0; i < 3; i++) if (inp.slots[i]) this.useSlot(h, i);
+    }
+    h.moving = mx !== 0 || my !== 0 || !!h.dash;
+
+    this.findPrompt(h);
+    if (inp.interact) this.interact(h);
+
+    // sprite
+    if (h.moving) h.walkT += dt;
+    const c = Math.cos(h.aim);
+    const sn = Math.sin(h.aim);
+    this.poseHero(h);
+    h.spr.setAlpha(h.iframes > 0 && Math.floor(this.clock / 70) % 2 ? 0.35 : 1);
+    const rage = this.raging(h);
+    if (rage && !h.wasRaging) {
+      this.sfx('bossRoar');
+      this.fx(F.Spark, h.x, h.y - 12, 300);
+      if (!h.rageTold) this.toast(`Berserker Charm: +${Math.round((RAGE_MULT - 1) * 100)}% damage while at half health or less.`, 'info');
+      h.rageTold = true;
+    }
+    h.wasRaging = rage;
     h.spr.setTint(h.stoneT > 0 ? 0x8f8f9c : h.poisonT > 0 && Math.floor(this.clock / 200) % 2 ? 0x9be06a : h.slowT > 0 ? 0x9fd0ff : rage && Math.floor(this.clock / 140) % 2 ? 0xff8a7a : 0xffffff);
     h.shield
       .setVisible(h.blocking)
@@ -527,65 +770,112 @@ export class GameScene extends Phaser.Scene {
     const htx = tx(h.x);
     const hty = tx(h.y);
     const ti = this.world.idx(htx, hty);
-    if (ti !== this.lastTile) this.onHeroTile(htx, hty);
+    if (ti !== h.lastTile) this.onHeroTile(h, htx, hty);
     if (!h.dash) {
       // the floor went from under them, or the water came up: back to the last sound footing, and it hurts
-      if (!this.world.walkable(htx, hty)) this.fallIn();
+      if (!this.world.walkable(htx, hty)) this.fallIn(h);
       else if (!CRUMBLE_TILES.has(this.world.tile(htx, hty))) {
         h.safeX = h.x;
         h.safeY = h.y;
       }
     }
-    this.updateLantern(dt);
-    for (const o of this.world.objs) {
-      if (o.def.type === 'campfire' && o.def.index === run().checkpoint + 1 && Math.hypot(center(o.x) - h.x, center(o.y) - h.y) < 22) {
-        this.reachCheckpoint(o);
-        break;
-      }
+    this.updateLantern(h, dt);
+    const fire = this.nextFire();
+    if (fire) {
+      const d = Math.hypot(center(fire.x) - h.x, center(fire.y) - h.y);
+      if (h.campHold) h.campHold = d < CAMP_GATHER; // stepping away from the fire lets them come back and make camp
+      else if (d < CAMP_REACH) this.reachCheckpoint(fire);
     }
-    this.updateFallen();
+    this.updateFallen(h);
   }
 
   // ------------------------------------------------------------------ rescue
 
-  /** Shows the hero whose life is waiting to be saved, lying where they fell. */
+  /**
+   * Marks every hero waiting where they fell. In turns that hero is not in the world, so a body is laid there;
+   * in co-op the hero's own sprite lies where it went down. A life token floats over each whose life can be won back.
+   */
   private placeFallen(): void {
-    const f = run().fallen;
-    if (!f) return;
-    const color = G.save!.heroes[run().heroes[f.hero].profile].color;
-    const body = this.add.image(f.x, f.y, `hero${color}`, 0).setOrigin(0.5, 0.7).setAngle(90).setAlpha(0.6).setDepth(DEPTH.floor + 3);
-    // above the fog, so it can be seen from across ground the party has already explored
-    const token = this.add.image(f.x, f.y - 14, 'icons', IC.LifeUI).setDepth(DEPTH.top);
-    this.fallenSpr = { body, token };
-  }
-
-  private clearFallen(): void {
-    this.fallenSpr?.body.destroy();
-    this.fallenSpr?.token.destroy();
-    this.fallenSpr = null;
-  }
-
-  /** Bobs the life token over a fallen hero, and saves them when the hero in play reaches the spot. */
-  private updateFallen(): void {
     const r = run();
-    const f = r.fallen;
-    const h = this.hero!;
-    if (!f || !this.fallenSpr || this.ending) return;
-    this.fallenSpr.token.setY(f.y - 14 + Math.round(Math.sin(this.clock / 260) * 2));
-    if (Math.hypot(f.x - h.x, f.y - h.y) > RESCUE_REACH) return;
+    for (const f of fallenOf(r)) {
+      if (this.fallenSpr.has(f.hero)) continue;
+      const color = G.save!.heroes[r.heroes[f.hero].profile].color;
+      const body = isCoop(r) ? null : this.add.image(f.x, f.y, `hero${color}`, 0).setOrigin(0.5, 0.7).setAngle(90).setAlpha(0.6).setDepth(DEPTH.floor + 3);
+      // above the fog, so it can be seen from across ground the party has already explored
+      const token = f.life === false ? null : this.add.image(f.x, f.y - 14, 'icons', IC.LifeUI).setDepth(DEPTH.top);
+      this.fallenSpr.set(f.hero, { body, token });
+    }
+  }
+
+  /** Takes away the marks over one fallen hero, or with no hero named, over all of them. */
+  private clearFallen(hero?: number): void {
+    for (const [idx, spr] of this.fallenSpr) {
+      if (hero !== undefined && idx !== hero) continue;
+      spr.body?.destroy();
+      spr.token?.destroy();
+      this.fallenSpr.delete(idx);
+    }
+  }
+
+  /** Bobs the life token over each fallen hero, and saves the one this hero has reached. */
+  private updateFallen(h: Hero): void {
+    const r = run();
+    if (this.ending) return;
+    for (const f of fallenOf(r)) {
+      this.fallenSpr.get(f.hero)?.token?.setY(f.y - 14 + Math.round(Math.sin(this.clock / 260) * 2));
+      if (Math.hypot(f.x - h.x, f.y - h.y) > RESCUE_REACH) continue;
+      if (isCoop(r)) this.helpUp(f, h);
+      else this.rescue();
+      return; // the list has changed under the loop
+    }
+  }
+
+  /** Turns: the hero in play has reached the spot where a hero fell, and the life held there returns to the party. */
+  private rescue(): void {
+    const r = run();
+    const f = fallenOf(r)[0];
     const saved = rescueFallen(r);
     if (saved === null) return;
     const name = G.save!.heroes[r.heroes[saved].profile].name;
     this.fx(F.Poof0, f.x, f.y, 250);
-    this.clearFallen();
+    this.clearFallen(saved);
     this.fogVersion++; // redraws the minimap without the marker
-    audio.sfx('life');
-    G.hooks.toast(saved === r.active ? 'You are back where you fell: +1 life.' : `${name} is back on their feet: +1 life.`, 'good');
+    this.sfx('life');
+    this.toast(saved === r.active ? 'You are back where you fell: +1 life.' : `${name} is back on their feet: +1 life.`, 'good');
+  }
+
+  /** Co-op: a partner has reached a hero who is down. They stand up where they lay, at half health, with a moment of safety. */
+  private helpUp(f: Fallen, by: Hero): void {
+    const r = run();
+    const h = this.heroes.find((x) => x.idx === f.hero);
+    if (!h || !reviveDown(G.save!, r, f.hero)) return;
+    // a gate may have shut over them, or the floor gone from under them: they get up beside their rescuer instead
+    if (this.hits(h.x, h.y, HERO_R, false)) {
+      const spot = this.spotNear(by.x, by.y);
+      h.x = spot.x;
+      h.y = spot.y;
+    }
+    h.safeX = h.x;
+    h.safeY = h.y;
+    h.dead = false;
+    h.iframes = REVIVE_SAFE;
+    h.kx = h.ky = 0;
+    h.dash = null;
+    h.blocking = false;
+    h.poisonT = h.slowT = h.stoneT = 0;
+    h.lastTile = -1; // so the plates, gates and monsters notice them again
+    this.tweens.killTweensOf(h.spr);
+    h.spr.setAngle(0).setAlpha(1);
+    this.fx(F.Poof0, h.x, h.y, 250);
+    this.clearFallen(f.hero);
+    this.fogVersion++; // redraws the minimap without the marker
+    this.sfx('life');
+    this.toast(`${profileOf(this.rh(h)).name} is back on their feet${f.life === false ? '' : ': +1 life'}.`, 'good');
+    this.watch();
   }
 
   /** Facing controls: the hero faces the way they move, and the aim follows unless an attack has just turned it. */
-  private turnHero(mx: number, my: number, dt: number): void {
-    const h = this.hero!;
+  private turnHero(h: Hero, mx: number, my: number, dt: number): void {
     // a raised shield keeps its facing, so the hero can back away from what they are blocking
     if ((mx || my) && !h.blocking) {
       // Two keys are never let go in the same instant. Coming off a diagonal, one key on its own has to be
@@ -607,11 +897,10 @@ export class GameScene extends Phaser.Scene {
    * Facing controls: turns the hero toward the best target ahead before an item is used, leading a walking
    * monster when the item is a shot. Returns what it turned to, or null when the item goes straight ahead.
    */
-  private assist(id: string): Aimed | null {
-    const h = this.hero!;
-    const a = this.facing ? aimReach(id) : null;
+  private assist(h: Hero, id: string): Aimed | null {
+    const a = this.facingOf(h) ? aimReach(id) : null;
     if (!a) return null;
-    const t = this.aimTarget(a);
+    const t = this.aimTarget(h, a);
     h.aim = h.face;
     if (t) {
       const v = t.mon && a.speed ? this.drift.get(t.mon) : undefined;
@@ -626,23 +915,21 @@ export class GameScene extends Phaser.Scene {
    * What the aim assist would pick for an item: a monster in sight, in reach and within the cone around the facing.
    * With no monster there, a swing settles for a pot, and a shot for something only a shot can work: a lever, or a brazier for fire.
    */
-  private aimTarget(a: Reach): Aimed | null {
-    const h = this.hero!;
+  private aimTarget(h: Hero, a: Reach): Aimed | null {
     const w = this.world;
-    const clear = a.kind === 'shot' ? (t: AimTarget) => this.shotClear(t) : undefined;
-    const live = this.mons.filter((m) => !m.dead && !(m.def.lurks && !m.alerted) && w.visible[w.idx(tx(m.x), tx(m.y))]);
+    const clear = a.kind === 'shot' ? (t: AimTarget) => this.shotClear(h, t) : undefined;
+    const live = this.mons.filter((m) => !m.dead && !(m.def.lurks && !m.alerted) && h.visible[w.idx(tx(m.x), tx(m.y))]);
     const m = pickTarget(live, h.x, h.y, h.face, a.reach, a.cone, clear);
     if (m) return { x: m.x, y: m.y, r: m.r, mon: m };
     if (a.kind === 'throw') return null;
     const wanted = (o: Obj) =>
       a.kind === 'swing' ? o.def.type === 'pot' && !o.open : (o.def.type === 'lever' && !o.on && !w.solved(o.def.puzzle!)) || (a.fire && o.def.type === 'brazier' && !o.lit && !w.solved(o.def.puzzle!));
-    const objs = w.objs.filter((o) => wanted(o) && w.visible[w.idx(o.x, o.y)]).map((o) => ({ x: center(o.x), y: center(o.y), r: 6, mon: null }));
+    const objs = w.objs.filter((o) => wanted(o) && h.visible[w.idx(o.x, o.y)]).map((o) => ({ x: center(o.x), y: center(o.y), r: 6, mon: null }));
     return pickTarget(objs, h.x, h.y, h.face, a.reach, a.cone, clear);
   }
 
   /** True when nothing solid stands between the hero and a target, so a shot aimed at it can arrive. */
-  private shotClear(t: AimTarget): boolean {
-    const h = this.hero!;
+  private shotClear(h: Hero, t: AimTarget): boolean {
     const d = Math.hypot(t.x - h.x, t.y - h.y);
     const n = Math.floor((d - t.r - 6) / 5);
     for (let i = 1; i <= n; i++) {
@@ -679,8 +966,8 @@ export class GameScene extends Phaser.Scene {
   private drawAimMark(): void {
     const g = this.aimMark;
     g.clear();
-    const h = this.hero;
-    if (!h || h.dead || !this.facing) return;
+    const h = this.me;
+    if (!h || h.dead || !this.facingOf(h)) return;
     const c = Math.cos(h.face);
     const s = Math.sin(h.face);
     const px = Math.round(h.x + c * 13);
@@ -688,12 +975,12 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(0xffffff, 0.7);
     g.fillTriangle(px + c * 3, py + s * 3, px - c * 2 - s * 3, py - s * 2 + c * 3, px - c * 2 + s * 3, py - s * 2 - c * 3);
     // of the things the equipped items would turn to, mark the closest: it is the one about to matter
-    const rh = activeHero();
+    const rh = this.rh(h);
     let target: Aimed | null = null;
     let near = Infinity;
     for (let i = 0; i < 3; i++) {
       const a = aimReach(rh.slots[i]?.id ?? 'fists');
-      const t = a && this.aimTarget(a);
+      const t = a && this.aimTarget(h, a);
       if (!t) continue;
       const d = Math.hypot(t.x - h.x, t.y - h.y);
       if (d < near) {
@@ -714,19 +1001,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private onHeroTile(htx: number, hty: number): void {
+  private onHeroTile(h: Hero, htx: number, hty: number): void {
     const r = run();
     const w = this.world;
-    this.lastTile = w.idx(htx, hty);
-    w.computeFlow(htx, hty);
+    h.lastTile = w.idx(htx, hty);
+    w.computeFlow(htx, hty, h.flow);
     // a rotten raft or a cracked slab starts to go; the right boots buy a little time
-    if (w.stepCrumble(htx, hty, CRUMBLE.shake * (this.stats.waders ? 1.6 : 1))) {
-      audio.sfx('crumble');
+    if (w.stepCrumble(htx, hty, CRUMBLE.shake * (h.stats.waders ? 1.6 : 1))) {
+      this.sfx('crumble');
       const tile = this.layer?.getTileAt(htx, hty);
       if (tile) tile.alpha = 0.6;
     }
     // plates
-    const solvedNow = w.updatePlates(htx, hty);
+    const solvedNow = w.updatePlates(this.heroTiles());
     for (const p of solvedNow) this.solvePuzzle(p, w.ofPuzzle(p, 'hidden').length ? 'The stone settles. A slab in the rock stays open.' : 'The gate grinds open for good.');
     let plateChanged = false;
     for (const o of w.objs) {
@@ -738,120 +1025,169 @@ export class GameScene extends Phaser.Scene {
         plateChanged = true;
       }
     }
-    if (plateChanged) audio.sfx('plate');
+    if (plateChanged) this.sfx('plate');
     // walking through a timed gate while it is open settles it for good
     const gate = w.objAt(htx, hty, 'gate');
     if (gate && (w.timers[gate.def.puzzle!] ?? 0) > 0 && !w.solved(gate.def.puzzle!)) this.solvePuzzle(gate.def.puzzle!, 'The gate locks open behind you.');
-    this.applyGateChanges(w.syncGates((o) => !(o.x === htx && o.y === hty)));
+    this.applyGateChanges(w.syncGates((o) => !this.heroOn(o.x, o.y)));
     // secrets
     for (const o of w.objs) {
       if (o.def.type !== 'secret' || hasFlag(r, 'secret:' + o.def.secret)) continue;
-      if (this.stats.nose && !this.sniffed.has(o.def.secret!)) {
+      if (h.stats.nose && !h.sniffed.has(o.def.secret!)) {
         // Treasure Nose: distance from the hero's tile to the nearest tile of the hidden area
         const dx = Math.max(o.x - htx, 0, htx - (o.x + (o.def.w ?? 1) - 1));
         const dy = Math.max(o.y - hty, 0, hty - (o.y + (o.def.h ?? 1) - 1));
         if (Math.hypot(dx, dy) <= NOSE_RANGE) {
-          this.sniffed.add(o.def.secret!);
-          audio.sfx('key');
-          this.fx(F.Sparkle, this.hero!.x, this.hero!.y - 14, 700);
-          G.hooks.toast('Treasure Nose: something is hidden close by.', 'info');
+          h.sniffed.add(o.def.secret!);
+          this.sfx('key');
+          this.fx(F.Sparkle, h.x, h.y - 14, 700);
+          this.toast('Treasure Nose: something is hidden close by.', 'info');
         }
       }
       if (htx >= o.x && hty >= o.y && htx < o.x + (o.def.w ?? 1) && hty < o.y + (o.def.h ?? 1)) {
         setFlag(r, 'secret:' + o.def.secret);
         r.secretsFound++;
-        activeHero().earned += 10;
+        this.rh(h).earned += 10;
         const k = knowledgeOf(G.save!, this.def.id);
         if (!k.secrets.includes(o.def.secret!)) k.secrets.push(o.def.secret!);
         const name = this.def.secrets.find((x) => x.id === o.def.secret)?.name ?? 'A secret';
-        audio.sfx('secret');
+        this.sfx('secret');
         // the pedestal of a secret whose prize was won on an earlier run stands empty from the start
         const won = w.objs.some((p) => p.def.type === 'pedestal' && p.def.secret === o.def.secret && p.open);
-        G.hooks.toast(`Secret found: ${name}  (+10 renown)${won ? '. Its prize was won on an earlier run.' : ''}`, 'good');
+        this.toast(`Secret found: ${name}  (+10 renown)${won ? '. Its prize was won on an earlier run.' : ''}`, 'good');
       }
     }
     // the boss hall seals once you step inside
     const a = this.def.boss.arena;
     if (this.boss && !w.bossLocked && htx >= a.x0 && htx <= a.x1 && hty >= a.y0 && hty <= a.y1) {
       w.bossLocked = true;
+      this.gatherInHall(h);
       this.applyGateChanges(w.syncGates());
       this.boss.alerted = true;
       this.boss.boss!.mode = 'break';
       this.boss.boss!.t = 1400;
-      audio.sfx('bossRoar');
-      this.cameras.main.shake(400, 0.006);
-      G.hooks.toast(this.boss.def.name, 'bad');
+      this.sfx('bossRoar');
+      this.shake(400, 0.006);
+      this.toast(this.boss.def.name, 'bad');
     }
-    this.indoors = w.indoor(htx, hty);
-    audio.music(w.bossLocked ? 'boss' : this.def.music[this.indoors ? 'indoor' : 'outdoor']);
+    if (h === this.eye) this.ambience();
   }
 
+  /**
+   * Co-op: the boss hall has sealed behind the first hero in. Anyone left outside, standing or down, is brought
+   * in beside them, so nobody is shut out of the fight and nobody lies where they cannot be reached.
+   */
+  private gatherInHall(first: Hero): void {
+    const a = this.def.boss.arena;
+    const inside = (x: number, y: number) => tx(x) >= a.x0 && tx(x) <= a.x1 && tx(y) >= a.y0 && tx(y) <= a.y1;
+    for (const h of this.heroes) {
+      if (h === first || inside(h.x, h.y)) continue;
+      // someone who is down is set a few steps off: their partner still has to go to them
+      const spot = this.spotNear(first.x, first.y, (x, y) => inside(x, y) && (!h.dead || Math.hypot(x - first.x, y - first.y) > RESCUE_REACH + 4));
+      this.fx(F.Poof0, h.x, h.y, 250);
+      h.x = h.safeX = spot.x;
+      h.y = h.safeY = spot.y;
+      h.kx = h.ky = 0;
+      h.dash = null;
+      h.lastTile = -1;
+      h.spr.setPosition(Math.round(h.x), Math.round(h.y)).setDepth(entDepth(h.y));
+      this.fx(F.Poof0, h.x, h.y, 250);
+      const f = fallenOf(run()).find((x) => x.hero === h.idx);
+      if (f) {
+        f.x = Math.round(h.x);
+        f.y = Math.round(h.y);
+        this.fallenSpr.get(h.idx)?.token?.setPosition(f.x, f.y - 14);
+      }
+    }
+  }
+
+  /** The campfire the party is making for: the one after the last they reached. */
+  private nextFire(): Obj | undefined {
+    const next = run().checkpoint + 1;
+    return this.world.objs.find((o) => o.def.type === 'campfire' && o.def.index === next);
+  }
+
+  /** A hero has come to the next campfire. In co-op the camp opens only once everyone still standing is at the fire. */
   private reachCheckpoint(o: Obj): void {
     if (this.ending) return;
+    if (isCoop(run())) {
+      const away = this.heroes.filter((x) => !x.dead && (x.campHold || Math.hypot(center(o.x) - x.x, center(o.y) - x.y) >= CAMP_GATHER));
+      if (away.length) {
+        if (this.clock - this.waitTold > 6000) {
+          this.waitTold = this.clock;
+          this.toast(`The fire waits for ${away.map((x) => profileOf(this.rh(x)).name).join(' and ')}.`, 'info');
+        }
+        return;
+      }
+    }
     this.ending = true;
     this.paused = true;
     this.objSpr.get(o)?.setFrame(O.CampfireOn0);
-    audio.sfx('checkpoint');
+    this.sfx('checkpoint');
     this.time.delayedCall(700, () => G.hooks.onCheckpoint(o.def.index!));
   }
 
   /** Damages the hero unless dodged or blocked. Returns true if it landed. */
-  hurtHero(dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number } = {}): boolean {
-    const h = this.hero;
-    if (!h || h.dead || h.dash || h.iframes > 0 || this.ending) return false;
+  hurtHero(h: Hero, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number } = {}): boolean {
+    if (h.dead || h.dash || h.iframes > 0 || this.ending) return false;
     const a = Math.atan2(sy - h.y, sx - h.x);
     if (h.stoneT > 0) {
       // stone: the blow rings off
-      audio.sfx('block');
+      this.sfx('block');
       this.fx(F.Spark, h.x + Math.cos(a) * 7, h.y - 3 + Math.sin(a) * 7, 140);
       h.iframes = 150;
       return false;
     }
     if (h.blocking && angDiff(a, h.aim) < 1.15) {
-      audio.sfx('block');
+      this.sfx('block');
       this.fx(F.Spark, h.x + Math.cos(a) * 9, h.y - 3 + Math.sin(a) * 9, 140);
       h.kx = -Math.cos(a) * 60;
       h.ky = -Math.sin(a) * 60;
       h.iframes = 150;
       return false;
     }
-    if (this.stats.armour) dmg = Math.max(1, Math.round(dmg * 0.75));
-    const rh = activeHero();
+    if (h.stats.armour) dmg = Math.max(1, Math.round(dmg * 0.75));
+    const rh = this.rh(h);
     const soaked = Math.min(rh.bonusHp ?? 0, dmg); // comeback health goes first
     if (soaked) rh.bonusHp = (rh.bonusHp ?? 0) - soaked;
     rh.hp -= dmg - soaked;
-    h.iframes = this.stats.iframes;
+    h.iframes = h.stats.iframes;
     const k = opts.knock ?? 150;
     h.kx = -Math.cos(a) * k;
     h.ky = -Math.sin(a) * k;
     if (opts.slow) h.slowT = 2200;
-    if (opts.poison) this.poisonHero(opts.poison);
+    if (opts.poison) this.poisonHero(h, opts.poison);
     this.number(h.x, h.y - 10, dmg, 0xff5a4a);
-    this.cameras.main.shake(120, 0.004);
-    audio.sfx('hurt');
+    this.shake(120, 0.004, h);
+    this.sfx('hurt');
     if (rh.hp <= 0) {
       rh.hp = 0;
-      this.killHero();
+      this.killHero(h);
     }
     return true;
   }
 
+  /** Hurts every hero within r pixels of (x, y): a burst, a landing, a geyser. Returns true if it landed on anyone. */
+  hurtNear(x: number, y: number, r: number, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number } = {}): boolean {
+    let any = false;
+    for (const h of this.heroes) if (Math.hypot(h.x - x, h.y - y) < r && this.hurtHero(h, dmg, sx, sy, opts)) any = true;
+    return any;
+  }
+
   /** Poisons the hero for a while. More poison makes it last longer, not bite harder. */
-  poisonHero(ms: number): void {
-    const h = this.hero;
-    if (!h || h.dead || this.ending || this.stats.antivenom || h.stoneT > 0) return;
+  poisonHero(h: Hero, ms: number): void {
+    if (h.dead || this.ending || h.stats.antivenom || h.stoneT > 0) return;
     if (h.poisonT <= 0) {
       h.poisonTick = POISON_TICK;
-      audio.sfx('poison');
+      this.sfx('poison');
       this.fx(F.Poison, h.x, h.y - 14, 500);
     }
     h.poisonT = Math.max(h.poisonT, ms);
   }
 
   /** One tick of poison. */
-  private poisonBite(): void {
-    const h = this.hero!;
-    const rh = activeHero();
+  private poisonBite(h: Hero): void {
+    const rh = this.rh(h);
     const soaked = Math.min(rh.bonusHp ?? 0, 1);
     if (soaked) rh.bonusHp = (rh.bonusHp ?? 0) - soaked;
     rh.hp -= 1 - soaked;
@@ -859,46 +1195,44 @@ export class GameScene extends Phaser.Scene {
     this.fx(F.Poison, h.x + (Math.random() - 0.5) * 6, h.y - 13, 400);
     if (rh.hp <= 0) {
       rh.hp = 0;
-      this.killHero();
+      this.killHero(h);
     }
   }
 
   /** The hero is standing where there is nothing to stand on: they scramble back to the last sound footing. */
-  private fallIn(): void {
-    const h = this.hero!;
+  private fallIn(h: Hero): void {
     const wet = this.world.deep(tx(h.x), tx(h.y));
     this.fx(wet ? F.Splash : F.Poof0, h.x, h.y, 350);
-    audio.sfx(wet ? 'splash' : 'crumble');
+    this.sfx(wet ? 'splash' : 'crumble');
     h.x = h.safeX;
     h.y = h.safeY;
     h.kx = h.ky = 0;
     h.iframes = 0;
-    this.hurtHero(this.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
-    G.hooks.toast(wet ? 'The planks sink under you. You haul yourself out.' : 'The floor falls away. You claw your way back up.', 'bad');
-    if (!h.dead) this.onHeroTile(tx(h.x), tx(h.y));
+    this.hurtHero(h, h.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
+    this.toast(wet ? 'The planks sink under you. You haul yourself out.' : 'The floor falls away. You claw your way back up.', 'bad');
+    if (!h.dead) this.onHeroTile(h, tx(h.x), tx(h.y));
   }
 
   /** The Wisp Lantern: a caught wisp circles the hero and strikes the nearest monster in sight. */
-  private updateLantern(dt: number): void {
-    const h = this.hero!;
-    if (!this.stats.wisp) {
-      this.lanternSpr?.destroy();
-      this.lanternSpr = null;
+  private updateLantern(h: Hero, dt: number): void {
+    if (!h.stats.wisp) {
+      h.lantern?.destroy();
+      h.lantern = null;
       return;
     }
     const a = this.clock / 420;
     const x = h.x + Math.cos(a) * 11;
     const y = h.y - 8 + Math.sin(a) * 5;
-    this.lanternSpr ??= this.add.image(x, y, 'wisp', 0).setScale(0.6).setTint(0xb8fff0);
-    this.lanternSpr.setPosition(x, y).setFrame(Math.floor(this.clock / 160) % 2).setDepth(entDepth(h.y + Math.sin(a) * 5));
+    h.lantern ??= this.add.image(x, y, 'wisp', 0).setScale(0.6).setTint(0xb8fff0);
+    h.lantern.setPosition(x, y).setFrame(Math.floor(this.clock / 160) % 2).setDepth(entDepth(h.y + Math.sin(a) * 5));
     if (Math.random() < dt / 300) this.fx(F.Sparkle, x, y, 260);
-    this.lanternT -= dt;
-    if (this.lanternT > 0) return;
+    h.lanternT -= dt;
+    if (h.lanternT > 0) return;
     const w = this.world;
     let best: Mon | null = null;
     let near = WISP.reach;
     for (const m of this.mons) {
-      if (m.dead || m.def.ai === 'generator' || (m.def.lurks && !m.alerted) || !w.visible[w.idx(tx(m.x), tx(m.y))]) continue;
+      if (m.dead || m.def.ai === 'generator' || (m.def.lurks && !m.alerted) || !h.visible[w.idx(tx(m.x), tx(m.y))]) continue;
       const d = Math.hypot(m.x - h.x, m.y - h.y) - m.r;
       if (d < near && w.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) {
         near = d;
@@ -906,16 +1240,17 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (!best) return;
-    this.lanternT = WISP.every;
+    h.lanternT = WISP.every;
     this.bolt(x, y, best.x, best.y - 4, 0xb8fff0);
     this.fx(F.Zap, best.x, best.y - 5, 220);
-    audio.sfx('zap');
-    damageMon(this, best, WISP.dmg * this.stats.dmgMult, 0, 0);
+    this.sfx('zap');
+    damageMon(this, best, WISP.dmg * h.stats.dmgMult, 0, 0, 0, h);
   }
 
   /** A jagged line that flashes and fades: a wisp's strike. */
   bolt(x0: number, y0: number, x1: number, y1: number, color: number): void {
-    const g = this.add.graphics().setDepth(DEPTH.fx);
+    // its two ends are kept with it: a host sends it to a guest only if the guest's hero can see one of them
+    const g = this.add.graphics().setDepth(DEPTH.fx).setData('ends', [x0, y0, x1, y1]);
     g.lineStyle(1, color, 1);
     g.beginPath();
     g.moveTo(x0, y0);
@@ -925,70 +1260,105 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() });
   }
 
-  private killHero(): void {
-    const h = this.hero!;
+  /**
+   * A hero is out of health. In turns the turn is over. In co-op they are down where they fell until a partner
+   * reaches them, and the attempt is lost only when nobody is left standing.
+   */
+  private killHero(h: Hero): void {
+    const r = run();
+    const coop = isCoop(r);
     h.dead = true;
     h.shield.setVisible(false);
-    this.ending = true;
-    audio.sfx('death');
-    this.tweens.add({ targets: h.spr, angle: 90, alpha: 0.2, duration: 700 });
-    this.time.delayedCall(1100, () => {
-      this.paused = true;
-      G.hooks.onHeroDeath(h.x, h.y);
-    });
+    this.sfx('death');
+    this.tweens.add({ targets: h.spr, angle: 90, alpha: coop ? 0.6 : 0.2, duration: 700 });
+    if (!coop) {
+      this.ending = true;
+      this.time.delayedCall(1100, () => {
+        this.paused = true;
+        G.hooks.onHeroDeath(h.x, h.y);
+      });
+      return;
+    }
+    h.spr.clearTint();
+    h.lantern?.destroy();
+    h.lantern = null;
+    const lost = heroDown(r, h.idx, h.x, h.y);
+    this.placeFallen();
+    this.fogVersion++; // puts the marker on the minimap
+    if (lost) {
+      this.ending = true;
+      this.time.delayedCall(1100, () => {
+        this.paused = true;
+        G.hooks.onAttemptLost();
+      });
+      return;
+    }
+    const waits = fallenOf(r).find((f) => f.hero === h.idx)?.life !== false;
+    this.toast(`${profileOf(this.rh(h)).name} is down. Reach them to get them up${waits ? ' and win the life back' : ''}.`, 'bad');
+    // Making camp without them is a choice, not an accident: anyone already at the fire has to step away and come back.
+    const fire = this.nextFire();
+    let held = false;
+    for (const x of this.heroes) {
+      if (!fire || x.dead || Math.hypot(center(fire.x) - x.x, center(fire.y) - x.y) >= CAMP_GATHER) continue;
+      x.campHold = held = true;
+    }
+    if (held) this.toast(`The fire waits. Step away and come back to make camp without ${profileOf(this.rh(h)).name}.`, 'info');
+    this.watch();
   }
 
   // ------------------------------------------------------------------ abilities
 
-  private useSlot(i: number): void {
-    const h = this.hero!;
-    const rh = activeHero();
+  private useSlot(h: Hero, i: number): void {
+    const rh = this.rh(h);
     const stack = rh.slots[i];
     const id = stack?.id ?? 'fists';
     if (id === 'shield' || h.cd[i] > 0) return;
+    if (h.remote) this.netUrgent = true; // the guest is waiting to see what their click did
     const def = ITEMS[id];
     if (def.ammo && stack && (stack.charges ?? 0) <= 0) {
       // an empty bow stays equipped: it just clicks until arrows are found
       h.cd[i] = h.cdMax[i] = 400;
-      audio.sfx('deny');
+      this.sfx('deny');
       return;
     }
-    const mult = this.stats.dmgMult * (this.raging() ? RAGE_MULT : 1);
-    const target = this.assist(id);
-    if (MELEE[id]) this.melee(MELEE[id], mult);
-    else if (SHOTS[id]) this.shoot(SHOTS[id], mult);
+    const mult = h.stats.dmgMult * (this.raging(h) ? RAGE_MULT : 1);
+    const target = this.assist(h, id);
+    // a guest's own screen has already shown this slot's swing or shot for the frame being played
+    const shown = h.remote && ((h.shown >> i) & 1) === 1;
+    if (MELEE[id]) this.melee(h, MELEE[id], mult, shown);
+    else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult, shown ? i : -1);
     else {
       switch (id) {
         case 'frost': {
-          audio.sfx('frost');
+          this.sfx('frost');
           const ring = this.add.circle(h.x, h.y, 46, 0x9fd8ff, 0.25).setStrokeStyle(2, 0xdff4ff).setDepth(DEPTH.fx).setScale(0.2);
           this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 350, onComplete: () => ring.destroy() });
           for (const m of this.mons) {
             if (m.dead || Math.hypot(m.x - h.x, m.y - h.y) > 46 + m.r) continue;
             m.slowT = 3000;
-            damageMon(this, m, 2 * mult, 0, 0);
+            damageMon(this, m, 2 * mult, 0, 0, 0, h);
             this.fx(F.Frost, m.x, m.y - 6, 400);
           }
           break;
         }
         case 'bombs': {
           // thrown to the cursor; with facing controls, onto the monster ahead or a fixed lob when there is none
-          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facing ? 56 : Math.hypot(input.mx + this.cameras.main.scrollX - h.x, input.my + this.cameras.main.scrollY - h.y);
+          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facingOf(h) ? 56 : Math.hypot(h.input.cx - h.x, h.input.cy - h.y);
           const want = Math.min(BOMB_THROW, reach);
           const c = Math.cos(h.aim);
           const s = Math.sin(h.aim);
           let d = 0;
           while (d + 4 <= want && !this.world.solid(tx(h.x + c * (d + 4)), tx(h.y + s * (d + 4)))) d += 4;
           const spr = this.add.image(h.x, h.y, 'fx', F.Bomb0).setDepth(DEPTH.fx);
-          this.bombs.push({ x: h.x, y: h.y, x0: h.x, y0: h.y, x1: h.x + c * d, y1: h.y + s * d, t: 0, spr });
-          audio.sfx('swing');
+          this.bombs.push({ owner: h, x: h.x, y: h.y, x0: h.x, y0: h.y, x1: h.x + c * d, y1: h.y + s * d, t: 0, spr });
+          this.sfx('swing');
           break;
         }
         case 'dash': {
-          const mv = moveKeys();
-          const len = Math.hypot(mv.x, mv.y);
-          const dx = len ? mv.x / len : Math.cos(h.aim);
-          const dy = len ? mv.y / len : Math.sin(h.aim);
+          const mv = h.input;
+          const len = Math.hypot(mv.mx, mv.my);
+          const dx = len ? mv.mx / len : Math.cos(h.aim);
+          const dy = len ? mv.my / len : Math.sin(h.aim);
           let land = 0;
           for (let d = 2; d <= 58; d += 2) {
             if (this.hits(h.x + dx * d, h.y + dy * d, HERO_R, true) || this.overDeep(h.x + dx * d, h.y + dy * d, HERO_R)) break;
@@ -999,28 +1369,28 @@ export class GameScene extends Phaser.Scene {
           h.iframes = Math.max(h.iframes, 260);
           h.kx = h.ky = 0;
           this.fx(F.Poof0, h.x, h.y, 200);
-          audio.sfx('dash');
+          this.sfx('dash');
           break;
         }
         case 'kingsplitter': {
           const c = Math.cos(h.aim);
           const s = Math.sin(h.aim);
-          this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * AXE.speed, s * AXE.speed, { frame: F.Axe, dmg: AXE.dmg * mult, life: 3000, fromHero: true, spin: 16, r: 5, pierce: true, back: { t: AXE.out, slot: i, turned: false } });
-          audio.sfx('swing');
+          this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * AXE.speed, s * AXE.speed, { frame: F.Axe, dmg: AXE.dmg * mult, life: 3000, owner: h, spin: 16, r: 5, pierce: true, back: { t: AXE.out, slot: i, turned: false } });
+          this.sfx('swing');
           break;
         }
         case 'stoneskin': {
           h.stoneT = STONE_MS;
           h.poisonT = 0;
           h.kx = h.ky = 0;
-          audio.sfx('block');
+          this.sfx('block');
           const ring = this.add.circle(h.x, h.y - 4, 14, 0xb0b0c0, 0.3).setStrokeStyle(1, 0xe4e9ee).setDepth(DEPTH.fx);
           this.tweens.add({ targets: ring, scale: 0.4, alpha: 0, duration: 300, onComplete: () => ring.destroy() });
           break;
         }
         case 'tide': {
           // a wave that throws back everything in front of the hero and leaves it soaked
-          audio.sfx('splash');
+          this.sfx('splash');
           for (let n = 0; n < 7; n++) {
             const a = h.aim + (n / 6 - 0.5) * 2 * TIDE.half * 0.9;
             const d = TIDE.range * (0.45 + (n % 2) * 0.4);
@@ -1032,49 +1402,45 @@ export class GameScene extends Phaser.Scene {
             const a = Math.atan2(m.y - h.y, m.x - h.x);
             if (d > 6 && angDiff(a, h.aim) > TIDE.half) continue;
             if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
-            damageMon(this, m, TIDE.dmg * mult, Math.cos(a) * TIDE.knock, Math.sin(a) * TIDE.knock, 400);
+            damageMon(this, m, TIDE.dmg * mult, Math.cos(a) * TIDE.knock, Math.sin(a) * TIDE.knock, 400, h);
             if (!m.dead) m.slowT = TIDE.slow;
           }
           break;
         }
         case 'crown': {
           // a whirlpool at the cursor; with facing controls, on the monster ahead or a fixed distance in front
-          const cam = this.cameras.main;
-          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facing ? 60 : Math.hypot(input.mx + cam.scrollX - h.x, input.my + cam.scrollY - h.y);
+          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facingOf(h) ? 60 : Math.hypot(h.input.cx - h.x, h.input.cy - h.y);
           const d = Math.min(POOL.reach, reach);
-          this.pools.push({ x: h.x + Math.cos(h.aim) * d, y: h.y + Math.sin(h.aim) * d, t: POOL.ms, tick: 0, dmg: POOL.dmg * mult });
-          audio.sfx('splash');
+          this.pools.push({ x: h.x + Math.cos(h.aim) * d, y: h.y + Math.sin(h.aim) * d, t: POOL.ms, tick: 0, dmg: POOL.dmg * mult, owner: h });
+          this.sfx('splash');
           break;
         }
         case 'scroll':
           this.world.revealAround(tx(h.x), tx(h.y), 22);
           this.updateVision(true);
-          audio.sfx('secret');
-          G.hooks.toast('The scroll burns away and the land around you is laid bare.', 'info');
+          this.sfx('secret');
+          this.toast('The scroll burns away and the land around you is laid bare.', 'info');
           break;
         default:
           return;
       }
     }
-    h.cd[i] = h.cdMax[i] = def.cooldown * this.stats.cdMult;
+    h.cd[i] = h.cdMax[i] = def.cooldown * h.stats.cdMult;
     if (stack && stack.charges !== undefined) {
       stack.charges--;
       if (stack.charges <= 0) {
-        if (def.ammo) G.hooks.toast('Out of arrows. Monsters sometimes drop more while the bow is equipped.', 'info');
+        if (def.ammo) this.toast('Out of arrows. Monsters sometimes drop more while the bow is equipped.', 'info');
         else {
           rh.slots[i] = null;
-          G.hooks.toast(`${def.name}: none left.`, 'info');
+          this.toast(`${def.name}: none left.`, 'info');
         }
       }
     }
   }
 
-  private melee(sw: Swing, mult: number): void {
-    const h = this.hero!;
-    const { range, half, scale, frame } = sw;
-    const dmg = sw.dmg * mult;
-    const knock = sw.knock * this.stats.knockMult;
-    audio.sfx(sw.sfx);
+  /** Draws a swing's arc in front of a hero, the way they aim. It decides nothing: `melee` does that. */
+  private swingArc(h: Hero, sw: Swing): Img {
+    const { range, scale, frame } = sw;
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
     const reach = frame === F.Thrust ? range * 0.55 : range * 0.6;
@@ -1082,6 +1448,35 @@ export class GameScene extends Phaser.Scene {
     if (sw.tint) spr.setTint(sw.tint);
     this.time.delayedCall(60, () => frame === F.Slash0 && spr.active && spr.setFrame(F.Slash1));
     this.tweens.add({ targets: spr, alpha: 0, duration: 130, delay: 40, onComplete: () => spr.destroy() });
+    return spr;
+  }
+
+  /**
+   * Guest: this screen's hero swings the weapon in a slot here and now, for the eye and the ear only: the arc, the
+   * sound, and the cooldown starting. The host makes the same swing when it plays this frame and decides what it
+   * hit. Only with mouse controls, where both sides work out the same aim; with facing controls the host's aim
+   * assist chooses the direction. Returns true if a swing was shown.
+   */
+  predictSwing(h: Hero, i: number): boolean {
+    const id = this.rh(h).slots[i]?.id ?? 'fists';
+    const sw = MELEE[id];
+    if (!sw || h.dead || h.dash || h.cd[i] > 0 || this.facingOf(h)) return false;
+    this.swingArc(h, sw);
+    audio.sfx(sw.sfx);
+    h.cd[i] = h.cdMax[i] = ITEMS[id].cooldown * h.stats.cdMult;
+    return true;
+  }
+
+  /** `shown`: the swing is a guest's and their own screen has already drawn and sounded it, so neither is sent to them again. */
+  private melee(h: Hero, sw: Swing, mult: number, shown = false): void {
+    const { range, half } = sw;
+    const dmg = sw.dmg * mult;
+    const knock = sw.knock * h.stats.knockMult;
+    this.sfx(sw.sfx, undefined, shown ? h : undefined);
+    const c = Math.cos(h.aim);
+    const s = Math.sin(h.aim);
+    const arc = this.swingArc(h, sw);
+    if (shown) this.ownFx.set(arc, h.idx);
     const inArc = (x: number, y: number, r: number) => {
       const d = Math.hypot(x - h.x, y - h.y) - r;
       if (d > range) return false;
@@ -1092,10 +1487,11 @@ export class GameScene extends Phaser.Scene {
       if (m.dead || !inArc(m.x, m.y, m.r)) continue;
       if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
       const a = Math.atan2(m.y - h.y, m.x - h.x);
-      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun);
+      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h);
       struck.add(m);
       if (sw.burn && !m.dead) {
         m.burnT = Math.max(m.burnT, sw.burn);
+        m.burnBy = h;
         this.fx(F.Firebolt1, m.x, m.y - 6, 300);
       }
     }
@@ -1104,17 +1500,42 @@ export class GameScene extends Phaser.Scene {
       if ((t === 'pot' && !o.open) || t === 'lever' || (t === 'brazier' && sw.burn)) if (inArc(center(o.x), center(o.y), 6)) this.hitObject(o, !!sw.burn);
       if (t === 'tree' && !o.open && sw.edge && inArc(center(o.x), center(o.y), 6)) this.cutTree(o);
     }
-    if (struck.size) audio.sfx(sw.burn ? 'torch' : 'hit');
+    if (struck.size) this.sfx(sw.burn ? 'torch' : 'hit');
     // the wave leaves from the end of the slash and spares what the slash itself just hit
-    if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, fromHero: true, pierce: true, trail: true, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
+    if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, trail: true, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
   }
 
-  private shoot(sh: Shot, mult: number): void {
-    const h = this.hero!;
+  /** `shownSlot`: the slot of a guest's shot that their own screen has already fired and sounded, or -1. */
+  private shoot(h: Hero, sh: Shot, mult: number, shownSlot = -1): void {
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
-    this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, fromHero: true, fire: !!sh.fire, poison: sh.poison });
+    const p = this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, owner: h, fire: !!sh.fire, poison: sh.poison });
+    if (shownSlot >= 0) {
+      p.tag = { seat: h.idx, q: h.seq, slot: shownSlot };
+      this.ownFx.set(p.spr, h.idx);
+    }
+    this.sfx(sh.sfx, undefined, shownSlot >= 0 ? h : undefined);
+  }
+
+  /**
+   * Guest: this screen's hero looses the shot in a slot here and now, for the eye and the ear only: the missile,
+   * the sound, and the cooldown starting. The host fires the real one when it plays this frame, decides what it
+   * hits, and says where it ended. Only with mouse controls, as for a swing. Returns the missile to fly, or null.
+   */
+  predictShot(h: Hero, i: number): { spr: Img; x: number; y: number; vx: number; vy: number; life: number; fire: boolean } | null {
+    const stack = this.rh(h).slots[i];
+    const sh = stack ? SHOTS[stack.id] : undefined;
+    if (!stack || !sh || h.dead || h.dash || h.cd[i] > 0 || this.facingOf(h)) return null;
+    const def = ITEMS[stack.id];
+    if (def.ammo && (stack.charges ?? 0) <= 0) return null; // an empty bow only clicks, and the host makes that sound
+    const c = Math.cos(h.aim);
+    const s = Math.sin(h.aim);
+    const x = h.x + c * 6;
+    const y = h.y - 2 + s * 6;
+    const spr = this.add.image(x, y, 'fx', sh.frame).setRotation(h.aim).setDepth(DEPTH.fx);
     audio.sfx(sh.sfx);
+    h.cd[i] = h.cdMax[i] = def.cooldown * h.stats.cdMult;
+    return { spr, x, y, vx: c * sh.speed, vy: s * sh.speed, life: sh.life, fire: !!sh.fire };
   }
 
   addProj(
@@ -1122,28 +1543,30 @@ export class GameScene extends Phaser.Scene {
     y: number,
     vx: number,
     vy: number,
-    o: { frame: F; dmg: number; life: number; fromHero: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; trail?: boolean; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back'] },
-  ): void {
+    o: { frame: F; dmg: number; life: number; owner: Hero | null; trap?: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; trail?: boolean; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back'] },
+  ): Proj {
     const spr = this.add.image(x, y, 'fx', o.frame).setRotation(Math.atan2(vy, vx)).setDepth(DEPTH.fx);
     if (o.tint) spr.setTint(o.tint);
     if (o.scale) spr.setScale(o.scale);
-    this.projs.push({ x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, fromHero: o.fromHero, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr });
+    const p: Proj = { x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr };
+    this.projs.push(p);
+    return p;
   }
 
   /** True while the Berserker Charm is doing its work: its hero is at half health or less. */
-  raging(): boolean {
-    const rh = activeHero();
-    return rh.passive?.id === 'berserk' && rh.hp > 0 && rh.hp <= this.stats.maxHp / 2;
+  raging(h: Hero): boolean {
+    const rh = this.rh(h);
+    return rh.passive?.id === 'berserk' && rh.hp > 0 && rh.hp <= h.stats.maxHp / 2;
   }
 
   private updateProjectiles(dt: number): void {
     const s = dt / 1000;
-    const h = this.hero!;
     for (const p of this.projs) {
       p.life -= dt;
       let caught = false;
       const b = p.back;
-      if (b) {
+      const h = p.owner;
+      if (b && h) {
         // a returning weapon flies out, then homes in on the hero's hand; it can hit each monster once each way
         b.t -= dt;
         if (!b.turned && b.t <= 0) {
@@ -1173,8 +1596,8 @@ export class GameScene extends Phaser.Scene {
       const pty = tx(p.y);
       if (!gone && this.world.solid(ptx, pty) && !b?.turned) {
         const o = this.world.objAt(ptx, pty);
-        if (o && p.fromHero && o.def.type === 'tree' && b) this.cutTree(o); // the thrown axe is a blade too
-        else if (o && p.fromHero) this.hitObject(o, p.fire);
+        if (o && h && o.def.type === 'tree' && b) this.cutTree(o); // the thrown axe is a blade too
+        else if (o && h) this.hitObject(o, p.fire);
         if (b) {
           // it bounces off the wall and starts back early
           b.turned = true;
@@ -1182,13 +1605,16 @@ export class GameScene extends Phaser.Scene {
           this.fx(F.Spark, p.x, p.y, 120);
         } else gone = true;
       }
-      if (!gone && p.fromHero) {
+      if (!gone && h) {
         for (const m of this.mons) {
           if (m.dead || p.hit.has(m) || Math.hypot(m.x - p.x, m.y - 3 - p.y) > p.r + m.r + 1) continue;
           const sp = Math.hypot(p.vx, p.vy) || 1;
-          damageMon(this, m, p.dmg, (p.vx / sp) * 80, (p.vy / sp) * 80);
-          if (p.poison && !m.dead) m.poisonT = Math.max(m.poisonT, p.poison);
-          audio.sfx('hit');
+          damageMon(this, m, p.dmg, (p.vx / sp) * 80, (p.vy / sp) * 80, 0, h);
+          if (p.poison && !m.dead) {
+            m.poisonT = Math.max(m.poisonT, p.poison);
+            m.poisonBy = h;
+          }
+          this.sfx('hit');
           if (p.pierce) {
             p.hit.add(m);
             continue;
@@ -1196,17 +1622,22 @@ export class GameScene extends Phaser.Scene {
           gone = true;
           break;
         }
-      } else if (!gone && !h.dead && Math.hypot(h.x - p.x, h.y - 3 - p.y) < p.r + HERO_R + 1) {
-        this.hurtHero(p.dmg, p.x - p.vx * 0.05, p.y - p.vy * 0.05, { slow: p.web, knock: 90, poison: p.poison });
-        gone = true;
+      } else if (!gone) {
+        // a monster's shot or a trap's: it stops at the first hero in its way
+        const v = this.heroes.find((v) => !v.dead && Math.hypot(v.x - p.x, v.y - 3 - p.y) < p.r + HERO_R + 1);
+        if (v) {
+          this.hurtHero(v, p.dmg + (p.trap ? v.stats.trapDmg : 0), p.x - p.vx * 0.05, p.y - p.vy * 0.05, { slow: p.web, knock: 90, poison: p.poison });
+          gone = true;
+        }
       }
-      if (caught && b && !h.dead && activeHero().slots[b.slot]?.id === 'kingsplitter') {
+      if (caught && b && h && !h.dead && this.rh(h).slots[b.slot]?.id === 'kingsplitter') {
         // back in hand: ready to throw again almost at once
         h.cd[b.slot] = Math.min(h.cd[b.slot], 120);
-        audio.sfx('pickup');
+        this.sfx('pickup');
       }
       if (gone) {
-        if (p.fire) this.explode(p.x, p.y, 16, p.dmg * 0.6, false);
+        if (p.tag) this.net?.event({ k: 'shotEnd', ...p.tag }); // the guest's own copy of this shot stops here too
+        if (p.fire) this.explode(p.x, p.y, 16, p.dmg * 0.6, false, h);
         else if (p.life > 0 && !caught) this.fx(F.Spark, p.x, p.y, 120);
         p.life = -1;
         p.spr.destroy();
@@ -1224,15 +1655,15 @@ export class GameScene extends Phaser.Scene {
       b.spr.setPosition(b.x, b.y - Math.sin(k * Math.PI) * 10).setFrame(Math.floor(b.t / 110) % 2 ? F.Bomb1 : F.Bomb0);
       if (b.t >= 1250) {
         b.spr.destroy();
-        this.explode(b.x, b.y, 30, 8 * this.stats.dmgMult, true);
+        this.explode(b.x, b.y, 30, 8 * b.owner.stats.dmgMult, true, b.owner);
       }
     }
     this.bombs = this.bombs.filter((b) => b.t < 1250);
   }
 
   /** A burst that hurts monsters; bombs also hurt the hero and break cracked walls. */
-  explode(x: number, y: number, radius: number, dmg: number, bomb: boolean): void {
-    audio.sfx('explode');
+  explode(x: number, y: number, radius: number, dmg: number, bomb: boolean, by: Hero | null): void {
+    this.sfx('explode');
     const spr = this.add.image(x, y, 'fx', F.Explosion0).setDepth(DEPTH.fx).setScale(radius / 10);
     this.time.delayedCall(70, () => spr.active && spr.setFrame(F.Explosion1));
     this.time.delayedCall(140, () => spr.active && spr.setFrame(F.Explosion2));
@@ -1240,15 +1671,14 @@ export class GameScene extends Phaser.Scene {
     for (const m of this.mons) {
       const d = Math.hypot(m.x - x, m.y - y);
       if (m.dead || d > radius + m.r) continue;
-      damageMon(this, m, dmg, ((m.x - x) / (d || 1)) * 160, ((m.y - y) / (d || 1)) * 160);
+      damageMon(this, m, dmg, ((m.x - x) / (d || 1)) * 160, ((m.y - y) / (d || 1)) * 160, 0, by);
     }
     for (const o of this.world.objs) {
       if (Math.hypot(center(o.x) - x, center(o.y) - y) <= radius + 6) this.hitObject(o, true);
     }
     if (!bomb) return;
-    this.cameras.main.shake(200, 0.006);
-    const h = this.hero;
-    if (h && Math.hypot(h.x - x, h.y - y) < radius) this.hurtHero(3, x, y);
+    this.shake(200, 0.006);
+    for (const h of this.heroes) if (Math.hypot(h.x - x, h.y - y) < radius) this.hurtHero(h, 3, x, y);
     const w = this.world;
     const r = Math.ceil(radius / TILE) + 1;
     let broke = false;
@@ -1262,8 +1692,8 @@ export class GameScene extends Phaser.Scene {
         broke = true;
       }
     if (broke) {
-      audio.sfx('door');
-      G.hooks.toast(this.indoors && this.def.music.indoor === 'temple' ? 'The cracked wall gives way!' : 'The cracked rock gives way!', 'good');
+      this.sfx('door');
+      this.toast(this.indoors && this.def.music.indoor === 'temple' ? 'The cracked wall gives way!' : 'The cracked rock gives way!', 'good');
       this.updateVision(true);
     }
   }
@@ -1280,6 +1710,7 @@ export class GameScene extends Phaser.Scene {
       w.tiles[w.idx(xx, yy - 1)] = above.face;
       this.layer?.putTileAt(above.face, xx, yy - 1);
     }
+    this.net?.event({ k: 'tiles', c: [w.idx(xx, yy), w.idx(xx, yy - 1)].filter((i) => i >= 0).map((i) => ({ i, t: w.tiles[i] as T })) });
     this.scenery.retile(xx, yy);
   }
 
@@ -1371,15 +1802,15 @@ export class GameScene extends Phaser.Scene {
       if (opensForGood(o.def.type)) this.setTile(o.x, o.y, this.world.hiddenTile(o, o.open));
       if (o.def.type !== 'hidden') this.refreshObjSprite(o);
     }
-    audio.sfx('door');
+    this.sfx('door');
     this.updateVision(true);
   }
 
   private solvePuzzle(puzzle: string, msg: string): void {
     if (this.world.solved(puzzle)) return;
     setFlag(run(), 'pz:' + puzzle);
-    audio.sfx('solved');
-    G.hooks.toast(msg, 'good');
+    this.sfx('solved');
+    this.toast(msg, 'good');
     for (const o of this.world.objs) {
       if (o.def.puzzle !== puzzle) continue;
       if (o.def.type === 'lever') o.on = true;
@@ -1396,7 +1827,7 @@ export class GameScene extends Phaser.Scene {
       setFlag(run(), 'o:' + d.id);
       this.world.refreshBlocked();
       this.refreshObjSprite(o);
-      audio.sfx('chest');
+      this.sfx('chest');
       const roll = Math.random();
       if (roll < 0.45) this.dropCoin(center(o.x), center(o.y), 1 + Math.floor(Math.random() * 3));
       else if (roll < 0.62) this.dropHeart(center(o.x), center(o.y));
@@ -1417,7 +1848,7 @@ export class GameScene extends Phaser.Scene {
     this.cutDebounce.set(o, this.clock + 200);
     const cuts = (this.cuts.get(o) ?? 0) + 1;
     this.cuts.set(o, cuts);
-    audio.sfx('punch');
+    this.sfx('punch');
     for (let n = 0; n < 2; n++) this.fx(F.Spark, center(o.x) + (Math.random() - 0.5) * 8, center(o.y) + 3 + (Math.random() - 0.5) * 5, 160);
     if (cuts < TREE_CUTS) return;
     this.cuts.delete(o);
@@ -1425,7 +1856,7 @@ export class GameScene extends Phaser.Scene {
     const felled = this.world.syncGates();
     this.applyGateChanges(felled);
     for (const f of felled) this.fx(F.Poof0, center(f.x), center(f.y), 320);
-    this.cameras.main.shake(140, 0.004);
+    this.shake(140, 0.004);
   }
 
   private pullLever(o: Obj): void {
@@ -1433,12 +1864,12 @@ export class GameScene extends Phaser.Scene {
     const p = o.def.puzzle!;
     if ((this.leverDebounce.get(o) ?? 0) > this.clock || w.solved(p)) return;
     this.leverDebounce.set(o, this.clock + 500);
-    audio.sfx('lever');
+    this.sfx('lever');
     if (o.def.timed) {
       w.timers[p] = o.def.timed;
       o.on = true;
       this.refreshObjSprite(o);
-      G.hooks.toast(`The far gate lifts. ${o.def.timed} seconds!`, 'info');
+      this.toast(`The far gate lifts. ${o.def.timed} seconds!`, 'info');
     } else {
       if (o.def.meta) {
         const k = knowledgeOf(G.save!, this.def.id);
@@ -1458,12 +1889,12 @@ export class GameScene extends Phaser.Scene {
     const low = !w.low.has(ch);
     const changed = w.setWater(ch, low);
     for (const v of w.objs) if (v.def.type === 'valve' && v.def.channel === ch) this.refreshObjSprite(v);
-    audio.sfx('lever');
-    audio.sfx('valve');
-    this.cameras.main.shake(180, 0.003);
+    this.sfx('lever');
+    this.sfx('valve');
+    this.shake(180, 0.003);
     this.applyTiles(changed);
     this.updateVision(true);
-    G.hooks.toast(low ? 'The wheel groans. Somewhere close, water drains away.' : 'The wheel groans. The water comes back up.', 'info');
+    this.toast(low ? 'The wheel groans. Somewhere close, water drains away.' : 'The wheel groans. The water comes back up.', 'info');
   }
 
   private lightBrazier(o: Obj): void {
@@ -1474,7 +1905,7 @@ export class GameScene extends Phaser.Scene {
     const litCount = all.filter((b) => b.lit).length;
     if (o.def.order === litCount) {
       o.lit = true;
-      audio.sfx('torch');
+      this.sfx('torch');
       this.refreshObjSprite(o);
       if (litCount + 1 === all.length) {
         this.solvePuzzle(p, w.ofPuzzle(p, 'hidden').length ? 'The fire catches. Stone grinds somewhere close.' : 'The fires burn steady. The vault gate opens.');
@@ -1485,8 +1916,8 @@ export class GameScene extends Phaser.Scene {
         b.lit = false;
         this.refreshObjSprite(b);
       }
-      audio.sfx('wrong');
-      G.hooks.toast('Wrong order. The flames gutter out.', 'bad');
+      this.sfx('wrong');
+      this.toast('Wrong order. The flames gutter out.', 'bad');
     }
   }
 
@@ -1500,30 +1931,33 @@ export class GameScene extends Phaser.Scene {
     o.x = nx;
     o.y = ny;
     w.refreshBlocked();
-    audio.sfx('push');
+    this.sfx('push');
     const spr = this.objSpr.get(o)!;
     spr.setDepth(entDepth(center(ny)));
     this.tweens.add({ targets: spr, x: center(nx), y: center(ny), duration: 120 });
-    const h = this.hero!;
-    this.onHeroTile(tx(h.x), tx(h.y));
+    this.heroesRetile();
   }
 
-  private findPrompt(): void {
-    const h = this.hero!;
+  /** Works every hero's tile again, after something other than their own steps changed what stands on the plates. */
+  private heroesRetile(): void {
+    for (const h of this.heroes) if (!h.dead) this.onHeroTile(h, tx(h.x), tx(h.y));
+  }
+
+  private findPrompt(h: Hero): void {
     const r = run();
-    this.promptObj = null;
-    this.promptGround = null;
-    this.prompt = '';
+    h.promptObj = null;
+    h.promptGround = null;
+    h.prompt = '';
     let best = 15;
     for (const g of r.ground) {
       const d = Math.hypot(g.x - h.x, g.y - h.y);
       if (d < best) {
         best = d;
-        this.promptGround = g;
+        h.promptGround = g;
       }
     }
-    if (this.promptGround) {
-      this.prompt = `Take ${ITEMS[this.promptGround.item.id].name}`;
+    if (h.promptGround) {
+      h.prompt = `Take ${ITEMS[h.promptGround.item.id].name}`;
       return;
     }
     best = 23;
@@ -1547,31 +1981,31 @@ export class GameScene extends Phaser.Scene {
       const d = Math.hypot(center(o.x) - h.x, center(o.y) - h.y);
       if (d < best) {
         best = d;
-        this.promptObj = o;
-        this.prompt = label;
+        h.promptObj = o;
+        h.prompt = label;
       }
     }
   }
 
-  private interact(): void {
+  private interact(h: Hero): void {
     const r = run();
-    const rh = activeHero();
-    const g = this.promptGround;
+    const rh = this.rh(h);
+    const g = h.promptGround;
     if (g) {
       const where = giveItem(rh, g.item);
       if (!where) {
-        audio.sfx('deny');
-        G.hooks.toast('Your pack is full.', 'bad');
+        this.sfx('deny');
+        this.toast('Your pack is full.', 'bad');
         return;
       }
       r.ground.splice(r.ground.indexOf(g), 1);
       this.groundSpr.get(g)?.destroy();
       this.groundSpr.delete(g);
-      audio.sfx('pickup');
+      this.sfx('pickup');
       this.refreshStats();
       return;
     }
-    const o = this.promptObj;
+    const o = h.promptObj;
     if (!o) return;
     const d = o.def;
     switch (d.type) {
@@ -1579,12 +2013,12 @@ export class GameScene extends Phaser.Scene {
         o.open = true;
         setFlag(r, 'o:' + d.id);
         this.refreshObjSprite(o);
-        audio.sfx('chest');
+        this.sfx('chest');
         if (d.loot?.startsWith('key:')) {
           const key = d.loot.slice(4);
           r.keys.push(key);
-          audio.sfx('key');
-          G.hooks.toast(`Found the ${key} key!`, 'good');
+          this.sfx('key');
+          this.toast(`Found the ${key} key!`, 'good');
         } else {
           const cx = center(o.x);
           const cy = center(o.y);
@@ -1593,25 +2027,25 @@ export class GameScene extends Phaser.Scene {
             const loot = rollChanceChest(r, G.save!, d.id);
             this.dropCoin(cx, cy + 8, loot.gold);
             if (loot.heart) this.dropHeart(cx + 8, cy + 8);
-            if (loot.item) this.grantItem(outfit(profileOf(rh), loot.item), cx, cy + 10);
+            if (loot.item) this.grantItem(h, outfit(profileOf(rh), loot.item), cx, cy + 10);
             const rarity = loot.item ? ITEMS[loot.item.id].rarity : 0;
             if (rarity >= 2) {
-              audio.sfx('secret');
+              this.sfx('secret');
               for (let n = 0; n < 6; n++) this.time.delayedCall(n * 70, () => this.fx(F.Sparkle, cx + (Math.random() - 0.5) * 26, cy - 4 + (Math.random() - 0.5) * 22, 450));
             }
           } else {
             const loot = rollChest(r, G.save!, d.id, (d.loot ?? 'common') as LootTier);
             this.dropCoin(cx, cy + 8, loot.gold);
-            this.grantItem(outfit(profileOf(rh), loot.item), cx, cy + 10);
+            this.grantItem(h, outfit(profileOf(rh), loot.item), cx, cy + 10);
           }
         }
         break;
       }
       case 'sign':
-        G.hooks.dialog('', [d.text ?? '']);
+        this.say(h, '', [d.text ?? '']);
         break;
       case 'npc':
-        G.hooks.dialog(d.name ?? '', d.lines ?? []);
+        this.say(h, d.name ?? '', d.lines ?? []);
         break;
       case 'lever':
         this.pullLever(o);
@@ -1627,8 +2061,8 @@ export class GameScene extends Phaser.Scene {
         setFlag(r, 'o:' + d.id);
         r.lives++;
         this.refreshObjSprite(o);
-        audio.sfx('life');
-        G.hooks.toast('A warmth settles on the party: +1 life.', 'good');
+        this.sfx('life');
+        this.toast('A warmth settles on the party: +1 life.', 'good');
         break;
       case 'pedestal': {
         o.open = true;
@@ -1638,23 +2072,23 @@ export class GameScene extends Phaser.Scene {
         if (d.secret) takePrize(G.save!, this.def.id, d.secret); // a secret's prize is won once per save
         if (discoverItem(G.save!, def.id)) {
           const legend = def.rarity === 3;
-          G.hooks.toast(`${legend ? 'Legendary item' : 'New item'} discovered: ${def.name}. It can now appear in chests and shops, and will be in the next starter kit offers.`, 'good');
-          audio.sfx(legend ? 'victory' : 'secret');
+          this.toast(`${legend ? 'Legendary item' : 'New item'} discovered: ${def.name}. It can now appear in chests and shops, and will be in the next starter kit offers.`, 'good');
+          this.sfx(legend ? 'victory' : 'secret');
           if (legend) {
             // a legendary is found with a fanfare
-            this.cameras.main.flash(350, 255, 233, 160);
+            this.flash(350, 255, 233, 160);
             for (let n = 0; n < 10; n++) this.time.delayedCall(n * 70, () => this.fx(F.Sparkle, center(o.x) + (Math.random() - 0.5) * 30, center(o.y) - 6 + (Math.random() - 0.5) * 26, 500));
           }
         }
-        this.grantItem(outfit(profileOf(rh), def.charges ? { id: def.id, charges: def.charges } : { id: def.id }), center(o.x), center(o.y) + 12);
+        this.grantItem(h, outfit(profileOf(rh), def.charges ? { id: def.id, charges: def.charges } : { id: def.id }), center(o.x), center(o.y) + 12);
         break;
       }
       case 'sconce':
         if (d.puzzle && !this.world.solved(d.puzzle)) {
-          audio.sfx('lever');
+          this.sfx('lever');
           this.solvePuzzle(d.puzzle, 'The crooked torch twists in your hand. Stone grinds somewhere close.');
           this.applyGateChanges(this.world.syncGates());
-        } else G.hooks.toast(d.puzzle ? 'The torch has already been turned.' : 'An ordinary torch, firmly fixed.', 'info');
+        } else this.toast(d.puzzle ? 'The torch has already been turned.' : 'An ordinary torch, firmly fixed.', 'info');
         break;
       case 'block': {
         o.x = d.x;
@@ -1662,9 +2096,8 @@ export class GameScene extends Phaser.Scene {
         this.world.refreshBlocked();
         this.objSpr.get(o)?.setPosition(center(o.x), center(o.y));
         this.fx(F.Poof0, center(o.x), center(o.y), 250);
-        audio.sfx('push');
-        const h = this.hero!;
-        this.onHeroTile(tx(h.x), tx(h.y));
+        this.sfx('push');
+        this.heroesRetile();
         break;
       }
       case 'door':
@@ -1673,29 +2106,29 @@ export class GameScene extends Phaser.Scene {
           setFlag(r, 'o:' + d.id);
           this.world.refreshBlocked();
           this.refreshObjSprite(o);
-          audio.sfx('door');
+          this.sfx('door');
           this.updateVision(true);
         } else {
-          audio.sfx('deny');
-          G.hooks.toast(`Locked. It needs the ${d.key} key.`, 'bad');
+          this.sfx('deny');
+          this.toast(`Locked. It needs the ${d.key} key.`, 'bad');
         }
         break;
       case 'gate':
-        G.hooks.toast(d.meta ? 'Barred from the other side.' : d.puzzle === this.def.boss.gate ? 'Sealed until the fight is over.' : 'Heavy bars. Something nearby must open it.', 'info');
+        this.toast(d.meta ? 'Barred from the other side.' : d.puzzle === this.def.boss.gate ? 'Sealed until the fight is over.' : 'Heavy bars. Something nearby must open it.', 'info');
         break;
     }
   }
 
-  /** Hands an item to the active hero, or leaves it on the ground when they cannot carry it. */
-  private grantItem(item: ItemStack, x: number, y: number): void {
+  /** Hands an item to a hero, or leaves it on the ground when they cannot carry it. */
+  private grantItem(h: Hero, item: ItemStack, x: number, y: number): void {
     const def = ITEMS[item.id];
-    const where = giveItem(activeHero(), item);
-    audio.sfx('pickup');
+    const where = giveItem(this.rh(h), item);
+    this.sfx('pickup');
     if (where) {
-      G.hooks.toast(`Found: ${def.name}${where === 'pack' ? ' (in your pack)' : ''}`, 'good');
+      this.toast(`Found: ${def.name}${where === 'pack' ? ' (in your pack)' : ''}`, 'good');
       this.refreshStats();
     } else {
-      G.hooks.toast(`Found: ${def.name}. Your pack is full, so it lies on the ground.`, 'info');
+      this.toast(`Found: ${def.name}. Your pack is full, so it lies on the ground.`, 'info');
       this.dropGround(item, x, y);
     }
   }
@@ -1713,14 +2146,15 @@ export class GameScene extends Phaser.Scene {
 
   /** Call after equipment changes: recomputes derived stats and light. */
   refreshStats(): void {
-    const rh = activeHero();
-    this.stats = heroStats(G.save!, rh);
-    rh.hp = Math.min(rh.hp, this.stats.maxHp);
+    for (const h of this.heroes) {
+      const rh = this.rh(h);
+      h.stats = heroStats(G.save!, rh);
+      rh.hp = Math.min(rh.hp, h.stats.maxHp);
+    }
     this.updateVision(true);
   }
 
   private updateObjects(dt: number): void {
-    const h = this.hero!;
     const w = this.world;
     const flame = Math.floor(this.clock / 180) % 2;
     // timed gates
@@ -1734,10 +2168,10 @@ export class GameScene extends Phaser.Scene {
           l.on = false;
           this.refreshObjSprite(l);
         }
-        G.hooks.toast('The gate drops shut again.', 'bad');
+        this.toast('The gate drops shut again.', 'bad');
       }
     }
-    if (expired) this.applyGateChanges(w.syncGates((o) => !(o.x === tx(h.x) && o.y === tx(h.y))));
+    if (expired) this.applyGateChanges(w.syncGates((o) => !this.heroOn(o.x, o.y)));
     for (const o of w.objs) {
       const d = o.def;
       const spr = this.objSpr.get(o);
@@ -1755,7 +2189,7 @@ export class GameScene extends Phaser.Scene {
           o.up = up;
           spr?.setFrame(up ? O.SpikesUp : O.SpikesDown);
         }
-        if (up && !h.dead && tx(h.x) === o.x && tx(h.y) === o.y) this.hurtHero(this.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
+        if (up) for (const h of this.heroes) if (!h.dead && tx(h.x) === o.x && tx(h.y) === o.y) this.hurtHero(h, h.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
       } else if (d.type === 'vent' && o.exists) {
         // a gas vent breathes out a poison cloud at the start of every cycle
         const period = d.period ?? 3800;
@@ -1766,14 +2200,14 @@ export class GameScene extends Phaser.Scene {
           o.up = up;
           spr?.setFrame(up ? O.VentOn : O.VentOff);
         }
-        if (o.timer < before && Math.hypot(center(o.x) - h.x, center(o.y) - h.y) < 14 * TILE) this.addCloud(center(o.x), center(o.y), 19, period * 0.34);
+        if (o.timer < before && this.heroNear(center(o.x), center(o.y), 14 * TILE)) this.addCloud(center(o.x), center(o.y), 19, period * 0.34);
       } else if (d.type === 'arrowtrap' && o.exists) {
         o.timer += dt;
         if (o.timer >= (d.period ?? 1500)) {
           o.timer -= d.period ?? 1500;
-          if (Math.hypot(center(o.x) - h.x, center(o.y) - h.y) < 14 * TILE) {
+          if (this.heroNear(center(o.x), center(o.y), 14 * TILE)) {
             const [dx, dy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][d.dir ?? 0];
-            this.addProj(center(o.x) + dx * 12, center(o.y) + dy * 12, dx * 150, dy * 150, { frame: F.EnemyArrow, dmg: this.stats.trapDmg + this.tier.trapDmg, life: 2000, fromHero: false });
+            this.addProj(center(o.x) + dx * 12, center(o.y) + dy * 12, dx * 150, dy * 150, { frame: F.EnemyArrow, dmg: this.tier.trapDmg, life: 2000, owner: null, trap: true });
           }
         }
       }
@@ -1785,7 +2219,7 @@ export class GameScene extends Phaser.Scene {
       for (const c of fell) {
         if (c.t !== w.def.tiles[c.i]) this.fx(c.t === T.Murk ? F.Splash : F.Poof0, center(c.i % w.w), center(Math.floor(c.i / w.w)), 320);
       }
-      if (fell.some((c) => c.t !== w.def.tiles[c.i])) audio.sfx(fell[0].t === T.Murk ? 'splash' : 'crumble');
+      if (fell.some((c) => c.t !== w.def.tiles[c.i])) this.sfx(fell[0].t === T.Murk ? 'splash' : 'crumble');
       this.applyTiles(fell);
     }
   }
@@ -1799,15 +2233,17 @@ export class GameScene extends Phaser.Scene {
 
   /** Runs and draws what lingers in the world: poison clouds, and whirlpools of either side. */
   private updateHazards(dt: number): void {
-    const h = this.hero!;
-    const g = this.tele;
     const w = this.world;
-    const seen = (x: number, y: number) => !!w.visible[w.idx(tx(x), tx(y))];
+    // what is drawn at a point goes on this screen if its hero sees the tile, and on a guest's if theirs does
+    const pens = (x: number, y: number): Phaser.GameObjects.Graphics[] => {
+      const i = w.idx(tx(x), tx(y));
+      return [...(w.visible[i] ? [this.tele] : []), ...(this.netEye?.visible[i] ? [this.teleNet] : [])];
+    };
     for (const c of this.clouds) {
       c.t -= dt;
       c.puff -= dt;
-      const vis = seen(c.x, c.y);
-      if (vis) {
+      const on = pens(c.x, c.y);
+      for (const g of on) {
         g.fillStyle(0x7fd04a, 0.16);
         g.fillCircle(c.x, c.y, c.r);
       }
@@ -1815,29 +2251,31 @@ export class GameScene extends Phaser.Scene {
         c.puff = 170;
         const a = Math.random() * Math.PI * 2;
         const d = Math.random() * c.r * 0.8;
-        if (vis) this.fx(Math.random() < 0.5 ? F.Gas0 : F.Gas1, c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 520);
+        if (on.length) this.fx(Math.random() < 0.5 ? F.Gas0 : F.Gas1, c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, 520);
       }
-      if (!h.dead && Math.hypot(h.x - c.x, h.y - c.y) < c.r + 2) this.poisonHero(3500);
+      for (const h of this.heroes) if (!h.dead && Math.hypot(h.x - c.x, h.y - c.y) < c.r + 2) this.poisonHero(h, 3500);
     }
     this.clouds = this.clouds.filter((c) => c.t > 0);
 
     const swirl = (x: number, y: number, r: number, color: number, life: number) => {
       const k = Math.min(1, life / 400);
-      g.fillStyle(color, 0.14 * k);
-      g.fillCircle(x, y, r);
-      g.lineStyle(1, color, 0.7 * k);
-      for (let n = 0; n < 3; n++) {
-        const rr = r * (0.35 + n * 0.3);
-        const a = -this.clock / (140 + n * 60) + n * 2;
-        g.beginPath();
-        g.arc(x, y, rr, a, a + 2.2);
-        g.strokePath();
+      for (const g of pens(x, y)) {
+        g.fillStyle(color, 0.14 * k);
+        g.fillCircle(x, y, r);
+        g.lineStyle(1, color, 0.7 * k);
+        for (let n = 0; n < 3; n++) {
+          const rr = r * (0.35 + n * 0.3);
+          const a = -this.clock / (140 + n * 60) + n * 2;
+          g.beginPath();
+          g.arc(x, y, rr, a, a + 2.2);
+          g.strokePath();
+        }
       }
     };
     for (const p of this.pools) {
       p.t -= dt;
       p.tick -= dt;
-      if (seen(p.x, p.y)) swirl(p.x, p.y, POOL.r, 0x9fe8ff, p.t);
+      swirl(p.x, p.y, POOL.r, 0x9fe8ff, p.t);
       const bite = p.tick <= 0;
       if (bite) p.tick = POOL.tick;
       for (const m of this.mons) {
@@ -1849,7 +2287,7 @@ export class GameScene extends Phaser.Scene {
           this.moveBody(m, ((p.x - m.x) / d) * step, ((p.y - m.y) / d) * step, 4, m.def.ai === 'flyer' || m.def.ai === 'wisp');
           m.slowT = Math.max(m.slowT, 250);
         }
-        if (bite) damageMon(this, m, p.dmg, 0, 0);
+        if (bite) damageMon(this, m, p.dmg, 0, 0, 0, p.owner);
       }
     }
     this.pools = this.pools.filter((p) => p.t > 0);
@@ -1858,13 +2296,16 @@ export class GameScene extends Phaser.Scene {
       v.t -= dt;
       v.tick -= dt;
       swirl(v.x, v.y, VORTEX.r, 0xff5040, v.t);
-      const d = Math.hypot(h.x - v.x, h.y - v.y);
-      if (h.dead || h.dash || h.stoneT > 0 || d > VORTEX.r) continue;
-      if (d > 2) {
-        const step = (VORTEX.pull * dt) / 1000;
-        this.moveBody(h, ((v.x - h.x) / d) * step, ((v.y - h.y) / d) * step, HERO_R, false);
+      const bite = v.tick <= 0;
+      for (const h of this.heroes) {
+        const d = Math.hypot(h.x - v.x, h.y - v.y);
+        if (h.dead || h.dash || h.stoneT > 0 || d > VORTEX.r) continue;
+        if (d > 2) {
+          const step = (VORTEX.pull * dt) / 1000;
+          this.moveBody(h, ((v.x - h.x) / d) * step, ((v.y - h.y) / d) * step, HERO_R, false);
+        }
+        if (d < VORTEX.eye && bite && this.hurtHero(h, v.dmg, v.x, v.y, { knock: 0 })) v.tick = VORTEX.tick;
       }
-      if (d < VORTEX.eye && v.tick <= 0 && this.hurtHero(v.dmg, v.x, v.y, { knock: 0 })) v.tick = VORTEX.tick;
     }
     this.vortices = this.vortices.filter((v) => v.t > 0);
   }
@@ -1890,42 +2331,64 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updatePickups(dt: number): void {
-    const h = this.hero!;
     const s = dt / 1000;
-    const rh = activeHero();
     for (const p of this.picks) {
       p.age += dt;
-      const d = Math.hypot(h.x - p.x, h.y - p.y);
-      const pull = this.stats.pull;
-      // arrows are only any use to a hero carrying a bow with room in the quiver
-      const wanted = p.kind !== 'arrows' || [...rh.slots, ...rh.pack].some((st) => st?.id === 'bow' && (st.charges ?? 0) < ARROW_MAX);
-      if (p.age > 250 && d < pull && !h.dead && wanted) {
-        p.vx = ((h.x - p.x) / (d || 1)) * 150;
-        p.vy = ((h.y - p.y) / (d || 1)) * 150;
-      } else {
+      // `h` is the nearest hero who has a use for it: they take it on touching it. `to` is the nearest of those close
+      // enough to draw it in, and it flies to them. Arrows are only any use to one carrying a bow with room in the quiver.
+      let h: Hero | null = null;
+      let d = Infinity;
+      let to: Hero | null = null;
+      let toD = Infinity;
+      for (const c of this.heroes) {
+        const rc = this.rh(c);
+        if (c.dead || (p.kind === 'arrows' && ![...rc.slots, ...rc.pack].some((st) => st?.id === 'bow' && (st.charges ?? 0) < ARROW_MAX))) continue;
+        const dc = Math.hypot(c.x - p.x, c.y - p.y);
+        if (dc < d) {
+          d = dc;
+          h = c;
+        }
+        if (dc < c.stats.pull && dc < toD) {
+          toD = dc;
+          to = c;
+        }
+      }
+      const pulled = p.age > 250 && !!to;
+      // A chest or a pot drops its loot on its own edge, inside what a pickup cannot pass. One that starts like that
+      // lies still until a hero draws it in, and then comes straight out: otherwise it could only be taken from one side.
+      const lodged = this.hits(p.x, p.y, 2, true);
+      if (pulled) {
+        p.vx = ((to!.x - p.x) / (toD || 1)) * 150;
+        p.vy = ((to!.y - p.y) / (toD || 1)) * 150;
+      } else if (lodged) p.vx = p.vy = 0;
+      else {
         p.vx -= p.vx * Math.min(1, dt * 0.008);
         p.vy -= p.vy * Math.min(1, dt * 0.008);
       }
       const before = { x: p.x, y: p.y };
-      this.moveBody(p, p.vx * s, p.vy * s, 2, true);
-      if (before.x === p.x && before.y === p.y && d >= pull) p.vx = p.vy = 0;
+      if (lodged) {
+        p.x += p.vx * s;
+        p.y += p.vy * s;
+      } else this.moveBody(p, p.vx * s, p.vy * s, 2, true);
+      if (before.x === p.x && before.y === p.y && !pulled) p.vx = p.vy = 0;
       p.spr.setPosition(p.x, p.y);
       if (p.kind === 'coin') p.spr.setFrame(Math.floor((this.clock + p.x * 7) / 160) % 2 ? F.Coin1 : F.Coin0);
-      if (p.age > 250 && d < 9 && !h.dead && wanted) {
+      if (p.age > 250 && h && d < 9) {
+        const rh = this.rh(h);
         if (p.kind === 'arrows') {
           const got = addArrows(rh, p.value);
-          audio.sfx('pickup');
+          this.sfx('pickup');
           this.number(h.x, h.y - 10, got, 0xcfa066);
         } else if (p.kind === 'coin') {
-          const v = p.value * this.stats.goldMult;
+          const v = p.value * h.stats.goldMult;
           const got = Math.floor(v) + (Math.random() < v - Math.floor(v) ? 1 : 0);
           rh.gold += got;
-          audio.sfx('coin');
+          this.sfx('coin');
         } else {
-          const heal = p.value + this.stats.heartBonus;
-          rh.hp = Math.min(this.stats.maxHp, rh.hp + heal);
+          const heal = p.value + h.stats.heartBonus;
+          rh.hp = Math.min(h.stats.maxHp, rh.hp + heal);
           h.poisonT = 0; // a heart clears poison
-          audio.sfx('heart');
+          this.sfx('heart');
           this.number(h.x, h.y - 10, heal, 0x7be06a);
         }
         p.age = 1e9;
@@ -1933,6 +2396,44 @@ export class GameScene extends Phaser.Scene {
       if (p.age > 40000) p.spr.destroy();
     }
     this.picks = this.picks.filter((p) => p.age <= 40000);
+  }
+
+  // Sounds, toasts and camera effects from the game world all go through the methods below, so that a host can
+  // send each one on to the guest. `only` names the hero whose screen alone should get it.
+
+  /** True when something meant for one hero, or for everyone, belongs on this screen. */
+  private mine(only?: Hero): boolean {
+    return !only || only === this.me;
+  }
+
+  /** A sound from the game world. `not`: every screen but this hero's own, which has already played it. */
+  sfx(name: SfxName, only?: Hero, not?: Hero): void {
+    if (this.mine(only) && not !== this.me) audio.sfx(name);
+    this.net?.event({ k: 'sfx', name, seat: only?.idx, not: not?.idx });
+  }
+
+  /** A line of text across the top of the screen. */
+  toast(msg: string, kind?: 'good' | 'bad' | 'info', only?: Hero): void {
+    if (this.mine(only)) G.hooks.toast(msg, kind);
+    this.net?.event({ k: 'toast', msg, kind, seat: only?.idx });
+  }
+
+  /** Shakes the camera. */
+  shake(ms: number, intensity: number, only?: Hero): void {
+    if (this.mine(only)) this.cameras.main.shake(ms, intensity);
+    this.net?.event({ k: 'shake', ms, n: intensity, seat: only?.idx });
+  }
+
+  /** Flashes the screen a colour. */
+  flash(ms: number, r: number, g: number, b: number, only?: Hero): void {
+    if (this.mine(only)) this.cameras.main.flash(ms, r, g, b);
+    this.net?.event({ k: 'flash', ms, r, g, b, seat: only?.idx });
+  }
+
+  /** Someone, or a sign, speaks to the hero who walked up to them. */
+  private say(h: Hero, name: string, lines: string[]): void {
+    if (h.remote) this.net?.event({ k: 'dialog', seat: h.idx, name, lines });
+    else G.hooks.dialog(name, lines);
   }
 
   /** A short-lived effect sprite. */
@@ -1960,29 +2461,34 @@ export class GameScene extends Phaser.Scene {
     this.fogTex.setFilter(Phaser.Textures.FilterMode.LINEAR); // a refresh puts the texture back to hard pixels
   }
 
-  lightRadius(): number {
-    const h = this.hero!;
-    return this.stats.light + (this.world.indoor(tx(h.x), tx(h.y)) ? 0 : 2);
+  lightRadius(h: Hero): number {
+    return h.stats.light + (this.world.indoor(tx(h.x), tx(h.y)) ? 0 : 2);
   }
 
+  /** Works out what each hero can see, and paints the fog for the hero this screen follows. */
   updateVision(force: boolean): void {
-    const h = this.hero;
-    if (!h || !this.fogData || !this.fogTex) return;
+    const me = this.eye;
+    if (!me || !this.fogData || !this.fogTex) return;
     const w = this.world;
-    const htx = tx(h.x);
-    const hty = tx(h.y);
-    const key = w.idx(htx, hty);
-    if (!force && key === this.visionKey) {
+    let repaint = false;
+    for (const h of this.heroes) {
+      const key = w.idx(tx(h.x), tx(h.y));
+      if (!force && key === h.visionKey) continue;
+      h.visionKey = key;
+      w.computeVisible(tx(h.x), tx(h.y), this.lightRadius(h), h.visible);
+      repaint = true; // another hero's sight can explore ground this screen shows as known
+    }
+    if (!repaint) {
       this.cullActors();
       return;
     }
-    this.visionKey = key;
-    const R = this.lightRadius();
-    w.computeVisible(htx, hty, R);
+    const htx = tx(me.x);
+    const hty = tx(me.y);
+    const R = this.lightRadius(me);
     const px = this.fogData.data;
     const dark = (x: number, y: number): number => {
       const i = y * w.w + x;
-      if (w.visible[i]) return Math.max(0, Math.min(1, (Math.hypot(x - htx, y - hty) - (R - 3)) / 3)) * 120;
+      if (me.visible[i]) return Math.max(0, Math.min(1, (Math.hypot(x - htx, y - hty) - (R - 3)) / 3)) * 120;
       return w.explored[i] ? 165 : 255;
     };
     for (let y = 0; y < w.h; y++)
@@ -1996,7 +2502,6 @@ export class GameScene extends Phaser.Scene {
     this.fogVersion++;
     this.cullActors();
   }
-  private visionKey = -1;
 
   /** Monsters only show while the hero can actually see their tile. */
   private cullActors(): void {
@@ -2009,8 +2514,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** True when no alerted monster is close: the only time equipment may be changed. */
-  isSafe(): boolean {
-    const h = this.hero;
+  isSafe(h: Hero | null = this.me): boolean {
+    if (G.role === 'guest') return this.calm; // a guest has no monsters of its own to ask: the host says
     if (!h) return true;
     return !this.mons.some((m) => !m.dead && m.alerted && m.def.ai !== 'generator' && Math.hypot(m.x - h.x, m.y - h.y) < 10 * TILE);
   }

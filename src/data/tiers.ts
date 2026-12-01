@@ -15,6 +15,8 @@ export interface TierDef {
   name: string;
   blurb: string; // one line for the camp screen
   hp: number; // multiplier on monster and boss health
+  /** A further multiplier on boss health, on top of `hp`. Missing means 1; only a co-op party sets it. */
+  bossHp?: number;
   dmg: number; // multiplier on monster and boss damage
   hearts: number; // multiplier on the chance that a monster drops a heart
   /** False: no dens or nests. Each one is replaced by a single monster of the kind it would hatch. */
@@ -55,6 +57,29 @@ export const scaleDmg = (dmg: number, t: TierDef): number => (dmg > 0 ? Math.max
 export function tierOnMap(t: TierDef, scale: { hp: number; dmg: number }): TierDef {
   return scale.hp === 1 && scale.dmg === 1 ? t : { ...t, hp: t.hp * scale.hp, dmg: t.dmg * scale.dmg };
 }
+
+/**
+ * Co-op: how much more health monsters, and bosses, have when the whole party is in the world at once, by party size.
+ * Damage is not changed. Tuned for two heroes; the rows for three and four are first guesses.
+ */
+export const PARTY_HP: { hp: number; boss: number }[] = [
+  { hp: 1, boss: 1 },
+  { hp: 1.5, boss: 1.6 },
+  { hp: 2, boss: 2.2 },
+  { hp: 2.5, boss: 2.8 },
+];
+
+/**
+ * A tier as it plays for a party of this size in the world together: the same tier with the party's multipliers folded in.
+ * What a monster heals a friend for follows `hp` too, as it does across tiers, so a heal stays the same share of a health bar.
+ */
+export function tierForParty(t: TierDef, size: number): TierDef {
+  const p = PARTY_HP[Math.max(1, Math.min(size, PARTY_HP.length)) - 1];
+  return p.hp === 1 && p.boss === 1 ? t : { ...t, hp: t.hp * p.hp, bossHp: ((t.bossHp ?? 1) * p.boss) / p.hp };
+}
+
+/** The health of one phase of a boss on a tier. */
+export const scaleBossHp = (hp: number, t: TierDef): number => Math.max(1, Math.round(hp * t.hp * (t.bossHp ?? 1)));
 
 const scaled = new Map<string, MonsterDef>();
 /** A monster as it is on a tier: the same creature with that tier's health and damage. */

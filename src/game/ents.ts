@@ -1,9 +1,39 @@
 import type Phaser from 'phaser';
 import type { MonsterDef } from '../data/monsters';
+import type { HeroCmd, HeroInput } from '../input';
+import type { HeroStats } from '../run';
+import type { ControlMode, GroundItem } from '../types';
+import type { Obj } from './world';
 
 type Img = Phaser.GameObjects.Image;
 
 export interface Hero {
+  idx: number; // which of the run's heroes this is
+  stats: HeroStats; // what their upgrades and equipment add up to
+  input: HeroInput; // this frame's controls
+  keys: boolean; // a second hero sharing this keyboard, played on the arrow keys: no mouse, so always facing controls
+  remote: boolean; // played from another browser: `cmds` are the frames of controls it has sent and the host has yet to play
+  cmds: HeroCmd[];
+  seq: number; // the number of the last of those frames played
+  ctl: ControlMode | null; // the control style the other browser says its player uses
+  shown: number; // slots whose swing that browser has already drawn for the frame being played, one bit a slot
+  credit: number; // ms of this hero's time the host will still play: it is earned as time passes here
+  visible: Uint8Array; // the tiles this hero can see
+  flow: Int16Array; // walking distance from every tile to this hero, for the monsters hunting them
+  lastTile: number; // the tile they stood on last frame
+  /** Co-op: they were at the fire when a partner went down. The camp will not open for them until they have stepped away and come back. */
+  campHold: boolean;
+  visionKey: number; // the tile their sight was last worked out from
+  pushT: number; // ms spent leaning on a block
+  wadeT: number; // ms until the next ripple in the mire
+  lanternT: number; // ms until the Wisp Lantern strikes again
+  lantern: Img | null;
+  wasRaging: boolean;
+  rageTold: boolean; // the Berserker Charm explains itself once a turn
+  sniffed: Set<string>; // secrets the Treasure Nose has already chimed for this turn
+  prompt: string; // what the interact key would do here
+  promptObj: Obj | null;
+  promptGround: GroundItem | null;
   x: number;
   y: number;
   kx: number; // knockback velocity
@@ -75,6 +105,9 @@ export interface Mon {
   cd: number; // attack cooldown, ms
   hitCd: number; // contact damage cooldown, ms
   alerted: boolean;
+  target: Hero | null; // the hero it is after: the one that woke it, or whoever hit it last
+  burnBy: Hero | null; // whose fire and whose poison it is carrying: their damage bonus applies to each tick
+  poisonBy: Hero | null;
   lostT: number;
   slowT: number;
   stunT: number; // ms left stunned by a melee hit: it cannot walk, attack or wind up, but knockback still shoves it
@@ -112,7 +145,8 @@ export interface Proj {
   vy: number;
   r: number;
   dmg: number;
-  fromHero: boolean;
+  owner: Hero | null; // the hero who fired it; null for a monster's or a trap's
+  trap: boolean; // an arrow trap's: how hard it hits depends on who it hits
   life: number; // ms
   pierce: boolean; // passes through monsters, hitting each once
   trail?: number; // set on shots that shed sparkles: ms until the next one
@@ -124,6 +158,11 @@ export interface Proj {
   spin: number; // radians per second
   hit: Set<Mon>;
   spr: Img;
+  /**
+   * Co-op: a guest's own screen fired this shot for itself when the guest clicked, so the host does not send it
+   * this sprite, only word of where the shot ended. `q` and `slot` say which click it was.
+   */
+  tag?: { seat: number; q: number; slot: number };
 }
 
 export interface Pickup {
@@ -138,6 +177,7 @@ export interface Pickup {
 }
 
 export interface Bomb {
+  owner: Hero; // who threw it
   x: number;
   y: number;
   x0: number;

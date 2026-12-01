@@ -76,7 +76,12 @@ export interface Fallen {
   hero: number; // index into RunState.heroes
   x: number; // world pixels
   y: number;
+  /** False when the pool had no life left to wait here (co-op only): reaching the hero still gets them up. Missing means a life waits. */
+  life?: boolean;
 }
+
+/** How a run is played. 'turns': one hero in the world at a time, passing the controls. 'coop': every hero in the world at once. */
+export type RunMode = 'turns' | 'coop';
 
 export interface GroundItem {
   x: number; // world pixels
@@ -89,12 +94,17 @@ export interface RunState {
   /** Difficulty tier, 1 to 3. Missing on older saves, which means tier 1. */
   tier?: number;
   seed: number;
+  /** Missing on older saves, which means 'turns'. */
+  mode?: RunMode;
   heroes: RunHero[]; // in turn order
-  active: number; // index into heroes
+  active: number; // index into heroes: whose turn it is. It only moves on in turns; in co-op each screen follows `seatOf()`
   /** Lives the party still holds. The life of a fallen hero waiting for rescue is not counted here. */
   lives: number;
-  /** The last hero to fall, while their life can still be saved. Missing on older saves. */
-  fallen?: Fallen | null;
+  /**
+   * The heroes lying where they fell. In turns there is never more than one; in co-op, everyone who is down.
+   * Read it with `fallenOf`: older saves hold a single hero, null or nothing here.
+   */
+  fallen?: Fallen[];
   checkpoint: number; // last checkpoint reached (0 = map start)
   /** Persistent world facts: opened chests, solved puzzles, broken pots, found secrets ... */
   flags: string[];

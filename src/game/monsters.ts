@@ -1,12 +1,11 @@
 // Monster behaviour, including generators and the Bandit Chief. The Drowned Priest has his own file.
 import { F, O } from '../art/manifest';
-import { audio } from '../audio/audio';
 import { G, run } from '../core';
 import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
-import { scaleDmg, scaleHp, spawnOn, tierMonster } from '../data/tiers';
+import { scaleBossHp, scaleDmg, spawnOn, tierMonster } from '../data/tiers';
 import { bowEquipped, hasFlag, setFlag } from '../run';
 import { TILE } from '../types';
-import { angDiff, type Mon } from './ents';
+import { angDiff, type Hero, type Mon } from './ents';
 import { drawPriest, priestBreak, updatePriest } from './priest';
 import { DEPTH, type GameScene } from './scene';
 
@@ -49,7 +48,7 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
   const m: Mon = {
     spawnId, def, x, y, kx: 0, ky: 0, hp: def.hp, maxHp: def.hp, r: def.radius,
     state: 'idle', t: gen ? 1500 : 0, cd: 400 + Math.random() * 600, hitCd: 0,
-    alerted: false, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
+    alerted: false, target: null, burnBy: null, poisonBy: null, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,
     parent, children: 0, dead: false, boss: null, spr, mark: null,
   };
@@ -68,7 +67,7 @@ export function spawnMonsters(s: GameScene): void {
   if (!hasFlag(r, 'boss:dead')) {
     const b = s.def.boss;
     const m = makeMon(s, b.type, center(b.x), center(b.y), null, null);
-    m.hp = m.maxHp = scaleHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
+    m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
     m.boss = {
       phase: r.bossPhase, mode: 'idle', t: 0, ang: 0, chargeCd: 3500, throwCd: 2500, whirlCd: 4000, chain: 0, slamCd: 4500, leapCd: 6000, sx: 0, sy: 0, tx: 0, ty: 0,
       cd: { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 },
@@ -90,7 +89,7 @@ function alert(s: GameScene, m: Mon): void {
       m.state = 'recover';
       m.t = 620;
       s.fx(F.Splash, m.x, m.y, 350);
-      audio.sfx('splash');
+      s.sfx('splash');
     }
   }
   if (m.def.ai === 'generator' || m.boss) return;
@@ -114,21 +113,54 @@ function clearLine(s: GameScene, x0: number, y0: number, x1: number, y1: number,
   return true;
 }
 
-/** Walks toward a point: straight if the way is clear, otherwise along the hero flow field. */
+/**
+ * A monster's body hurts whoever it touches: the hero it is after, and any other standing hero it has run into
+ * on the way. With one hero in the world that is the same thing. Returns true if it landed on anyone.
+ */
+function touchHurt(s: GameScene, m: Mon, reach: number, opts: { poison?: number; knock?: number } = {}, dmg = m.def.dmg): boolean {
+  let any = false;
+  for (const h of s.heroes) if (!h.dead && Math.hypot(h.x - m.x, h.y - m.y) < reach && s.hurtHero(h, dmg, m.x, m.y, opts)) any = true;
+  return any;
+}
+
+/** The flow field of the hero the monster being updated is after. */
+let flow: Int16Array | null = null;
+
+/**
+ * The hero a monster is after. Asleep, it watches the nearest. Awake, it keeps the hero that woke it or last hit it,
+ * until that hero is down or far away; then it turns to the nearest one still standing.
+ */
+function targetOf(s: GameScene, m: Mon): Hero {
+  const t = m.target;
+  if (s.heroes.length === 1) return (m.target = s.heroes[0]);
+  if (m.alerted && t && !t.dead && Math.hypot(t.x - m.x, t.y - m.y) <= 15 * TILE) return t;
+  let best: Hero | null = null;
+  let near = Infinity;
+  for (const h of s.heroes) {
+    const d = Math.hypot(h.x - m.x, h.y - m.y);
+    if (h.dead || d >= near) continue;
+    near = d;
+    best = h;
+  }
+  return (m.target = best ?? t ?? s.heroes[0]);
+}
+
+/** Walks toward a point: straight if the way is clear, otherwise along the flow field of the hero it is after. */
 function steer(s: GameScene, m: Mon, tgx: number, tgy: number, speed: number, dt: number, fly: boolean, useFlow: boolean): void {
   let dx = tgx - m.x;
   let dy = tgy - m.y;
   if (Math.hypot(dx, dy) < 1.5) return;
   if (useFlow && !clearLine(s, m.x, m.y, tgx, tgy, fly)) {
     const w = s.world;
+    const field = flow ?? w.flow;
     const cx = tx(m.x);
     const cy = tx(m.y);
-    let best = w.flow[w.idx(cx, cy)];
+    let best = field[w.idx(cx, cy)];
     let bx = cx;
     let by = cy;
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (!w.inside(cx + ox, cy + oy)) continue;
-      const f = w.flow[w.idx(cx + ox, cy + oy)];
+      const f = field[w.idx(cx + ox, cy + oy)];
       if (f < best) {
         best = f;
         bx = cx + ox;
@@ -163,8 +195,12 @@ export function summon(s: GameScene, type: string, x: number, y: number, parent:
   return null;
 }
 
-/** Hurts a monster and shoves it. `stun` is how long, in ms, the hit leaves it unable to act. */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun = 0): void {
+/**
+ * Hurts a monster and shoves it. `stun` is how long, in ms, the hit leaves it unable to act.
+ * `by` is the hero who dealt it: their damage bonuses apply, the monster turns on them, and a kill is theirs.
+ * It is null for what no hero did: a floor giving way, rising water.
+ */
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null): void {
   if (m.dead) return;
   if (m.boss) {
     if (m.boss.mode === 'break' || m.boss.mode === 'idle' || m.boss.mode === 'sink' || m.boss.mode === 'rise') {
@@ -182,8 +218,11 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     ky *= 0.3;
     stun *= 0.4;
   }
-  if (m.boss || m.def.ai === 'generator') dmg *= s.stats.bigMult; // Giant Slayer
-  else if (!m.alerted) dmg *= s.stats.ambushMult; // Opening Strike
+  if (by) {
+    if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
+    else if (!m.alerted) dmg *= by.stats.ambushMult; // Opening Strike
+    if (!by.dead) m.target = by;
+  }
   m.hp -= dmg;
   m.flashT = 90;
   m.kx += kx;
@@ -203,17 +242,17 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
   s.number(m.x, m.y - 12, dmg, 0xffffff);
   if (m.hp > 0) return;
   if (m.boss && m.boss.phase < BOSS_PHASES[m.def.id].length - 1) bossBreak(s, m);
-  else kill(s, m);
+  else kill(s, m, by);
 }
 
-function kill(s: GameScene, m: Mon): void {
+function kill(s: GameScene, m: Mon, by: Hero | null): void {
   const r = run();
   m.dead = true;
   m.spr.setVisible(false);
   m.mark?.destroy();
   m.mark = null;
   s.fx(F.Poof0, m.x, m.y - 2, 350);
-  audio.sfx('monsterDie');
+  s.sfx('monsterDie');
   r.kills++;
   if (!G.save!.bestiary.includes(m.def.id)) G.save!.bestiary.push(m.def.id);
   if (m.parent) m.parent.children--;
@@ -222,35 +261,36 @@ function kill(s: GameScene, m: Mon): void {
   // a bloat toad leaves its gas behind
   if (m.def.cloud) {
     s.addCloud(m.x, m.y, 22, m.def.cloud);
-    audio.sfx('poison');
+    s.sfx('poison');
   }
-  const h = s.hero;
+  // the kill is credited to whoever struck the blow; one that nobody struck, to the hero the monster was after
+  const h: Hero | null = by ?? m.target ?? s.heroes[0] ?? null;
   // Leech Ring: every kill gives a little back
-  if (s.stats.leech && h && !h.dead) {
-    const rh = run().heroes[run().active];
-    if (rh.hp < s.stats.maxHp) {
-      rh.hp = Math.min(s.stats.maxHp, rh.hp + 1);
+  if (h && h.stats.leech && !h.dead) {
+    const rh = s.rh(h);
+    if (rh.hp < h.stats.maxHp) {
+      rh.hp = Math.min(h.stats.maxHp, rh.hp + 1);
       s.number(h.x, h.y - 10, 1, 0x7be06a);
     }
   }
-  const hurt = h ? run().heroes[run().active].hp < s.stats.maxHp * 0.4 : false;
+  const hurt = h ? s.rh(h).hp < h.stats.maxHp * 0.4 : false;
   if (m.spawnId) {
     s.attemptKills.push(m.spawnId);
     const [a, b] = m.def.gold;
     s.dropCoin(m.x, m.y, a + Math.floor(Math.random() * (b - a + 1)));
   }
   if (Math.random() < (hurt ? 0.25 : 0.12) * s.tier.hearts) s.dropHeart(m.x, m.y);
-  if (bowEquipped(run().heroes[run().active]) && Math.random() < s.stats.arrowDrop) s.dropArrows(m.x, m.y);
+  if (h && bowEquipped(s.rh(h)) && Math.random() < h.stats.arrowDrop) s.dropArrows(m.x, m.y);
   if (m.boss) {
     setFlag(r, 'boss:dead');
     s.boss = null;
     s.world.bossLocked = false;
     s.vortices = [];
     s.applyTiles(s.world.floodArena(0)); // the sanctum drains
-    for (const other of s.mons) if (!other.dead && other !== m && !other.spawnId) kill(s, other);
-    for (const p of s.projs) if (!p.fromHero) p.life = 0;
+    for (const other of s.mons) if (!other.dead && other !== m && !other.spawnId) kill(s, other, by);
+    for (const p of s.projs) if (!p.owner) p.life = 0;
     for (let i = 0; i < 6; i++) s.time.delayedCall(i * 160, () => s.fx(F.Explosion0, m.x + (Math.random() - 0.5) * 30, m.y + (Math.random() - 0.5) * 30, 300));
-    s.cameras.main.shake(900, 0.008);
+    s.shake(900, 0.008);
     for (let i = 0; i < 8; i++) s.dropCoin(m.x, m.y, 5);
     s.time.delayedCall(2200, () => G.hooks.onBossDefeated());
   }
@@ -260,7 +300,7 @@ function bossBreak(s: GameScene, m: Mon): void {
   const b = m.boss!;
   b.phase++;
   run().bossPhase = b.phase;
-  m.hp = m.maxHp = scaleHp(BOSS_PHASES[m.def.id][b.phase], s.tier);
+  m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[m.def.id][b.phase], s.tier);
   b.mode = 'break';
   b.t = 1700;
   if (m.def.id === 'priest') priestBreak(s, m);
@@ -269,13 +309,14 @@ function bossBreak(s: GameScene, m: Mon): void {
   b.whirlCd = 2500;
   b.slamCd = 3500;
   b.leapCd = 4500;
-  for (const p of s.projs) if (!p.fromHero) p.life = 0;
-  const h = s.hero!;
-  const a = Math.atan2(h.y - m.y, h.x - m.x);
-  h.kx = Math.cos(a) * 260;
-  h.ky = Math.sin(a) * 260;
-  s.cameras.main.shake(500, 0.008);
-  s.cameras.main.flash(200, 255, 240, 200);
+  for (const p of s.projs) if (!p.owner) p.life = 0;
+  for (const h of s.heroes) {
+    const a = Math.atan2(h.y - m.y, h.x - m.x);
+    h.kx = Math.cos(a) * 260;
+    h.ky = Math.sin(a) * 260;
+  }
+  s.shake(500, 0.008);
+  s.flash(200, 255, 240, 200);
   s.dropHeart(m.x + 12, m.y);
   s.dropHeart(m.x - 12, m.y);
   // his men arrive in the corners of the hall, the far side first
@@ -285,9 +326,8 @@ function bossBreak(s: GameScene, m: Mon): void {
   G.hooks.onBossPhase(b.phase);
 }
 
-function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: number, los: boolean): void {
+function updateBoss(s: GameScene, m: Mon, h: Hero, dt: number, dist: number, toHero: number, los: boolean): void {
   const b = m.boss!;
-  const h = s.hero!;
   const enraged = b.phase >= 2;
   const fast = enraged ? 0.75 : 1;
   const speed = (enraged ? 58 : 42) * (m.slowT > 0 ? 0.6 : 1);
@@ -304,16 +344,16 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
   const shock = (radius: number, dmg: number) => {
     const ring = s.add.circle(m.x, m.y, radius, 0xffb060, 0.3).setStrokeStyle(2, 0xffe0a0).setDepth(DEPTH.fx).setScale(0.25);
     s.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 300, onComplete: () => ring.destroy() });
-    s.cameras.main.shake(260, 0.008);
-    audio.sfx('explode');
-    if (Math.hypot(h.x - m.x, h.y - m.y) < radius + 4) s.hurtHero(dmg, m.x, m.y, { knock: 300 });
+    s.shake(260, 0.008);
+    s.sfx('explode');
+    s.hurtNear(m.x, m.y, radius + 4, dmg, m.x, m.y, { knock: 300 });
   };
   const throwAxes = (n: number, spread: number, base: number) => {
     for (let i = 0; i < n; i++) {
       const a = base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 2 * spread);
-      s.addProj(m.x + Math.cos(a) * 10, m.y - 6 + Math.sin(a) * 10, Math.cos(a) * 118, Math.sin(a) * 118, { frame: F.Axe, dmg: scaleDmg(4, s.tier), life: 2600, fromHero: false, spin: 12, r: 4 });
+      s.addProj(m.x + Math.cos(a) * 10, m.y - 6 + Math.sin(a) * 10, Math.cos(a) * 118, Math.sin(a) * 118, { frame: F.Axe, dmg: scaleDmg(4, s.tier), life: 2600, owner: null, spin: 12, r: 4 });
     }
-    audio.sfx('swing');
+    s.sfx('swing');
   };
   switch (b.mode) {
     case 'idle':
@@ -329,13 +369,13 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
       if (moves.includes('slam') && b.slamCd <= 0 && dist < SLAM.from) {
         b.mode = 'slamWind';
         b.t = SLAM.wind * fast;
-        audio.sfx('bossRoar');
+        s.sfx('bossRoar');
       } else if (moves.includes('leap') && b.leapCd <= 0 && dist > LEAP.min && dist < LEAP.max && los) {
         b.mode = 'leapWind';
         b.t = LEAP.wind * fast;
         b.tx = h.x;
         b.ty = h.y;
-        audio.sfx('bossRoar');
+        s.sfx('bossRoar');
       } else if (dist < 28) {
         b.mode = 'cleaveWind';
         b.t = 520 * fast;
@@ -345,7 +385,7 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
         b.t = 680 * fast;
         b.ang = toHero;
         b.chain = 0;
-        audio.sfx('bossRoar');
+        s.sfx('bossRoar');
       } else if (b.phase >= 1 && b.throwCd <= 0 && dist > 40 && los) {
         b.mode = 'throwWind';
         b.t = 460 * fast;
@@ -358,10 +398,10 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
     case 'cleaveWind':
       if (b.t > 250) b.ang = toHero;
       if (b.t <= 0) {
-        audio.sfx('swing');
+        s.sfx('swing');
         const spr = s.add.image(m.x + Math.cos(b.ang) * 18, m.y - 6 + Math.sin(b.ang) * 18, 'fx', F.Slash0).setRotation(b.ang).setScale(2.2).setTint(0xffb0a0).setDepth(DEPTH.fx);
         s.tweens.add({ targets: spr, alpha: 0, duration: 180, onComplete: () => spr.destroy() });
-        if (dist < 38 && angDiff(toHero, b.ang) < 1.2) s.hurtHero(m.def.dmg, m.x, m.y, { knock: 240 });
+        if (dist < 38 && angDiff(toHero, b.ang) < 1.2) s.hurtHero(h, m.def.dmg, m.x, m.y, { knock: 240 });
         b.mode = 'recover';
         b.t = 700 * fast;
       }
@@ -371,7 +411,7 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
       if (b.t <= 0) {
         b.mode = 'charge';
         b.t = 850;
-        audio.sfx('dash');
+        s.sfx('dash');
       }
       break;
     case 'charge': {
@@ -382,10 +422,11 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
       if (!free) {
         b.mode = 'stun';
         b.t = 1500;
-        s.cameras.main.shake(250, 0.007);
-        audio.sfx('explode');
+        s.shake(250, 0.007);
+        s.sfx('explode');
         s.fx(F.Spark, m.x + Math.cos(b.ang) * 10, m.y - 6 + Math.sin(b.ang) * 10, 300);
-      } else if (dist < 17 && s.hurtHero(m.def.dmg + 1, m.x, m.y, { knock: 280 })) {
+      } else if (touchHurt(s, m, 17, { knock: 280 }, m.def.dmg + 1)) {
+        // the charge runs down whoever is in its way, not only the hero it was aimed at
         b.mode = 'recover';
         b.t = 500;
       } else if (b.t <= 0) {
@@ -430,7 +471,7 @@ function updateBoss(s: GameScene, m: Mon, dt: number, dist: number, toHero: numb
         b.sy = m.y;
         b.mode = 'leap';
         b.t = LEAP.air;
-        audio.sfx('dash');
+        s.sfx('dash');
       }
       break;
     case 'leap': {
@@ -487,11 +528,12 @@ function wounded(s: GameScene, m: Mon): Mon | null {
 }
 
 export function updateMonsters(s: GameScene, dt: number): void {
-  const h = s.hero!;
   const w = s.world;
   const sec = dt / 1000;
   for (const m of s.mons) {
     if (m.dead) continue;
+    const h = targetOf(s, m);
+    flow = h.flow;
     const dx = h.x - m.x;
     const dy = h.y - m.y;
     const dist = Math.hypot(dx, dy);
@@ -506,7 +548,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.burnTick -= dt;
       if (m.burnTick <= 0) {
         m.burnTick = BURN_EVERY;
-        damageMon(s, m, BURN_DMG * s.stats.dmgMult, 0, 0);
+        damageMon(s, m, BURN_DMG * (m.burnBy?.stats.dmgMult ?? 1), 0, 0, 0, m.burnBy);
         if (m.spr.visible) s.fx(F.Firebolt1, m.x + (Math.random() - 0.5) * 6, m.y - 8, 260);
         if (m.dead) continue;
       }
@@ -516,7 +558,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.poisonTick -= dt;
       if (m.poisonTick <= 0) {
         m.poisonTick = VENOM_EVERY;
-        damageMon(s, m, s.stats.dmgMult, 0, 0);
+        damageMon(s, m, m.poisonBy?.stats.dmgMult ?? 1, 0, 0, 0, m.poisonBy);
         if (m.spr.visible) s.fx(F.Poison, m.x + (Math.random() - 0.5) * 6, m.y - 9, 300);
         if (m.dead) continue;
       }
@@ -553,14 +595,13 @@ export function updateMonsters(s: GameScene, dt: number): void {
     const dry = !inBog && !w.deep(tx(m.x), tx(m.y));
     const speed = m.def.speed * slow * (inBog && !fly && !m.def.swims ? BOG_DRAG : 1) * (dry && m.def.land ? m.def.land : 1);
     let mending = false;
-    const touch = dist < m.r + 5;
     let windup = false;
 
     if (stunned) {
       // does nothing: its state timer waits too, so a wind-up picks up where it stopped
     } else if (m.boss) {
-      if (m.def.id === 'priest') updatePriest(s, m, dt, dist, toHero, los);
-      else updateBoss(s, m, dt, dist, toHero, los);
+      if (m.def.id === 'priest') updatePriest(s, m, h, dt, dist, toHero, los);
+      else updateBoss(s, m, h, dt, dist, toHero, los);
     } else if (ai === 'generator') {
       if (m.alerted) {
         m.t -= dt;
@@ -594,7 +635,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
             m.state = 'chase';
             m.t = 360;
           }
-          if (touch && m.hitCd <= 0 && s.hurtHero(m.def.dmg, m.x, m.y)) m.hitCd = 800;
+          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 800;
           break;
         case 'lunger':
           if (m.state === 'chase') {
@@ -615,7 +656,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
           } else if (m.state === 'attack') {
             const step = LUNGE_SPEED * slow * sec;
             s.moveBody(m, m.dirX * step, m.dirY * step, BODY, false);
-            if (touch && m.hitCd <= 0 && s.hurtHero(m.def.dmg, m.x, m.y)) m.hitCd = 600;
+            if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 600;
             if (m.t <= 0) {
               if (m.chain + 1 < (m.def.lunges ?? 1)) {
                 // a dire wolf gathers itself and lunges again at once
@@ -647,10 +688,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
             if (m.t <= 0 && th) {
               // a spear thrust: long and narrow
               const a = Math.atan2(m.dirY, m.dirX);
-              audio.sfx('swing');
+              s.sfx('swing');
               const spr = s.add.image(m.x + m.dirX * th.reach * 0.55, m.y - 3 + m.dirY * th.reach * 0.55, 'fx', F.Thrust).setRotation(a).setScale(th.reach / 17, 1).setTint(0xffb0a0).setDepth(DEPTH.fx);
               s.tweens.add({ targets: spr, alpha: 0, duration: 150, onComplete: () => spr.destroy() });
-              if (dist < th.reach && angDiff(toHero, a) < th.half) s.hurtHero(m.def.dmg, m.x, m.y, { poison: m.def.poison });
+              if (dist < th.reach && angDiff(toHero, a) < th.half) s.hurtHero(h, m.def.dmg, m.x, m.y, { poison: m.def.poison });
               if (m.chain + 1 < (th.combo ?? 1)) {
                 // a stalker turns and thrusts again at once
                 m.chain++;
@@ -664,11 +705,11 @@ export function updateMonsters(s: GameScene, dt: number): void {
               }
             } else if (m.t <= 0) {
               const a = Math.atan2(m.dirY, m.dirX);
-              audio.sfx('swing');
+              s.sfx('swing');
               const heavy = !!m.def.heavy;
               const spr = s.add.image(m.x + m.dirX * (heavy ? 17 : 12), m.y - 3 + m.dirY * (heavy ? 17 : 12), 'fx', F.Slash0).setRotation(a).setScale(heavy ? 1.5 : 1).setTint(0xffb0a0).setDepth(DEPTH.fx);
               s.tweens.add({ targets: spr, alpha: 0, duration: 150, onComplete: () => spr.destroy() });
-              if (dist < (heavy ? BRUTE.reach : 27) && angDiff(toHero, a) < (heavy ? BRUTE.half : 1.1)) s.hurtHero(m.def.dmg, m.x, m.y, { slow: m.def.slows, poison: m.def.poison, ...(heavy ? { knock: BRUTE.knock } : {}) });
+              if (dist < (heavy ? BRUTE.reach : 27) && angDiff(toHero, a) < (heavy ? BRUTE.half : 1.1)) s.hurtHero(h, m.def.dmg, m.x, m.y, { slow: m.def.slows, poison: m.def.poison, ...(heavy ? { knock: BRUTE.knock } : {}) });
               m.state = 'recover';
               m.t = heavy ? BRUTE.recover : 600;
             }
@@ -690,7 +731,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
                 s.bolt(m.x, m.y - 8, ally.x, ally.y - 6, 0x9be06a);
                 s.fx(F.Sparkle, ally.x, ally.y - 8, 500);
                 if (ally.spr.visible) s.number(ally.x, ally.y - 12, heal, 0x7be06a);
-                audio.sfx('heart');
+                s.sfx('heart');
               }
               m.cd = HEAL.cd;
               m.state = 'chase';
@@ -700,9 +741,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
               const sp = bolt?.speed ?? ARROW_SPEED;
               for (let i = 0; i < n; i++) {
                 const a = toHero + (i - (n - 1) / 2) * VOLLEY_SPREAD;
-                s.addProj(m.x + Math.cos(a) * 8, m.y - 3 + Math.sin(a) * 8, Math.cos(a) * sp, Math.sin(a) * sp, { frame: bolt?.frame ?? F.EnemyArrow, dmg: m.def.dmg, life: ((bolt?.reach ?? ARROW_REACH) / sp) * 1000, fromHero: false, poison: bolt ? m.def.poison : 0, spin: bolt ? 5 : 0 });
+                s.addProj(m.x + Math.cos(a) * 8, m.y - 3 + Math.sin(a) * 8, Math.cos(a) * sp, Math.sin(a) * sp, { frame: bolt?.frame ?? F.EnemyArrow, dmg: m.def.dmg, life: ((bolt?.reach ?? ARROW_REACH) / sp) * 1000, owner: null, poison: bolt ? m.def.poison : 0, spin: bolt ? 5 : 0 });
               }
-              audio.sfx(bolt ? 'fire' : 'shoot');
+              s.sfx(bolt ? 'fire' : 'shoot');
               m.cd = bolt ? 2300 : 1900;
               m.state = 'chase';
             }
@@ -764,7 +805,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
             m.kx = m.ky = 0;
             if (m.t <= 0) {
               s.fx(w.bog(tx(m.x), tx(m.y)) ? F.Splash : F.Poof0, m.x, m.y + 2, 300);
-              if (Math.hypot(h.x - m.x, h.y - m.y) < TOAD.r + 3) s.hurtHero(m.def.dmg, m.x, m.y, { poison: m.def.poison, knock: 170 });
+              s.hurtNear(m.x, m.y, TOAD.r + 3, m.def.dmg, m.x, m.y, { poison: m.def.poison, knock: 170 });
               m.state = 'recover';
               m.t = TOAD.rest;
               m.cd = TOAD.cd;
@@ -774,7 +815,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
         case 'swimmer': {
           const wob = Math.sin(s.clock / 120 + m.seed) * Math.min(10, dist * 0.5);
           steer(s, m, h.x - Math.sin(toHero) * wob, h.y + Math.cos(toHero) * wob, speed, dt, false, true);
-          if (touch && m.hitCd <= 0 && s.hurtHero(m.def.dmg, m.x, m.y, { poison: m.def.poison, knock: 60 })) m.hitCd = 1000;
+          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { poison: m.def.poison, knock: 60 })) m.hitCd = 1000;
           break;
         }
         case 'wisp':
@@ -784,12 +825,12 @@ export function updateMonsters(s: GameScene, dt: number): void {
               // the flare bursts, and the wisp blinks away to somewhere else in sight of the hero
               const ring = s.add.circle(m.x, m.y - 3, WISP.r, 0xb8fff0, 0.3).setStrokeStyle(1, 0xffffff).setDepth(DEPTH.fx).setScale(0.3);
               s.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 240, onComplete: () => ring.destroy() });
-              audio.sfx('zap');
-              if (dist < WISP.r + 3) s.hurtHero(m.def.dmg, m.x, m.y, { knock: 170 });
+              s.sfx('zap');
+              s.hurtNear(m.x, m.y, WISP.r + 3, m.def.dmg, m.x, m.y, { knock: 170 });
               const n = m.def.sparks ?? 0;
               for (let i = 0; i < n; i++) {
                 const a = m.seed + (i / n) * Math.PI * 2;
-                s.addProj(m.x + Math.cos(a) * 6, m.y - 3 + Math.sin(a) * 6, Math.cos(a) * 92, Math.sin(a) * 92, { frame: F.Zap, dmg: Math.max(1, Math.round(m.def.dmg * 0.75)), life: 900, fromHero: false, spin: 8 });
+                s.addProj(m.x + Math.cos(a) * 6, m.y - 3 + Math.sin(a) * 6, Math.cos(a) * 92, Math.sin(a) * 92, { frame: F.Zap, dmg: Math.max(1, Math.round(m.def.dmg * 0.75)), life: 900, owner: null, spin: 8 });
               }
               for (let tries = 0; tries < 10; tries++) {
                 const a = Math.random() * Math.PI * 2;
@@ -825,7 +866,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
           } else {
             const off = Math.sin(s.clock / 280 + m.seed) * Math.min(26, dist * 0.6);
             steer(s, m, h.x - Math.sin(toHero) * off, h.y + Math.cos(toHero) * off, speed, dt, true, true);
-            if (dist < 9 && m.hitCd <= 0 && s.hurtHero(m.def.dmg, m.x, m.y, { knock: 80 })) {
+            if (m.hitCd <= 0 && touchHurt(s, m, 9, { knock: 80 })) {
               m.hitCd = 500;
               m.state = 'flee';
               m.t = 750;
@@ -836,8 +877,8 @@ export function updateMonsters(s: GameScene, dt: number): void {
           if (m.state === 'windup') {
             windup = true;
             if (m.t <= 0) {
-              s.addProj(m.x, m.y - 2, Math.cos(toHero) * WEB_SPEED, Math.sin(toHero) * WEB_SPEED, { frame: F.Web, dmg: 1, life: (WEB_REACH / WEB_SPEED) * 1000, fromHero: false, web: true, spin: 6 });
-              audio.sfx('shoot');
+              s.addProj(m.x, m.y - 2, Math.cos(toHero) * WEB_SPEED, Math.sin(toHero) * WEB_SPEED, { frame: F.Web, dmg: 1, life: (WEB_REACH / WEB_SPEED) * 1000, owner: null, web: true, spin: 6 });
+              s.sfx('shoot');
               m.cd = 2600;
               m.state = 'chase';
             }
@@ -848,7 +889,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
               m.t = 420;
             }
           }
-          if (touch && m.hitCd <= 0 && s.hurtHero(m.def.dmg, m.x, m.y)) m.hitCd = 900;
+          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 900;
           break;
       }
     }
@@ -906,13 +947,15 @@ export function updateMonsters(s: GameScene, dt: number): void {
 }
 
 /** Red warning shapes for attacks that are about to land, and the stars over a stunned monster. */
-export function drawTelegraphs(s: GameScene): void {
-  const g = s.tele;
+export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null = null): void {
   g.clear();
-  const h = s.hero;
-  if (!h) return;
+  const me = s.me;
+  if (!me) return;
+  const w = s.world;
   for (const m of s.mons) {
-    if (m.dead || !m.spr.visible) continue;
+    // on this screen a monster is warned of when it is drawn; for a guest's screen, when the guest's hero can see its tile
+    if (m.dead || !(seen ? seen[w.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE))] : m.spr.visible)) continue;
+    const h = m.target ?? me;
     if (m.boss && m.def.id === 'priest') {
       drawPriest(s, g, m);
       continue;

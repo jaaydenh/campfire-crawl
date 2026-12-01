@@ -233,17 +233,17 @@ export class World {
       }
     }
     this.timers = {};
-    this.updatePlates(-1, -1);
+    this.updatePlates([]);
   }
 
   /** Recomputes plate states; returns puzzles that just became permanently solved. */
-  updatePlates(heroTx: number, heroTy: number): string[] {
+  updatePlates(heroes: ReadonlyArray<{ x: number; y: number }>): string[] {
     const newlySolved: string[] = [];
     const byPuzzle = new Map<string, Obj[]>();
     for (const o of this.objs) {
       if (o.def.type !== 'plate') continue;
       const hasBlock = this.objs.some((b) => b.def.type === 'block' && b.x === o.x && b.y === o.y);
-      o.pressed = hasBlock || (o.x === heroTx && o.y === heroTy);
+      o.pressed = hasBlock || heroes.some((h) => h.x === o.x && h.y === o.y);
       const list = byPuzzle.get(o.def.puzzle!) ?? [];
       list.push(o);
       byPuzzle.set(o.def.puzzle!, list);
@@ -325,9 +325,9 @@ export class World {
     return false;
   }
 
-  /** Marks what the hero can see from a tile. Returns true if anything new was explored. */
-  computeVisible(hx: number, hy: number, radius: number): boolean {
-    this.visible.fill(0);
+  /** Marks what a hero can see from a tile, in `out`: each hero has a grid of their own. Returns true if anything new was explored. */
+  computeVisible(hx: number, hy: number, radius: number, out: Uint8Array = this.visible): boolean {
+    out.fill(0);
     let found = false;
     const r = Math.ceil(radius);
     for (let y = hy - r; y <= hy + r; y++)
@@ -336,7 +336,7 @@ export class World {
         if ((x - hx) * (x - hx) + (y - hy) * (y - hy) > radius * radius) continue;
         if (!this.los(hx, hy, x, y)) continue;
         const i = this.idx(x, y);
-        this.visible[i] = 1;
+        out[i] = 1;
         if (!this.explored[i]) {
           this.explored[i] = 1;
           found = true;
@@ -348,7 +348,7 @@ export class World {
       for (let y = b.arena.y0 - 1; y <= b.arena.y1 + 1; y++)
         for (let x = b.arena.x0 - 1; x <= b.arena.x1 + 1; x++) {
           const i = this.idx(x, y);
-          this.visible[i] = 1;
+          out[i] = 1;
           if (!this.explored[i]) {
             this.explored[i] = 1;
             found = true;
@@ -365,15 +365,15 @@ export class World {
       }
   }
 
-  /** Breadth-first walking distances from the hero, used by monsters to path around walls. */
-  computeFlow(hx: number, hy: number): void {
-    this.flow.fill(999);
+  /** Breadth-first walking distances from a hero, in `out`: monsters hunting that hero use it to path around walls. */
+  computeFlow(hx: number, hy: number, out: Int16Array = this.flow): void {
+    out.fill(999);
     if (!this.inside(hx, hy)) return;
     const q: number[] = [this.idx(hx, hy)];
-    this.flow[q[0]] = 0;
+    out[q[0]] = 0;
     for (let head = 0; head < q.length; head++) {
       const i = q[head];
-      const d = this.flow[i];
+      const d = out[i];
       if (d >= FLOW_MAX) continue;
       const x = i % this.w;
       const y = (i - x) / this.w;
@@ -382,8 +382,8 @@ export class World {
         const ny = y + (k === 2 ? 1 : k === 3 ? -1 : 0);
         if (!this.walkable(nx, ny)) continue;
         const j = this.idx(nx, ny);
-        if (this.flow[j] <= d + 1) continue;
-        this.flow[j] = d + 1;
+        if (out[j] <= d + 1) continue;
+        out[j] = d + 1;
         q.push(j);
       }
     }

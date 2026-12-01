@@ -1,40 +1,71 @@
 // Turn flow: what happens between the hub, the world and the screens in between.
 import { audio } from './audio/audio';
-import { G, run } from './core';
+import { G, profileOf, run } from './core';
 import { getMap } from './data/maps';
 import { BOSS_LINES } from './data/monsters';
 import { tierDef } from './data/tiers';
 import { scene } from './game/scene';
-import { advanceTurn, campRest, createRun, discoverItem, finishRun, heroFell } from './run';
-import { loadSlot, writeSlot } from './save';
+import { advanceTurn, attemptLost, buyUpgrade, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, pinsOf, rerollCount, rerollKit, trimKit } from './run';
+import { UPGRADE } from './data/upgrades';
+import * as sync from './net/sync';
+import { hostRoom, joinRoom, newCode, type Opening, type Transport } from './net/transport';
+import { loadSlot, newSave, writeSlot } from './save';
+import type { ControlMode, HeroProfile, RunMode, SaveFile } from './types';
+import type { MapDef } from './world/mapdef';
+import type { RunSummary } from './run';
 import { showHud } from './ui/hud';
 import * as ui from './ui/ui';
 
 export function saveNow(): void {
   if (!G.save) return;
+  if (G.role === 'guest') {
+    // A guest plays in the host's save: nothing of it is stored here. At the camp, what the guest chose for
+    // their own hero goes to the host, who keeps it.
+    if (!scene.loaded && S.guestHero >= 0) send({ t: 'profile', idx: S.guestHero, p: G.save.heroes[S.guestHero] });
+    return;
+  }
   if (G.save.run && scene?.loaded) scene.syncRun();
   if (!writeSlot(G.slot, G.save)) ui.toast('Could not save: this browser is not storing data (private window or storage full).', 'bad');
 }
 
 function nextTurn(): void {
   showHud(true);
-  ui.readyScreen(() => scene.beginTurn());
+  if (G.role !== 'host') return ui.readyScreen(() => scene.beginTurn());
+  // across two browsers both players say when they are ready
+  S.ready = [false, false];
+  screen({ t: 'screen', s: 'ready' });
+  ui.readyScreen(() => {
+    S.ready[0] = true;
+    return tryBegin();
+  });
 }
 
-export function startRun(party: number[], mapId: string, tier: number): void {
-  G.save!.run = createRun(G.save!, party, mapId, tier);
+/** Host: begins the attempt once both players are ready. Until then, returns what the host's button should say. */
+function tryBegin(): string | void {
+  if (!S.ready[0]) return;
+  if (S.link && !S.ready[1]) return `Waiting for ${partnerName()}...`;
+  S.screen = null;
+  scene.beginTurn();
+  sync.sendBegin();
+}
+
+export function startRun(party: number[], mapId: string, tier: number, mode: RunMode = 'turns'): void {
+  G.save!.run = createRun(G.save!, party, mapId, tier, mode);
   scene.loadRun();
   saveNow();
+  sendStart();
   nextTurn();
 }
 
 export function resumeRun(): void {
   scene.loadRun();
+  sendStart();
   nextTurn();
 }
 
 /** Leaves the world without ending the run. The save on disk is the last campfire, so this attempt is discarded. */
 export function quitToHub(): void {
+  endSession('The host has gone back to camp. The run is kept in their browser.');
   scene.unloadRun();
   showHud(false);
   const { settings, heroes } = G.save!;
@@ -68,7 +99,11 @@ function endRun(won: boolean): void {
   saveNow();
   audio.music(null);
   audio.sfx(won ? 'victory' : 'gameover');
-  ui.summaryScreen(summary, def, () => ui.hubScreen());
+  screen({ t: 'screen', s: 'summary', sum: summary, mapId: def.id, tier: summary.tier });
+  ui.summaryScreen(summary, def, () => {
+    endSession('');
+    ui.hubScreen();
+  });
 }
 
 export function wireHooks(): void {
@@ -77,27 +112,45 @@ export function wireHooks(): void {
 
   G.hooks.onCheckpoint = (index) => {
     const r = run();
+    const coop = isCoop(r);
+    // co-op: whoever is still down gets up at the fire, and the life that waited with them is lost
+    const down = fallenOf(r).map((f) => G.save!.heroes[r.heroes[f.hero].profile].name);
+    const lost = livesAtRisk(r);
     r.checkpoint = index;
     campRest(G.save!, r);
     scene.commitKills();
     for (const rh of r.heroes) rh.earned += 5;
     const arrived = r.active;
-    advanceTurn(r);
+    if (!coop) advanceTurn(r);
     saveNow();
+    screen({ t: 'screen', s: 'camp', index, arrived });
     ui.campScreen(index, arrived, () => {
       saveNow();
       nextTurn();
     });
+    if (coop && down.length) {
+      const cost = lost ? ` Nobody reached them: ${lost} ${lost === 1 ? 'life is' : 'lives are'} lost.` : '';
+      ui.toast(`${down.join(' and ')} ${down.length === 1 ? 'gets' : 'get'} up at the fire.${cost}`, lost ? 'bad' : 'info');
+    }
   };
 
   G.hooks.onHeroDeath = (x, y) => {
     const r = run();
     const fallen = r.active;
-    const lostRescue = !!r.fallen; // someone was waiting for this hero to reach them
+    const lostRescue = fallenOf(r).length > 0; // someone was waiting for this hero to reach them
     if (heroFell(G.save!, r, x, y)) return endRun(false);
     advanceTurn(r);
     saveNow();
     ui.deathScreen(fallen, lostRescue, nextTurn);
+  };
+
+  G.hooks.onAttemptLost = () => {
+    const r = run();
+    const lost = livesAtRisk(r);
+    if (attemptLost(G.save!, r)) return endRun(false);
+    saveNow();
+    screen({ t: 'screen', s: 'lost', lost });
+    ui.lostScreen(lost, nextTurn);
   };
 
   G.hooks.onBossPhase = (phase) => {
@@ -113,3 +166,409 @@ export function wireHooks(): void {
 
   G.hooks.onBossDefeated = () => endRun(true);
 }
+
+// ---------------------------------------------------------------- co-op across two browsers
+//
+// One browser hosts: it owns the save and runs the game. The other joins with the host's code and plays one of the
+// host's heroes. What the world looks like travels in `net/sync`; this part is the room, and keeping the two
+// browsers on the same screen between attempts.
+
+/** Both browsers must speak the same version of the messages below and in `net/sync`. Raise it when they change. */
+const NET_VERSION = 1;
+const GUEST_SEAT = 1;
+
+type ScreenMsg =
+  | { t: 'screen'; s: 'ready' }
+  | { t: 'screen'; s: 'camp'; index: number; arrived: number }
+  | { t: 'screen'; s: 'lost'; lost: number }
+  | { t: 'screen'; s: 'summary'; sum: RunSummary; mapId: string; tier: number };
+
+type FlowMsg =
+  | { t: 'hello'; v: number }
+  | { t: 'refuse'; why: string }
+  | { t: 'setup'; save: SaveFile; hero: number }
+  | { t: 'profile'; idx: number; p: HeroProfile }
+  | { t: 'start'; save: SaveFile; seat: number }
+  | ScreenMsg
+  | { t: 'ready' }
+  | { t: 'act'; act: ui.Act }
+  | { t: 'pause'; on: boolean; by: string }
+  | { t: 'controls'; m: ControlMode }
+  | { t: 'bye'; why: string };
+
+const S = {
+  room: null as Opening | null,
+  link: null as Transport | null,
+  code: '',
+  /** Host: who has said they are ready for the next attempt: the host, then the guest. */
+  ready: [false, false],
+  /** Host: the screen both browsers are on between attempts, to show a guest who joins in the middle of it. */
+  screen: null as ScreenMsg | null,
+  /** Host: redraws the waiting room, while it is up. */
+  lobby: null as (() => void) | null,
+  /** Host: the room this session opened, as a token. A room from an earlier try at hosting is not this one, and counts for nothing. */
+  hosting: null as object | null,
+  /** Which of the save's heroes the guest plays, or -1. At the camp the guest sets this hero up themselves. */
+  guestHero: -1,
+};
+
+const send = (m: FlowMsg | sync.SyncMsg): void => S.link?.send(m);
+
+/** Host: puts the guest on the same screen, and remembers it for a guest who arrives late. */
+function screen(m: ScreenMsg): void {
+  if (G.role !== 'host') return;
+  S.screen = m;
+  send(m);
+}
+
+const partnerName = (): string => (G.save?.run ? profileOf(run().heroes[G.role === 'guest' ? 0 : GUEST_SEAT] ?? run().heroes[0]).name : 'the other player');
+const myName = (): string => (G.save?.run ? profileOf(run().heroes[G.role === 'guest' ? G.seat : 0]).name : 'The other player');
+
+/** True when this hero of the run is played on another browser. */
+export const partnerHere = (idx: number): boolean => !!S.link && idx === (G.role === 'guest' ? 0 : GUEST_SEAT);
+
+/** A menu asks for something to be done to the run. A guest sends it to the host and hears back as the run changes. */
+export function act(m: ui.Act): boolean {
+  if (G.role !== 'guest') return ui.applyAct(m, scene.loaded && !scene.paused);
+  send({ t: 'act', act: m });
+  return true;
+}
+
+/**
+ * A guest changed their hero's control style in the middle of a run. The host is told at once, so the choice is in
+ * the host's save even if the guest leaves before playing another frame.
+ */
+export function controlsChanged(m: ControlMode): void {
+  if (G.role === 'guest' && S.link) send({ t: 'controls', m });
+}
+
+/** The other player paused or resumed. What they sent is checked first: a name that is not text would break the pause screen. */
+function takePause(f: { on: unknown; by: unknown }): void {
+  if (typeof f.on !== 'boolean') return;
+  if (!f.on) return ui.remoteResume();
+  ui.remotePause(typeof f.by === 'string' && f.by ? f.by.slice(0, 40) : 'the other player');
+}
+
+/** This player opened or closed the pause menu: the other browser pauses and resumes with it. */
+export function netPause(on: boolean): void {
+  if (S.link && scene.loaded) send({ t: 'pause', on, by: myName() });
+}
+
+// ---- host
+
+/** The hero of the save a guest is setting up at the camp, or -1 when this browser is not a guest there. */
+export const guestHero = (): number => (G.role === 'guest' ? S.guestHero : -1);
+
+/**
+ * Opens a room for a co-op run and shows its code. `go` starts or resumes the run when the host says so.
+ * `guestHero` is the hero of the save the guest will play: while the room waits, the guest sets that hero up.
+ */
+export function hostLobby(go: () => void, resume: boolean, guestHero: number): void {
+  endSession('');
+  G.role = 'host';
+  G.seat = 0;
+  S.guestHero = guestHero;
+  // Opening a room takes a moment. If this lobby is cancelled and another opened meanwhile, the first room must
+  // not arrive late and pass for the second: everything it does is checked against this token.
+  const mine = (S.hosting = {});
+  const live = () => S.hosting === mine;
+  S.code = newCode();
+  let open = false;
+  let note = '';
+  const draw = () =>
+    ui.lobbyScreen({
+      code: S.code, open, partner: !!S.link, note, resume,
+      start: () => {
+        S.lobby = null;
+        ui.closeScreen();
+        go();
+      },
+      cancel: () => {
+        endSession('The host closed the room.');
+        ui.hubScreen();
+      },
+    });
+  // a guest may arrive in the lobby, or later, in the middle of the run
+  const lobby = () => !!S.lobby;
+  S.lobby = draw;
+  draw();
+  hostRoom(S.code, {
+    ready: () => {
+      if (!live()) return;
+      open = true;
+      if (lobby()) draw();
+    },
+    peer: (t) => {
+      if (!live()) return t.close();
+      t.onMessage = (raw) => {
+        if (!live()) return;
+        const m = raw as FlowMsg;
+        if (S.link === t) return hostMessage(m);
+        if (m.t !== 'hello') return;
+        // once a run has ended there is nothing to join until the host opens a room for the next one
+        const over = !lobby() && !G.save?.run;
+        const why = m.v !== NET_VERSION ? 'The two browsers are running different versions of the game. Reload both pages and try again.' : S.link ? 'That game already has its second player.' : over ? 'That run has just ended. Ask the host to open a room for the next one.' : '';
+        if (why) {
+          t.send({ t: 'refuse', why });
+          return setTimeout(() => t.close(), 200);
+        }
+        S.link = t;
+        t.onClose = () => guestLeft(t);
+        t.send({ t: 'hello', v: NET_VERSION });
+        if (lobby()) {
+          draw();
+          t.send({ t: 'setup', save: G.save!, hero: S.guestHero });
+        } else welcomeLate();
+      };
+    },
+    error: (msg) => {
+      if (!live()) return;
+      note = msg;
+      if (lobby()) draw();
+      else ui.toast(msg, 'bad');
+    },
+  }).then((room) => {
+    if (live()) S.room = room;
+    else room.close();
+  });
+}
+
+/** Host: tells the guest which run to load, and starts reporting the world to them. */
+function sendStart(): void {
+  if (G.role !== 'host' || !S.link) return;
+  sync.startHost(GUEST_SEAT, send);
+  send({ t: 'start', save: G.save!, seat: GUEST_SEAT });
+}
+
+/** Host: a guest has joined a run that is already going. They get the run, then the screen or the attempt as it stands. */
+function welcomeLate(): void {
+  sendStart();
+  const h = scene.heroes.find((x) => x.idx === GUEST_SEAT);
+  if (h) {
+    h.keys = false;
+    h.remote = true;
+    // a browser that has just joined numbers its frames from the start again
+    h.cmds = [];
+    h.seq = 0;
+  }
+  ui.toast(`${partnerName()} has joined.`, 'good');
+  S.ready[1] = false;
+  ui.runChanged();
+  if (S.screen) send(S.screen);
+  else sync.sendBegin();
+  if (scene.loaded && !S.screen && scene.paused) send({ t: 'pause', on: true, by: myName() });
+}
+
+function guestLeft(t: Transport): void {
+  if (S.link !== t) return;
+  S.link = null;
+  const name = partnerName();
+  sync.stopHost();
+  if (S.lobby) return S.lobby(); // still in the waiting room
+  if (!G.save?.run || !scene.loaded) return;
+  ui.toast(`${name} has left. Their hero is on the arrow keys now, and they can join again with the code ${S.code}.`, 'bad');
+  ui.runChanged();
+  // nobody is left to wait for
+  S.ready[1] = true;
+  if (S.screen?.s === 'ready' && S.ready[0] && !tryBegin()) ui.closeScreen();
+}
+
+function hostMessage(m: FlowMsg | sync.SyncMsg): void {
+  if (!m || typeof m !== 'object') return; // not a message at all
+  if (sync.receive(m)) return;
+  const f = m as FlowMsg;
+  if (f.t === 'ready') {
+    S.ready[1] = true;
+    if (S.screen?.s !== 'ready') return;
+    if (!S.ready[0]) ui.toast(`${partnerName()} is ready.`, 'info');
+    else if (!tryBegin()) ui.closeScreen();
+  } else if (f.t === 'profile') takeProfile(f.idx, f.p);
+  else if (f.t === 'act') {
+    // A guest's menus can change the run in two places only: out in the world, where it is their own hero's gear,
+    // and at the camp both players are looking at. Not from a pause, a ready screen or a lost-attempt screen.
+    const inWorld = scene.loaded && !scene.paused;
+    if (!G.save?.run || !f.act || (!inWorld && S.screen?.s !== 'camp')) return;
+    if (ui.applyAct(f.act, inWorld, GUEST_SEAT)) ui.runChanged();
+  } else if (f.t === 'pause') takePause(f);
+  else if (f.t === 'controls') {
+    const rh = G.save?.run?.heroes[GUEST_SEAT];
+    if (rh && (f.m === 'mouse' || f.m === 'facing')) profileOf(rh).controls = f.m;
+  }
+}
+
+/**
+ * Host: the guest has changed their own hero at the camp: a starter kit, a pin, an upgrade, their controls.
+ * Nothing the guest's browser says about renown or upgrades is taken on trust. The host buys, with its own rules
+ * and from its own copy of the hero, each upgrade level and each re-roll the guest says it bought; a level that
+ * cannot be bought (too dear, locked, unknown) is not granted. Pins and the kit pass through the host's own checks.
+ * If the guest's screen then disagrees with the host's hero, it is sent the camp again.
+ */
+function takeProfile(idx: number, p: HeroProfile): void {
+  const s = G.save;
+  const old = s?.heroes[idx];
+  if (!s || !old || idx !== S.guestHero || scene.loaded || !p || typeof p !== 'object') return;
+  const next: HeroProfile = JSON.parse(JSON.stringify(old));
+  s.heroes[idx] = next;
+  const wants = (p.upgrades && typeof p.upgrades === 'object' ? p.upgrades : {}) as Record<string, number>;
+  // an upgrade may wait on another, so keep buying until a whole pass buys nothing
+  for (let bought = true; bought; ) {
+    bought = false;
+    for (const id of Object.keys(wants)) {
+      if (!UPGRADE[id] || !Number.isInteger(wants[id]) || (next.upgrades[id] ?? 0) >= wants[id]) continue;
+      if (buyUpgrade(next, id)) bought = true;
+    }
+  }
+  const rerolls = p.rerolls?.at === s.runsPlayed && Number.isInteger(p.rerolls.n) ? p.rerolls.n : 0;
+  while (rerollCount(s, next) < rerolls && rerollKit(s, idx)) {
+    /* each one is paid for from the host's copy */
+  }
+  if (p.controls === 'mouse' || p.controls === 'facing') next.controls = p.controls;
+  if (Array.isArray(p.pins)) next.pins = p.pins.filter((id) => typeof id === 'string');
+  next.pins = pinsOf(s, idx);
+  if (Array.isArray(p.kit) && !s.run) next.kit = [0, 1, 2, 3].map((i) => (typeof p.kit[i] === 'string' ? p.kit[i] : null));
+  trimKit(s, idx);
+  saveNow();
+  const levels = (x: HeroProfile) => Object.entries(x.upgrades ?? {}).filter(([, n]) => n).sort(([a], [b]) => a.localeCompare(b));
+  const same = (x: HeroProfile) => JSON.stringify([x.renown, levels(x), x.kit, x.pins ?? [], x.rerolls?.at === s.runsPlayed ? x.rerolls.n : 0]);
+  if (same(next) !== same(p)) send({ t: 'setup', save: s, hero: idx }); // put the guest back in step
+}
+
+/** Ends co-op across two browsers on this side, telling the other why. Safe to call when there is none. */
+function endSession(why: string): void {
+  if (G.role === 'guest') return;
+  if (S.link) send({ t: 'bye', why });
+  const link = S.link;
+  S.link = null;
+  setTimeout(() => link?.close(), 300); // give the goodbye time to leave
+  S.room?.close();
+  S.room = null;
+  S.screen = null;
+  S.lobby = null;
+  S.hosting = null;
+  S.guestHero = -1;
+  if (scene) sync.stopHost();
+  G.role = 'solo';
+}
+
+// ---- guest
+
+/** The title screen's "Join a co-op game": asks for the host's code and waits to be let in. */
+export function joinLobby(): void {
+  // One try at joining. Cancelling ends it for good: whatever it had opened is shut, and nothing it does later counts.
+  let attempt: { opening: Opening | null; link: Transport | null; over: boolean } | null = null;
+  const back = () => {
+    const a = attempt;
+    attempt = null;
+    if (a) {
+      a.over = true;
+      a.opening?.close();
+      a.link?.close();
+      if (S.link === a.link) S.link = null;
+    }
+    ui.titleScreen();
+  };
+  const draw = (state: 'ask' | 'trying' | 'in', code: string, note: string) => ui.joinScreen({ state, code, note, join, cancel: state === 'in' ? () => leaveGame() : back });
+  const join = (code: string) => {
+    const a = (attempt = { opening: null as Opening | null, link: null as Transport | null, over: false });
+    draw('trying', code, '');
+    joinRoom(code, {
+      open: (t) => {
+        if (a.over) return t.close(); // cancelled while the link was opening
+        a.link = S.link = t;
+        S.code = code;
+        t.onMessage = (raw) => !a.over && guestMessage(raw as FlowMsg, () => draw('in', code, ''), (why) => draw('ask', code, why));
+        t.onClose = () => !a.over && hostGone('The connection to the host was lost.');
+        t.send({ t: 'hello', v: NET_VERSION });
+      },
+      error: (msg) => !a.over && draw('ask', code, msg),
+    }).then((o) => {
+      if (a.over) o.close(); // cancelled before the search had even been set up
+      else a.opening = o;
+    });
+  };
+  draw('ask', '', '');
+}
+
+function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (why: string) => void): void {
+  if (!m || typeof m !== 'object') return; // not a message at all
+  if (m.t === 'begin') ui.closeScreen();
+  if (sync.receive(m)) return;
+  const f = m as FlowMsg;
+  if (f.t === 'hello') joined();
+  else if (f.t === 'setup') {
+    // the host is still in the waiting room: this player sets up their own hero at the host's camp meanwhile
+    G.role = 'guest';
+    G.seat = GUEST_SEAT;
+    G.slot = -1;
+    G.save = { ...f.save, settings: G.save?.settings ?? newSave().settings };
+    S.guestHero = f.hero;
+    ui.hubScreen();
+  } else if (f.t === 'refuse') {
+    const link = S.link;
+    S.link = null;
+    link?.close();
+    refused(f.why);
+  } else if (f.t === 'start') {
+    if (!f.save?.run) return; // nothing to load: a run that has ended is not started again
+    G.role = 'guest';
+    G.seat = f.seat;
+    G.slot = -1;
+    G.save = { ...f.save, settings: G.save?.settings ?? newSave().settings };
+    sync.startGuest(send, ui.runChanged);
+    scene.loadRun();
+    showHud(true);
+    ui.closeScreen();
+  } else if (f.t === 'screen') {
+    if (!G.save?.run && f.s !== 'summary') return;
+    scene.paused = true;
+    if (f.s === 'ready')
+      ui.readyScreen(() => {
+        send({ t: 'ready' });
+        return 'Waiting for the host...';
+      });
+    else if (f.s === 'camp') ui.campScreen(f.index, f.arrived, null);
+    else if (f.s === 'lost') ui.lostScreen(f.lost, null);
+    else showSummary(f.sum, getMap(f.mapId, f.tier));
+  } else if (f.t === 'pause') takePause(f);
+  else if (f.t === 'bye') hostGone(typeof f.why === 'string' ? f.why : '');
+}
+
+/** Guest: the run is over. The summary is the last thing the host sends. */
+function showSummary(sum: RunSummary, def: MapDef): void {
+  leaveWorld();
+  audio.music(null);
+  audio.sfx(sum.won ? 'victory' : 'gameover');
+  ui.summaryScreen(sum, def, () => ui.titleScreen());
+}
+
+/** Guest: drops the link and everything of the host's that was loaded here. */
+function leaveWorld(): void {
+  const link = S.link;
+  S.link = null;
+  link?.close();
+  sync.stopGuest();
+  if (scene.loaded) scene.unloadRun();
+  showHud(false);
+  G.save = null;
+  G.role = 'solo';
+  S.guestHero = -1;
+}
+
+function hostGone(why: string): void {
+  if (!S.link) return;
+  leaveWorld();
+  if (why) ui.notice(why, () => ui.titleScreen());
+  else ui.titleScreen();
+}
+
+/** Guest: leaves the game on purpose. */
+export function leaveGame(): void {
+  leaveWorld();
+  ui.titleScreen();
+}
+
+// Browsers all but stop a tab that is not showing. A hidden host would freeze the world for the guest; a hidden guest
+// would leave their hero standing frozen, timers and all, while the monsters carried on. Either way: pause for both.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && G.role !== 'solo' && S.link && scene?.loaded && !scene.paused) ui.pauseScreen();
+});

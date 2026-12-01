@@ -6,7 +6,8 @@ export interface Hooks {
   toast(msg: string, kind?: 'good' | 'bad' | 'info'): void;
   dialog(name: string, lines: string[]): void;
   onCheckpoint(index: number): void;
-  onHeroDeath(x: number, y: number): void; // where the hero fell, in world pixels
+  onHeroDeath(x: number, y: number): void; // turns: where the hero fell, in world pixels
+  onAttemptLost(): void; // co-op: every hero is down
   onBossDefeated(): void;
   onBossPhase(phase: number): void;
   frame(): void; // HUD refresh, once per rendered frame
@@ -15,13 +16,19 @@ export interface Hooks {
 const noop = () => {};
 
 export const G = {
+  /** 'solo': one browser. 'host': this browser runs the game for a guest as well. 'guest': this browser shows the host's game. */
+  role: 'solo' as 'solo' | 'host' | 'guest',
+  /** With a host or guest role: which of the run's heroes this browser plays. */
+  seat: 0,
   slot: 0,
   save: null as SaveFile | null,
   art: {} as Record<SheetKey, HTMLCanvasElement>,
   artUrl: {} as Record<SheetKey, string>,
-  hooks: { toast: noop, dialog: noop, onCheckpoint: noop, onHeroDeath: noop, onBossDefeated: noop, onBossPhase: noop, frame: noop } as Hooks,
+  hooks: { toast: noop, dialog: noop, onCheckpoint: noop, onHeroDeath: noop, onAttemptLost: noop, onBossDefeated: noop, onBossPhase: noop, frame: noop } as Hooks,
 };
 
 export const run = (): RunState => G.save!.run!;
-export const activeHero = (): RunHero => run().heroes[run().active];
+/** The hero this screen plays: in one browser the hero whose turn it is, and across two, each browser's own. */
+export const seatOf = (): number => (G.role === 'solo' ? run().active : G.seat);
+export const activeHero = (): RunHero => run().heroes[seatOf()];
 export const profileOf = (rh: RunHero) => G.save!.heroes[rh.profile];
