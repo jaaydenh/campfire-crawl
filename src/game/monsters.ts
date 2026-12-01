@@ -117,9 +117,9 @@ function clearLine(s: GameScene, x0: number, y0: number, x1: number, y1: number,
  * A monster's body hurts whoever it touches: the hero it is after, and any other standing hero it has run into
  * on the way. With one hero in the world that is the same thing. Returns true if it landed on anyone.
  */
-function touchHurt(s: GameScene, m: Mon, reach: number, opts: { poison?: number; knock?: number } = {}): boolean {
+function touchHurt(s: GameScene, m: Mon, reach: number, opts: { poison?: number; knock?: number } = {}, dmg = m.def.dmg): boolean {
   let any = false;
-  for (const h of s.heroes) if (!h.dead && Math.hypot(h.x - m.x, h.y - m.y) < reach && s.hurtHero(h, m.def.dmg, m.x, m.y, opts)) any = true;
+  for (const h of s.heroes) if (!h.dead && Math.hypot(h.x - m.x, h.y - m.y) < reach && s.hurtHero(h, dmg, m.x, m.y, opts)) any = true;
   return any;
 }
 
@@ -425,7 +425,8 @@ function updateBoss(s: GameScene, m: Mon, h: Hero, dt: number, dist: number, toH
         s.shake(250, 0.007);
         s.sfx('explode');
         s.fx(F.Spark, m.x + Math.cos(b.ang) * 10, m.y - 6 + Math.sin(b.ang) * 10, 300);
-      } else if (dist < 17 && s.hurtHero(h, m.def.dmg + 1, m.x, m.y, { knock: 280 })) {
+      } else if (touchHurt(s, m, 17, { knock: 280 }, m.def.dmg + 1)) {
+        // the charge runs down whoever is in its way, not only the hero it was aimed at
         b.mode = 'recover';
         b.t = 500;
       } else if (b.t <= 0) {

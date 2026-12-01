@@ -240,6 +240,13 @@ export function controlsChanged(m: ControlMode): void {
   if (G.role === 'guest' && S.link) send({ t: 'controls', m });
 }
 
+/** The other player paused or resumed. What they sent is checked first: a name that is not text would break the pause screen. */
+function takePause(f: { on: unknown; by: unknown }): void {
+  if (typeof f.on !== 'boolean') return;
+  if (!f.on) return ui.remoteResume();
+  ui.remotePause(typeof f.by === 'string' && f.by ? f.by.slice(0, 40) : 'the other player');
+}
+
 /** This player opened or closed the pause menu: the other browser pauses and resumes with it. */
 export function netPause(on: boolean): void {
   if (S.link && scene.loaded) send({ t: 'pause', on, by: myName() });
@@ -372,10 +379,8 @@ function hostMessage(m: FlowMsg | sync.SyncMsg): void {
     const inWorld = scene.loaded && !scene.paused;
     if (!G.save?.run || !f.act || (!inWorld && S.screen?.s !== 'camp')) return;
     if (ui.applyAct(f.act, inWorld, GUEST_SEAT)) ui.runChanged();
-  } else if (f.t === 'pause') {
-    if (f.on) ui.remotePause(f.by);
-    else ui.remoteResume();
-  } else if (f.t === 'controls') {
+  } else if (f.t === 'pause') takePause(f);
+  else if (f.t === 'controls') {
     const rh = G.save?.run?.heroes[GUEST_SEAT];
     if (rh && (f.m === 'mouse' || f.m === 'facing')) profileOf(rh).controls = f.m;
   }
@@ -513,10 +518,8 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
     else if (f.s === 'camp') ui.campScreen(f.index, f.arrived, null);
     else if (f.s === 'lost') ui.lostScreen(f.lost, null);
     else showSummary(f.sum, getMap(f.mapId, f.tier));
-  } else if (f.t === 'pause') {
-    if (f.on) ui.remotePause(f.by);
-    else ui.remoteResume();
-  } else if (f.t === 'bye') hostGone(f.why);
+  } else if (f.t === 'pause') takePause(f);
+  else if (f.t === 'bye') hostGone(typeof f.why === 'string' ? f.why : '');
 }
 
 /** Guest: the run is over. The summary is the last thing the host sends. */
@@ -553,7 +556,8 @@ export function leaveGame(): void {
   ui.titleScreen();
 }
 
-// Browsers all but stop a tab that is not showing, which would freeze the guest's world: pause for both instead.
+// Browsers all but stop a tab that is not showing. A hidden host would freeze the world for the guest; a hidden guest
+// would leave their hero standing frozen, timers and all, while the monsters carried on. Either way: pause for both.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && G.role === 'host' && S.link && scene?.loaded && !scene.paused) ui.pauseScreen();
+  if (document.hidden && G.role !== 'solo' && S.link && scene?.loaded && !scene.paused) ui.pauseScreen();
 });
