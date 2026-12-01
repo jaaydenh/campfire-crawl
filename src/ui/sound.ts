@@ -11,7 +11,7 @@ export const isLocalHost = (host: string): boolean => /^(localhost|127\.0\.0\.1|
  * Testing is quiet. On a local host every load starts with music and sound off, whatever the save
  * says, so the game can be reloaded all day without a tune starting each time. To hear it there,
  * add `?sound` to the address (kept across reloads), or press a music button (until the next load).
- * The save's own sound settings are left alone, so they are what a player gets everywhere else.
+ * The hush never changes the save's own sound settings, so they are what a player gets everywhere else.
  */
 let hushed = typeof location !== 'undefined' && isLocalHost(location.hostname) && !new URLSearchParams(location.search).has('sound');
 export const soundHushed = (): boolean => hushed;
@@ -46,9 +46,15 @@ function persistSettings(): void {
 
 export function toggleMusic(): void {
   if (!G.save) return;
-  G.save.settings.musicOn = !musicOn(); // hushed counts as off, so the first press while testing turns music on
-  hushed = false; // asking for music by hand brings all sound back, at the save's volumes
   audio.unlock();
+  if (hushed) {
+    // The first press while testing only lifts the hush: all sound comes back as the save has it,
+    // and the save is neither changed nor written. A save with music off stays that way.
+    hushed = false;
+    applyVolumes();
+    return;
+  }
+  G.save.settings.musicOn = !musicOn();
   applyVolumes();
   persistSettings();
 }
