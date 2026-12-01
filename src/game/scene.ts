@@ -26,14 +26,14 @@ const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
-const FIGHT_EARSHOT = 9 * TILE; // a monster that has noticed the party, this near a hero, puts the music in its fighting mood
-const FIGHT_LINGER = 2500; // ms the fighting mood outlasts the last such monster, so it does not flicker
-const CAMP_EARSHOT = 4 * TILE; // this near a burning campfire, with no fight on, the music is a music box
 const REMOTE_SLACK = 250; // co-op: ms of a guest hero's time the host will play ahead of its own clock
 const REMOTE_QUEUE = 90; // co-op: the most frames of a guest's controls the host keeps waiting
 const CAMP_REACH = 22; // how close (px) a hero must come to a campfire to reach it
 const CAMP_GATHER = 44; // co-op: how close the rest of the party must be for the camp to open
 const REVIVE_SAFE = 2000; // co-op: ms of safety for a hero who has just been helped up
+const FIGHT_EARSHOT = 9 * TILE; // a monster that has noticed the party, this near a hero, puts the music in its fighting mood
+const FIGHT_LINGER = 2500; // ms the fighting mood outlasts the last such monster, so it does not flicker
+const CAMP_EARSHOT = 4 * TILE; // this near a burning campfire, with no fight on, the music is a music box
 /** Places to stand around a point, nearest first: for setting heroes down beside a campfire or beside each other. */
 const SPOTS = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [14, 14], [-14, 14], [14, -14], [-14, -14], [28, 0], [-28, 0], [0, 28], [0, -28]];
 const tx = (px: number) => Math.floor(px / TILE);
@@ -187,8 +187,6 @@ export class GameScene extends Phaser.Scene {
   tier: TierDef = TIERS[0];
   fogVersion = 0;
   indoors = false;
-  /** The mood of the music on this screen and on the other browser's, and how long each one's fight has left to linger. */
-  private moods = { mine: { mood: 'calm' as Mood, fight: 0 }, theirs: { mood: 'calm' as Mood, fight: 0 } };
   tele!: Phaser.GameObjects.Graphics;
   /** Host: the same warning shapes as a guest should see them, drawn here only to be sent. */
   teleNet!: Phaser.GameObjects.Graphics;
@@ -214,6 +212,8 @@ export class GameScene extends Phaser.Scene {
   /** Things this screen draws for itself. A host does not send them to a guest, who draws its own. */
   localOnly = new WeakSet<object>();
   private fogData: ImageData | null = null;
+  /** The mood of the music on this screen and on the other browser's, and how long each one's fight has left to linger. */
+  private moods = { mine: { mood: 'calm' as Mood, fight: 0 }, theirs: { mood: 'calm' as Mood, fight: 0 } };
   private objSpr = new Map<Obj, Img>();
   private itemSpr = new Map<Obj, Img>();
   private groundSpr = new Map<GroundItem, Img>();
