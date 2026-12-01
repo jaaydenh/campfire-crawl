@@ -123,8 +123,8 @@ they are my proposals and the first things to change if they feel wrong.
 ### Co-op
 
 A run is started as turns or as co-op at the camp, and stays that way. Co-op puts
-every hero of the party in the world at once. It is built for two players, each on
-their own browser; everything above about turns still holds unless it is changed
+every hero of the party in the world at once. It takes a party of exactly two
+heroes and is built for two players, each on their own browser; everything above about turns still holds unless it is changed
 here. The numbers are first guesses and have not been tuned by play.
 
 **Falling and getting up**
@@ -764,8 +764,8 @@ higher tier's own secrets, and four tier-only items.
   not been tuned by play. Neither has the last-life rule or the campfire rule.
 - Co-op: whether the joined player's attacks, which wait for the host, feel late
   over a real connection, and whether to show them at once.
-- Co-op for three and four players. The room takes one guest; a third and fourth
-  hero in a co-op run stay on the host's keyboard.
+- Co-op for three and four players. A co-op run takes exactly two heroes: the room
+  takes one guest, and there are controls for two.
 - Co-op: whether a relay is needed for networks that cannot connect directly.
 - Old saves: Quartermaster levels already bought change meaning, from a kit
   discount to a re-roll discount. Nothing is refunded as built; decide whether

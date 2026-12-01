@@ -360,11 +360,12 @@ export function hubScreen(): void {
       <div class="row"><button class="btn" data-act="resume" data-default>Resume</button><button class="btn ghost danger" data-act="abandon">Abandon</button></div></div>`;
   } else {
     const lives = party.length * LIVES_PER_HERO + party.reduce((n, i) => n + (s.heroes[i].upgrades.wind ?? 0), 0);
-    if (party.length < 2 || (selMode === 'coop' && !COOP_DEBUG)) selMode = 'turns';
+    // co-op is for exactly two heroes: there are controls, and a seat on another browser, for two
+    if (party.length !== 2 || (selMode === 'coop' && !COOP_DEBUG)) selMode = 'turns';
     const coop = selMode !== 'turns';
-    const few = party.length < 2 ? 'disabled' : '';
+    const few = party.length !== 2 ? 'disabled' : '';
     const modeBtn = (m: HubMode, name: string, note: string, title: string) => `<button class="pick ${selMode === m ? 'on' : ''}" data-act="mode" data-m="${m}" ${m === 'turns' ? '' : few} title="${title}"><span>${name}</span><span class="cost">${note}</span></button>`;
-    const modeBtns = `<div class="tiers">${modeBtn('turns', 'Turns', 'one screen', 'One hero in the world at a time, passing the controls')}${modeBtn('online', 'Co-op', 'two browsers', 'Every hero in the world at once, the second player on their own browser. Needs two heroes')}${COOP_DEBUG ? modeBtn('coop', 'Co-op', 'one keyboard · debug', `Every hero in the world at once on this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()} for the second`) : ''}</div>`;
+    const modeBtns = `<div class="tiers">${modeBtn('turns', 'Turns', 'one screen', 'One hero in the world at a time, passing the controls')}${modeBtn('online', 'Co-op', 'two browsers', 'Every hero in the world at once, the second player on their own browser. Needs exactly two heroes in the party')}${COOP_DEBUG ? modeBtn('coop', 'Co-op', 'one keyboard · debug', `Every hero in the world at once on this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()} for the second`) : ''}</div>`;
     const def = getMap(HUB_MAP, selTier);
     const t = tierDef(selTier);
     const tierBtns = TIERS.map((x) => {
@@ -481,6 +482,7 @@ export function hubScreen(): void {
         hubScreen();
       },
       start: () => {
+        if (selMode !== 'turns' && party.length !== 2) return toast('Co-op needs exactly two heroes in the party.', 'bad');
         const go = () => app.startRun([...party], HUB_MAP, selTier, selMode === 'turns' ? 'turns' : 'coop');
         if (selMode === 'online') return app.hostLobby(go, false, party[1]);
         closeScreen();
