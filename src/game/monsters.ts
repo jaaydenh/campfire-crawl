@@ -113,6 +113,16 @@ function clearLine(s: GameScene, x0: number, y0: number, x1: number, y1: number,
   return true;
 }
 
+/**
+ * A monster's body hurts whoever it touches: the hero it is after, and any other standing hero it has run into
+ * on the way. With one hero in the world that is the same thing. Returns true if it landed on anyone.
+ */
+function touchHurt(s: GameScene, m: Mon, reach: number, opts: { poison?: number; knock?: number } = {}): boolean {
+  let any = false;
+  for (const h of s.heroes) if (!h.dead && Math.hypot(h.x - m.x, h.y - m.y) < reach && s.hurtHero(h, m.def.dmg, m.x, m.y, opts)) any = true;
+  return any;
+}
+
 /** The flow field of the hero the monster being updated is after. */
 let flow: Int16Array | null = null;
 
@@ -584,7 +594,6 @@ export function updateMonsters(s: GameScene, dt: number): void {
     const dry = !inBog && !w.deep(tx(m.x), tx(m.y));
     const speed = m.def.speed * slow * (inBog && !fly && !m.def.swims ? BOG_DRAG : 1) * (dry && m.def.land ? m.def.land : 1);
     let mending = false;
-    const touch = dist < m.r + 5;
     let windup = false;
 
     if (stunned) {
@@ -625,7 +634,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
             m.state = 'chase';
             m.t = 360;
           }
-          if (touch && m.hitCd <= 0 && s.hurtHero(h, m.def.dmg, m.x, m.y)) m.hitCd = 800;
+          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 800;
           break;
         case 'lunger':
           if (m.state === 'chase') {
@@ -646,7 +655,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
           } else if (m.state === 'attack') {
             const step = LUNGE_SPEED * slow * sec;
             s.moveBody(m, m.dirX * step, m.dirY * step, BODY, false);
-            if (touch && m.hitCd <= 0 && s.hurtHero(h, m.def.dmg, m.x, m.y)) m.hitCd = 600;
+            if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 600;
             if (m.t <= 0) {
               if (m.chain + 1 < (m.def.lunges ?? 1)) {
                 // a dire wolf gathers itself and lunges again at once
@@ -805,7 +814,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
         case 'swimmer': {
           const wob = Math.sin(s.clock / 120 + m.seed) * Math.min(10, dist * 0.5);
           steer(s, m, h.x - Math.sin(toHero) * wob, h.y + Math.cos(toHero) * wob, speed, dt, false, true);
-          if (touch && m.hitCd <= 0 && s.hurtHero(h, m.def.dmg, m.x, m.y, { poison: m.def.poison, knock: 60 })) m.hitCd = 1000;
+          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { poison: m.def.poison, knock: 60 })) m.hitCd = 1000;
           break;
         }
         case 'wisp':
@@ -856,7 +865,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
           } else {
             const off = Math.sin(s.clock / 280 + m.seed) * Math.min(26, dist * 0.6);
             steer(s, m, h.x - Math.sin(toHero) * off, h.y + Math.cos(toHero) * off, speed, dt, true, true);
-            if (dist < 9 && m.hitCd <= 0 && s.hurtHero(h, m.def.dmg, m.x, m.y, { knock: 80 })) {
+            if (m.hitCd <= 0 && touchHurt(s, m, 9, { knock: 80 })) {
               m.hitCd = 500;
               m.state = 'flee';
               m.t = 750;
@@ -879,7 +888,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
               m.t = 420;
             }
           }
-          if (touch && m.hitCd <= 0 && s.hurtHero(h, m.def.dmg, m.x, m.y)) m.hitCd = 900;
+          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 900;
           break;
       }
     }

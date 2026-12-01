@@ -173,7 +173,8 @@ here. The numbers are first guesses and have not been tuned by play.
   players and says who paused.
 - A monster goes for the hero who woke it and turns on whoever hits it. When its
   target is down or far away it turns to the nearest hero still standing. Bursts
-  and landings hurt every hero they reach.
+  and landings hurt every hero they reach, and a monster's body hurts any hero it
+  runs into. Swings, thrusts and shots are aimed at its target.
 - Monsters have 1.5 times the health for two heroes, and bosses 1.6 times. What a
   monster heals a friend for grows by the same share. Damage does not change.
 - Loot is finder keeps: a pickup flies to the nearest hero close enough to draw it
