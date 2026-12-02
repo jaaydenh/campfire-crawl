@@ -70,6 +70,7 @@ function idleLook(s: GameScene, m: Mon, spr: Mon['spr'], frame: number, dt: numb
     if (m.zT <= 0 && (spr.visible || !!s.netEye?.visible[tile])) {
       m.zT = 900 + Math.random() * 500;
       const z = s.add.image(m.x + 5, m.y - 9, 'fx', F.Zzz).setDepth(DEPTH.fx).setAlpha(0);
+      s.fxHome.set(z, { x: m.x, y: m.y }); // it drifts up into the tile above, but it is the sleeper's
       s.tweens.add({ targets: z, x: m.x + 9 + Math.random() * 4, y: m.y - 22, alpha: { from: 0.9, to: 0 }, duration: 1500, ease: 'Sine.easeOut', onComplete: () => z.destroy() });
     }
     return 0;
@@ -231,6 +232,7 @@ export function summon(s: GameScene, type: string, x: number, y: number, parent:
     if (!s.world.walkable(cx, cy)) continue;
     const m = makeMon(s, type, center(cx), center(cy), null, parent);
     m.alerted = true;
+    m.doze = false; // it arrives awake and after the party: it is never one of the sleepers
     m.state = 'chase';
     s.mons.push(m);
     s.fx(F.Poof0, m.x, m.y, 300);
