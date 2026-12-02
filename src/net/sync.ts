@@ -463,7 +463,7 @@ function playEvent(e: WorldEvent): void {
     if (e.seat === G.seat) shots.delete(key);
   } else if (!mine) return;
   else if (e.k === 'sfx') {
-    if (e.not !== G.seat) audio.sfx(e.name); // this screen made that sound itself, when its hero swung
+    if (e.not !== G.seat) audio.sfx(e.name, typeof e.v === 'number' ? { vol: e.v } : undefined); // this screen made that sound itself, when its hero swung
   }
   else if (e.k === 'toast') G.hooks.toast(e.msg, e.kind);
   else if (e.k === 'shake') scene.cameras.main.shake(e.ms, e.n);

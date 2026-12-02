@@ -939,8 +939,21 @@ export function remotePause(by: string): void {
   pauseScreen(by);
 }
 
+/** How deep or light each speaker's voice is, as a multiple of the usual pitch. */
+const VOICES: Record<string, number> = { 'Old Hermit': 0.84, Captive: 1.08, 'Old Ferryman': 0.72, 'The Penitent': 0.95 };
+
+/** The pitch of somebody's voice. One not listed gets a voice of their own from their name, the same every time. */
+function voiceOf(name: string): number {
+  if (VOICES[name]) return VOICES[name];
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return 0.75 + (h % 45) / 100;
+}
+
 export function dialog(name: string, lines: string[]): void {
   let i = 0;
+  // somebody speaking greets the hero with a murmur in their own voice; a sign says nothing
+  if (name) audio.sfx('talk', { pitch: voiceOf(name) });
   const draw = () =>
     overlay('dialog', `<div class="screen clear"><div class="panel dialog" data-act="next" data-default>${name ? `<b class="speaker">${esc(name)}</b>` : ''}<p>${esc(lines[i])}</p><span class="muted small more">${i < lines.length - 1 ? 'Space: more' : 'Space: close'}</span></div></div>`, {
       next: () => {

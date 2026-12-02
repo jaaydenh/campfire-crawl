@@ -48,7 +48,13 @@ export type SfxName =
   | 'stepStone'
   | 'stepWood'
   | 'stepMud'
-  | 'stepWater';
+  | 'stepWater'
+  // traps at work: short and soft, because they come round again and again
+  | 'spikesUp' // floor spikes come up
+  | 'spikesDown' // and draw back
+  | 'dart' // an arrow trap looses a dart
+  | 'vent' // a gas vent starts to breathe out
+  | 'talk'; // somebody greets the hero with a murmur as a conversation opens: "hmm", "oh", "mm-hm"
 
 /**
  * How a map's music is played: its quiet parts alone while nothing is wrong, every part while a fight is on, or the
@@ -70,7 +76,11 @@ export type Room = 'open' | 'stone';
 export interface AudioApi {
   /** Create/resume the AudioContext. Safe to call repeatedly; must be called from a user gesture at least once. */
   unlock(): void;
-  sfx(name: SfxName): void;
+  /**
+   * Plays a sound effect. `vol` (0..1) plays it quieter, for one heard from a distance. `pitch` moves it up or down,
+   * as a multiple: a deeper or a lighter voice.
+   */
+  sfx(name: SfxName, how?: { vol?: number; pitch?: number }): void;
   /** Switch looping music (cross-fades briefly). null stops music. Calling with the current track is a no-op. */
   music(track: MusicTrack | null): void;
   /** Changes how the map's music is played. The camp's music and a boss's are always played whole. */

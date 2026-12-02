@@ -4,7 +4,7 @@ import { T } from '../src/art/manifest';
 import { getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
-import { MUSIC } from '../src/audio/audio';
+import { MUSIC, variation } from '../src/audio/audio';
 import { MASONRY, PIT_TILES, blocksWalk, wallKind, type MapDef } from '../src/world/mapdef';
 import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
@@ -1305,5 +1305,13 @@ for (const [name, track] of Object.entries(MUSIC)) {
 }
 for (const name of ['forest', 'cave', 'swamp', 'temple'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
 for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${name} is always played whole`);
+
+// a greeting is never the one before it, nor the one before that, and every one of them comes up
+{
+  const picks = Array.from({ length: 300 }, () => variation('talk'));
+  for (let i = 2; i < picks.length; i++) assert.ok(picks[i] !== picks[i - 1] && picks[i] !== picks[i - 2], 'a greeting does not come round again at once');
+  assert.ok(new Set(picks).size >= 6, 'there are several greetings, and all are used');
+  assert.equal(variation('coin'), 0, 'a sound with one form has only that');
+}
 
 console.log('All rule checks passed');

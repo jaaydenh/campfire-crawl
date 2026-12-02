@@ -732,6 +732,11 @@ upgrades, so map 2 is close to impossible on a first run.
   Each place has its own air under the music (wind and birdsong, cave drips, frogs and crickets, running water),
   a campfire crackles louder as a hero walks up to it, footfalls change with the ground, and caves and
   temples echo. Footfalls and the campfire are heard only on a hero's own screen.
+  Traps are heard at work: spikes coming up and drawing back, a dart loosed, a gas vent breathing
+  out. Each is a few hundredths of a second long and quiet, since it comes round again and again,
+  and is heard only within seven tiles, fading with distance. Somebody the hero talks to opens
+  with a murmur ("hmm", "oh", "mm-hm"): one of seven, never one of the last two, pitched to that
+  speaker's own voice. A sign says nothing.
 
 ## 11. Technology
 

@@ -41,6 +41,8 @@ const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
 const STRIDE = 22; // pixels a hero walks between footfalls
 const FIRE_EARSHOT = 7 * TILE; // how far off a burning campfire can be heard
+const TRAP_EARSHOT = 7 * TILE; // how far off a trap can be heard working
+const TRAP_CLOSE = 2 * TILE; // within this it is as loud as it gets, which is not very
 /** What a footfall sounds like on each kind of ground. Anything not listed is trodden earth. */
 const FOOTING: Partial<Record<T, SfxName>> = {
   [T.Grass]: 'stepGrass', [T.Grass2]: 'stepGrass', [T.Grass3]: 'stepGrass',
@@ -154,7 +156,7 @@ function aimReach(id: string): Reach | null {
 
 /** Something in the world that every screen has to hear or see. `seat` names the one hero whose screen alone gets it. */
 export type WorldEvent =
-  | { k: 'sfx'; name: SfxName; seat?: number; not?: number }
+  | { k: 'sfx'; name: SfxName; seat?: number; not?: number; v?: number } // `v`: how loud, for one heard from a distance
   | { k: 'toast'; msg: string; kind?: 'good' | 'bad' | 'info'; seat?: number }
   | { k: 'shake'; ms: number; n: number; seat?: number }
   | { k: 'flash'; ms: number; r: number; g: number; b: number; seat?: number }
@@ -209,6 +211,8 @@ export class GameScene extends Phaser.Scene {
   mons: Mon[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
+  /** Sounds made at places this frame: for each, how loud the nearest is on this screen and on the guest's. */
+  private heard = new Map<SfxName, [number, number]>();
   /** Where each hero last kicked up dust on this screen. */
   private trod = new WeakMap<Hero, { x: number; y: number }>();
   bombs: Bomb[] = [];
@@ -2341,6 +2345,7 @@ export class GameScene extends Phaser.Scene {
         if (up !== o.up) {
           o.up = up;
           spr?.setFrame(up ? O.SpikesUp : O.SpikesDown);
+          this.sfxAt(up ? 'spikesUp' : 'spikesDown', center(o.x), center(o.y));
         }
         if (up) for (const h of this.heroes) if (!h.dead && tx(h.x) === o.x && tx(h.y) === o.y) this.hurtHero(h, h.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
       } else if (d.type === 'vent' && o.exists) {
@@ -2352,6 +2357,7 @@ export class GameScene extends Phaser.Scene {
         if (up !== o.up) {
           o.up = up;
           spr?.setFrame(up ? O.VentOn : O.VentOff);
+          if (up) this.sfxAt('vent', center(o.x), center(o.y));
         }
         if (o.timer < before && this.heroNear(center(o.x), center(o.y), 14 * TILE)) this.addCloud(center(o.x), center(o.y), 19, period * 0.34);
       } else if (d.type === 'arrowtrap' && o.exists) {
@@ -2361,10 +2367,12 @@ export class GameScene extends Phaser.Scene {
           if (this.heroNear(center(o.x), center(o.y), 14 * TILE)) {
             const [dx, dy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][d.dir ?? 0];
             this.addProj(center(o.x) + dx * 12, center(o.y) + dy * 12, dx * 150, dy * 150, { frame: F.EnemyArrow, dmg: this.tier.trapDmg, life: 2000, owner: null, trap: true });
+            this.sfxAt('dart', center(o.x), center(o.y));
           }
         }
       }
     }
+    this.playHeard();
     for (const [g, spr] of this.groundSpr) spr.setY(g.y + Math.sin(this.clock / 350 + g.x) * 1.2);
     // floors that are giving way
     const fell = w.updateCrumble(dt);
@@ -2565,6 +2573,28 @@ export class GameScene extends Phaser.Scene {
   sfx(name: SfxName, only?: Hero, not?: Hero): void {
     if (this.mine(only) && not !== this.me) audio.sfx(name);
     this.net?.event({ k: 'sfx', name, seat: only?.idx, not: not?.idx });
+  }
+
+  /**
+   * A sound that comes from a place, such as a trap working. Each screen hears it by how far the hero it follows
+   * stands from that place: quieter with distance, and not at all from out of earshot. It is played at the end of
+   * the frame, so a row of spikes moving together is heard once, as the nearest of them.
+   */
+  sfxAt(name: SfxName, x: number, y: number): void {
+    const vol = (h: Hero | null): number => (h ? Math.max(0, Math.min(1, (TRAP_EARSHOT - Math.hypot(h.x - x, h.y - y)) / (TRAP_EARSHOT - TRAP_CLOSE))) : 0);
+    const was = this.heard.get(name) ?? [0, 0];
+    this.heard.set(name, [Math.max(was[0], vol(this.eye)), Math.max(was[1], vol(this.netEye))]);
+  }
+
+  /** Plays this frame's sounds from places on this screen, and sends the guest's to the guest. */
+  private playHeard(): void {
+    if (!this.heard.size) return;
+    const guest = this.heroes.find((h) => h.remote);
+    for (const [name, [mine, theirs]] of this.heard) {
+      if (mine > 0) audio.sfx(name, { vol: mine });
+      if (guest && theirs > 0) this.net?.event({ k: 'sfx', name, seat: guest.idx, v: Math.round(theirs * 100) / 100 });
+    }
+    this.heard.clear();
   }
 
   /** A line of text across the top of the screen. */
