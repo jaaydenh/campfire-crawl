@@ -41,12 +41,25 @@ export type SfxName =
   | 'zap' // a wisp's spark
   | 'crumble' // a floor starts to give way
   | 'valve' // water rushing after a sluice wheel turns
-  | 'pop'; // a log in the title screen's campfire pops and spits sparks
+  | 'pop' // a log in the title screen's campfire pops and spits sparks
+  // a footfall, by what is underfoot
+  | 'stepGrass'
+  | 'stepDirt'
+  | 'stepStone'
+  | 'stepWood'
+  | 'stepMud'
+  | 'stepWater';
 
 export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'boss';
 
-/** A continuous background sound, played under the music on the sound-effects volume. */
-export type Ambience = 'campfire';
+/**
+ * A continuous background sound, played under the music on the sound-effects volume: the title screen's fire, or the
+ * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark).
+ */
+export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple';
+
+/** How a place answers a sound: open air gives a short, faint tail, stone walls a long one. */
+export type Room = 'open' | 'stone';
 
 export interface AudioApi {
   /** Create/resume the AudioContext. Safe to call repeatedly; must be called from a user gesture at least once. */
@@ -56,6 +69,10 @@ export interface AudioApi {
   music(track: MusicTrack | null): void;
   /** Fades a background sound in, or out with null. Like music, it waits for unlock() if there is no context yet. */
   ambience(name: Ambience | null): void;
+  /** How near a burning campfire is, 0 (out of earshot) to 1 (beside it): it crackles louder the closer it is. */
+  fire(near: number): void;
+  /** Sets the echo of the place the listener stands in. */
+  room(name: Room): void;
   /** Volumes 0..1. */
   setVolumes(music: number, sfx: number): void;
   getVolumes(): { music: number; sfx: number };

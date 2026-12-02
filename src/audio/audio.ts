@@ -4,7 +4,7 @@
 // Everything is a safe no-op until unlock() succeeds, and wherever `window` or
 // `AudioContext` does not exist (this module is also imported by Node scripts).
 
-import type { Ambience, AudioApi, MusicTrack, SfxName } from './manifest';
+import type { Ambience, AudioApi, MusicTrack, Room, SfxName } from './manifest';
 
 // ---------------------------------------------------------------------------
 // Note data
@@ -603,6 +603,8 @@ interface Engine {
   sfx: GainNode;
   noise: AudioBuffer;
   waves: Partial<Record<Wave, PeriodicWave>>;
+  /** How much of each room's echo is heard. Only the room the listener stands in is turned up. */
+  rooms: Record<Room, GainNode>;
 }
 
 const TICK_MS = 30;
@@ -610,7 +612,17 @@ const LOOKAHEAD = 0.16;
 const FADE = 0.4;
 const SFX_MIN_GAP_MS = 40;
 
+/** Each room's echo: how long it rings, how dark it is, and how loud it is beside the sound itself. */
+const ROOMS: Record<Room, { secs: number; dark: number; wet: number }> = {
+  open: { secs: 0.9, dark: 0.5, wet: 0.3 },
+  stone: { secs: 2.6, dark: 0.25, wet: 0.9 },
+};
+/** How much of the music goes to the echo, beside the sound effects. */
+const MUSIC_SEND = 0.5;
+const ROOM_FADE = 0.5;
+
 let eng: Engine | null = null;
+let wantedRoom: Room = 'open';
 const vols = { music: 0.35, sfx: 0.6 };
 let lastResumeAt = 0;
 
@@ -636,6 +648,27 @@ function pulseWave(c: AudioContext, duty: number): PeriodicWave {
   return c.createPeriodicWave(real, imag);
 }
 
+/**
+ * The echo of a room, as the sound of one clap in it: noise that dies away, darker as it fades, a little different in
+ * each ear. A convolver plays every sound through it.
+ */
+function impulse(c: AudioContext, secs: number, dark: number): AudioBuffer {
+  const n = Math.floor(c.sampleRate * secs);
+  const gap = Math.floor(c.sampleRate * 0.012); // the first echo is a moment behind the sound
+  const buf = c.createBuffer(2, n, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch);
+    let low = 0;
+    for (let i = gap; i < n; i++) {
+      const k = (i - gap) / (n - gap);
+      // a one-pole low-pass that closes as the tail fades: the high end of an echo dies first
+      low += (Math.random() * 2 - 1 - low) * (dark + (1 - dark) * (1 - k) ** 2);
+      data[i] = low * Math.exp(-6.9 * k);
+    }
+  }
+  return buf;
+}
+
 function createEngine(): Engine | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as {
@@ -647,9 +680,11 @@ function createEngine(): Engine | null {
   try {
     const c = new Ctor();
 
-    // music -> lowpass --\
-    //                     +--> limiter -> headroom -> speakers
-    // sfx ---------------/
+    // music -> lowpass --+--------\
+    //                    |         +--> limiter -> headroom -> speakers
+    // sfx ---------------|-+------/
+    //                    v v     /
+    //                   echo ---/      one convolver for each room, only the listener's turned up
     const limiter = c.createDynamicsCompressor();
     limiter.threshold.value = -10;
     limiter.knee.value = 8;
@@ -674,6 +709,28 @@ function createEngine(): Engine | null {
     sfx.gain.value = vols.sfx;
     sfx.connect(limiter);
 
+    const echo = c.createGain();
+    sfx.connect(echo);
+    const musicSend = c.createGain();
+    musicSend.gain.value = MUSIC_SEND;
+    soften.connect(musicSend);
+    musicSend.connect(echo);
+    const room = (name: Room): GainNode => {
+      const wet = c.createGain();
+      wet.gain.value = name === wantedRoom ? ROOMS[name].wet : 0;
+      wet.connect(limiter);
+      try {
+        const conv = c.createConvolver();
+        conv.buffer = impulse(c, ROOMS[name].secs, ROOMS[name].dark);
+        echo.connect(conv);
+        conv.connect(wet);
+      } catch {
+        // No echo: everything still plays, dry.
+      }
+      return wet;
+    };
+    const rooms = { open: room('open'), stone: room('stone') };
+
     const noise = c.createBuffer(1, Math.floor(c.sampleRate * 2), c.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -687,7 +744,7 @@ function createEngine(): Engine | null {
       // Plain square oscillators are used instead.
     }
 
-    return { c, music, sfx, noise, waves };
+    return { c, music, sfx, noise, waves, rooms };
   } catch {
     return null;
   }
@@ -830,6 +887,8 @@ interface Fx {
   t: number;
   /** Small random pitch factor, used by the sounds that repeat constantly. */
   k: number;
+  /** How many of this sound came just before it, for the ones that climb as they pile up. */
+  n: number;
 }
 
 type ToneExtra = Partial<Pick<ToneOpts, 'f2' | 'a' | 'r' | 's' | 'vib'>>;
@@ -845,38 +904,62 @@ function N(x: Fx, ft: BiquadFilterType, f: number, at: number, d: number, v: num
   noise(x.e, x.e.sfx, x.t + at, { ft, f, d, v, ...o });
 }
 
+/**
+ * A struck bar, like a music box or a kalimba: a sine that rings on as it dies away, under a brighter overtone that
+ * is gone almost at once. It is the voice of everything gentle here: menus, pickups and the little tunes.
+ */
+function B(x: Fx, f: number, at: number, d: number, v: number): void {
+  tone(x.e, x.e.sfx, x.t + at, { w: 'sine', f, d, v, a: 0.003, r: Math.min(0.08, d * 0.4), s: 0.08 });
+  tone(x.e, x.e.sfx, x.t + at, { w: 'sine', f: f * 3, d: Math.min(d, 0.12), v: v * 0.2, a: 0.002, s: 0 });
+}
+
 const phraseCache = new Map<string, NoteEv[]>();
 
-/** A short phrase in the music notation, `unit` seconds per length unit. */
-function Q(x: Fx, w: Wave, src: string, at: number, unit: number, v: number, o: ToneExtra = {}): void {
+function phrase(src: string): NoteEv[] {
   let events = phraseCache.get(src);
   if (!events) {
     events = parseNotes(src).events;
     phraseCache.set(src, events);
   }
-  for (const ev of events) {
+  return events;
+}
+
+/** A short phrase in the music notation, `unit` seconds per length unit. */
+function Q(x: Fx, w: Wave, src: string, at: number, unit: number, v: number, o: ToneExtra = {}): void {
+  for (const ev of phrase(src)) {
     for (const m of ev.midis) {
       tone(x.e, x.e.sfx, x.t + at + ev.step * unit, { w, f: hz(m), d: ev.len * unit * 0.95, v, s: 0.5, ...o });
     }
   }
 }
 
+/** A phrase on the bars. Each note rings `ring` seconds past its place in the tune, over the notes that follow. */
+function QB(x: Fx, src: string, at: number, unit: number, v: number, ring = 0.25): void {
+  for (const ev of phrase(src)) {
+    for (const m of ev.midis) B(x, hz(m), at + ev.step * unit, ev.len * unit + ring, v);
+  }
+}
+
+/** Coins picked up in a run climb this scale from B5, a step each, and stay on the top note. */
+const COIN_STEPS = [0, 2, 4, 7, 9, 12, 14];
+/** How soon the next one must come to count as part of the run, ms. */
+const CHAIN_MS = 900;
+
 const SFX: Record<SfxName, (x: Fx) => void> = {
-  // --- interface ---
+  // --- interface: the bars, struck softly ---
   ui: (x) => {
-    T(x, 'p25', 1047, 0, 0.045, 0.15, { s: 0.3 });
+    B(x, 1175, 0, 0.09, 0.13);
   },
   deny: (x) => {
-    T(x, 'p50', 185, 0, 0.07, 0.2);
-    T(x, 'p50', 139, 0.085, 0.12, 0.2);
+    T(x, 'tri', 220, 0, 0.07, 0.3, { s: 0.3 });
+    T(x, 'tri', 165, 0.085, 0.13, 0.3, { s: 0.3 });
   },
   buy: (x) => {
-    N(x, 'highpass', 6000, 0, 0.03, 0.12);
-    Q(x, 'p25', 'E5:1 G#5:1 B5:1 E6:4', 0, 0.05, 0.16, { s: 0.3 });
+    N(x, 'highpass', 6000, 0, 0.03, 0.08);
+    QB(x, 'D6:1 A6:3', 0, 0.06, 0.15);
   },
   turn: (x) => {
-    Q(x, 'tri', 'G5:1 D6:1 G6:2', 0, 0.06, 0.34);
-    Q(x, 'p12', 'G5:1 D6:1 G6:2', 0, 0.06, 0.035);
+    QB(x, 'G5:1 D6:1 G6:2', 0, 0.07, 0.24, 0.4);
   },
 
   // --- combat: short, soft-edged, slightly different every time ---
@@ -893,23 +976,23 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     N(x, 'highpass', 3500, 0, 0.035, 0.16);
   },
   hit: (x) => {
-    N(x, 'bandpass', 2000 * x.k, 0, 0.05, 0.32, { q: 0.8 });
-    T(x, 'p25', 540 * x.k, 0, 0.06, 0.18, { f2: 250 * x.k, s: 0.3 });
+    N(x, 'bandpass', 2000 * x.k, 0, 0.05, 0.3, { q: 0.8 });
+    T(x, 'tri', 540 * x.k, 0, 0.07, 0.3, { f2: 230 * x.k, s: 0.3 });
   },
   hurt: (x) => {
-    T(x, 'p50', 250 * x.k, 0, 0.05, 0.22);
-    T(x, 'p50', 180 * x.k, 0.05, 0.085, 0.22, { f2: 95 * x.k });
+    T(x, 'tri', 250 * x.k, 0, 0.05, 0.38);
+    T(x, 'tri', 180 * x.k, 0.05, 0.085, 0.38, { f2: 95 * x.k });
     N(x, 'lowpass', 1200, 0, 0.05, 0.2);
   },
   block: (x) => {
-    T(x, 'p12', 1245, 0, 0.09, 0.15, { s: 0.1 });
-    T(x, 'p12', 1865, 0, 0.07, 0.09, { s: 0.1 });
+    T(x, 'sine', 1245, 0, 0.16, 0.2, { s: 0.1 });
+    T(x, 'sine', 1865, 0, 0.12, 0.12, { s: 0.1 });
     T(x, 'tri', 220, 0, 0.05, 0.3, { f2: 140 });
-    N(x, 'highpass', 4000, 0, 0.025, 0.2);
+    N(x, 'highpass', 4000, 0, 0.025, 0.16);
   },
   dash: (x) => {
     N(x, 'bandpass', 500, 0, 0.16, 0.3, { f2: 4000, q: 2, s: 0.4 });
-    T(x, 'p12', 330, 0, 0.12, 0.09, { f2: 990 });
+    T(x, 'sine', 330, 0, 0.12, 0.12, { f2: 990 });
   },
 
   // --- spells and bombs ---
@@ -919,9 +1002,9 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     N(x, 'bandpass', 700, 0, 0.32, 0.4, { f2: 3200, q: 0.9, s: 0.3 });
   },
   frost: (x) => {
-    Q(x, 'p12', 'C7:1 G6:1 E6:1 C6:1 G5:1 E5:2', 0, 0.04, 0.12, { s: 0.3 });
-    T(x, 'tri', 1320, 0, 0.3, 0.12, { f2: 440 });
-    N(x, 'highpass', 5000, 0, 0.35, 0.14, { f2: 9000, s: 0.3 });
+    QB(x, 'C7:1 G6:1 E6:1 C6:1 G5:1 E5:2', 0, 0.04, 0.14, 0.3);
+    T(x, 'tri', 1320, 0, 0.3, 0.1, { f2: 440 });
+    N(x, 'highpass', 5000, 0, 0.35, 0.12, { f2: 9000, s: 0.3 });
   },
   explode: (x) => {
     N(x, 'lowpass', 2400, 0, 0.6, 0.7, { f2: 90, s: 0.15 });
@@ -954,31 +1037,34 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     T(x, 'tri', 82, 0, 0.5, 0.3, { f2: 60, s: 0.7 });
   },
 
-  // --- deaths ---
+  // --- defeats ---
+  // a soft pop and a puff, with one bright note after it: a thing sent packing
   monsterDie: (x) => {
-    Q(x, 'p25', 'C5:1 G4:1 E4:1 C4:1 G3:1', 0, 0.045, 0.17);
-    T(x, 'p50', 300, 0.2, 0.15, 0.13, { f2: 60 });
-    N(x, 'lowpass', 1800, 0, 0.3, 0.3, { f2: 200, s: 0.2 });
+    T(x, 'sine', 300 * x.k, 0, 0.07, 0.4, { f2: 760 * x.k, s: 0.5 });
+    N(x, 'lowpass', 1500, 0.01, 0.2, 0.26, { f2: 300, a: 0.01, s: 0.2 });
+    B(x, 1568 * x.k, 0.07, 0.28, 0.1);
   },
   death: (x) => {
-    Q(x, 'p25', 'B4:2 A4:2 G4:2 E4:3', 0, 0.075, 0.19);
-    T(x, 'tri', 165, 0.68, 0.6, 0.45, { f2: 55 });
-    T(x, 'p50', 165, 0.68, 0.5, 0.11, { f2: 55, vib: [9, 6] });
+    QB(x, 'B4:2 A4:2 G4:2 E4:3', 0, 0.085, 0.3, 0.35);
+    T(x, 'tri', 165, 0.76, 0.6, 0.4, { f2: 82, s: 0.4 });
   },
 
   // --- pickups ---
   pickup: (x) => {
-    Q(x, 'p25', 'E5:1 A5:2', 0, 0.05, 0.16);
+    QB(x, 'E5:1 A5:2', 0, 0.055, 0.22);
   },
+  // coins that come in a run climb a scale, so a pile of them plays a little rising tune
   coin: (x) => {
-    Q(x, 'p25', 'B5:1 E6:4', 0, 0.06, 0.15, { s: 0.1 });
+    const f = hz(83 + COIN_STEPS[Math.min(x.n, COIN_STEPS.length - 1)]);
+    B(x, f, 0, 0.07, 0.16);
+    B(x, (f * 4) / 3, 0.06, 0.34, 0.2);
   },
   heart: (x) => {
-    Q(x, 'tri', 'C5:1 E5:1 G5:1 C6:3', 0, 0.065, 0.4);
-    Q(x, 'p50', 'C5:1 E5:1 G5:1 C6:3', 0, 0.065, 0.05);
+    QB(x, 'C5:1 E5:1 G5:1 C6:3', 0, 0.065, 0.26, 0.35);
+    Q(x, 'tri', 'C4:6', 0, 0.065, 0.2, { s: 0.3 });
   },
   key: (x) => {
-    Q(x, 'p12', 'A5:1 C#6:1 E6:1 A6:3', 0, 0.05, 0.14, { s: 0.3 });
+    QB(x, 'A5:1 C#6:1 E6:1 A6:3', 0, 0.05, 0.17, 0.3);
   },
 
   // --- dungeon furniture ---
@@ -990,9 +1076,9 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
   },
   lever: (x) => {
     N(x, 'bandpass', 1600, 0, 0.03, 0.3, { q: 2 });
-    T(x, 'p50', 233, 0, 0.04, 0.15);
+    T(x, 'tri', 233, 0, 0.04, 0.3);
     N(x, 'bandpass', 900, 0.09, 0.04, 0.35, { q: 2 });
-    T(x, 'p50', 156, 0.09, 0.07, 0.17);
+    T(x, 'tri', 156, 0.09, 0.07, 0.32);
   },
   plate: (x) => {
     N(x, 'bandpass', 750, 0, 0.035, 0.35, { q: 1.5 });
@@ -1007,7 +1093,7 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
   chest: (x) => {
     N(x, 'lowpass', 700, 0, 0.06, 0.35);
     T(x, 'tri', 150, 0, 0.07, 0.35, { f2: 90 });
-    Q(x, 'p25', 'G4:1 C5:1 E5:1 G5:4', 0.09, 0.07, 0.16);
+    QB(x, 'G4:1 C5:1 E5:1 G5:4', 0.09, 0.07, 0.24, 0.4);
   },
   torch: (x) => {
     N(x, 'bandpass', 500, 0, 0.3, 0.35, { f2: 3000, q: 0.8, a: 0.03, s: 0.4 });
@@ -1015,42 +1101,41 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     N(x, 'highpass', 5000, 0.12, 0.2, 0.07);
   },
 
-  // --- puzzle feedback and jingles ---
+  // --- puzzle feedback and the little tunes, on the bars over a plucked bass ---
   wrong: (x) => {
-    T(x, 'p50', 311, 0, 0.13, 0.18);
-    T(x, 'saw', 220, 0, 0.13, 0.09);
-    T(x, 'p50', 208, 0.15, 0.26, 0.18);
-    T(x, 'saw', 147, 0.15, 0.26, 0.09);
+    T(x, 'tri', 311, 0, 0.13, 0.3, { s: 0.4 });
+    T(x, 'tri', 208, 0.15, 0.26, 0.3, { s: 0.3 });
+    T(x, 'sine', 196, 0.15, 0.26, 0.12);
   },
   solved: (x) => {
-    Q(x, 'p25', 'G4:1 C5:1 E5:1 G5:1 E5:1 G5:1 C6:5', 0, 0.08, 0.16);
-    Q(x, 'p50', '-:6 E5:5', 0, 0.08, 0.07);
-    Q(x, 'tri', 'C3:6 C4:5', 0, 0.08, 0.4);
+    QB(x, 'G4:1 C5:1 E5:1 G5:1 E5:1 G5:1 C6:5', 0, 0.08, 0.24, 0.4);
+    QB(x, '-:6 E5:5', 0, 0.08, 0.12, 0.4);
+    Q(x, 'tri', 'C3:6 C4:5', 0, 0.08, 0.36);
   },
   secret: (x) => {
-    Q(x, 'p12', 'A4:1 C5:1 E5:1 G#5:1 B5:1 E6:5', 0, 0.07, 0.15);
-    Q(x, 'p12', 'A4:1 C5:1 E5:1 G#5:1 B5:1 E6:5', 0.105, 0.07, 0.05);
-    T(x, 'tri', noteHz('A3'), 0.35, 0.42, 0.3);
+    QB(x, 'A4:1 C5:1 E5:1 G#5:1 B5:1 E6:5', 0, 0.07, 0.22, 0.5);
+    QB(x, 'A4:1 C5:1 E5:1 G#5:1 B5:1 E6:5', 0.105, 0.07, 0.07, 0.5);
+    T(x, 'tri', noteHz('A3'), 0.35, 0.42, 0.28);
   },
   checkpoint: (x) => {
-    Q(x, 'p25', 'D4:1 F#4:1 A4:1 D5:2 B4:1 D5:1 F#5:4', 0, 0.1, 0.15);
-    Q(x, 'p50', '-:3 F#4:2 G4:2 A4:4', 0, 0.1, 0.06);
-    Q(x, 'tri', 'D3:5 G3:2 D3:4', 0, 0.1, 0.4);
+    QB(x, 'D4:1 F#4:1 A4:1 D5:2 B4:1 D5:1 F#5:4', 0, 0.1, 0.26, 0.5);
+    QB(x, '-:3 F#4:2 G4:2 A4:4', 0, 0.1, 0.12, 0.4);
+    Q(x, 'tri', 'D3:5 G3:2 D3:4', 0, 0.1, 0.36);
   },
   life: (x) => {
-    Q(x, 'p25', 'C5:1 E5:1 G5:1 E5:1 G5:1 C6:1 E6:1 G6:3', 0, 0.065, 0.14);
-    Q(x, 'tri', 'C4:3 G4:2 C5:5', 0, 0.065, 0.3);
+    QB(x, 'C5:1 E5:1 G5:1 E5:1 G5:1 C6:1 E6:1 G6:3', 0, 0.065, 0.2, 0.35);
+    Q(x, 'tri', 'C4:3 G4:2 C5:5', 0, 0.065, 0.28);
   },
   victory: (x) => {
-    Q(x, 'p25', 'G4:1 C5:1 E5:1 G5:2 E5:1 G5:1 A5:1 B5:1 C6:5', 0, 0.105, 0.16);
-    Q(x, 'p50', 'E4:1 G4:1 C5:1 E5:2 C5:1 E5:1 F5:1 G5:1 E5:5', 0, 0.105, 0.07);
-    Q(x, 'tri', 'C3:3 C3:2 G3:2 F3:1 G3:1 C3:5', 0, 0.105, 0.42);
-    N(x, 'highpass', 6000, 0.945, 0.3, 0.08, { s: 0.2 });
+    QB(x, 'G4:1 C5:1 E5:1 G5:2 E5:1 G5:1 A5:1 B5:1 C6:5', 0, 0.105, 0.26, 0.5);
+    QB(x, 'E4:1 G4:1 C5:1 E5:2 C5:1 E5:1 F5:1 G5:1 E5:5', 0, 0.105, 0.13, 0.5);
+    Q(x, 'tri', 'C3:3 C3:2 G3:2 F3:1 G3:1 C3:5', 0, 0.105, 0.4);
+    N(x, 'highpass', 6000, 0.945, 0.3, 0.06, { s: 0.2 });
   },
   gameover: (x) => {
-    Q(x, 'p50', 'A4:2 G4:2 F4:2 E4:6', 0, 0.115, 0.16);
-    Q(x, 'p25', 'C5:2 B4:2 A4:2 G#4:6', 0, 0.115, 0.06);
-    Q(x, 'tri', 'A2:4 F2:2 E2:6', 0, 0.115, 0.42, { s: 0.8 });
+    QB(x, 'A4:2 G4:2 F4:2 E4:6', 0, 0.125, 0.26, 0.6);
+    QB(x, 'C5:2 B4:2 A4:2 G#4:6', 0, 0.125, 0.1, 0.6);
+    Q(x, 'tri', 'A2:4 F2:2 E2:6', 0, 0.125, 0.36, { s: 0.8 });
   },
 
   // --- boss ---
@@ -1062,10 +1147,10 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
   },
   phase: (x) => {
     N(x, 'lowpass', 4000, 0, 0.35, 0.5, { f2: 200, s: 0.15 });
-    Q(x, 'p25', 'E6:1 B5:1 G5:1 E5:1 B4:1', 0, 0.05, 0.15);
+    QB(x, 'E6:1 B5:1 G5:1 E5:1 B4:1', 0, 0.05, 0.2, 0.3);
     T(x, 'saw', noteHz('E3'), 0.3, 0.5, 0.15, { s: 0.5 });
     T(x, 'saw', noteHz('B3'), 0.3, 0.5, 0.11, { s: 0.5 });
-    T(x, 'p25', noteHz('E5'), 0.3, 0.5, 0.11, { s: 0.4 });
+    T(x, 'tri', noteHz('E5'), 0.3, 0.5, 0.2, { s: 0.4 });
   },
 
   // --- title screen ---
@@ -1077,47 +1162,109 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     N(x, 'bandpass', 3600 * x.k, 0.055, 0.006, 0.2, { q: 3, a: 0.0005 });
     N(x, 'bandpass', 5000 * x.k, 0.1, 0.005, 0.13, { q: 3, a: 0.0005 });
   },
+
+  // --- footfalls: barely there, and no two the same ---
+  stepGrass: (x) => {
+    N(x, 'bandpass', 3000 * x.k * x.k, 0, 0.07, 0.07, { q: 0.7, a: 0.012, s: 0.3 });
+  },
+  stepDirt: (x) => {
+    N(x, 'lowpass', 800 * x.k, 0, 0.05, 0.13, { f2: 300 });
+    T(x, 'tri', 105 * x.k, 0, 0.04, 0.08, { f2: 70, s: 0.2 });
+  },
+  stepStone: (x) => {
+    N(x, 'bandpass', 1700 * x.k * x.k, 0, 0.022, 0.12, { q: 2 });
+    T(x, 'tri', 170 * x.k, 0, 0.035, 0.09, { f2: 110, s: 0.2 });
+  },
+  stepWood: (x) => {
+    T(x, 'tri', 200 * x.k * x.k, 0, 0.05, 0.16, { f2: 130, s: 0.15 });
+    N(x, 'bandpass', 900, 0, 0.02, 0.08, { q: 1.5 });
+  },
+  stepMud: (x) => {
+    N(x, 'lowpass', 600 * x.k, 0, 0.08, 0.26, { f2: 180, a: 0.008, s: 0.3 });
+    N(x, 'bandpass', 380, 0.02, 0.07, 0.12, { f2: 1100 * x.k, q: 3, a: 0.01, s: 0.3 });
+  },
+  stepWater: (x) => {
+    N(x, 'lowpass', 1900 * x.k, 0, 0.11, 0.13, { f2: 500, a: 0.008, s: 0.3 });
+    N(x, 'highpass', 4500, 0.01, 0.05, 0.03, { a: 0.006 });
+  },
 };
+
+/** The last sound that climbs with a run of itself: which, when, and how far up the run has got. */
+const chain: { name: SfxName | null; at: number; n: number } = { name: null, at: 0, n: 0 };
+const CHAINED = new Set<SfxName>(['coin']);
 
 const lastSfxAt: Partial<Record<SfxName, number>> = {};
 
 // ---------------------------------------------------------------------------
-// Ambience: the campfire
+// Ambience: the campfire, and the air of each place
 // ---------------------------------------------------------------------------
 //
-// Three beds of looping noise (a low roar that breathes, the flutter of the
-// flames, a trace of hiss) and, over them, crackles: clicks of band-passed
-// noise a few milliseconds long, scattered at random and mostly in little runs.
+// A bed is a few strands of looping noise with passing sounds scattered over
+// them at random. The campfire is a low roar that breathes, the flutter of the
+// flames and a trace of hiss, under crackles: clicks of band-passed noise a few
+// milliseconds long, mostly in little runs. The places are quieter: wind and
+// birdsong, drips in the dark, frogs and crickets, water running somewhere.
 
 interface Amb {
+  /** Fades the whole bed in and out. */
   gain: GainNode;
-  roar: GainNode;
   sources: AudioBufferSourceNode[];
-  nextCrackle: number;
-  nextBreath: number;
+  /** Scatters the bed's passing sounds as far ahead as the scheduler looks. Called every tick. */
+  tick(now: number): void;
 }
 
 const AMB_IN = 1.5;
 const AMB_OUT = 0.6;
 const ROAR = 0.4;
+/** How loud a place's bed is beside the title screen's fire. */
+const PLACE = 0.8;
+/** How loud a campfire in the world is when the listener stands beside it. */
+const FIRE_MAX = 0.9;
 
 /** What the game last asked for; survives until unlock() if there is no context yet. */
 let wantedAmb: Ambience | null = null;
 let amb: Amb | null = null;
+/** The campfire the listener is walking up to: how near the game last said it is, and its bed while it is in earshot. */
+let wantedFire = 0;
+let fire: Amb | null = null;
 
-function startCampfire(e: Engine): void {
+const between = (a: number, b: number): number => a + Math.random() * (b - a);
+
+/** Calls `play` at random moments, `gap()` seconds apart, as far ahead as the scheduler looks. */
+function scatter(first: number, gap: () => number, play: (t: number) => void): (now: number) => void {
+  let next = first;
+  return (now) => {
+    while (next < now + LOOKAHEAD) {
+      const t = Math.max(next, now + 0.005);
+      play(t);
+      next = t + gap();
+    }
+  };
+}
+
+/** Lets a level wander: every so often it drifts toward a new value between `lo` and `hi`. */
+function wander(p: AudioParam, lo: number, hi: number, every: () => number, glide: number): (now: number) => void {
+  let next = 0;
+  return (now) => {
+    if (now < next) return;
+    next = now + every();
+    p.setTargetAtTime(between(lo, hi), now, glide);
+  };
+}
+
+/**
+ * A silent bed that fades in to `level`, or stays silent at 0 for the caller to raise. `loop` adds a strand of the
+ * shared noise to it, each played at its own speed so the loops never line up.
+ */
+function openBed(e: Engine, dest: AudioNode, level: number) {
   const c = e.c;
   const now = c.currentTime;
   const gain = c.createGain();
   gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(1, now + AMB_IN);
-  gain.connect(e.sfx);
-  const roar = c.createGain();
-  roar.gain.value = ROAR;
-  roar.connect(gain);
-
-  // Each bed plays the shared noise at its own speed, so the loops never line up.
-  const bed = (rate: number, ft: BiquadFilterType, f: number, q: number, v: number, dest: AudioNode): AudioBufferSourceNode => {
+  if (level > 0) gain.gain.linearRampToValueAtTime(level, now + AMB_IN);
+  gain.connect(dest);
+  const sources: AudioBufferSourceNode[] = [];
+  const loop = (rate: number, ft: BiquadFilterType, f: number, q: number, v: number, to: AudioNode = gain): void => {
     const src = c.createBufferSource();
     src.buffer = e.noise;
     src.loop = true;
@@ -1130,23 +1277,142 @@ function startCampfire(e: Engine): void {
     g.gain.value = v;
     src.connect(filter);
     filter.connect(g);
-    g.connect(dest);
+    g.connect(to);
     src.start(now, Math.random() * 1.5);
-    return src;
+    sources.push(src);
   };
-  amb = {
-    gain,
-    roar,
-    sources: [bed(0.47, 'lowpass', 240, 0.5, 1, roar), bed(0.81, 'bandpass', 560, 0.7, 0.3, roar), bed(1, 'highpass', 5200, 0.4, 0.016, gain)],
-    nextCrackle: now + 0.3,
-    nextBreath: now,
+  /** A gain between some strands and the bed, for a level that moves on its own. */
+  const group = (v: number): GainNode => {
+    const g = c.createGain();
+    g.gain.value = v;
+    g.connect(gain);
+    return g;
+  };
+  return { now, gain, sources, loop, group };
+}
+
+function campfireBed(e: Engine, dest: AudioNode, level = 1): Amb {
+  const bed = openBed(e, dest, level);
+  const roar = bed.group(ROAR);
+  bed.loop(0.47, 'lowpass', 240, 0.5, 1, roar);
+  bed.loop(0.81, 'bandpass', 560, 0.7, 0.3, roar);
+  bed.loop(1, 'highpass', 5200, 0.4, 0.016);
+  const breathe = wander(roar.gain, ROAR * 0.65, ROAR * 1.35, () => between(0.12, 0.37), 0.18);
+  let nextCrackle = bed.now + 0.3;
+  return {
+    gain: bed.gain,
+    sources: bed.sources,
+    tick(now) {
+      while (nextCrackle < now + LOOKAHEAD) {
+        const t = Math.max(nextCrackle, now + 0.005);
+        // Mostly faint ticks, now and then a sharp snap.
+        const snap = Math.random() ** 3;
+        const d = 0.003 + Math.random() * 0.006 + snap * 0.022;
+        noise(e, bed.gain, t, { ft: 'bandpass', f: 900 * 2 ** (Math.random() * 2.6), q: 1.2 + Math.random() * 3, d, v: 0.05 + snap * 0.4, a: 0.0005, r: d * 0.6 });
+        // A crackle is usually followed at once by another; the runs are spaced out at random.
+        nextCrackle = t + (Math.random() < 0.4 ? 0.012 + Math.random() * 0.05 : -Math.log(1 - Math.random()) * 0.3);
+      }
+      breathe(now);
+    },
   };
 }
 
-function stopAmbience(e: Engine): void {
-  const a = amb;
-  if (!a) return;
-  amb = null;
+/** A few chirps from one bird: quick slides of a sine at that bird's own pitch, and sometimes a longer falling note to end on. */
+function birdsong(e: Engine, dest: AudioNode, t: number): void {
+  const pitch = between(2300, 4200);
+  const v = between(0.02, 0.05);
+  const rising = Math.random() < 0.6;
+  const n = 1 + Math.floor(Math.random() * 4);
+  const gap = between(0.09, 0.16);
+  for (let i = 0; i < n; i++) {
+    const f = pitch * between(0.94, 1.06);
+    tone(e, dest, t + i * gap, { w: 'sine', f: rising ? f : f * 1.3, f2: rising ? f * 1.3 : f, d: between(0.05, 0.09), v, a: 0.01, r: 0.02, s: 0.7 });
+  }
+  if (Math.random() < 0.35) tone(e, dest, t + n * gap, { w: 'sine', f: pitch * 1.2, f2: pitch * 0.85, d: 0.18, v, a: 0.015, r: 0.05, s: 0.6 });
+}
+
+/** A drop of water landing: a quick rising plink with a little body under it, and now and then a second drop after it. */
+function waterDrop(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(1300, 2300);
+  const v = between(0.03, 0.08);
+  tone(e, dest, t, { w: 'sine', f, f2: f * 1.5, d: 0.05, v, a: 0.002, s: 0.2 });
+  tone(e, dest, t + 0.012, { w: 'sine', f: f * 0.5, d: 0.03, v: v * 0.5, s: 0.1 });
+  if (Math.random() < 0.3) tone(e, dest, t + between(0.11, 0.2), { w: 'sine', f: f * 1.12, f2: f * 1.6, d: 0.04, v: v * 0.6, a: 0.002, s: 0.2 });
+}
+
+/** A frog: one to three croaks of two notes each, low then higher, with a rattle in the throat. */
+function frog(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(95, 150);
+  const v = between(0.025, 0.05);
+  const rattle = between(28, 40);
+  const n = 1 + Math.floor(Math.random() * 3);
+  const gap = between(0.3, 0.42);
+  for (let i = 0; i < n; i++) {
+    tone(e, dest, t + i * gap, { w: 'p25', f, d: 0.07, v, a: 0.01, r: 0.02, s: 0.8, vib: [rattle, f * 0.12] });
+    tone(e, dest, t + i * gap + 0.08, { w: 'p25', f: f * 1.5, d: 0.09, v, a: 0.01, r: 0.03, s: 0.8, vib: [rattle, f * 0.18] });
+  }
+}
+
+/** A cricket: a short trill of one very high note. */
+function cricket(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(4100, 4900);
+  const v = between(0.006, 0.014);
+  const n = 4 + Math.floor(Math.random() * 6);
+  for (let i = 0; i < n; i++) tone(e, dest, t + i * 0.03, { w: 'sine', f, d: 0.016, v, a: 0.003, r: 0.006, s: 1 });
+}
+
+/** A bubble coming up through the mud. */
+function bubble(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(220, 300);
+  tone(e, dest, t, { w: 'sine', f, f2: f * between(2, 2.6), d: 0.07, v: between(0.03, 0.05), a: 0.008, r: 0.02, s: 0.8 });
+}
+
+/** Wind in the leaves, rising and falling, and birds. */
+function forestBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const wind = bed.group(0.5);
+  bed.loop(0.37, 'lowpass', 420, 0.4, 0.3, wind);
+  bed.loop(0.93, 'highpass', 3600, 0.4, 0.014, wind);
+  const gust = wander(wind.gain, 0.3, 1, () => between(1.5, 4), 0.9);
+  const birds = scatter(bed.now + 1.5, () => between(2.5, 9), (t) => birdsong(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (gust(now), birds(now)) };
+}
+
+/** The low, moving air of a cave, and water dripping. */
+function caveBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const air = bed.group(0.6);
+  bed.loop(0.29, 'lowpass', 140, 0.5, 0.6, air);
+  const draught = wander(air.gain, 0.4, 1, () => between(2, 5), 1.2);
+  const drips = scatter(bed.now + 1, () => between(1.2, 5.5), (t) => waterDrop(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
+}
+
+/** Heavy, still air over the swamp: crickets, frogs, and bubbles in the mud. */
+function swampBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  bed.loop(0.41, 'lowpass', 300, 0.5, 0.2);
+  const crickets = scatter(bed.now + 0.5, () => between(0.7, 2.6), (t) => cricket(e, bed.gain, t));
+  const frogs = scatter(bed.now + 2, () => between(2.5, 8), (t) => frog(e, bed.gain, t));
+  const bubbles = scatter(bed.now + 3, () => between(3, 9), (t) => bubble(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (crickets(now), frogs(now), bubbles(now)) };
+}
+
+/** A drowned hall: the air of a cave, water running somewhere out of sight, and slow drips. */
+function templeBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const air = bed.group(0.5);
+  bed.loop(0.31, 'lowpass', 160, 0.5, 0.5, air);
+  bed.loop(0.77, 'bandpass', 1100, 0.6, 0.022);
+  const draught = wander(air.gain, 0.4, 1, () => between(2, 5), 1.2);
+  const drips = scatter(bed.now + 1.5, () => between(2, 7), (t) => waterDrop(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
+}
+
+const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed };
+
+/** Fades a bed out and lets go of it. */
+function stopBed(e: Engine, a: Amb): void {
   const now = e.c.currentTime;
   const g = a.gain.gain;
   const level = g.value;
@@ -1158,24 +1424,29 @@ function stopAmbience(e: Engine): void {
 }
 
 function switchAmbience(e: Engine, name: Ambience | null): void {
-  stopAmbience(e);
-  if (name) startCampfire(e);
+  if (amb) stopBed(e, amb);
+  amb = name ? BEDS[name](e, e.sfx) : null;
   syncTimer();
 }
 
-function scheduleAmbience(e: Engine, a: Amb, now: number): void {
-  while (a.nextCrackle < now + LOOKAHEAD) {
-    const t = Math.max(a.nextCrackle, now + 0.005);
-    // Mostly faint ticks, now and then a sharp snap.
-    const snap = Math.random() ** 3;
-    const d = 0.003 + Math.random() * 0.006 + snap * 0.022;
-    noise(e, a.gain, t, { ft: 'bandpass', f: 900 * 2 ** (Math.random() * 2.6), q: 1.2 + Math.random() * 3, d, v: 0.05 + snap * 0.4, a: 0.0005, r: d * 0.6 });
-    // A crackle is usually followed at once by another; the runs are spaced out at random.
-    a.nextCrackle = t + (Math.random() < 0.4 ? 0.012 + Math.random() * 0.05 : -Math.log(1 - Math.random()) * 0.3);
+/** Brings the world's campfire into earshot at this nearness, or takes it out again at 0. */
+function setFire(e: Engine, near: number): void {
+  if (near <= 0) {
+    if (fire) stopBed(e, fire);
+    fire = null;
+  } else {
+    fire ??= campfireBed(e, e.sfx, 0);
+    fire.gain.gain.setTargetAtTime(near * FIRE_MAX, e.c.currentTime, 0.2);
   }
-  if (now >= a.nextBreath) {
-    a.nextBreath = now + 0.12 + Math.random() * 0.25;
-    a.roar.gain.setTargetAtTime(ROAR * (0.65 + Math.random() * 0.7), now, 0.18);
+  syncTimer();
+}
+
+function setRoom(e: Engine, name: Room): void {
+  const now = e.c.currentTime;
+  for (const r of Object.keys(ROOMS) as Room[]) {
+    const g = e.rooms[r].gain;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(r === name ? ROOMS[r].wet : 0, now, ROOM_FADE / 3);
   }
 }
 
@@ -1305,11 +1576,12 @@ function tick(): void {
     }
     if (current) schedule(e, current, now);
     for (const p of fading) schedule(e, p, now);
-    if (amb) scheduleAmbience(e, amb, now);
+    amb?.tick(now);
+    fire?.tick(now);
   } catch {
     // Audio must never take the game down.
   }
-  if (!current && fading.length === 0 && !amb) stopTimer();
+  if (!current && fading.length === 0 && !amb && !fire) stopTimer();
 }
 
 function stopTimer(): void {
@@ -1321,7 +1593,7 @@ function stopTimer(): void {
 
 /** Runs the scheduler only while something is playing and the page is visible. */
 function syncTimer(): void {
-  const needed = eng !== null && (current !== null || fading.length > 0 || amb !== null) && !isHidden();
+  const needed = eng !== null && (current !== null || fading.length > 0 || amb !== null || fire !== null) && !isHidden();
   if (needed && timer === null) {
     timer = setInterval(tick, TICK_MS);
     tick();
@@ -1382,6 +1654,7 @@ export const audio: AudioApi = {
       }
       if (wanted) switchTo(eng, wanted);
       if (wantedAmb) switchAmbience(eng, wantedAmb);
+      if (wantedFire > 0) setFire(eng, wantedFire);
     }
     resumeContext(eng);
   },
@@ -1398,8 +1671,15 @@ export const audio: AudioApi = {
     const last = lastSfxAt[name];
     if (last !== undefined && stamp - last < SFX_MIN_GAP_MS && stamp >= last) return;
     lastSfxAt[name] = stamp;
+    let n = 0;
+    if (CHAINED.has(name)) {
+      if (chain.name === name && stamp - chain.at < CHAIN_MS && stamp >= chain.at) n = chain.n + 1;
+      chain.name = name;
+      chain.at = stamp;
+      chain.n = n;
+    }
     try {
-      play({ e, t: e.c.currentTime + 0.003, k: 1 + (Math.random() * 2 - 1) * 0.07 });
+      play({ e, t: e.c.currentTime + 0.003, k: 1 + (Math.random() * 2 - 1) * 0.07, n });
     } catch {
       // Audio must never take the game down.
     }
@@ -1422,6 +1702,30 @@ export const audio: AudioApi = {
     if (!eng) return;
     try {
       switchAmbience(eng, name);
+    } catch {
+      // Audio must never take the game down.
+    }
+  },
+
+  fire(near: number): void {
+    // in twentieths: a hero walking toward a fire does not need a new level every frame
+    const level = Math.round(clamp01(near, 0) * 20) / 20;
+    if (level === wantedFire) return;
+    wantedFire = level;
+    if (!eng) return;
+    try {
+      setFire(eng, level);
+    } catch {
+      // Audio must never take the game down.
+    }
+  },
+
+  room(name: Room): void {
+    if (name === wantedRoom) return;
+    wantedRoom = name;
+    if (!eng) return;
+    try {
+      setRoom(eng, name);
     } catch {
       // Audio must never take the game down.
     }
