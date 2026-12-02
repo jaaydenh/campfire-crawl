@@ -39,7 +39,11 @@ export interface Trail {
 }
 
 export interface ShotLook {
-  held?: Held; // what the hero is seen to loose it from
+  /**
+   * What the hero is seen to loose it from: a bow, a blowpipe. A knife, an axe or a spell has none. The missile is
+   * the weapon and is already in the air, so a second one in the hand would be one too many.
+   */
+  held?: Held;
   kick: number; // pixels the hero rocks: back from a bowshot (negative), forward into a throw
   sparks: number[];
   trail?: Trail;
