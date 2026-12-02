@@ -201,6 +201,11 @@ export class GameScene extends Phaser.Scene {
   netUrgent = false;
   /** Host: effects a guest's own screen has already drawn for itself, by that guest's hero: they are not sent to it again. */
   ownFx = new WeakMap<object, number>();
+  /**
+   * Host: where an effect belongs, when that is not where it is drawn. A guest is sent it if their hero can see that
+   * place: the z's of a sleeper rise out of its tile, and should be seen by whoever can see the sleeper.
+   */
+  fxHome = new WeakMap<object, { x: number; y: number }>();
   mons: Mon[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];

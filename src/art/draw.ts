@@ -155,6 +155,16 @@ export function outline(img: Img, c = '0', diag = false): Img {
   return out;
 }
 
+/**
+ * The same drawing with its eyes shut, for a blink. `eye` lists the keys the eyes are drawn in, which the drawing
+ * uses for nothing else: the bottom row of each eye becomes a line of `shut`, and the rows above it `lid`.
+ */
+export function blinkOf(src: string, eye: string, lid: string, shut = '0'): string {
+  const rows = src.split('\n');
+  const eyed = rows.map((r) => [...r].some((ch) => eye.includes(ch)));
+  return rows.map((r, i) => (eyed[i] ? [...r].map((ch) => (eye.includes(ch) ? (eyed[i + 1] ? lid : shut) : ch)).join('') : r)).join('\n');
+}
+
 /** Outlined sprite from a template string (the common case). */
 export function ol(name: string, src: string, c = '0'): Img {
   return outline(spr(name, src), c);

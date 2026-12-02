@@ -275,6 +275,10 @@ or from the pause menu, so players passing the keyboard never have to change it 
   pile of 10 arrows.
 - Enemies are finite per section. Rarely, a **monster generator** keeps spawning
   until it is destroyed.
+- **Sleepers:** about half of all slimes, two wolves in five and every bat are found
+  asleep. A sleeper stays where it is instead of wandering, and notices a hero only at
+  60% of its usual distance, so it can be seen sleeping, walked round, or struck first.
+  Once it has noticed anyone it behaves as any other of its kind.
 - **Traps:** spikes, arrow slits, flame jets, pits, collapsing floors. Some trap
   placements are re-rolled per run.
 

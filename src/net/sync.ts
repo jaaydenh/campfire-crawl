@@ -221,7 +221,8 @@ function snapshot(): SyncMsg {
       // What floats over the ground, an effect or a damage number, is sent only where the guest's hero can see.
       // The numbers are drawn above the fog, and would give away a fight the guest cannot see. A life token is
       // meant to show from afar, and monsters, shots and shadows have been judged above.
-      if (!sh && !shown.has(im) && im.depth >= DEPTH.fx && im.texture.key !== 'icons' && !sees(x, y)) continue;
+      const home = scene.fxHome.get(im) ?? { x, y }; // an effect that belongs to something is judged by where that thing is
+      if (!sh && !shown.has(im) && im.depth >= DEPTH.fx && im.texture.key !== 'icons' && !sees(home.x, home.y)) continue;
       put(id, {
         k: im.texture.key, f: im.frame.name, x: r1(x), y: r1(y), sx: r3(im.scaleX), sy: r3(im.scaleY), r: r3(im.rotation), a: r3(im.alpha),
         t: im.isTinted ? im.tintTopLeft : 0xffffff, tf: Number(im.tintFill), fl: Number(im.flipX), d: r3(im.depth), ox: im.originX, oy: im.originY, b: Number(im.blendMode),
