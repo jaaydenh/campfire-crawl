@@ -57,8 +57,9 @@ h4 { font-size: 20px; color: var(--gold); margin-top: 12px; }
 #bigmap { width: 660px; height: 440px; image-rendering: pixelated; border: 3px solid #000; }
 
 .btn { font: inherit; color: #1a1408; background: var(--gold); border: 3px solid #000; box-shadow: inset -3px -3px 0 rgba(0, 0, 0, 0.25), inset 3px 3px 0 rgba(255, 255, 255, 0.35); padding: 6px 16px; cursor: pointer; }
-.btn:hover:not(:disabled) { filter: brightness(1.12); }
-.btn:active:not(:disabled) { transform: translateY(2px); }
+.btn { transition: transform 0.08s ease-out, filter 0.08s ease-out; }
+.btn:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(2px); transition-duration: 0.03s; }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .btn.ghost { background: #3a355c; color: var(--text); }
 .btn.danger { background: #b8432f; color: #fff; }
@@ -247,6 +248,25 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .toast.good { border-color: var(--good); color: var(--good); }
 .toast.bad { border-color: var(--bad); color: var(--bad); }
 .toast.out { opacity: 0; }
+.toast { animation: toast-in 0.2s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
+
+/* Small movements that answer the player: a screen settling into place, a counter jumping, a slot dipping. */
+.enter .panel:not(.inset) { animation: settle 0.16s ease-out; }
+.enter .screen.dim { animation: fade-in 0.16s ease-out; }
+@keyframes settle { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade-in { from { opacity: 0; } }
+[data-h='gold'] { display: inline-block; }
+.bump { animation: bump 0.24s ease-out; }
+@keyframes bump { 30% { transform: translateY(-3px) scale(1.35); color: #fff3a8; } }
+.hpbar.hurt { animation: hurt 0.28s ease-out; }
+@keyframes hurt { 0% { transform: translateX(-3px); filter: brightness(2.2); } 35% { transform: translateX(2px); } 70% { transform: translateX(-1px); } }
+.slot.used { animation: used 0.16s ease-out; }
+@keyframes used { 40% { transform: translateY(3px) scale(0.94); } }
+@media (prefers-reduced-motion: reduce) {
+  .btn, .toast, .enter .panel:not(.inset), .enter .screen.dim, .bump, .hpbar.hurt, .slot.used { animation: none; transition: none; }
+  .btn:hover:not(:disabled), .btn:active:not(:disabled) { transform: none; }
+}
 
 .gold { color: var(--gold); }
 .nobr { white-space: nowrap; }

@@ -23,6 +23,19 @@ type Img = Phaser.GameObjects.Image;
 export const DEPTH = { floor: 2, ent: 10, fx: 60, fog: 100, top: 110 };
 const entDepth = (y: number) => DEPTH.ent + y / 100;
 const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
+const DUST_STRIDE = 18; // pixels a hero walks between puffs of dust at their heels
+/** Grass with something growing in it, to brush through. */
+const LEAFY = new Set<T>([T.Grass2, T.Grass3]);
+/** The colour of the dust a hero kicks up from each kind of dry ground. Nothing rises from the rest. */
+const DUST: Partial<Record<T, number>> = {
+  [T.Dirt]: 0xdab274, [T.Dirt2]: 0xdab274, [T.Planks]: 0xdab274,
+  [T.CaveFloor]: 0xa3a6b8, [T.CaveFloor2]: 0xa3a6b8, [T.CaveFloor3]: 0xa3a6b8, [T.Rubble]: 0xa3a6b8,
+  [T.TempleFloor]: 0x8a9a8a, [T.TempleFloor2]: 0x8a9a8a, [T.TempleFloor3]: 0x8a9a8a, [T.TempleRubble]: 0x8a9a8a,
+  [T.Mud]: 0x6a6440, [T.Mud2]: 0x6a6440, [T.Mud3]: 0x6a6440,
+};
+const spread = (r: number): number => (Math.random() * 2 - 1) * r;
+/** How far off the ground a dropped coin or heart is, this many ms after it fell: one hop, then a smaller one. */
+const dropLift = (age: number): number => (age < 320 ? Math.sin((age / 320) * Math.PI) * 9 : age < 520 ? Math.sin(((age - 320) / 200) * Math.PI) * 3 : 0);
 const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
@@ -187,6 +200,8 @@ export class GameScene extends Phaser.Scene {
   mons: Mon[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
+  /** Where each hero last kicked up dust on this screen. */
+  private trod = new WeakMap<Hero, { x: number; y: number }>();
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
@@ -578,6 +593,7 @@ export class GameScene extends Phaser.Scene {
     if (this.loaded && !this.paused && this.me) {
       const dt = Math.min(delta, 34);
       this.clock += dt;
+      this.flourish();
       if (G.role === 'guest') this.net?.guestFrame(dt);
       else {
         if (this.stopped) this.dropRemoteInput();
@@ -1902,6 +1918,8 @@ export class GameScene extends Phaser.Scene {
       setFlag(run(), 'o:' + d.id);
       this.world.refreshBlocked();
       this.refreshObjSprite(o);
+      this.bounce(this.objSpr.get(o), 0.2);
+      for (let i = 0; i < 5; i++) this.fleck(center(o.x) + spread(3), center(o.y), i % 2 ? 0xc9855f : 0x9a6c40, { dx: spread(10), dy: spread(4), rise: 5 + Math.random() * 3, ms: 420 });
       this.sfx('chest');
       const roll = Math.random();
       if (roll < 0.45) this.dropCoin(center(o.x), center(o.y), 1 + Math.floor(Math.random() * 3));
@@ -1940,6 +1958,7 @@ export class GameScene extends Phaser.Scene {
     if ((this.leverDebounce.get(o) ?? 0) > this.clock || w.solved(p)) return;
     this.leverDebounce.set(o, this.clock + 500);
     this.sfx('lever');
+    this.bounce(this.objSpr.get(o), 0.15);
     if (o.def.timed) {
       w.timers[p] = o.def.timed;
       o.on = true;
@@ -2088,6 +2107,7 @@ export class GameScene extends Phaser.Scene {
         o.open = true;
         setFlag(r, 'o:' + d.id);
         this.refreshObjSprite(o);
+        this.bounce(this.objSpr.get(o));
         this.sfx('chest');
         if (d.loot?.startsWith('key:')) {
           const key = d.loot.slice(4);
@@ -2446,7 +2466,8 @@ export class GameScene extends Phaser.Scene {
         p.y += p.vy * s;
       } else this.moveBody(p, p.vx * s, p.vy * s, 2, true);
       if (before.x === p.x && before.y === p.y && !pulled) p.vx = p.vy = 0;
-      p.spr.setPosition(p.x, p.y);
+      p.spr.setPosition(p.x, p.y - dropLift(p.age));
+      if (p.kind === 'heart') p.spr.setScale(1 + 0.08 * Math.sin(this.clock / 180));
       if (p.kind === 'coin') p.spr.setFrame(Math.floor((this.clock + p.x * 7) / 160) % 2 ? F.Coin1 : F.Coin0);
       if (p.age > 250 && h && d < 9) {
         const rh = this.rh(h);
@@ -2466,6 +2487,7 @@ export class GameScene extends Phaser.Scene {
           this.sfx('heart');
           this.number(h.x, h.y - 10, heal, 0x7be06a);
         }
+        this.fx(F.Sparkle, p.x, p.y - 3, 260);
         p.age = 1e9;
       }
       if (p.age > 40000) p.spr.destroy();
@@ -2524,6 +2546,76 @@ export class GameScene extends Phaser.Scene {
     const w = SHEETS.digits.w - 1;
     const sprs = [...str].map((ch, i) => this.add.image(x - ((str.length - 1) * w) / 2 + i * w, y, 'digits', Number(ch)).setDepth(DEPTH.top).setTint(tint));
     this.tweens.add({ targets: sprs, y: y - 12, alpha: { from: 1, to: 0 }, duration: 600, ease: 'Quad.easeOut', onComplete: () => sprs.forEach((s) => s.destroy()) });
+    // it lands big and settles, so a hit is felt as well as read
+    this.tweens.add({ targets: sprs, scale: { from: 1.7, to: 1 }, duration: 170, ease: 'Back.easeOut' });
+  }
+
+  /**
+   * A fleck of something small thrown up from the ground: dust, a leaf, a shard of pot. It drifts `dx`, `dy` as it
+   * fades, hopping `rise` pixels on the way. It is a single bright pixel unless `puff` makes it a small cloud, this
+   * many times the size of the smoke a beaten monster leaves. `local` keeps it on this screen alone.
+   */
+  fleck(x: number, y: number, tint: number, o: { dx?: number; dy?: number; rise?: number; ms?: number; puff?: number; grow?: number; alpha?: number; local?: boolean } = {}): void {
+    const { dx = 0, dy = 0, rise = 0, grow = 1, alpha = 1 } = o;
+    const size = o.puff ?? 1;
+    const spr = (o.puff ? this.add.image(x, y, 'fx', F.Poof1) : this.add.image(x, y, 'mote')).setTint(tint).setAlpha(alpha).setScale(size);
+    // One a screen draws for itself lies at a hero's heels. One the host makes for both screens goes with the other
+    // effects, which are sent to a guest only where their hero can see: under the thin fog of explored ground it
+    // would give away what threw it up.
+    spr.setDepth(o.local ? entDepth(y) - 0.02 : DEPTH.fx);
+    if (o.local) this.localOnly.add(spr);
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: o.ms ?? 320,
+      ease: 'Quad.easeOut',
+      onUpdate: (tw) => {
+        const k = tw.getValue() ?? 1;
+        spr.setPosition(x + dx * k, y + dy * k - 4 * rise * k * (1 - k)).setAlpha(alpha * (1 - k * k)).setScale(size * (1 + (grow - 1) * k));
+      },
+      onComplete: () => spr.destroy(),
+    });
+  }
+
+  /** A quick squash that springs back, for something just opened, struck or thrown. */
+  bounce(spr: Img | undefined, amount = 0.25): void {
+    if (!spr?.active) return;
+    spr.setScale(1 + amount, 1 - amount);
+    this.tweens.add({ targets: spr, scaleX: 1, scaleY: 1, duration: 340, ease: 'Back.easeOut' });
+  }
+
+  /** A monster is beaten: its shape flashes out wide and is gone, and puffs and a few stars fly from where it stood. */
+  burst(body: Img, x: number, y: number): void {
+    const ghost = this.add.image(body.x, body.y, body.texture.key, body.frame.name).setOrigin(body.originX, body.originY).setScale(body.scaleX, body.scaleY).setFlipX(body.flipX).setDepth(DEPTH.fx).setTintFill(0xffffff); // an effect, so a guest is sent it only in their hero's sight
+    this.tweens.add({ targets: ghost, scaleX: body.scaleX * 1.5, scaleY: body.scaleY * 0.5, alpha: 0, duration: 130, ease: 'Quad.easeOut', onComplete: () => ghost.destroy() });
+    const turn = Math.random() * Math.PI * 2;
+    for (let i = 0; i < 5; i++) {
+      const a = turn + (i / 5) * Math.PI * 2;
+      const puff = this.add.image(x, y, 'fx', F.Poof1).setDepth(DEPTH.fx).setScale(0.6).setAlpha(0.9);
+      this.tweens.add({ targets: puff, x: x + Math.cos(a) * 12, y: y + Math.sin(a) * 8 - 3, scale: 0.2, alpha: 0, duration: 300 + Math.random() * 90, ease: 'Cubic.easeOut', onComplete: () => puff.destroy() });
+    }
+    for (let i = 0; i < 3; i++) this.time.delayedCall(40 + i * 70, () => this.fx(F.Sparkle, x + spread(9), y - 2 + spread(6), 240));
+  }
+
+  /**
+   * Small things each screen draws for itself wherever a hero walks: a puff of dust at their heels on dry ground, a
+   * leaf or two where they brush through long grass. None of it is sent to the other screen.
+   */
+  private flourish(): void {
+    for (const h of this.heroes) {
+      let at = this.trod.get(h);
+      if (!at) this.trod.set(h, (at = { x: h.x, y: h.y }));
+      const d = Math.hypot(h.x - at.x, h.y - at.y);
+      if (d < DUST_STRIDE) continue;
+      at.x = h.x;
+      at.y = h.y;
+      // a hero set down somewhere new has not walked there, and one who is down raises nothing
+      if (d > DUST_STRIDE * 2 || h.dead || !h.spr.visible) continue;
+      const t = this.world.tile(tx(h.x), tx(h.y));
+      if (LEAFY.has(t)) {
+        for (let i = 0; i < 2; i++) this.fleck(h.x + spread(3), h.y + 2, i ? 0x86bf4e : 0xc6e066, { dx: spread(6), dy: spread(2), rise: 4 + Math.random() * 3, ms: 380, local: true });
+      } else if (DUST[t] !== undefined) this.fleck(h.x + spread(1), h.y + 3, DUST[t]!, { dy: -3, ms: 340, puff: 0.3, grow: 1.9, alpha: 0.7, local: true });
+    }
   }
 
   // ------------------------------------------------------------------ vision

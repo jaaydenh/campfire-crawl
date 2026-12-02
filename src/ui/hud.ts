@@ -59,9 +59,24 @@ export function initHud(root: HTMLElement): void {
   mini = (el.querySelector('.minimap') as HTMLCanvasElement).getContext('2d')!;
 }
 
+/** What the HUD showed last frame, for the things that move when they change: -1 before the first frame. */
+let lastGold = -1;
+let lastHp = Infinity;
+const lastCd = [0, 0, 0];
+
+/** Plays a one-shot CSS animation on a node again from the start. */
+function replay(node: HTMLElement | null, cls: string): void {
+  if (!node) return;
+  node.classList.remove(cls);
+  void node.offsetWidth; // the class has to be seen to go before it can come back
+  node.classList.add(cls);
+}
+
 export function showHud(on: boolean): void {
   el.hidden = !on;
   last = {};
+  lastGold = -1;
+  lastHp = Infinity;
   lastFog = -1;
 }
 
@@ -141,8 +156,12 @@ export function hudFrame(): void {
     style('hpfill', 'width', `${Math.max(0, Math.min(100, (rh.hp / st.maxHp) * 100)).toFixed(0)}%`);
     // low health keeps its red warning even while poisoned: the poison mark beside the number still shows
     style('hpfill', 'background', rh.hp / st.maxHp < 0.3 ? '#e0483a' : poisoned ? '#9a5fd0' : '#5fc24f');
+    if (lastHp !== Infinity && rh.hp < lastHp) replay(el.querySelector('.hpbar') as HTMLElement, 'hurt'); // not on the first frame, when there is nothing to compare with
+    lastHp = rh.hp;
   }
-  set('gold', String(rh.gold));
+  const gold = set('gold', String(rh.gold));
+  if (rh.gold > lastGold && lastGold >= 0) replay(gold, 'bump');
+  lastGold = rh.gold;
   set('keys', r.keys.map((k) => ico(k === 'blue' ? IC.KeyBlueUI : IC.KeyRedUI, 'sm')).join(''));
   set('lives', String(r.lives) + riskNote(livesAtRisk(r)));
   set('section', `${esc(scene.def.sectionNames[r.checkpoint] ?? '')} · ${scene.tier.name}`);
@@ -156,6 +175,9 @@ export function hudFrame(): void {
     set(`s${i}`, itemIco(def.id) + (s?.charges !== undefined ? `<b class="ch ${s.charges <= 0 ? 'zero' : ''}">${s.charges}</b>` : ''));
     const frac = h && h.cdMax[i] > 0 ? h.cd[i] / h.cdMax[i] : 0;
     style(`cd${i}`, 'height', `${(Math.max(0, Math.min(1, frac)) * 100).toFixed(0)}%`);
+    // the slot dips as its ability goes off
+    if (frac > 0.9 && lastCd[i] <= 0) replay(el.querySelectorAll('.slot')[i] as HTMLElement, 'used');
+    lastCd[i] = frac;
   }
   set('music', musicIcon());
   set('s3', rh.passive ? itemIco(rh.passive.id) : '<span class="none">-</span>');
