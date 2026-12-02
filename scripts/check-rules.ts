@@ -1309,8 +1309,8 @@ for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${na
 // a greeting is never the one before it, nor the one before that, and every one of them comes up
 {
   const picks = Array.from({ length: 300 }, () => variation('talk'));
-  for (let i = 2; i < picks.length; i++) assert.ok(picks[i] !== picks[i - 1] && picks[i] !== picks[i - 2], 'a greeting does not come round again at once');
-  assert.ok(new Set(picks).size >= 6, 'there are several greetings, and all are used');
+  for (let i = 1; i < picks.length; i++) assert.ok(picks[i] !== picks[i - 1] && (i < 2 || picks[i] !== picks[i - 2]), 'a greeting does not come round again at once');
+  assert.equal(new Set(picks).size, 7, 'all seven greetings are used');
   assert.equal(variation('coin'), 0, 'a sound with one form has only that');
 }
 

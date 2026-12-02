@@ -2582,8 +2582,12 @@ export class GameScene extends Phaser.Scene {
    */
   sfxAt(name: SfxName, x: number, y: number): void {
     const vol = (h: Hero | null): number => (h ? Math.max(0, Math.min(1, (TRAP_EARSHOT - Math.hypot(h.x - x, h.y - y)) / (TRAP_EARSHOT - TRAP_CLOSE))) : 0);
+    // The guest's listener is found afresh: the one kept for drawing is set later in the frame, and is not there
+    // yet on the first frame of an attempt.
+    const guest = this.heroes.find((h) => h.remote);
+    const theirs = guest ? (guest.dead ? (this.heroes.find((h) => !h.dead) ?? guest) : guest) : null;
     const was = this.heard.get(name) ?? [0, 0];
-    this.heard.set(name, [Math.max(was[0], vol(this.eye)), Math.max(was[1], vol(this.netEye))]);
+    this.heard.set(name, [Math.max(was[0], vol(this.eye)), Math.max(was[1], vol(theirs))]);
   }
 
   /** Plays this frame's sounds from places on this screen, and sends the guest's to the guest. */

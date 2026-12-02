@@ -1284,6 +1284,8 @@ const chain: { name: SfxName | null; at: number; n: number } = { name: null, at:
 const CHAINED = new Set<SfxName>(['coin']);
 
 const lastSfxAt: Partial<Record<SfxName, number>> = {};
+/** How loud each sound was when it last played. */
+const lastSfxVol: Partial<Record<SfxName, number>> = {};
 
 // ---------------------------------------------------------------------------
 // Ambience: the campfire, and the air of each place
@@ -1810,8 +1812,11 @@ export const audio: AudioApi = {
     if (e.c.state !== 'running' && Date.now() - lastResumeAt > 300) return;
     const stamp = Date.now();
     const last = lastSfxAt[name];
-    if (last !== undefined && stamp - last < SFX_MIN_GAP_MS && stamp >= last) return;
+    // The same sound again at once is dropped, unless it is louder than the one just played: a trap far off must not
+    // silence a nearer one of its kind that works a moment later.
+    if (last !== undefined && stamp - last < SFX_MIN_GAP_MS && stamp >= last && vol <= (lastSfxVol[name] ?? 1)) return;
     lastSfxAt[name] = stamp;
+    lastSfxVol[name] = vol;
     let n = 0;
     if (CHAINED.has(name)) {
       if (chain.name === name && stamp - chain.at < CHAIN_MS && stamp >= chain.at) n = chain.n + 1;
