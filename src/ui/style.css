@@ -124,7 +124,8 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 /* at a campfire out in the world there is room for a bigger fire */
 .screen.camp .campscene { height: 92px; }
 .screen.camp .campscene .campfire { transform: scale(0.66); margin: 0 -12px 6px; }
-@media (prefers-reduced-motion: reduce) { .seat .heroico, .seat .fedmark { animation: none; } }
+/* with less motion asked for, nobody breathes and the heart does not float: it stays put over a fed hero, as a mark that they have eaten */
+@media (prefers-reduced-motion: reduce) { .seat .heroico, .seat .fedmark { animation: none; } .seat .fedmark { top: 2px; opacity: 0.9; } }
 .hubhead { display: flex; align-items: baseline; gap: 14px; }
 .hubhead h2 { margin: 0; color: var(--gold); }
 .hubcols { display: flex; gap: 12px; flex: 1; min-height: 0; }

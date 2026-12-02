@@ -428,8 +428,9 @@ export function hubScreen(): void {
 
   const scrolled = current === 'hub' ? (modal.querySelector('.detail')?.scrollTop ?? 0) : 0;
   const hubAgain = current === 'hub' && !modal.hidden;
-  // whoever is going on the next run sits by the fire; with nobody chosen, everyone does
-  const byFire = (party.length ? party : s.heroes.map((_, i) => i)).slice(0, 4).map((i) => s.heroes[i].color);
+  // whoever is on the run in progress sits by the fire, or whoever is chosen for the next one; with nobody chosen, everyone does
+  const sitting = s.run ? s.run.heroes.map((rh) => rh.profile) : party.length ? party : s.heroes.map((_, i) => i);
+  const byFire = sitting.slice(0, 4).map((i) => s.heroes[i].color);
   show(
     'hub',
     `<div class="screen hub">
@@ -1181,7 +1182,7 @@ export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void):
     'summary',
     `<div class="screen dim ${sum.won ? 'gold' : 'dusk'}"><div class="panel mid">
       <h2>${sum.won ? `${esc(mapName)} is cleared on ${tier.name}!` : 'The party heads home'}</h2>
-      <p class="muted">${sum.won ? esc(BOSS_LINES[def.boss.type].beaten + onward) : 'Out of lives, but not empty-handed. The fire at camp is still burning: what you earned comes home with you, to spend there and go further next time.'}</p>
+      <p class="muted">${sum.won ? esc(BOSS_LINES[def.boss.type].beaten + onward) : 'Not this time, but not empty-handed. The fire at camp is still burning: what you earned comes home with you, to spend there and go further next time.'}</p>
       <p class="small">${tier.name} tier · Reached campfire ${sum.checkpoint} · ${sum.kills} monsters defeated · ${sum.secrets} secrets found</p>
       ${rows}${unlocks}
       <button class="btn big" data-act="done" data-default>Back to camp</button></div></div>`,

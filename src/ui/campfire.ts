@@ -295,7 +295,6 @@ export function mountCampfire(host: HTMLElement): void {
   // For anyone who has asked for less motion the fire is a still picture: one frame, a steady glow, no loop.
   if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-  const row = host.parentElement;
   let last = performance.now();
   let owed = 0;
   const frame = (now: number): void => {
@@ -312,7 +311,8 @@ export function mountCampfire(host: HTMLElement): void {
       const g = Math.min(1, Math.max(0, (f.glow - 0.8) / 0.4));
       glowCv.style.opacity = (0.72 + 0.28 * g).toFixed(3);
       light.style.opacity = (0.78 + 0.22 * g).toFixed(3);
-      row?.style.setProperty('--fire', g.toFixed(3));
+      // whatever holds the fire now: a screen that redraws itself moves the fire into its new drawing
+      host.parentElement?.style.setProperty('--fire', g.toFixed(3));
     }
     requestAnimationFrame(frame);
   };
