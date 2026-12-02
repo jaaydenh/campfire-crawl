@@ -2483,7 +2483,11 @@ export class GameScene extends Phaser.Scene {
   fleck(x: number, y: number, tint: number, o: { dx?: number; dy?: number; rise?: number; ms?: number; puff?: number; grow?: number; alpha?: number; local?: boolean } = {}): void {
     const { dx = 0, dy = 0, rise = 0, grow = 1, alpha = 1 } = o;
     const size = o.puff ?? 1;
-    const spr = (o.puff ? this.add.image(x, y, 'fx', F.Poof1) : this.add.image(x, y, 'mote')).setTint(tint).setAlpha(alpha).setScale(size).setDepth(entDepth(y) - 0.02);
+    const spr = (o.puff ? this.add.image(x, y, 'fx', F.Poof1) : this.add.image(x, y, 'mote')).setTint(tint).setAlpha(alpha).setScale(size);
+    // One a screen draws for itself lies at a hero's heels. One the host makes for both screens goes with the other
+    // effects, which are sent to a guest only where their hero can see: under the thin fog of explored ground it
+    // would give away what threw it up.
+    spr.setDepth(o.local ? entDepth(y) - 0.02 : DEPTH.fx);
     if (o.local) this.localOnly.add(spr);
     this.tweens.addCounter({
       from: 0,
@@ -2507,7 +2511,7 @@ export class GameScene extends Phaser.Scene {
 
   /** A monster is beaten: its shape flashes out wide and is gone, and puffs and a few stars fly from where it stood. */
   burst(body: Img, x: number, y: number): void {
-    const ghost = this.add.image(body.x, body.y, body.texture.key, body.frame.name).setOrigin(body.originX, body.originY).setScale(body.scaleX, body.scaleY).setFlipX(body.flipX).setDepth(body.depth).setTintFill(0xffffff);
+    const ghost = this.add.image(body.x, body.y, body.texture.key, body.frame.name).setOrigin(body.originX, body.originY).setScale(body.scaleX, body.scaleY).setFlipX(body.flipX).setDepth(DEPTH.fx).setTintFill(0xffffff); // an effect, so a guest is sent it only in their hero's sight
     this.tweens.add({ targets: ghost, scaleX: body.scaleX * 1.5, scaleY: body.scaleY * 0.5, alpha: 0, duration: 130, ease: 'Quad.easeOut', onComplete: () => ghost.destroy() });
     const turn = Math.random() * Math.PI * 2;
     for (let i = 0; i < 5; i++) {
