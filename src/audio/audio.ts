@@ -32,6 +32,8 @@ interface ChannelBase {
   steps: number;
   /** Length in steps of each source string (normally one bar each). */
   parts: number[];
+  /** 'fight': this part is only heard while a fight is on. The rest always play. */
+  when?: 'fight';
 }
 
 interface ToneChannel extends ChannelBase {
@@ -45,6 +47,9 @@ interface ToneChannel extends ChannelBase {
   echo?: [number, number];
   /** Second oscillator doubling the note. */
   layer?: { wave: Wave; vol: number; semis: number };
+  /** Seconds a note takes to swell and to die away. Left out, it starts and stops at once, like a plucked string. */
+  attack?: number;
+  release?: number;
   events: NoteEv[];
 }
 
@@ -64,6 +69,8 @@ export interface TrackData {
   /** Seconds per step. */
   stepDur: number;
   channels: Channel[];
+  /** True when the piece changes with the mood. One that does not is always played whole. */
+  moods: boolean;
 }
 
 const NOTE_INDEX: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -103,6 +110,9 @@ interface ToneVoice {
   sus: number;
   echo?: [number, number];
   layer?: { wave: Wave; vol: number; semis: number };
+  attack?: number;
+  release?: number;
+  when?: 'fight';
 }
 
 function toneCh(name: string, voice: ToneVoice, bars: string[]): ToneChannel {
@@ -119,7 +129,7 @@ function toneCh(name: string, voice: ToneVoice, bars: string[]): ToneChannel {
 }
 
 /** Drum bars: one character per step. k kick, s snare, h hat, o open hat, t tom, . rest. */
-function drumCh(vol: number, bars: string[]): DrumChannel {
+function drumCh(vol: number, bars: string[], when?: 'fight'): DrumChannel {
   const events: DrumEv[] = [];
   const parts: number[] = [];
   let offset = 0;
@@ -135,10 +145,10 @@ function drumCh(vol: number, bars: string[]): DrumChannel {
     parts.push(bar.length);
     offset += bar.length;
   }
-  return { kind: 'drums', name: 'drums', vol, events, steps: offset, parts };
+  return { kind: 'drums', name: 'drums', vol, events, steps: offset, parts, when };
 }
 
-function makeTrack(bpm: number, key: string, stepsPerBar: number, channels: Channel[]): TrackData {
+function makeTrack(bpm: number, key: string, stepsPerBar: number, channels: Channel[], moods = false): TrackData {
   return {
     bpm,
     key,
@@ -146,6 +156,7 @@ function makeTrack(bpm: number, key: string, stepsPerBar: number, channels: Chan
     steps: Math.max(...channels.map((c) => c.steps)),
     stepDur: 60 / bpm / 4,
     channels,
+    moods,
   };
 }
 
@@ -166,10 +177,16 @@ const twice = (s: string): string => `${s} ${s}`;
 const arp8 = (a: string, b: string, c: string): string => twice(`${a}:2 ${b}:2 ${c}:2 ${b}:2`);
 
 // ---------------------------------------------------------------------------
-// Music. All four pieces are original. A step is a sixteenth note.
+// Music. Every piece is original. A step is a sixteenth note.
 // ---------------------------------------------------------------------------
 
-// --- hub: slow tavern waltz, F major, 3/4 (12 steps per bar), 32 bars -------
+// --- the campfire motif ------------------------------------------------------
+//
+// The checkpoint jingle climbs 1 3 5 8, then 6 8 10. The camp's tune and the
+// first map's both quote it in their own keys, so reaching a fire sounds like
+// coming back to something known.
+
+// --- hub: a slow lullaby waltz, F major, 3/4 (12 steps per bar), 32 bars ----
 
 const HUB_A = 'F C Dm Bb F Gm C F';
 const HUB_A2 = 'F C Dm Bb Gm C F F';
@@ -186,15 +203,15 @@ const HUB_LEAD = [
   'Bb4:4 A4:4 G4:4',
   'A4:4 G4:4 E4:4',
   'F4:8 -:4',
-  // A'
+  // A', ending on the campfire motif
   'A4:6 Bb4:2 C5:4',
   'G4:8 C5:4',
   'D5:6 E5:2 F5:4',
   'D5:8 Bb4:4',
   'Bb4:4 D5:4 C5:4',
   'Bb4:4 G4:4 E4:4',
-  'F4:12',
-  '-:4 C5:4 F5:4',
+  'F4:2 A4:2 C5:2 F5:6',
+  'D5:2 F5:2 A5:8',
   // B
   'F5:8 D5:4',
   'C5:6 A4:2 C5:4',
@@ -232,107 +249,100 @@ const HUB_HARMONY: Record<string, string> = {
   Gm: '-:4 Bb3+D4:4 Bb3+D4:4',
 };
 
-const HUB_DRUMS: string[] = [];
-for (let i = 0; i < 8; i++) HUB_DRUMS.push('k...h...h...', 'k...h...h...', 'k...h...h...', 'k...h...h.h.');
-
-const HUB = makeTrack(96, 'F major', 12, [
-  toneCh(
-    'lead',
-    { wave: 'tri', vol: 0.4, gate: 0.92, sus: 0.7, layer: { wave: 'p25', vol: 0.035, semis: 0 } },
-    HUB_LEAD,
-  ),
-  toneCh('harmony', { wave: 'p50', vol: 0.05, gate: 0.45, sus: 0.3 }, byChord(HUB_CHORDS, HUB_HARMONY)),
-  toneCh('bass', { wave: 'tri', vol: 0.34, gate: 0.9, sus: 0.75 }, byChord(HUB_CHORDS, HUB_BASS)),
-  drumCh(0.14, HUB_DRUMS),
+// No drums: a soft tune over a plucked bass, the off-beats on a round, quiet voice.
+const HUB = makeTrack(88, 'F major', 12, [
+  toneCh('lead', { wave: 'tri', vol: 0.34, gate: 0.95, sus: 0.45, layer: { wave: 'sine', vol: 0.07, semis: 12 } }, HUB_LEAD),
+  toneCh('harmony', { wave: 'sine', vol: 0.1, gate: 0.6, sus: 0.4, attack: 0.02, release: 0.08 }, byChord(HUB_CHORDS, HUB_HARMONY)),
+  toneCh('bass', { wave: 'tri', vol: 0.3, gate: 0.9, sus: 0.5 }, byChord(HUB_CHORDS, HUB_BASS)),
 ]);
 
-// --- forest: light overworld march, G major, 4/4, 24 bars -------------------
+// --- forest: an unhurried walk in the woods, G major, 4/4, 24 bars ----------
+//
+// While all is quiet it is a plucked tune over a broken chord and a held one,
+// with room left between the phrases. A fight brings in a walking bass and
+// soft drums; they leave again when it is over.
 
-const FOREST_A = 'G Em C D G Em CD G';
-const FOREST_B = 'Em D C GB Am G C D';
+const FOREST_A = 'G Em C D G Em C D';
+const FOREST_A2 = 'G Em C D Em C AmD G';
+const FOREST_B = 'Em Bm C G Am Em C D';
+const FOREST_CHORDS = [FOREST_A, FOREST_A2, FOREST_B].join(' ');
 
 const FOREST_LEAD = [
-  // A
-  'G4:2 B4:2 D5:4 B4:2 D5:2 G5:4',
-  'F#5:3 E5:1 D5:4 B4:4 E5:4',
-  'E5:6 D5:2 C5:2 D5:2 E5:4',
-  'D5:6 A4:2 D5:2 E5:2 F#5:4',
-  'G5:6 D5:2 B4:4 D5:4',
-  'E5:3 F#5:1 G5:4 E5:4 B4:4',
-  'C5:2 E5:2 G5:4 F#5:2 E5:2 D5:4',
-  'B4:2 A4:2 G4:8 -:2 D5:2',
+  // A: opens on the campfire motif
+  'G4:2 B4:2 D5:2 G5:6 -:4',
+  'E5:2 G5:2 B5:8 -:4',
+  'A5:4 G5:4 E5:6 D5:2',
+  'D5:10 -:2 B4:2 D5:2',
+  'G5:6 F#5:2 E5:4 D5:4',
+  'E5:6 D5:2 B4:8',
+  'C5:4 E5:4 G5:4 E5:4',
+  'D5:12 -:4',
   // A'
-  'G5:2 F#5:2 G5:4 D5:2 B4:2 D5:4',
-  'E5:2 D5:2 E5:4 G5:4 B5:4',
-  'A5:3 G5:1 E5:4 C5:2 E5:2 G5:4',
-  'F#5:6 E5:2 D5:4 A4:4',
-  'B4:2 D5:2 G5:4 B4:2 D5:2 G5:4',
-  'F#5:2 G5:2 A5:4 G5:4 E5:4',
-  'E5:2 G5:2 E5:2 C5:2 D5:2 F#5:2 A5:4',
-  'G5:10 -:6',
-  // B
-  'E5:6 B4:2 E5:4 G5:4',
-  'F#5:6 D5:2 A4:8',
-  'E5:6 C5:2 E5:4 G5:4',
-  'D5:8 B4:4 G4:4',
-  'A4:2 C5:2 E5:4 A4:2 C5:2 E5:4',
-  'D5:2 B4:2 G4:4 B4:2 D5:2 G5:4',
+  'G4:2 B4:2 D5:2 G5:6 A5:4',
+  'B5:6 A5:2 G5:8',
   'E5:4 G5:4 C6:6 B5:2',
-  'A5:4 F#5:4 D5:2 E5:2 F#5:2 A5:2',
+  'A5:8 F#5:4 D5:4',
+  'E5:6 G5:2 B4:4 E5:4',
+  'D5:2 E5:2 G5:4 E5:4 C5:4',
+  'C5:4 E5:4 D5:4 F#5:4',
+  'G5:12 -:4',
+  // B: lower and quieter
+  'B4:6 E5:2 G5:8',
+  'F#5:6 D5:2 B4:8',
+  'C5:4 E5:4 G5:6 E5:2',
+  'D5:12 B4:4',
+  'A4:4 C5:4 E5:6 D5:2',
+  'B4:8 G4:4 B4:4',
+  'C5:4 D5:4 E5:4 G5:4',
+  'F#5:8 D5:4 -:4',
 ];
 
 const FOREST_ARP: Record<string, string> = {
-  G: arp8('G3', 'B3', 'D4'),
-  Em: arp8('G3', 'B3', 'E4'),
-  C: arp8('G3', 'C4', 'E4'),
-  D: arp8('F#3', 'A3', 'D4'),
-  CD: 'G3:2 C4:2 E4:2 C4:2 F#3:2 A3:2 D4:2 A3:2',
-  GB: arp8('G3', 'B3', 'D4'),
-  Am: arp8('A3', 'C4', 'E4'),
+  G: arp8('G3', 'D4', 'B4'),
+  Em: arp8('E3', 'B3', 'G4'),
+  C: arp8('C3', 'G3', 'E4'),
+  D: arp8('D3', 'A3', 'F#4'),
+  Am: arp8('A2', 'E3', 'C4'),
+  Bm: arp8('B2', 'F#3', 'D4'),
+  AmD: 'A2:2 E3:2 C4:2 E3:2 D3:2 A3:2 F#4:2 A3:2',
 };
 
-/** Bouncing eighths: root root fifth root | root root fifth octave. */
+// One held pair of notes a bar, moving as little as it can from chord to chord.
+const FOREST_PAD: Record<string, string> = {
+  G: 'B3+D4:16',
+  Em: 'B3+E4:16',
+  C: 'C4+E4:16',
+  D: 'A3+D4:16',
+  Am: 'C4+E4:16',
+  Bm: 'B3+D4:16',
+  AmD: 'C4+E4:8 A3+D4:8',
+};
+
+/** Walking eighths: root root fifth root | root root fifth octave. */
 const bounce = (r: string, f: string, o: string): string =>
   `${r}:2 ${r}:2 ${f}:2 ${r}:2 ${r}:2 ${r}:2 ${f}:2 ${o}:2`;
-const FOREST_BASS_A: Record<string, string> = {
+const FOREST_DRIVE: Record<string, string> = {
   G: bounce('G2', 'D3', 'G3'),
-  Em: bounce('E3', 'B2', 'E3'),
-  C: bounce('C3', 'G3', 'C3'),
+  Em: bounce('E2', 'B2', 'E3'),
+  C: bounce('C3', 'G2', 'C3'),
   D: bounce('D3', 'A2', 'D3'),
-  CD: 'C3:2 C3:2 G3:2 C3:2 D3:2 D3:2 A2:2 D3:2',
+  Am: bounce('A2', 'E3', 'A2'),
+  Bm: bounce('B2', 'F#3', 'B2'),
+  AmD: 'A2:2 A2:2 E3:2 A2:2 D3:2 D3:2 A2:2 D3:2',
 };
 
-const calm = (r: string, f: string): string => `${r}:6 ${r}:2 ${f}:4 ${r}:4`;
-const FOREST_BASS_B: Record<string, string> = {
-  Em: calm('E3', 'B2'),
-  D: calm('D3', 'A2'),
-  C: calm('C3', 'G2'),
-  GB: calm('B2', 'D3'),
-  Am: calm('A2', 'E3'),
-  G: calm('G2', 'D3'),
-};
+// Kick and hats, no snare: a pulse to fight to, not a march.
+const F_MAIN = 'k.h.h.h.k.h.h.h.';
+const F_TURN = 'k.h.h.h.k.h.t.t.';
+const FOREST_DRUMS = [F_MAIN, F_MAIN, F_MAIN, F_TURN];
 
-const F_MAIN = 'k.h.s.h.k.h.s.h.';
-const F_ALT = 'k.h.s.h.k.k.s.hh';
-const F_FILL = 'k.h.s.h.k.s.s.ss';
-const F_SOFT = 'k.h.h.h.s.h.h.h.';
-const FOREST_DRUMS_A = [F_MAIN, F_MAIN, F_MAIN, F_ALT, F_MAIN, F_MAIN, F_MAIN, F_FILL];
-const FOREST_DRUMS_B = [F_SOFT, F_SOFT, F_SOFT, F_SOFT, F_SOFT, F_SOFT, F_SOFT, F_FILL];
-
-const FOREST = makeTrack(118, 'G major', 16, [
-  toneCh('lead', { wave: 'p25', vol: 0.16, gate: 0.85, sus: 0.55, echo: [3, 0.2] }, FOREST_LEAD),
-  toneCh('arp', { wave: 'p12', vol: 0.065, gate: 0.6, sus: 0.3 }, [
-    ...byChord(FOREST_A, FOREST_ARP),
-    ...byChord(FOREST_A, FOREST_ARP),
-    ...byChord(FOREST_B, FOREST_ARP),
-  ]),
-  toneCh('bass', { wave: 'tri', vol: 0.36, gate: 0.75, sus: 0.8 }, [
-    ...byChord(FOREST_A, FOREST_BASS_A),
-    ...byChord(FOREST_A, FOREST_BASS_A),
-    ...byChord(FOREST_B, FOREST_BASS_B),
-  ]),
-  drumCh(0.26, [...FOREST_DRUMS_A, ...FOREST_DRUMS_A, ...FOREST_DRUMS_B]),
-]);
+const FOREST = makeTrack(88, 'G major', 16, [
+  toneCh('lead', { wave: 'tri', vol: 0.3, gate: 0.92, sus: 0.3, echo: [3, 0.22], layer: { wave: 'sine', vol: 0.06, semis: 12 } }, FOREST_LEAD),
+  toneCh('arp', { wave: 'tri', vol: 0.13, gate: 0.9, sus: 0.15 }, byChord(FOREST_CHORDS, FOREST_ARP)),
+  toneCh('pad', { wave: 'sine', vol: 0.09, gate: 1, sus: 1, attack: 0.3, release: 0.5 }, byChord(FOREST_CHORDS, FOREST_PAD)),
+  toneCh('drive', { wave: 'tri', vol: 0.3, gate: 0.75, sus: 0.7, when: 'fight' }, byChord(FOREST_CHORDS, FOREST_DRIVE)),
+  drumCh(0.2, [...FOREST_DRUMS, ...FOREST_DRUMS, ...FOREST_DRUMS, ...FOREST_DRUMS, ...FOREST_DRUMS, ...FOREST_DRUMS], 'fight'),
+], true);
 
 // --- cave: sparse and tense, D minor, 4/4, 16 bars --------------------------
 
@@ -394,11 +404,11 @@ const CAVE_DRUMS = [
 ];
 
 const CAVE = makeTrack(72, 'D minor', 16, [
-  toneCh('lead', { wave: 'p25', vol: 0.14, gate: 0.9, sus: 0.45, echo: [3, 0.3] }, CAVE_LEAD),
+  toneCh('lead', { wave: 'tri', vol: 0.24, gate: 0.9, sus: 0.45, echo: [3, 0.3], layer: { wave: 'p25', vol: 0.03, semis: 0 } }, CAVE_LEAD),
   toneCh('pluck', { wave: 'p12', vol: 0.05, gate: 0.35, sus: 0.2 }, byChord(CAVE_OSTINATO, CAVE_PLUCK)),
   toneCh('bass', { wave: 'tri', vol: 0.38, gate: 0.9, sus: 0.7 }, byChord(CAVE_CHORDS, CAVE_BASS)),
-  drumCh(0.22, CAVE_DRUMS),
-]);
+  drumCh(0.22, CAVE_DRUMS, 'fight'),
+], true);
 
 // --- boss: fast and driving, A minor, 4/4, 24 bars --------------------------
 
@@ -528,11 +538,11 @@ const S_TOM = 'k.....h.s...t.t.';
 const SWAMP_DRUMS = [S_ONE, S_ONE, S_ONE, S_TOM, S_ONE, S_ONE, S_ONE, S_TOM, S_ONE, S_ONE, S_ONE, S_TOM, S_ONE, S_ONE, S_TOM, S_TOM];
 
 const SWAMP = makeTrack(92, 'E minor', 16, [
-  toneCh('lead', { wave: 'p50', vol: 0.12, gate: 0.85, sus: 0.5, echo: [4, 0.25] }, SWAMP_LEAD),
+  toneCh('lead', { wave: 'tri', vol: 0.22, gate: 0.85, sus: 0.5, echo: [4, 0.25], layer: { wave: 'p50', vol: 0.025, semis: 0 } }, SWAMP_LEAD),
   toneCh('croak', { wave: 'p12', vol: 0.06, gate: 0.5, sus: 0.2 }, byChord(SWAMP_CHORDS, SWAMP_CROAK)),
   toneCh('bass', { wave: 'tri', vol: 0.38, gate: 0.85, sus: 0.7 }, byChord(SWAMP_CHORDS, SWAMP_BASS)),
-  drumCh(0.2, SWAMP_DRUMS),
-]);
+  drumCh(0.2, SWAMP_DRUMS, 'fight'),
+], true);
 
 // --- temple: a slow drowned chant, B minor, 3/4 (12 steps per bar), 16 bars --
 
@@ -587,8 +597,8 @@ const TEMPLE = makeTrack(84, 'B minor', 12, [
   toneCh('lead', { wave: 'tri', vol: 0.2, gate: 0.95, sus: 0.8, layer: { wave: 'p25', vol: 0.04, semis: 12 } }, TEMPLE_LEAD),
   toneCh('bells', { wave: 'p12', vol: 0.05, gate: 0.4, sus: 0.15, echo: [3, 0.4] }, byChord(TEMPLE_CHORDS, TEMPLE_BELLS)),
   toneCh('bass', { wave: 'tri', vol: 0.36, gate: 0.95, sus: 0.85 }, byChord(TEMPLE_CHORDS, TEMPLE_BASS)),
-  drumCh(0.2, TEMPLE_DRUMS),
-]);
+  drumCh(0.2, TEMPLE_DRUMS, 'fight'),
+], true);
 
 /** Exported for tooling and tests; the game only needs `audio`. */
 export const MUSIC: Record<MusicTrack, TrackData> = { hub: HUB, forest: FOREST, cave: CAVE, swamp: SWAMP, temple: TEMPLE, boss: BOSS };
@@ -1454,9 +1464,23 @@ function setRoom(e: Engine, name: Room): void {
 // Music player
 // ---------------------------------------------------------------------------
 
+type Mood = Parameters<AudioApi['mood']>[0];
+
+/** How loud a mood makes [the parts that always play, the parts kept for a fight, the music box]. */
+const MIX: Record<Mood, [number, number, number]> = { calm: [1, 0, 0], fight: [1, 1, 0], camp: [0, 0, 1] };
+/** Seconds the music takes to settle into a mood: a fight comes in fast and leaves slowly. */
+const MOOD_FADE: Record<Mood, number> = { calm: 2.4, fight: 0.35, camp: 1.4 };
+/** The music box plays the tune an octave up, each note ringing this long past its place. */
+const BOX_RING = 0.5;
+const BOX_VOL = 0.28;
+
 interface Player {
   track: TrackData;
   gain: GainNode;
+  /** A gain for each channel, so a part can come and go on its own. */
+  parts: GainNode[];
+  /** The tune alone on a music box, for the campfire. */
+  box: GainNode;
   /** Context time of step 0 of loop 0. */
   t0: number;
   /** Next event index per channel. */
@@ -1469,6 +1493,7 @@ interface Player {
 
 /** What the game last asked for; survives until unlock() if there is no context yet. */
 let wanted: MusicTrack | null = null;
+let wantedMood: Mood = 'calm';
 let current: Player | null = null;
 const fading: Player[] = [];
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -1481,14 +1506,41 @@ function startTrack(e: Engine, name: MusicTrack): void {
   gain.gain.setValueAtTime(0, now);
   gain.gain.linearRampToValueAtTime(1, now + FADE);
   gain.connect(e.music);
+  const sub = (): GainNode => {
+    const g = e.c.createGain();
+    g.connect(gain);
+    return g;
+  };
   current = {
     track,
     gain,
+    parts: track.channels.map(sub),
+    box: sub(),
     t0: now + 0.06,
     idx: track.channels.map(() => 0),
     loop: track.channels.map(() => 0),
     stopAt: Infinity,
   };
+  setMood(e, current, wantedMood, 0);
+}
+
+/** Brings a piece's parts to their levels for a mood, over `fade` seconds. A piece without moods plays whole. */
+function setMood(e: Engine, p: Player, mood: Mood, fade: number): void {
+  const now = e.c.currentTime;
+  const [base, fight, box] = MIX[p.track.moods ? mood : 'fight'];
+  const to = (g: GainNode, v: number): void => {
+    g.gain.cancelScheduledValues(now);
+    if (fade > 0) g.gain.setTargetAtTime(v, now, fade / 3);
+    else g.gain.setValueAtTime(v, now);
+  };
+  p.track.channels.forEach((ch, i) => to(p.parts[i], ch.when === 'fight' ? fight : base));
+  to(p.box, box);
+}
+
+/** One note of the music box: a high, clear bar that rings on after it is struck. */
+function boxNote(e: Engine, dest: AudioNode, t: number, f: number, d: number): void {
+  tone(e, dest, t, { w: 'sine', f, d, v: BOX_VOL, a: 0.004, r: 0.12, s: 0.1 });
+  tone(e, dest, t, { w: 'sine', f: f * 4, d: Math.min(d, 0.18), v: BOX_VOL * 0.12, a: 0.002, s: 0 });
 }
 
 function fadeOutCurrent(e: Engine): void {
@@ -1511,25 +1563,32 @@ function switchTo(e: Engine, name: MusicTrack | null): void {
   syncTimer();
 }
 
-function playEvent(e: Engine, p: Player, ch: Channel, ev: NoteEv | DrumEv, time: number): void {
+function playEvent(e: Engine, p: Player, i: number, ev: NoteEv | DrumEv, time: number): void {
+  const ch = p.track.channels[i];
+  const out = p.parts[i];
   if (ch.kind === 'drums') {
-    drum(e, p.gain, time, (ev as DrumEv).hit, ch.vol);
+    drum(e, out, time, (ev as DrumEv).hit, ch.vol);
     return;
   }
   const note = ev as NoteEv;
   const sd = p.track.stepDur;
   const d = Math.max(0.03, note.len * sd * ch.gate);
+  const a = ch.attack ?? 0.006;
+  const r = ch.release ?? 0.03;
+  // no two notes are struck quite alike
+  const v = 0.9 + Math.random() * 0.2;
   for (const m of note.midis) {
     const f = hz(m);
-    tone(e, p.gain, time, { w: ch.wave, f, d, v: ch.vol, a: 0.006, r: 0.03, s: ch.sus });
+    tone(e, out, time, { w: ch.wave, f, d, v: ch.vol * v, a, r, s: ch.sus });
     if (ch.layer) {
       const lf = f * 2 ** (ch.layer.semis / 12);
-      tone(e, p.gain, time, { w: ch.layer.wave, f: lf, d, v: ch.layer.vol, a: 0.006, r: 0.03, s: ch.sus });
+      tone(e, out, time, { w: ch.layer.wave, f: lf, d, v: ch.layer.vol * v, a, r, s: ch.sus });
     }
     if (ch.echo) {
       const at = time + ch.echo[0] * sd;
-      tone(e, p.gain, at, { w: ch.wave, f, d, v: ch.vol * ch.echo[1], a: 0.006, r: 0.03, s: ch.sus });
+      tone(e, out, at, { w: ch.wave, f, d, v: ch.vol * ch.echo[1], a, r, s: ch.sus });
     }
+    if (ch.name === 'lead' && p.track.moods) boxNote(e, p.box, time, f * 2, note.len * sd + BOX_RING);
   }
 }
 
@@ -1554,7 +1613,7 @@ function schedule(e: Engine, p: Player, now: number): void {
     for (;;) {
       const time = timeOf(i);
       if (time >= horizon) break;
-      if (time < p.stopAt) playEvent(e, p, ch, ch.events[p.idx[i]], time);
+      if (time < p.stopAt) playEvent(e, p, i, ch.events[p.idx[i]], time);
       if (++p.idx[i] >= count) {
         p.idx[i] = 0;
         p.loop[i]++;
@@ -1691,6 +1750,17 @@ export const audio: AudioApi = {
     if (!eng) return;
     try {
       switchTo(eng, track);
+    } catch {
+      // Audio must never take the game down.
+    }
+  },
+
+  mood(mood: Mood): void {
+    if (mood === wantedMood) return;
+    wantedMood = mood;
+    if (!eng || !current) return;
+    try {
+      setMood(eng, current, mood, MOOD_FADE[mood]);
     } catch {
       // Audio must never take the game down.
     }

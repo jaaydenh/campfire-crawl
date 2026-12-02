@@ -48,7 +48,7 @@ they are my proposals and the first things to change if they feel wrong.
 | Profiles | Per-player hero profiles inside a save file; map unlocks belong to the save |
 | Saving | 3 save files, autosave at every checkpoint and at the hub, export/import to a file |
 | Endgame | Tier 3 of every map, and completing the item collection |
-| Art / audio | Original 16x16 pixel art authored in code; synthesised chiptune and effects |
+| Art / audio | Original 16x16 pixel art authored in code; synthesised music and effects. A map's music plays its quiet parts while nothing is wrong, adds bass and drums while a monster near the hero has noticed the party, and becomes a music box beside a burning campfire |
 | Platform | Browser, TypeScript |
 | First delivery | Hub + all of map 1, with every core system working |
 

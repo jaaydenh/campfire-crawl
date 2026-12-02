@@ -50,6 +50,12 @@ export type SfxName =
   | 'stepMud'
   | 'stepWater';
 
+/**
+ * How a map's music is played: its quiet parts alone while nothing is wrong, every part while a fight is on, or the
+ * tune by itself on a music box, beside a burning campfire.
+ */
+export type Mood = 'calm' | 'fight' | 'camp';
+
 export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'boss';
 
 /**
@@ -67,6 +73,8 @@ export interface AudioApi {
   sfx(name: SfxName): void;
   /** Switch looping music (cross-fades briefly). null stops music. Calling with the current track is a no-op. */
   music(track: MusicTrack | null): void;
+  /** Changes how the map's music is played. The camp's music and a boss's are always played whole. */
+  mood(mood: Mood): void;
   /** Fades a background sound in, or out with null. Like music, it waits for unlock() if there is no context yet. */
   ambience(name: Ambience | null): void;
   /** How near a burning campfire is, 0 (out of earshot) to 1 (beside it): it crackles louder the closer it is. */

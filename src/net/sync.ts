@@ -126,6 +126,7 @@ function resetHost(): void {
 export function sendBegin(): void {
   if (!scene.loaded || !scene.heroes.length) return;
   resetHost();
+  scene.guestBegan();
   runSent = '';
   syncRun();
   send({ t: 'begin', tiles: bytes64(scene.world.tiles), heroes: scene.heroes.map((h) => ({ x: h.x, y: h.y })) });
@@ -467,6 +468,7 @@ function playEvent(e: WorldEvent): void {
   else if (e.k === 'shake') scene.cameras.main.shake(e.ms, e.n);
   else if (e.k === 'flash') scene.cameras.main.flash(e.ms, e.r, e.g, e.b);
   else if (e.k === 'dialog') G.hooks.dialog(e.name, e.lines);
+  else if (e.k === 'mood') audio.mood(e.mood);
 }
 
 function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
