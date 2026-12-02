@@ -9,8 +9,9 @@ import Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { audio } from '../audio/audio';
 import { G, profileOf, run } from '../core';
+import { shedTrail } from '../game/arms';
 import type { Hero, Mon } from '../game/ents';
-import { DEPTH, scene, type WorldEvent } from '../game/scene';
+import { DEPTH, comeBack, scene, type OwnShot, type WorldEvent } from '../game/scene';
 import type { HeroCmd } from '../input';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type ControlMode } from '../types';
 
@@ -49,6 +50,7 @@ interface HeroSnap {
   q: number; // the last frame of this hero's controls the host has played
   spr: [number, boolean, number, number, number]; // frame, flipped, alpha, angle, tint
   shield: [boolean, number, number, number]; // shown, offset from the hero, rotation
+  lean: [number, number]; // how far their sprite leans into a blow
 }
 
 export type SyncMsg =
@@ -158,6 +160,7 @@ function heroSnap(h: Hero): HeroSnap {
     slow: h.slowT, stone: h.stoneT, poison: Math.round(h.poisonT), cd: h.cd.map(Math.round), cdMax: h.cdMax, prompt: h.prompt, calm: scene.isSafe(h), q: h.seq,
     spr: [Number(s.frame.name), s.flipX, r3(s.alpha), Math.round(s.angle), s.isTinted ? s.tintTopLeft : 0xffffff],
     shield: [h.shield.visible, r1(h.shield.x - h.x), r1(h.shield.y - h.y), r3(h.shield.rotation)],
+    lean: [r1(h.lx), r1(h.ly)],
   };
 }
 
@@ -360,7 +363,7 @@ let heldBefore = [false, false, false];
  * Shots this screen fired for itself the moment its player clicked, by the frame and slot of the click. Each flies
  * here for the eye only. The host's real one decides what is hit, and says when it has ended.
  */
-let shots = new Map<string, { spr: Img; x: number; y: number; vx: number; vy: number; life: number; fire: boolean }>();
+let shots = new Map<string, OwnShot>();
 /** By slot: the frame in which this screen showed a swing of its own. Until the host has played that frame, its word on the slot's cooldown is out of date. */
 let swung = [0, 0, 0];
 
@@ -521,6 +524,9 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
     if (!own) {
       h.aim = hs.aim;
       h.face = hs.face;
+      // and leans into its own swings as it makes them
+      h.lx = hs.lean[0];
+      h.ly = hs.lean[1];
     }
     h.iframes = hs.safe;
     h.poisonT = hs.poison;
@@ -617,7 +623,7 @@ function guestFrame(dt: number): void {
       h.shield.setVisible(h.blocking).setPosition(h.x + c * 8, h.y - 3 + sn * 8).setRotation(h.aim).setDepth(entDepth(h.y + sn * 8));
       continue;
     }
-    h.spr.setPosition(Math.round(h.x), Math.round(h.y)).setDepth(entDepth(h.y));
+    h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly)).setDepth(entDepth(h.y));
     const sh = shields.get(h);
     if (sh) h.shield.setVisible(sh[0]).setPosition(h.x + sh[1], h.y + sh[2]).setRotation(sh[3]).setDepth(entDepth(h.y + sh[2] + 3));
   }
@@ -628,15 +634,24 @@ function guestFrame(dt: number): void {
   }
 
   // This screen's own shots fly on. One stops, for the eye, at a wall, at the end of its reach, or at a monster as
-  // this screen sees it; the host's word that the real one has ended removes it wherever it is.
+  // this screen sees it; the host's word that the real one has ended removes it wherever it is. A thrown axe goes
+  // through monsters, turns back at a wall or the end of its reach, and stops in this screen's hero's hand.
   for (const [key, sh] of shots) {
+    const b = sh.back;
+    const caught = !!b && comeBack(sh, b, me, dt);
     sh.x += (sh.vx * dt) / 1000;
     sh.y += (sh.vy * dt) / 1000;
     sh.life -= dt;
     sh.spr.setPosition(sh.x, sh.y);
+    if (sh.spin) sh.spr.rotation += (sh.spin * dt) / 1000;
+    if (sh.look.trail) shedTrail(scene, sh, sh.look.trail, dt, true);
     if (sh.fire) sh.spr.setFrame(Math.floor(scene.clock / 90) % 2 ? F.Firebolt1 : F.Firebolt0);
-    let gone = sh.life <= 0 || scene.world.solid(Math.floor(sh.x / TILE), Math.floor(sh.y / TILE));
-    if (!gone) for (const m of mirrors.values()) if (m.mr > 0 && m.o.visible && Math.hypot(m.o.x - sh.x, m.o.y - 3 - sh.y) <= 3 + m.mr + 1) gone = true;
+    let gone = sh.life <= 0 || caught;
+    if (!gone && !b?.turned && scene.world.solid(Math.floor(sh.x / TILE), Math.floor(sh.y / TILE))) {
+      if (b) b.turned = true;
+      else gone = true;
+    }
+    if (!gone && !sh.pierce) for (const m of mirrors.values()) if (m.mr > 0 && m.o.visible && Math.hypot(m.o.x - sh.x, m.o.y - 3 - sh.y) <= 3 + m.mr + 1) gone = true;
     if (!gone) continue;
     sh.spr.destroy();
     shots.delete(key);

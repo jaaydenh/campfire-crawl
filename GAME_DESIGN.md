@@ -719,10 +719,26 @@ upgrades, so map 2 is close to impossible on a first run.
   monster flattens for a moment, a slime leaves the ground as it hops and squashes as it lands,
   a wolf bunches before it springs, and a beaten monster bursts into puffs and stars. Coins and
   hearts hop as they drop, chests and pots spring when opened, damage numbers land big and
-  settle. Heroes kick up dust on dry ground and leaves in long grass. A screen's panels ease in
-  when it opens. The gold count jumps when gold is gained, the health bar jolts when health is
-  lost, and an ability's slot dips when it is used. Reduced-motion settings turn the menu and
-  HUD movement off.
+  settle. A weapon a hero keeps hold of is seen in their hand for as long as a blow lasts: a
+  blade crosses its arc and leaves a smear behind it, coming back the other way if the next
+  swing follows soon; a club or the cleaver swings past the end of its arc and knocks dust from
+  the ground; the spear goes straight out; fists jab one after the other; a bow springs as it
+  lets go, and a blowpipe puffs. A thrown knife, a thrown axe or a bolt of fire is in the air
+  the moment the button is pressed, so nothing is drawn in the hand for those. The hero leans
+  into each blow and each throw, and rocks back from a bowshot. A blow still lands the moment
+  the button is pressed, so its picture starts with the blade already at the middle of its arc,
+  and everything after is follow-through. Sparks fly from whatever is struck, in the weapon's
+  own colours: pale steel, wood chips, embers from Emberbrand, motes of light from Dawnbreaker.
+  Those two also shed their colours as they swing, and every shot a hero looses leaves a thin
+  trail in the air. Heroes kick up dust on dry ground and leaves in long grass. A screen's
+  panels ease in when it opens. The gold count jumps when gold is gained, the health bar jolts
+  when health is lost, and an ability's slot dips when it is used.
+- **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
+  hold still, the campfire on the camp screen is a still picture, and the scenery stops its
+  idle movement: firelight is steady and no fireflies or sparks drift. Movement that answers
+  something happening in the world is drawn the same either way. That covers everything under
+  Feel that happens in the dungeon, a hero's swings, smears, sparks, lean and shot trails
+  included, and the screen shakes.
 - **HUD:** HP (comeback health as a gold strip), the 3 active slots with cooldown
   sweeps, the passive slot, gold, party lives and any life waiting for rescue,
   whose turn it is, a small minimap. In co-op, a name and health bar over the other

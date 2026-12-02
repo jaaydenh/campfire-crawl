@@ -7,7 +7,7 @@ import { type Img, artWarnings, toSheet } from './draw';
 import { buildShade } from './edges';
 import { buildCanopy, buildDetail, buildTiles } from './tiles';
 import { buildObjects } from './objects';
-import { buildFx } from './fx';
+import { buildFx, buildSwing } from './fx';
 import { buildIcons } from './icons';
 import { buildMireMonsters, buildPriest } from './mire';
 import { buildChief, buildDigits, buildHero, buildMonsters, buildNpcs } from './sprites';
@@ -25,6 +25,7 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     shade: buildShade(),
     objects: buildObjects(),
     fx: buildFx(),
+    swing: buildSwing(),
     icons: buildIcons(),
     hero0: buildHero(0),
     hero1: buildHero(1),

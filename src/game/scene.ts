@@ -12,6 +12,7 @@ import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, coopRegroup, discoverIt
 import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
+import { SHOT_LOOKS, SWING_LOOKS, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
 import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj } from './ents';
 import { damageMon, drawTelegraphs, spawnMonsters, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
@@ -21,7 +22,7 @@ import { CRUMBLE, World, type Obj, type TileChange } from './world';
 type Img = Phaser.GameObjects.Image;
 
 export const DEPTH = { floor: 2, ent: 10, fx: 60, fog: 100, top: 110 };
-const entDepth = (y: number) => DEPTH.ent + y / 100;
+export const entDepth = (y: number) => DEPTH.ent + y / 100;
 const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const DUST_STRIDE = 18; // pixels a hero walks between puffs of dust at their heels
 /** Grass with something growing in it, to brush through. */
@@ -71,23 +72,23 @@ interface Swing {
   dmg: number;
   knock: number;
   stun: number; // ms a monster it hits is stunned. When this is longer than the weapon's cooldown, repeated hits never let the monster act
-  scale: number;
-  frame: F;
+  look: SwingLook; // how it is drawn in the hand and in the air
+  heavy?: boolean; // a blow with weight behind it: it jolts the screen of the hero who lands it
   sfx: 'punch' | 'swing';
-  tint?: number; // colour of the swing's arc
+  tint?: number; // colour of the smear the swing leaves
   burn?: number; // ms a monster it hits keeps burning; such a blade also lights braziers
   wave?: boolean; // each swing also sends a piercing wave of light flying on
   edge?: boolean; // a blade: it cuts wood, so it can fell a marked tree
 }
 const MELEE: Record<string, Swing> = {
-  fists: { range: 15, half: 0.95, dmg: 2, knock: 70, stun: 200, scale: 0.7, frame: F.Punch, sfx: 'punch' },
-  club: { range: 20, half: 1.0, dmg: 3.5, knock: 190, stun: 800, scale: 1, frame: F.Slash0, sfx: 'swing' },
-  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, scale: 1.15, frame: F.Slash0, sfx: 'swing', edge: true },
-  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, scale: 1.55, frame: F.Slash0, sfx: 'swing', edge: true },
-  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 1000, scale: 1.4, frame: F.Slash0, sfx: 'swing', edge: true },
-  spear: { range: 36, half: 0.3, dmg: 4.5, knock: 110, stun: 400, scale: 1, frame: F.Thrust, sfx: 'swing' },
-  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, scale: 1.25, frame: F.Slash0, sfx: 'swing', tint: 0xff9a3c, burn: 3000, edge: true },
-  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, scale: 1.55, frame: F.Slash0, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
+  fists: { range: 15, half: 0.95, dmg: 2, knock: 70, stun: 200, look: SWING_LOOKS.fists, sfx: 'punch' },
+  club: { range: 20, half: 1.0, dmg: 3.5, knock: 190, stun: 800, look: SWING_LOOKS.club, heavy: true, sfx: 'swing' },
+  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, look: SWING_LOOKS.sword, sfx: 'swing', edge: true },
+  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, look: SWING_LOOKS.longsword, sfx: 'swing', edge: true },
+  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 1000, look: SWING_LOOKS.cleaver, heavy: true, sfx: 'swing', edge: true },
+  spear: { range: 36, half: 0.3, dmg: 4.5, knock: 110, stun: 400, look: SWING_LOOKS.spear, sfx: 'swing' },
+  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, look: SWING_LOOKS.ember, sfx: 'swing', tint: 0xff9a3c, burn: 3000, edge: true },
+  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, look: SWING_LOOKS.dawn, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
 };
 
 /** Dawnbreaker's wave of light: it starts where the slash ends and passes through monsters. */
@@ -106,14 +107,54 @@ interface Shot {
   life: number; // ms
   fire?: boolean;
   poison?: number; // ms of poison it leaves on a monster
-  sfx: 'shoot' | 'fire';
+  sfx: 'shoot' | 'fire' | 'swing';
+  look: ShotLook; // how loosing it is drawn, and what it leaves in the air
+  back?: number; // it is thrown and comes back to the hand: ms it flies out before it turns
+  pierce?: boolean; // it goes on through each monster it hits
+  spin?: number; // radians per second
+  r?: number;
 }
 const SHOTS: Record<string, Shot> = {
-  bow: { frame: F.Arrow, speed: 240, dmg: 3.5, life: 900, sfx: 'shoot' },
-  knives: { frame: F.Knife, speed: 270, dmg: 2.5, life: 520, sfx: 'shoot' },
-  firebolt: { frame: F.Firebolt0, speed: 175, dmg: 5, life: 1200, fire: true, sfx: 'fire' },
-  blowpipe: { frame: F.Dart, speed: 265, dmg: 1.5, life: 640, poison: 4200, sfx: 'shoot' },
+  bow: { frame: F.Arrow, speed: 240, dmg: 3.5, life: 900, sfx: 'shoot', look: SHOT_LOOKS.bow },
+  knives: { frame: F.Knife, speed: 270, dmg: 2.5, life: 520, sfx: 'shoot', look: SHOT_LOOKS.knives },
+  firebolt: { frame: F.Firebolt0, speed: 175, dmg: 5, life: 1200, fire: true, sfx: 'fire', look: SHOT_LOOKS.firebolt },
+  blowpipe: { frame: F.Dart, speed: 265, dmg: 1.5, life: 640, poison: 4200, sfx: 'shoot', look: SHOT_LOOKS.blowpipe },
+  kingsplitter: { frame: F.Axe, speed: AXE.speed, dmg: AXE.dmg, life: 3000, sfx: 'swing', look: SHOT_LOOKS.axe, back: AXE.out, pierce: true, spin: 16, r: 5 },
 };
+
+/**
+ * A guest's own picture of a shot its hero has loosed. It flies on that screen for the eye only, until it ends
+ * there or the host says the real one has ended.
+ */
+export interface OwnShot {
+  spr: Img;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  fire: boolean;
+  pierce: boolean;
+  spin: number;
+  back?: { t: number; turned: boolean };
+  trail?: number;
+  look: ShotLook;
+}
+
+/**
+ * One frame of a thrown weapon that comes back: once its time flying out is up it turns and makes for its hero's
+ * hand, wherever they have gone. True once it is caught. The host's real axe and a guest's picture of its own both
+ * fly by this, so they turn and land alike.
+ */
+export function comeBack(p: { x: number; y: number; vx: number; vy: number }, b: { t: number; turned: boolean }, h: Hero, dt: number): boolean {
+  b.t -= dt;
+  if (b.t <= 0) b.turned = true;
+  if (!b.turned) return false;
+  const d = Math.hypot(h.x - p.x, h.y - 3 - p.y) || 1;
+  p.vx = ((h.x - p.x) / d) * AXE.speed * 1.15;
+  p.vy = ((h.y - 3 - p.y) / d) * AXE.speed * 1.15;
+  return d < 9 || h.dead;
+}
 
 /** Poison on the hero: 1 damage each tick, through armour and the moment of safety after a hit. */
 const POISON_TICK = 1000;
@@ -146,8 +187,8 @@ function aimReach(id: string): Reach | null {
   const sh = SHOTS[id];
   if (sw) return { kind: 'swing', reach: sw.range + MELEE_SLACK, cone: MELEE_CONE, speed: 0, fire: false };
   // a shot fades at the end of its life: stop a little short, so the assist never picks a target the shot dies in front of
-  if (sh) return { kind: 'shot', reach: ((sh.speed * sh.life) / 1000) * 0.92, cone: RANGED_CONE, speed: sh.speed, fire: !!sh.fire };
-  if (id === 'kingsplitter') return { kind: 'shot', reach: ((AXE.speed * AXE.out) / 1000) * 0.92, cone: RANGED_CONE, speed: AXE.speed, fire: false };
+  // (a weapon that comes back reaches as far as it flies out)
+  if (sh) return { kind: 'shot', reach: ((sh.speed * (sh.back ?? sh.life)) / 1000) * 0.92, cone: RANGED_CONE, speed: sh.speed, fire: !!sh.fire };
   if (id === 'bombs') return { kind: 'throw', reach: BOMB_THROW, cone: RANGED_CONE, speed: 0, fire: false };
   if (id === 'crown') return { kind: 'throw', reach: POOL.reach, cone: RANGED_CONE, speed: 0, fire: false };
   if (id === 'tide') return { kind: 'swing', reach: TIDE.range, cone: MELEE_CONE, speed: 0, fire: false };
@@ -613,7 +654,7 @@ export class GameScene extends Phaser.Scene {
       idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, credit: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
       pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
       x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
-      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield,
+      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, moving: false, walkT: 0, lx: 0, ly: 0, dead: false, spr, shield,
     };
     this.localOnly.add(spr).add(shield).add(this.scenery.shadow(spr, 'mid', h, 4));
     this.heroes.push(h);
@@ -809,14 +850,14 @@ export class GameScene extends Phaser.Scene {
     return h.keys || (h.ctl ?? controlsOf(profileOf(this.rh(h)))) === 'facing';
   }
 
-  /** Turns a hero's sprite the way they aim, in step with their walking, and puts it where they stand. */
+  /** Turns a hero's sprite the way they aim, in step with their walking, and puts it where they stand, leaning into any blow they are making. */
   poseHero(h: Hero): void {
     const step = Math.floor(h.walkT / 150) % 2;
     const c = Math.cos(h.aim);
     const sn = Math.sin(h.aim);
     const base = Math.abs(c) > Math.abs(sn) ? 4 : sn > 0 ? 0 : 2;
     h.spr.setFrame(base + step).setFlipX(base === 4 && c < 0);
-    h.spr.setPosition(Math.round(h.x), Math.round(h.y)).setDepth(entDepth(h.y));
+    h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly)).setDepth(entDepth(h.y));
   }
 
   /**
@@ -1479,7 +1520,7 @@ export class GameScene extends Phaser.Scene {
     // a guest's own screen has already shown this slot's swing or shot for the frame being played
     const shown = h.remote && ((h.shown >> i) & 1) === 1;
     if (MELEE[id]) this.melee(h, MELEE[id], mult, shown);
-    else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult, shown ? i : -1);
+    else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult, i, shown);
     else {
       switch (id) {
         case 'frost': {
@@ -1523,13 +1564,6 @@ export class GameScene extends Phaser.Scene {
           h.kx = h.ky = 0;
           this.fx(F.Poof0, h.x, h.y, 200);
           this.sfx('dash');
-          break;
-        }
-        case 'kingsplitter': {
-          const c = Math.cos(h.aim);
-          const s = Math.sin(h.aim);
-          this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * AXE.speed, s * AXE.speed, { frame: F.Axe, dmg: AXE.dmg * mult, life: 3000, owner: h, spin: 16, r: 5, pierce: true, back: { t: AXE.out, slot: i, turned: false } });
-          this.sfx('swing');
           break;
         }
         case 'stoneskin': {
@@ -1591,30 +1625,17 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Draws a swing's arc in front of a hero, the way they aim. It decides nothing: `melee` does that. */
-  private swingArc(h: Hero, sw: Swing): Img {
-    const { range, scale, frame } = sw;
-    const c = Math.cos(h.aim);
-    const s = Math.sin(h.aim);
-    const reach = frame === F.Thrust ? range * 0.55 : range * 0.6;
-    const spr = this.add.image(h.x + c * reach, h.y - 3 + s * reach, 'fx', frame).setRotation(h.aim).setScale(frame === F.Thrust ? 2 : scale, scale).setDepth(DEPTH.fx);
-    if (sw.tint) spr.setTint(sw.tint);
-    this.time.delayedCall(60, () => frame === F.Slash0 && spr.active && spr.setFrame(F.Slash1));
-    this.tweens.add({ targets: spr, alpha: 0, duration: 130, delay: 40, onComplete: () => spr.destroy() });
-    return spr;
-  }
-
   /**
-   * Guest: this screen's hero swings the weapon in a slot here and now, for the eye and the ear only: the arc, the
-   * sound, and the cooldown starting. The host makes the same swing when it plays this frame and decides what it
-   * hit. Only with mouse controls, where both sides work out the same aim; with facing controls the host's aim
-   * assist chooses the direction. Returns true if a swing was shown.
+   * Guest: this screen's hero swings the weapon in a slot here and now, for the eye and the ear only: the weapon
+   * crossing its arc, the sound, and the cooldown starting. The host makes the same swing when it plays this frame
+   * and decides what it hit. Only with mouse controls, where both sides work out the same aim; with facing controls
+   * the host's aim assist chooses the direction. Returns true if a swing was shown.
    */
   predictSwing(h: Hero, i: number): boolean {
     const id = this.rh(h).slots[i]?.id ?? 'fists';
     const sw = MELEE[id];
     if (!sw || h.dead || h.dash || h.cd[i] > 0 || this.facingOf(h)) return false;
-    this.swingArc(h, sw);
+    showSwing(this, h, sw);
     audio.sfx(sw.sfx);
     h.cd[i] = h.cdMax[i] = ITEMS[id].cooldown * h.stats.cdMult;
     return true;
@@ -1628,8 +1649,7 @@ export class GameScene extends Phaser.Scene {
     this.sfx(sw.sfx, undefined, shown ? h : undefined);
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
-    const arc = this.swingArc(h, sw);
-    if (shown) this.ownFx.set(arc, h.idx);
+    showSwing(this, h, sw, shown ? h.idx : undefined);
     const inArc = (x: number, y: number, r: number) => {
       const d = Math.hypot(x - h.x, y - h.y) - r;
       if (d > range) return false;
@@ -1642,6 +1662,8 @@ export class GameScene extends Phaser.Scene {
       const a = Math.atan2(m.y - h.y, m.x - h.x);
       damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h);
       struck.add(m);
+      // sparks fly from the side of it the blow came in on, the way the blow was going
+      showHit(this, m.x - Math.cos(a) * m.r * 0.5, m.y - 4 - Math.sin(a) * m.r * 0.5, a, sw.look.sparks, sw.heavy ? 7 : 5, sw.look.blunt);
       if (sw.burn && !m.dead) {
         m.burnT = Math.max(m.burnT, sw.burn);
         m.burnBy = h;
@@ -1654,28 +1676,32 @@ export class GameScene extends Phaser.Scene {
       if (t === 'tree' && !o.open && sw.edge && inArc(center(o.x), center(o.y), 6)) this.cutTree(o);
     }
     if (struck.size) this.sfx(sw.burn ? 'torch' : 'hit');
+    if (struck.size && sw.heavy) this.shake(80, 0.0025, h);
     // the wave leaves from the end of the slash and spares what the slash itself just hit
-    if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, trail: true, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
+    if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, look: SHOT_LOOKS.wave, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
   }
 
-  /** `shownSlot`: the slot of a guest's shot that their own screen has already fired and sounded, or -1. */
-  private shoot(h: Hero, sh: Shot, mult: number, shownSlot = -1): void {
+  /** `shown`: the shot is a guest's and their own screen has already fired and sounded it, so neither is sent to them again. */
+  private shoot(h: Hero, sh: Shot, mult: number, slot: number, shown = false): void {
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
-    const p = this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, owner: h, fire: !!sh.fire, poison: sh.poison });
-    if (shownSlot >= 0) {
-      p.tag = { seat: h.idx, q: h.seq, slot: shownSlot };
+    const back = sh.back === undefined ? undefined : { t: sh.back, slot, turned: false };
+    const p = this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, owner: h, fire: !!sh.fire, poison: sh.poison, look: sh.look, pierce: sh.pierce, spin: sh.spin, r: sh.r, back });
+    showShot(this, h, sh.look, shown ? h.idx : undefined);
+    if (shown) {
+      p.tag = { seat: h.idx, q: h.seq, slot };
       this.ownFx.set(p.spr, h.idx);
     }
-    this.sfx(sh.sfx, undefined, shownSlot >= 0 ? h : undefined);
+    this.sfx(sh.sfx, undefined, shown ? h : undefined);
   }
 
   /**
    * Guest: this screen's hero looses the shot in a slot here and now, for the eye and the ear only: the missile,
-   * the sound, and the cooldown starting. The host fires the real one when it plays this frame, decides what it
-   * hits, and says where it ended. Only with mouse controls, as for a swing. Returns the missile to fly, or null.
+   * the bow in their hand, the sound, and the cooldown starting. The host fires the real one when it plays this
+   * frame, decides what it hits, and says where it ended. Only with mouse controls, as for a swing. Returns the
+   * missile to fly, or null.
    */
-  predictShot(h: Hero, i: number): { spr: Img; x: number; y: number; vx: number; vy: number; life: number; fire: boolean } | null {
+  predictShot(h: Hero, i: number): OwnShot | null {
     const stack = this.rh(h).slots[i];
     const sh = stack ? SHOTS[stack.id] : undefined;
     if (!stack || !sh || h.dead || h.dash || h.cd[i] > 0 || this.facingOf(h)) return null;
@@ -1686,9 +1712,11 @@ export class GameScene extends Phaser.Scene {
     const x = h.x + c * 6;
     const y = h.y - 2 + s * 6;
     const spr = this.add.image(x, y, 'fx', sh.frame).setRotation(h.aim).setDepth(DEPTH.fx);
+    showShot(this, h, sh.look);
     audio.sfx(sh.sfx);
     h.cd[i] = h.cdMax[i] = def.cooldown * h.stats.cdMult;
-    return { spr, x, y, vx: c * sh.speed, vy: s * sh.speed, life: sh.life, fire: !!sh.fire };
+    const back = sh.back === undefined ? undefined : { t: sh.back, turned: false };
+    return { spr, x, y, vx: c * sh.speed, vy: s * sh.speed, life: sh.life, fire: !!sh.fire, pierce: !!sh.pierce, spin: sh.spin ?? 0, back, look: sh.look };
   }
 
   addProj(
@@ -1696,12 +1724,12 @@ export class GameScene extends Phaser.Scene {
     y: number,
     vx: number,
     vy: number,
-    o: { frame: F; dmg: number; life: number; owner: Hero | null; trap?: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; trail?: boolean; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back'] },
+    o: { frame: F; dmg: number; life: number; owner: Hero | null; trap?: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; look?: ShotLook; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back'] },
   ): Proj {
     const spr = this.add.image(x, y, 'fx', o.frame).setRotation(Math.atan2(vy, vx)).setDepth(DEPTH.fx);
     if (o.tint) spr.setTint(o.tint);
     if (o.scale) spr.setScale(o.scale);
-    const p: Proj = { x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr };
+    const p: Proj = { x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, look: o.look, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr };
     this.projs.push(p);
     return p;
   }
@@ -1721,17 +1749,9 @@ export class GameScene extends Phaser.Scene {
       const h = p.owner;
       if (b && h) {
         // a returning weapon flies out, then homes in on the hero's hand; it can hit each monster once each way
-        b.t -= dt;
-        if (!b.turned && b.t <= 0) {
-          b.turned = true;
-          p.hit.clear();
-        }
-        if (b.turned) {
-          const d = Math.hypot(h.x - p.x, h.y - 3 - p.y) || 1;
-          p.vx = ((h.x - p.x) / d) * AXE.speed * 1.15;
-          p.vy = ((h.y - 3 - p.y) / d) * AXE.speed * 1.15;
-          caught = d < 9 || h.dead;
-        }
+        const out = !b.turned;
+        caught = comeBack(p, b, h, dt);
+        if (out && b.turned) p.hit.clear();
       }
       p.x += p.vx * s;
       p.y += p.vy * s;
@@ -1740,10 +1760,9 @@ export class GameScene extends Phaser.Scene {
       if (p.fire) p.spr.setFrame(Math.floor(this.clock / 90) % 2 ? F.Firebolt1 : F.Firebolt0);
       const seen = !!this.world.visible[this.world.idx(tx(p.x), tx(p.y))];
       p.spr.setVisible(seen);
-      if (p.trail !== undefined && (p.trail -= dt) <= 0) {
-        p.trail = 45;
-        if (seen) this.fx(F.Sparkle, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8, 280);
-      }
+      // What it leaves in the air is made where either screen's hero can see it. A guest whose own screen fired this
+      // shot draws its own trail behind its own copy, so this one's is not sent to them.
+      if (p.look?.trail) shedTrail(this, p, p.look.trail, dt, seen || !!this.netEye?.visible[this.world.idx(tx(p.x), tx(p.y))], p.tag?.seat);
       let gone = p.life <= 0 || caught;
       const ptx = tx(p.x);
       const pty = tx(p.y);
@@ -1763,6 +1782,7 @@ export class GameScene extends Phaser.Scene {
           if (m.dead || p.hit.has(m) || Math.hypot(m.x - p.x, m.y - 3 - p.y) > p.r + m.r + 1) continue;
           const sp = Math.hypot(p.vx, p.vy) || 1;
           damageMon(this, m, p.dmg, (p.vx / sp) * 80, (p.vy / sp) * 80, 0, h);
+          if (p.look && !p.fire) showHit(this, p.x, p.y, Math.atan2(p.vy, p.vx), p.look.sparks, 3);
           if (p.poison && !m.dead) {
             m.poisonT = Math.max(m.poisonT, p.poison);
             m.poisonBy = h;
@@ -2644,18 +2664,20 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * A fleck of something small thrown up from the ground: dust, a leaf, a shard of pot. It drifts `dx`, `dy` as it
-   * fades, hopping `rise` pixels on the way. It is a single bright pixel unless `puff` makes it a small cloud, this
-   * many times the size of the smoke a beaten monster leaves. `local` keeps it on this screen alone.
+   * fades, hopping `rise` pixels on the way. It is a single bright pixel, or a square `size` pixels wide, unless
+   * `puff` makes it a small cloud, this many times the size of the smoke a beaten monster leaves. `local` keeps it
+   * on this screen alone; `own` names a guest whose own screen has drawn it already, so it is not sent to them.
    */
-  fleck(x: number, y: number, tint: number, o: { dx?: number; dy?: number; rise?: number; ms?: number; puff?: number; grow?: number; alpha?: number; local?: boolean } = {}): void {
+  fleck(x: number, y: number, tint: number, o: { dx?: number; dy?: number; rise?: number; ms?: number; puff?: number; size?: number; grow?: number; alpha?: number; local?: boolean; own?: number } = {}): void {
     const { dx = 0, dy = 0, rise = 0, grow = 1, alpha = 1 } = o;
-    const size = o.puff ?? 1;
+    const size = o.puff ?? o.size ?? 1;
     const spr = (o.puff ? this.add.image(x, y, 'fx', F.Poof1) : this.add.image(x, y, 'mote')).setTint(tint).setAlpha(alpha).setScale(size);
     // One a screen draws for itself lies at a hero's heels. One the host makes for both screens goes with the other
     // effects, which are sent to a guest only where their hero can see: under the thin fog of explored ground it
     // would give away what threw it up.
     spr.setDepth(o.local ? entDepth(y) - 0.02 : DEPTH.fx);
     if (o.local) this.localOnly.add(spr);
+    if (o.own !== undefined) this.ownFx.set(spr, o.own);
     this.tweens.addCounter({
       from: 0,
       to: 1,
@@ -2667,6 +2689,11 @@ export class GameScene extends Phaser.Scene {
       },
       onComplete: () => spr.destroy(),
     });
+  }
+
+  /** The colour of the dust that rises from the ground at a point, if any does there. */
+  dustOf(x: number, y: number): number | undefined {
+    return DUST[this.world.tile(tx(x), tx(y))];
   }
 
   /** A quick squash that springs back, for something just opened, struck or thrown. */
