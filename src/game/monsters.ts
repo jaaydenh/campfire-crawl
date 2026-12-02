@@ -284,7 +284,10 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
 function kill(s: GameScene, m: Mon, by: Hero | null): void {
   const r = run();
   m.dead = true;
-  if (m.spr.visible && m.spr.texture.key !== 'fx') s.burst(m.spr, m.x, m.y - 2);
+  // Seen by either screen: this one, or in co-op the other browser's, whose hero may be fighting a monster this
+  // screen's hero cannot see. Nothing bursts from one still lying under the water.
+  const seen = m.spr.visible || !!s.netEye?.visible[s.world.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE))];
+  if (seen && m.spr.texture.key !== 'fx') s.burst(m.spr, m.x, m.y - 2);
   m.spr.setVisible(false);
   m.mark?.destroy();
   m.mark = null;
