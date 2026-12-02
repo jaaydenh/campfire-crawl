@@ -899,6 +899,10 @@ interface Fx {
   k: number;
   /** How many of this sound came just before it, for the ones that climb as they pile up. */
   n: number;
+  /** Where this sound goes: the effects bus, or a quieter tap on it for one heard from a distance. */
+  out: AudioNode;
+  /** Which of its variations to play, for a sound that has several. */
+  pick: number;
 }
 
 type ToneExtra = Partial<Pick<ToneOpts, 'f2' | 'a' | 'r' | 's' | 'vib'>>;
@@ -906,12 +910,12 @@ type NoiseExtra = Partial<Pick<NoiseOpts, 'f2' | 'q' | 'a' | 'r' | 's'>>;
 
 /** Tone at `at` seconds after the effect starts. */
 function T(x: Fx, w: Wave, f: number, at: number, d: number, v: number, o: ToneExtra = {}): void {
-  tone(x.e, x.e.sfx, x.t + at, { w, f, d, v, ...o });
+  tone(x.e, x.out, x.t + at, { w, f, d, v, ...o });
 }
 
 /** Filtered noise burst at `at` seconds after the effect starts. */
 function N(x: Fx, ft: BiquadFilterType, f: number, at: number, d: number, v: number, o: NoiseExtra = {}): void {
-  noise(x.e, x.e.sfx, x.t + at, { ft, f, d, v, ...o });
+  noise(x.e, x.out, x.t + at, { ft, f, d, v, ...o });
 }
 
 /**
@@ -919,8 +923,8 @@ function N(x: Fx, ft: BiquadFilterType, f: number, at: number, d: number, v: num
  * is gone almost at once. It is the voice of everything gentle here: menus, pickups and the little tunes.
  */
 function B(x: Fx, f: number, at: number, d: number, v: number): void {
-  tone(x.e, x.e.sfx, x.t + at, { w: 'sine', f, d, v, a: 0.003, r: Math.min(0.08, d * 0.4), s: 0.08 });
-  tone(x.e, x.e.sfx, x.t + at, { w: 'sine', f: f * 3, d: Math.min(d, 0.12), v: v * 0.2, a: 0.002, s: 0 });
+  tone(x.e, x.out, x.t + at, { w: 'sine', f, d, v, a: 0.003, r: Math.min(0.08, d * 0.4), s: 0.08 });
+  tone(x.e, x.out, x.t + at, { w: 'sine', f: f * 3, d: Math.min(d, 0.12), v: v * 0.2, a: 0.002, s: 0 });
 }
 
 const phraseCache = new Map<string, NoteEv[]>();
@@ -938,7 +942,7 @@ function phrase(src: string): NoteEv[] {
 function Q(x: Fx, w: Wave, src: string, at: number, unit: number, v: number, o: ToneExtra = {}): void {
   for (const ev of phrase(src)) {
     for (const m of ev.midis) {
-      tone(x.e, x.e.sfx, x.t + at + ev.step * unit, { w, f: hz(m), d: ev.len * unit * 0.95, v, s: 0.5, ...o });
+      tone(x.e, x.out, x.t + at + ev.step * unit, { w, f: hz(m), d: ev.len * unit * 0.95, v, s: 0.5, ...o });
     }
   }
 }
@@ -949,6 +953,46 @@ function QB(x: Fx, src: string, at: number, unit: number, v: number, ring = 0.25
     for (const m of ev.midis) B(x, hz(m), at + ev.step * unit, ev.len * unit + ring, v);
   }
 }
+
+/**
+ * A sound made in somebody's throat with the mouth shut: a soft, slightly wavering tone that slides from one pitch
+ * to another. A greeting is one or two of them.
+ */
+function H(x: Fx, f: number, f2: number, at: number, d: number, v = 0.22): void {
+  const r = Math.min(0.08, d * 0.35);
+  tone(x.e, x.out, x.t + at, { w: 'tri', f: f * x.k, f2: f2 * x.k, d, v, a: 0.03, r, s: 0.85, vib: [5.5, f * 0.012] });
+  tone(x.e, x.out, x.t + at, { w: 'sine', f: f * 2 * x.k, f2: f2 * 2 * x.k, d, v: v * 0.25, a: 0.04, r, s: 0.7 });
+}
+
+/** The murmurs somebody may greet the hero with. One is picked each time, never the one before or the one before that. */
+const TALK: Array<(x: Fx) => void> = [
+  // "hmm": a long hum, sinking a little
+  (x) => H(x, 150, 132, 0, 0.34),
+  // "hm?": short and rising
+  (x) => H(x, 138, 196, 0, 0.24),
+  // "mm-hm": low, then higher
+  (x) => {
+    H(x, 140, 140, 0, 0.11);
+    H(x, 182, 176, 0.15, 0.2);
+  },
+  // "oh": starting high and falling
+  (x) => H(x, 196, 150, 0, 0.22, 0.24),
+  // "ah... hm": a short fall, then a low hum
+  (x) => {
+    H(x, 168, 150, 0, 0.13);
+    H(x, 132, 124, 0.17, 0.26);
+  },
+  // "heh": two quick breaths of a laugh
+  (x) => {
+    H(x, 160, 150, 0, 0.07, 0.18);
+    H(x, 150, 138, 0.11, 0.09, 0.18);
+  },
+  // "hmm-mm?": down, then up again
+  (x) => {
+    H(x, 150, 126, 0, 0.18);
+    H(x, 126, 164, 0.18, 0.2);
+  },
+];
 
 /** Coins picked up in a run climb this scale from B5, a step each, and stay on the top note. */
 const COIN_STEPS = [0, 2, 4, 7, 9, 12, 14];
@@ -1197,13 +1241,51 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     N(x, 'lowpass', 1900 * x.k, 0, 0.11, 0.13, { f2: 500, a: 0.008, s: 0.3 });
     N(x, 'highpass', 4500, 0.01, 0.05, 0.03, { a: 0.006 });
   },
+
+  // --- traps at work: a few hundredths of a second each, soft-edged and quiet, since they come round for ever ---
+  spikesUp: (x) => {
+    N(x, 'bandpass', 2400 * x.k, 0, 0.028, 0.11, { q: 1.6, a: 0.003 });
+    T(x, 'tri', 310 * x.k, 0, 0.045, 0.1, { f2: 520 * x.k, s: 0.2 });
+  },
+  spikesDown: (x) => {
+    N(x, 'lowpass', 900 * x.k, 0, 0.04, 0.08, { f2: 400, a: 0.004 });
+    T(x, 'tri', 260 * x.k, 0, 0.04, 0.05, { f2: 170 * x.k, s: 0.2 });
+  },
+  dart: (x) => {
+    N(x, 'bandpass', 2600 * x.k, 0, 0.07, 0.13, { f2: 700, q: 1.2, a: 0.006, s: 0.3 });
+    T(x, 'tri', 640 * x.k, 0, 0.05, 0.07, { f2: 300 * x.k, s: 0.2 });
+  },
+  vent: (x) => {
+    N(x, 'bandpass', 500 * x.k, 0, 0.3, 0.1, { f2: 1400, q: 0.8, a: 0.06, s: 0.4 });
+  },
+
+  // --- somebody greets the hero ---
+  talk: (x) => TALK[x.pick % TALK.length](x),
 };
+
+/** How many variations a sound has, for the ones with more than one. */
+const VARIATIONS: Partial<Record<SfxName, number>> = { talk: TALK.length };
+/** The last two variations each such sound played, which the next one avoids. */
+const lastPicks: Partial<Record<SfxName, number[]>> = {};
+
+/** Picks a variation of a sound at random, other than the two it played last. Exported for the rule checks. */
+export function variation(name: SfxName): number {
+  const count = VARIATIONS[name];
+  if (!count) return 0;
+  const recent = lastPicks[name] ?? [];
+  const fresh = Array.from({ length: count }, (_, i) => i).filter((i) => !recent.includes(i));
+  const pick = fresh[Math.floor(Math.random() * fresh.length)] ?? 0;
+  lastPicks[name] = [...recent, pick].slice(-Math.min(2, count - 1));
+  return pick;
+}
 
 /** The last sound that climbs with a run of itself: which, when, and how far up the run has got. */
 const chain: { name: SfxName | null; at: number; n: number } = { name: null, at: 0, n: 0 };
 const CHAINED = new Set<SfxName>(['coin']);
 
 const lastSfxAt: Partial<Record<SfxName, number>> = {};
+/** How loud each sound was when it last played. */
+const lastSfxVol: Partial<Record<SfxName, number>> = {};
 
 // ---------------------------------------------------------------------------
 // Ambience: the campfire, and the air of each place
@@ -1718,18 +1800,23 @@ export const audio: AudioApi = {
     resumeContext(eng);
   },
 
-  sfx(name: SfxName): void {
+  sfx(name: SfxName, how?: { vol?: number; pitch?: number }): void {
     const e = eng;
     if (!e) return;
     const play = SFX[name];
     if (!play) return;
+    const vol = clamp01(how?.vol ?? 1, 1);
+    if (vol < 0.01) return; // out of earshot: it is not played, and does not stand in the way of a nearer one
     // A context that is not running would queue everything up and fire it all
     // at once later, so drop instead (allowing for a resume that is in flight).
     if (e.c.state !== 'running' && Date.now() - lastResumeAt > 300) return;
     const stamp = Date.now();
     const last = lastSfxAt[name];
-    if (last !== undefined && stamp - last < SFX_MIN_GAP_MS && stamp >= last) return;
+    // The same sound again at once is dropped, unless it is louder than the one just played: a trap far off must not
+    // silence a nearer one of its kind that works a moment later.
+    if (last !== undefined && stamp - last < SFX_MIN_GAP_MS && stamp >= last && vol <= (lastSfxVol[name] ?? 1)) return;
     lastSfxAt[name] = stamp;
+    lastSfxVol[name] = vol;
     let n = 0;
     if (CHAINED.has(name)) {
       if (chain.name === name && stamp - chain.at < CHAIN_MS && stamp >= chain.at) n = chain.n + 1;
@@ -1738,7 +1825,15 @@ export const audio: AudioApi = {
       chain.n = n;
     }
     try {
-      play({ e, t: e.c.currentTime + 0.003, k: 1 + (Math.random() * 2 - 1) * 0.07, n });
+      let out: AudioNode = e.sfx;
+      if (vol < 1) {
+        const tap = e.c.createGain();
+        tap.gain.value = vol;
+        tap.connect(e.sfx);
+        out = tap;
+      }
+      const pitch = Number.isFinite(how?.pitch) && how!.pitch! > 0 ? how!.pitch! : 1;
+      play({ e, t: e.c.currentTime + 0.003, k: (1 + (Math.random() * 2 - 1) * 0.07) * pitch, n, out, pick: variation(name) });
     } catch {
       // Audio must never take the game down.
     }
