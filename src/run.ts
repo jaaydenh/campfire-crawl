@@ -491,7 +491,12 @@ export const mealShared = (run: RunState, index: number): boolean => hasFlag(run
 export function shareMeal(save: SaveFile, run: RunState, index: number): boolean {
   if (index < 1 || index !== run.checkpoint || mealShared(run, index)) return false;
   setFlag(run, mealFlag(index));
-  for (const rh of run.heroes) rh.hp = Math.min(heroStats(save, rh).maxHp, Math.max(rh.hp, 0) + MEAL_HP);
+  for (const rh of run.heroes) {
+    // It heals up to full and never lowers anyone: a hero who has just taken off something that raised their
+    // health may hold more than their present most, and keeps it.
+    const hp = Math.max(rh.hp, 0);
+    rh.hp = Math.max(hp, Math.min(heroStats(save, rh).maxHp, hp + MEAL_HP));
+  }
   return true;
 }
 
