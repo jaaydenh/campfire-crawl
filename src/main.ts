@@ -1,5 +1,5 @@
-import '@fontsource/chakra-petch/400.css';
-import '@fontsource/chakra-petch/700.css';
+import '@fontsource/fredoka/400.css';
+import '@fontsource/fredoka/700.css';
 import './ui/style.css';
 import Phaser from 'phaser';
 import { wireHooks } from './app';

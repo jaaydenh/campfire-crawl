@@ -477,6 +477,29 @@ export function campRest(save: SaveFile, run: RunState): void {
   for (const rh of run.heroes) rh.hp = Math.max(rh.hp, Math.ceil(heroStats(save, rh).maxHp * CAMP_REST_SHARE));
 }
 
+/** What a shared meal gives each hero back. */
+export const MEAL_HP = 3;
+const mealFlag = (index: number): string => `meal:${index}`;
+
+/** True once the party has eaten at this campfire. */
+export const mealShared = (run: RunState, index: number): boolean => hasFlag(run, mealFlag(index));
+
+/**
+ * The party cooks and eats at the campfire it has just reached: every hero gets a little health back, on top of
+ * the rest. Once at each campfire, and only at the one the party is camped at. False when there is no meal to share.
+ */
+export function shareMeal(save: SaveFile, run: RunState, index: number): boolean {
+  if (index < 1 || index !== run.checkpoint || mealShared(run, index)) return false;
+  setFlag(run, mealFlag(index));
+  for (const rh of run.heroes) {
+    // It heals up to full and never lowers anyone: a hero who has just taken off something that raised their
+    // health may hold more than their present most, and keeps it.
+    const hp = Math.max(rh.hp, 0);
+    rh.hp = Math.max(hp, Math.min(heroStats(save, rh).maxHp, hp + MEAL_HP));
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------- co-op: down, back up, and the lost attempt
 
 /** Share of max HP a hero stands up with when a partner reaches them. */

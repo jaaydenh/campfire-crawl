@@ -11,7 +11,7 @@ import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { CRUMBLE, World } from '../src/game/world';
-import { ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
+import { MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
@@ -208,6 +208,22 @@ assert.equal(run.active, 0);
   c.heroes[1].hp = 1;
   campRest(s, c);
   assert.equal(c.heroes[1].hp, 10, 'half of 20');
+
+  // a shared meal: once at each campfire, only at the one the party is camped at, and never past full health
+  assert.ok(!shareMeal(s, c, 0), 'there is no meal at the start of the map');
+  c.checkpoint = 1;
+  assert.ok(!shareMeal(s, c, 2), 'nor at a campfire the party has not reached');
+  c.heroes[0].hp = 23;
+  assert.ok(!mealShared(c, 1));
+  assert.ok(shareMeal(s, c, 1));
+  assert.equal(c.heroes[0].hp, 24, 'a meal does not fill a hero past full health');
+  assert.equal(c.heroes[1].hp, 10 + MEAL_HP);
+  assert.ok(mealShared(c, 1) && !shareMeal(s, c, 1), 'one meal to a campfire');
+  assert.equal(c.heroes[1].hp, 10 + MEAL_HP);
+  c.checkpoint = 2;
+  c.heroes[0].hp = 30; // more than their most just now, as after taking off a ring that raised it
+  assert.ok(shareMeal(s, c, 2), 'the next campfire has its own');
+  assert.equal(c.heroes[0].hp, 30, 'a meal never lowers a hero who holds more than their most');
 
   // ---- co-op: everyone is in the world at once
   const co = createRun(s, [0, 1], 'map1', 1, 'coop');

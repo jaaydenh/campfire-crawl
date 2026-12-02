@@ -38,7 +38,7 @@ they are my proposals and the first things to change if they feel wrong.
 | Rescue | A fallen hero's life waits where they fell; the next hero to reach the spot wins it back |
 | Run failure | Shared pool of lives: 2 per player, more earned during the run |
 | Bosses | On a death, the boss heals only to the start of its current phase |
-| Healing | Heart drops, merchant healing for gold, full HP plus comeback health on respawn, at least half HP at every campfire |
+| Healing | Heart drops, merchant healing for gold, full HP plus comeback health on respawn, at least half HP at every campfire, and a shared meal there for 3 HP more |
 | Loot | Finder keeps; trade between heroes at checkpoint camps |
 | In-run growth | Gear and gold shops. No XP or levels |
 | Inventory | 6-space backpack; re-equip only when no monster is alerted |
@@ -108,6 +108,11 @@ they are my proposals and the first things to change if they feel wrong.
   first, cannot be healed back, and ends when the turn does.
 - **Campfire rest:** reaching a campfire raises every hero who is below half
   health to half their max HP (rounded up). Nobody is lowered.
+- **A shared meal:** once at each campfire, from the camp screen, the party can eat
+  together. Every hero gets 3 HP back, on top of the rest and never past full health.
+  It costs nothing: the fire is a place to be glad to reach. Like trades and purchases made
+  at the camp, a meal is saved when the party breaks camp: close the game before that and
+  the save is from the moment of arrival, so the meal and its health are both still to come.
 
 ### Lives
 

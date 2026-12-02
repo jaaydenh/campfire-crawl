@@ -11,7 +11,7 @@ import { TIERS, TIER_COUNT, tierDef } from '../data/tiers';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../data/upgrades';
 import { scene } from '../game/scene';
 import { SECOND_KEYS, SLOT_KEYS } from '../input';
-import { KIT_ROLES, buyUpgrade, everCleared, fallenOf, featsOpen, giveItem, isCoop, livesAtRisk, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
+import { KIT_ROLES, MEAL_HP, mealShared, shareMeal, buyUpgrade, everCleared, fallenOf, featsOpen, giveItem, isCoop, livesAtRisk, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
 import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, writeSlot } from '../save';
 import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
@@ -152,6 +152,34 @@ function describe(id: string, charges?: string): string {
 }
 
 const heroIco = (color: number, cls = '') => `<i class="heroico ${cls}" style="--hero:var(--hero${color})"></i>`;
+
+/**
+ * A campfire with heroes sat round it on logs, half to each side and turned to face it. `fed` floats a heart over
+ * each of them: they have just eaten.
+ */
+function fireScene(colors: number[], fed = false): string {
+  const half = Math.ceil(colors.length / 2);
+  const seat = (color: number, n: number, side: string): string => `<span class="seat ${side}" style="--n:${n}">${heroIco(color)}${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}</span>`;
+  return `<div class="campscene"><span class="seats">${colors.slice(0, half).map((c, i) => seat(c, i, 'l')).join('')}</span><div class="campfire"></div><span class="seats">${colors.slice(half).map((c, i) => seat(c, half + i, 'r')).join('')}</span></div>`;
+}
+
+/** The fire burning in a scene, and the screen it was lit on. */
+let litFire: { host: HTMLElement; screen: string } | null = null;
+
+/**
+ * Lights the fire in the scene that has just been drawn. `again` is true when the screen only redrew itself: it keeps
+ * the fire it had, moved into the new drawing, so the flames do not start over each time something on it changes.
+ */
+function tendFire(again: boolean): void {
+  const spot = modal.querySelector('.campscene .campfire') as HTMLElement | null;
+  if (!spot) return;
+  if (again && litFire?.screen === current && litFire.host.firstChild) {
+    spot.replaceWith(litFire.host);
+    return;
+  }
+  litFire = { host: spot, screen: current };
+  mountCampfire(spot);
+}
 
 // ---------------------------------------------------------------- title and save files
 
@@ -401,13 +429,17 @@ export function hubScreen(): void {
   }
 
   const scrolled = current === 'hub' ? (modal.querySelector('.detail')?.scrollTop ?? 0) : 0;
+  const hubAgain = current === 'hub' && !modal.hidden;
+  // whoever is on the run in progress sits by the fire, or whoever is chosen for the next one; with nobody chosen, everyone does
+  const sitting = s.run ? s.run.heroes.map((rh) => rh.profile) : party.length ? party : s.heroes.map((_, i) => i);
+  const byFire = sitting.slice(0, 4).map((i) => s.heroes[i].color);
   show(
     'hub',
     `<div class="screen hub">
       <div class="hubhead"><h2>The Camp</h2><span class="muted">${guest ? "The host's save" : `Save ${G.slot + 1}`}</span><span class="grow"></span>
         <button class="btn ghost tiny" data-act="bestiary">Bestiary (${s.bestiary.length})</button>${guest ? '' : '<button class="btn ghost tiny" data-act="title">Save &amp; exit to title</button>'}${musicToggle()}</div>
       <div class="hubcols">
-        <div class="panel col heroes"><h3>Heroes</h3>${heroCards}${addForm}</div>
+        <div class="panel col heroes"><h3>Heroes</h3>${heroCards}${addForm}<span class="grow"></span>${fireScene(byFire)}</div>
         <div class="panel col detail">${detail}</div>
         <div class="panel col maps">${guest ? '' : `<h3>Maps</h3><div class="maplist">${maps}</div>`}${runBox}</div>
       </div>
@@ -516,6 +548,7 @@ export function hubScreen(): void {
   // every click redraws the screen: keep the hero panel where the player had scrolled it
   const panel = modal.querySelector('.detail');
   if (panel) panel.scrollTop = scrolled;
+  tendFire(hubAgain);
 }
 
 /** Choosing the selected hero's signature item: anything in the unlocked pool, always available for their starter kit. */
@@ -676,7 +709,8 @@ export type Act =
   | { a: 'move'; from: Loc; to: Loc }
   | { a: 'drop'; at: Loc }
   | { a: 'shop'; index: number; buyer: number; key: string }
-  | { a: 'gift'; from: number };
+  | { a: 'gift'; from: number }
+  | { a: 'meal'; index: number };
 let sel: Loc | null = null;
 
 const getAt = (l: Loc): ItemStack | null => {
@@ -703,7 +737,8 @@ export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boole
   const s = G.save!;
   const safe = (h: number) => scene.isSafe(scene.heroes.find((x) => x.idx === h) ?? null);
   const loc = (l: Loc) => !!l && !!r.heroes[l.h] && (l.where === 'passive' ? l.i === 0 : Number.isInteger(l.i) && l.i >= 0 && l.i < (l.where === 'slot' ? 3 : r.heroes[l.h].pack.length));
-  if (inWorld && (m.a === 'gift' || m.a === 'shop')) return false;
+  if (inWorld && (m.a === 'gift' || m.a === 'shop' || m.a === 'meal')) return false;
+  if (m.a === 'meal') return shareMeal(s, r, m.index);
   if (m.a === 'move') {
     if (!loc(m.from) || !loc(m.to) || !canMove(m.from, m.to)) return false;
     if (inWorld && (m.from.h !== by || m.to.h !== by || !safe(by))) return false;
@@ -1078,15 +1113,19 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
       .join('')}</div>`;
   }
   const last = index === def.checkpoints.length - 1;
+  const fed = mealShared(r, index);
+  const campAgain = current === 'camp' && !modal.hidden;
   show(
     'camp',
     `<div class="screen camp">
       <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2><span class="muted">${isCoop(r) ? 'The party' : esc(s.heroes[r.heroes[arrived].profile].name)} made it. Progress saved. Everyone earns 5 renown and rests to at least half health.</span><span class="grow"></span>
         <span>${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
+      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color), fed)}
       <div class="campcols"><div class="col grow">${heroPanels}</div>${shop ? `<div class="col shopcol">${shop}</div>` : ''}</div>
       <div id="desc" class="desc"></div>
       <div class="row"><span class="muted small grow">Trade by clicking an item, then a space on any hero. ${last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`}</span>
+        <button class="btn ghost" data-act="meal" ${fed ? 'disabled' : ''} title="Once at each campfire: every hero gets ${MEAL_HP} health back">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
         <button class="btn big" data-act="leave" ${onLeave ? 'data-default' : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div>
     </div>`,
     {
@@ -1099,6 +1138,12 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
       gift: (el) => {
         if (!act({ a: 'gift', from: Number(el.dataset.h) })) return;
         audio.sfx('coin');
+        redraw();
+      },
+      meal: () => {
+        if (fed || !act({ a: 'meal', index })) return;
+        audio.sfx('heart');
+        toast(`The party shares a warm meal by the fire: ${MEAL_HP} health back for everyone.`, 'good');
         redraw();
       },
       shop: (el) => {
@@ -1121,6 +1166,7 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
     },
   );
   redrawOpen = redraw;
+  tendFire(campAgain);
 }
 
 export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void): void {
@@ -1136,9 +1182,9 @@ export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void):
   const tier = tierDef(sum.tier);
   show(
     'summary',
-    `<div class="screen dim ${sum.won ? 'gold' : 'red'}"><div class="panel mid">
-      <h2>${sum.won ? `${esc(mapName)} is cleared on ${tier.name}!` : 'The run is over'}</h2>
-      <p class="muted">${sum.won ? esc(BOSS_LINES[def.boss.type].beaten + onward) : 'The party is out of lives. What you earned comes home with you: spend it at camp and go further next time.'}</p>
+    `<div class="screen dim ${sum.won ? 'gold' : 'dusk'}"><div class="panel mid">
+      <h2>${sum.won ? `${esc(mapName)} is cleared on ${tier.name}!` : 'The party heads home'}</h2>
+      <p class="muted">${sum.won ? esc(BOSS_LINES[def.boss.type].beaten + onward) : 'Not this time, but not empty-handed. The fire at camp is still burning: what you earned comes home with you, to spend there and go further next time.'}</p>
       <p class="small">${tier.name} tier · Reached campfire ${sum.checkpoint} · ${sum.kills} monsters defeated · ${sum.secrets} secrets found</p>
       ${rows}${unlocks}
       <button class="btn big" data-act="done" data-default>Back to camp</button></div></div>`,
