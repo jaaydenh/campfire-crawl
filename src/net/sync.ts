@@ -9,9 +9,9 @@ import Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { audio } from '../audio/audio';
 import { G, profileOf, run } from '../core';
-import { shedTrail, type ShotLook } from '../game/arms';
+import { shedTrail } from '../game/arms';
 import type { Hero, Mon } from '../game/ents';
-import { DEPTH, scene, type WorldEvent } from '../game/scene';
+import { DEPTH, comeBack, scene, type OwnShot, type WorldEvent } from '../game/scene';
 import type { HeroCmd } from '../input';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type ControlMode } from '../types';
 
@@ -363,7 +363,7 @@ let heldBefore = [false, false, false];
  * Shots this screen fired for itself the moment its player clicked, by the frame and slot of the click. Each flies
  * here for the eye only. The host's real one decides what is hit, and says when it has ended.
  */
-let shots = new Map<string, { spr: Img; x: number; y: number; vx: number; vy: number; life: number; fire: boolean; trail?: number; look: ShotLook }>();
+let shots = new Map<string, OwnShot>();
 /** By slot: the frame in which this screen showed a swing of its own. Until the host has played that frame, its word on the slot's cooldown is out of date. */
 let swung = [0, 0, 0];
 
@@ -634,16 +634,24 @@ function guestFrame(dt: number): void {
   }
 
   // This screen's own shots fly on. One stops, for the eye, at a wall, at the end of its reach, or at a monster as
-  // this screen sees it; the host's word that the real one has ended removes it wherever it is.
+  // this screen sees it; the host's word that the real one has ended removes it wherever it is. A thrown axe goes
+  // through monsters, turns back at a wall or the end of its reach, and stops in this screen's hero's hand.
   for (const [key, sh] of shots) {
+    const b = sh.back;
+    const caught = !!b && comeBack(sh, b, me, dt);
     sh.x += (sh.vx * dt) / 1000;
     sh.y += (sh.vy * dt) / 1000;
     sh.life -= dt;
     sh.spr.setPosition(sh.x, sh.y);
+    if (sh.spin) sh.spr.rotation += (sh.spin * dt) / 1000;
     if (sh.look.trail) shedTrail(scene, sh, sh.look.trail, dt, true);
     if (sh.fire) sh.spr.setFrame(Math.floor(scene.clock / 90) % 2 ? F.Firebolt1 : F.Firebolt0);
-    let gone = sh.life <= 0 || scene.world.solid(Math.floor(sh.x / TILE), Math.floor(sh.y / TILE));
-    if (!gone) for (const m of mirrors.values()) if (m.mr > 0 && m.o.visible && Math.hypot(m.o.x - sh.x, m.o.y - 3 - sh.y) <= 3 + m.mr + 1) gone = true;
+    let gone = sh.life <= 0 || caught;
+    if (!gone && !b?.turned && scene.world.solid(Math.floor(sh.x / TILE), Math.floor(sh.y / TILE))) {
+      if (b) b.turned = true;
+      else gone = true;
+    }
+    if (!gone && !sh.pierce) for (const m of mirrors.values()) if (m.mr > 0 && m.o.visible && Math.hypot(m.o.x - sh.x, m.o.y - 3 - sh.y) <= 3 + m.mr + 1) gone = true;
     if (!gone) continue;
     sh.spr.destroy();
     shots.delete(key);
