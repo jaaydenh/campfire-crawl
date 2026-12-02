@@ -108,9 +108,8 @@ export enum O {
 
 /** Effects, projectiles and pickups (sheet 'fx', 16x16). Directional sprites point RIGHT. */
 export enum F {
-  Slash0 = 0, // melee swing arc, bright crescent opening to the right, frame 1
-  Slash1, // fading frame 2
-  Punch, // small impact star for fist hits
+  Slash0 = 0, // a bright crescent opening to the right: a monster's blow, and Dawnbreaker's wave of light
+  Punch, // impact star where a fist or a heavy weapon lands
   Thrust, // spear thrust streak pointing right
   Arrow, // hero arrow
   EnemyArrow, // darker / red-fletched arrow
@@ -157,8 +156,25 @@ export enum F {
   Bird1, // the same, pecking
   BirdFly0, // in flight, wings up
   BirdFly1, // wings down
+  // --- in a hero's hand ---
+  Fist, // a bare fist, knuckles to the right
+  BowHeld, // a bow with its string loosed and no arrow on it, pointing right
   COUNT,
 }
+
+/**
+ * The smear a swung blade leaves (sheet 'swing', 48x48): an arc about SWEEP.cx, SWEEP.cy that reaches SWEEP.r
+ * pixels, swept clockwise from SWEEP.half radians before straight ahead (to the right) to as far past it.
+ */
+export enum SW {
+  Sweep0 = 0, // the first third of the swing: the blade has just left
+  Sweep1, // two thirds
+  Sweep2, // the whole arc, its tail already thinning
+  Sweep3, // the blade has stopped: what is left of the far end
+  Sweep4, // a last wisp
+  COUNT,
+}
+export const SWEEP = { cx: 8, cy: 24, r: 23.5, half: 1.3 };
 
 /** Item and HUD icons (sheet 'icons', 16x16). */
 export enum IC {
@@ -326,6 +342,7 @@ export const SHEETS = {
   shade: { w: 16, h: 16, frames: SH.COUNT },
   objects: { w: 16, h: 16, frames: O.COUNT },
   fx: { w: 16, h: 16, frames: F.COUNT },
+  swing: { w: 48, h: 48, frames: SW.COUNT },
   icons: { w: 16, h: 16, frames: IC.COUNT },
   // Heroes: frames [down0, down1, up0, up1, side0, side1]; side faces RIGHT. 0/1 are walk frames.
   hero0: { w: 16, h: 16, frames: 6 }, // blue tunic
