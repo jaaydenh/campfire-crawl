@@ -565,7 +565,7 @@ cannot be hit.
 
 | Thing | Rule |
 |---|---|
-| Bones | A skeleton at 0 HP falls into a heap and gets up 4.2 s later at half health. Any hit on the heap kills it for good. It gets up only once: the second fall is final. Bones that fall while burning, or to the Gravedigger's Spade, or in the Pale Lantern's light, stay down. A Gravecaller stands a heap near it back up at once, as often as it likes |
+| Bones | A skeleton at 0 HP falls into a heap and gets up 4.2 s later at half health. Any hit on the heap kills it for good. It gets up only once: the second fall is final. Bones that fall while burning or to a burning blade, or to the Gravedigger's Spade, or in the Pale Lantern's light, stay down. A Gravecaller stands a heap near it back up at once, as often as it likes |
 | Fresh graves | A ghoul lies under a mound of earth until a hero is within about three tiles, then bursts out and lunges |
 | Wraiths | Fly through walls. A wall is no shelter from one, and a corridor is no choke point. Their touch slows |
 | Shades | Nothing hurts a shade outside soul light: blows pass through it. In soul light it is an ordinary, slow monster. Its touch slows |

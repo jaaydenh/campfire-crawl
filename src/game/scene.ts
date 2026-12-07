@@ -1703,7 +1703,8 @@ export class GameScene extends Phaser.Scene {
       if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
       const a = Math.atan2(m.y - h.y, m.x - h.x);
       const wasDown = m.state === 'down';
-      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final);
+      // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
+      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn);
       struck.add(m);
       if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);
       // sparks fly from the side of it the blow came in on, the way the blow was going
