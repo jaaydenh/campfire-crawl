@@ -3,6 +3,7 @@
 
 import { F, SHEETS, SW, SWEEP } from './manifest';
 import { type Img, blank, ol, outline, over, recolour, set, spr } from './draw';
+import { addGraveFx } from './graves';
 import { addMireFx } from './mire';
 
 const SLASH0 = `
@@ -769,5 +770,6 @@ export function buildFx(): Img[] {
   f[F.Bird1] = ol('Bird1', BIRD1);
   f[F.BirdFly0] = ol('BirdFly0', BIRD_FLY0);
   f[F.BirdFly1] = ol('BirdFly1', BIRD_FLY1);
+  addGraveFx(f);
   return f;
 }

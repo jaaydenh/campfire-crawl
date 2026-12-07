@@ -38,6 +38,19 @@ export function setWrap(img: Img, x: number, y: number, c: string): void {
   img.px[yy * img.w + xx] = c;
 }
 
+/**
+ * Second walk frame for an upright figure drawn 16x16: the body drops 1px and the feet spread. `feet` is the
+ * colour of its feet.
+ */
+export function stride(name: string, src: string, feet = 'b'): Img {
+  const rows = src
+    .split('\n')
+    .map((r) => r.trim())
+    .filter((r) => r.length > 0);
+  const out = ['................', ...rows.slice(0, 13), `....${feet}${feet}....${feet}${feet}....`, '................'];
+  return spr(name, out.join('\n'));
+}
+
 /** Parse a sprite from a template string: one row per line, one palette key per pixel. */
 export function spr(name: string, src: string, w = 16, h = 16): Img {
   const rows = src

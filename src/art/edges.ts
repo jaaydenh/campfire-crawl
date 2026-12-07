@@ -103,6 +103,8 @@ export const stoneAtBog: FringeStyle = { beyond: bands(['f', 'C', 'X', '(Z)'], [
 export const stoneAtFlood: FringeStyle = { beyond: bands(['f', 'f', 'C', 'n', '(l)'], ['n', '(l)']) };
 /** Flagstones at a drained channel: the whole wall of the channel, and its shadow on the wet bed. */
 export const stoneAtDrained: FringeStyle = { beyond: bands(['F', 'f', 'f', 'C', '0', '(0)'], ['0', '(C)']) };
+/** Graveyard sod onto a dirt path: thin turf, so only a faint shadow where it faces us. */
+export const sodOnDirt = (sod: Img): FringeStyle => ({ land: sod, lip: (s) => (s === 'n' ? 'X' : 'f'), beyond: bands(['e'], ['(e)']) });
 
 // ---------------------------------------------------------------- walls
 
@@ -122,6 +124,7 @@ export interface WallStyle {
 
 export const ROCK_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['3', '2'], dim: '2', corner: ['4', '2'], rough: true });
 export const TEMPLE_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['I', 'F'], dim: 'f', corner: ['A', 'f'], rough: false });
+export const CRYPT_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['9', '8'], dim: '7', corner: ['E', '7'], rough: false });
 
 const fleck = (i: number, style: WallStyle): string => (style.rough && (i * 7 + 3) % 5 === 0 ? style.lit[1] : style.lit[0]);
 

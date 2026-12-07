@@ -9,6 +9,7 @@ import { buildCanopy, buildDetail, buildTiles } from './tiles';
 import { buildObjects } from './objects';
 import { buildFx, buildSwing } from './fx';
 import { buildIcons } from './icons';
+import { buildGraveMonsters, buildSexton } from './graves';
 import { buildMireMonsters, buildPriest } from './mire';
 import { buildChief, buildDigits, buildHero, buildMonsters, buildNpcs } from './sprites';
 
@@ -19,6 +20,8 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
   return {
     ...buildMireMonsters(),
     priest: buildPriest(),
+    ...buildGraveMonsters(),
+    sexton: buildSexton(),
     tiles: buildTiles(),
     detail: buildDetail(),
     canopy: buildCanopy(),

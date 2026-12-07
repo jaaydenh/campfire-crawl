@@ -180,6 +180,74 @@ export function deadTree(): Img {
   return img;
 }
 
+const YEW: Leaves = { ramp: ['0', 'Q', 'Q', 'g', 'X'], rim: ['0', 'Q'] };
+
+/** A graveyard yew: a dense, near-black dome of needles hanging low over a short trunk, a few red berries in it. */
+export function yewTree(): Img {
+  const img = blank(16, TREE_H);
+  trunk(img, 6, 4, 19);
+  crown(img, [
+    [11.4, 16.2, 3.9],
+    [4.6, 16.4, 3.9],
+    [8.0, 17.2, 3.6],
+    [12.2, 11.2, 3.8],
+    [3.8, 11.4, 3.8],
+    [8.0, 12.6, 4.6],
+    [11.0, 6.4, 3.9],
+    [5.0, 6.2, 3.9],
+    [8.0, 8.2, 3.8],
+    [9.6, 3.9, 3.3],
+    [6.4, 3.7, 3.3],
+  ], 21, YEW);
+  rim(img, 0, 21, YEW);
+  for (const [x, y] of [[4, 12], [11, 9], [9, 16], [5, 5]]) set(img, x, y, 'r');
+  return img;
+}
+
+/** A bare tree: a pale, twisted trunk and crooked limbs with not a leaf on them. */
+export function bareTree(): Img {
+  const img = blank(16, TREE_H);
+  // each limb is a crooked run of short strokes; the trunk is drawn over where they join it
+  const limbs: Array<[number, number, number, number]> = [
+    [6, 14, 3, 11],
+    [3, 11, 3, 8],
+    [3, 8, 1, 5],
+    [3, 9, 5, 6],
+    [5, 6, 4, 3],
+    [2, 10, 0, 10],
+    [9, 13, 12, 11],
+    [12, 11, 12, 7],
+    [12, 7, 14, 4],
+    [12, 8, 10, 5],
+    [10, 5, 11, 2],
+    [13, 10, 15, 9],
+    [8, 12, 7, 8],
+    [7, 8, 8, 5],
+    [8, 5, 7, 1],
+    [9, 17, 13, 15],
+    [13, 15, 14, 13],
+    [6, 18, 2, 16],
+    [2, 16, 1, 14],
+  ];
+  for (const [x0, y0, x1, y1] of limbs) line(img, x0 + 1, y0 + 1, x1 + 1, y1 + 1, '0');
+  for (const [x0, y0, x1, y1] of limbs) line(img, x0, y0, x1, y1, '2');
+  for (const [x, y] of [[1, 5], [4, 3], [0, 10], [14, 4], [11, 2], [15, 9], [7, 1], [14, 13], [1, 14], [3, 9], [12, 9], [8, 6]]) set(img, x, y, '3'); // the ends and the elbows catch the light
+  // the trunk leans one way and then the other, its bark wound round it
+  for (let y = 11; y <= 25; y++) {
+    const wide = y > 22 ? 5 : y > 15 ? 4 : 3;
+    const x0 = y > 22 ? 5 : y > 18 ? 6 : y > 14 ? 7 : 6;
+    for (let i = 0; i < wide; i++) {
+      const groove = (x0 + i + y * 2) % 5 === 0;
+      set(img, x0 + i, y, i === wide - 1 ? '0' : groove ? '1' : i === 0 ? '3' : '2');
+    }
+    set(img, x0 - 1, y, '0');
+  }
+  set(img, 8, 17, '0'); // a knot hole
+  set(img, 8, 18, '0');
+  for (const [x, y, c] of [[3, 25, '0'], [4, 24, '0'], [4, 25, '2'], [10, 24, '0'], [10, 25, '2'], [11, 25, '0']] as Array<[number, number, string]>) set(img, x, y, c);
+  return img;
+}
+
 /** A low bush, 16x16, with a few berries: the same leaves as the trees it grows under. */
 export function bush(): Img {
   const img = blank(16, 16);
@@ -215,6 +283,8 @@ export const ON_GRASS: Foot = { shade: ['G', 'g'] };
 export const IN_FOREST: Foot = { shade: ['G', 'g'], deep: ['g', 'G'] };
 export const ON_MUD: Foot = { shade: ['N', '0'] };
 export const IN_SWAMP: Foot = { shade: ['N', '0'], deep: ['Q', 'g'] };
+export const ON_SOD: Foot = { shade: ['X', 'Q'] };
+export const IN_GRAVES: Foot = { shade: ['X', 'Q'], deep: ['Q', '0'] };
 
 /** A tree's own tile: its trunk and lower leaves, on open ground at the edge of the woods or on the dark floor inside them. */
 export function treeFoot(tree: Img, ground: Img, foot: Foot): Img {

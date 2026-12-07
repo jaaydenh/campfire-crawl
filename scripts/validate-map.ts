@@ -145,7 +145,7 @@ for (const info of MAPS)
   if (!all[m.boss.y * m.w + m.boss.x]) fail('boss unreachable');
   const needsGear = new Set<string>();
   for (const o of m.objects) {
-    if (['chest', 'lever', 'brazier', 'shrine', 'pedestal', 'npc', 'sign', 'plate', 'block', 'valve'].includes(o.type) && !near(m, all, o.x, o.y)) needsGear.add(`${o.type} ${o.id} at ${o.x},${o.y}`);
+    if (['chest', 'lever', 'brazier', 'lamp', 'shrine', 'pedestal', 'npc', 'sign', 'plate', 'block', 'valve'].includes(o.type) && !near(m, all, o.x, o.y)) needsGear.add(`${o.type} ${o.id} at ${o.x},${o.y}`);
   }
   console.log(`  not reachable on foot (should only be gear-gated extras): ${[...needsGear].join('; ') || 'none'}`);
 
@@ -187,8 +187,9 @@ for (const info of MAPS)
       [T.Tree]: '#', [T.Tree2]: '#', [T.CaveWall]: '%', [T.CaveWallFace]: '=', [T.Cracked]: 'X', [T.Pit]: '~', [T.PitEdge]: '~', [T.Water]: 'w', [T.Dirt]: ',', [T.Dirt2]: ',',
       [T.MireTree]: '#', [T.MireTree2]: '#', [T.Reeds]: '|', [T.Bog]: ':', [T.Bog2]: ':', [T.Murk]: 'w', [T.Sinking]: '-', [T.Planks]: '=',
       [T.TempleWall]: '%', [T.TempleWallFace]: '=', [T.TempleCracked]: 'X', [T.Flood]: 'W', [T.Drained]: 'u', [T.Raft]: 'R', [T.Crumble]: '-',
+      [T.YewTree]: '#', [T.BareTree]: '#', [T.Fence]: '|', [T.CryptWall]: '%', [T.CryptWallFace]: '=', [T.CryptCracked]: 'X',
     };
-    const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', tree: 'T', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd' };
+    const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', tree: 'T', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd', lamp: 'l' };
     const grid: string[][] = [];
     for (let y = 0; y < m.h; y++) grid.push(Array.from({ length: m.w }, (_, x) => ch[m.tiles[y * m.w + x]] ?? '.'));
     for (const o of m.objects) if (sym[o.type]) grid[o.y][o.x] = sym[o.type];

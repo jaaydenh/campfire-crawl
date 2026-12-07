@@ -41,6 +41,12 @@ export type SfxName =
   | 'zap' // a wisp's spark
   | 'crumble' // a floor starts to give way
   | 'valve' // water rushing after a sluice wheel turns
+  | 'bones' // a skeleton clatters down into a heap
+  | 'rise' // something heaves itself up: bones knitting, a ghoul out of its grave
+  | 'lamp' // a soul lamp catches: a soft, cold chime
+  | 'snuff' // a soul lamp goes out: a breath and a hiss
+  | 'toll' // a deep bell
+  | 'wail' // a ghost's cry
   | 'pop' // a log in the title screen's campfire pops and spits sparks
   // a footfall, by what is underfoot
   | 'stepGrass'
@@ -62,13 +68,13 @@ export type SfxName =
  */
 export type Mood = 'calm' | 'fight' | 'camp';
 
-export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'boss';
+export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'boss';
 
 /**
  * A continuous background sound, played under the music on the sound-effects volume: the title screen's fire, or the
- * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark).
+ * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark, a cold wind and an owl).
  */
-export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple';
+export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
 
 /** How a place answers a sound: open air gives a short, faint tail, stone walls a long one. */
 export type Room = 'open' | 'stone';

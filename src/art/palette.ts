@@ -64,6 +64,16 @@ export const PALETTE_HEX: Record<string, string> = {
   A: '#8a9a8a', // dressed stone highlight
   J: '#1c4652', // flood water
   l: '#2e6876', // flood water light
+  // map 3: graveyard
+  t: '#4d5942', // sod: thin withered grass
+  z: '#70744f', // sod light: dry blades
+  // map 3: crypt
+  '6': '#20283a', // crypt wall top
+  '7': '#364258', // paving shade
+  '8': '#47556d', // paving
+  '9': '#5c6b86', // paving light
+  E: '#8c9bb6', // cold stone highlight
+  T: '#c3a8f0', // pale violet: curses and soul-fire
 };
 
 export type Rgba = readonly [number, number, number, number];

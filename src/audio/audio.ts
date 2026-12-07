@@ -600,8 +600,146 @@ const TEMPLE = makeTrack(84, 'B minor', 12, [
   drumCh(0.2, TEMPLE_DRUMS, 'fight'),
 ], true);
 
+// --- graveyard: a cold music box over a tolling bell, G minor, 4/4, 16 bars ---
+
+const GRAVEYARD_CHORDS = 'Gm Cm Gm D Gm Cm Eb D Bb F Eb D Gm Cm D Gm';
+
+// Every note starts four steps clear of anything its echo would grate against.
+const GRAVEYARD_LEAD = [
+  'D6:4 Bb5:2 G5:2 Bb5:6 -:2',
+  'C6:4 G5:2 Eb5:2 G5:6 -:2',
+  'Bb5:2 D6:2 G5:4 D5:6 -:2',
+  'F#5:4 A5:4 D5:8',
+  'D6:4 Bb5:2 G5:2 D6:4 Bb5:4',
+  'Eb6:4 C6:2 G5:2 C6:6 -:2',
+  'G5:2 Bb5:2 Eb6:4 Bb5:6 -:2',
+  'A5:6 F#5:2 D5:8',
+  'D6:4 F6:2 D6:2 Bb5:6 -:2',
+  'C6:4 F6:2 C6:2 A5:6 -:2',
+  'Bb5:4 Eb6:2 Bb5:2 G5:6 -:2',
+  'F#5:2 A5:2 D6:4 C6:4 D5:4',
+  'G5:2 -:2 G5:2 Bb5:2 D6:4 -:4',
+  'Eb6:4 C6:4 G5:6 -:2',
+  'F#5:2 A5:2 C6:4 A5:4 D5:4',
+  'G5:8 -:2 D5:2 G5:2 Bb5:2',
+];
+
+/** The bell: the root struck on the bar and left to ring, the fifth on the last beat. */
+const knell = (r: string, f: string): string => `${r}:12 ${f}:4`;
+const GRAVEYARD_BELL: Record<string, string> = {
+  Gm: knell('G2', 'D3'),
+  Cm: knell('C3', 'G2'),
+  Eb: knell('Eb3', 'Bb2'),
+  D: knell('D3', 'A2'),
+  Bb: knell('Bb2', 'F3'),
+  F: knell('F2', 'C3'),
+};
+
+/** Two soft notes on the middle beats, between the bell and its fifth. */
+const lull = (a: string, b: string): string => `-:4 ${a}:4 ${b}:4 -:4`;
+const GRAVEYARD_HARP: Record<string, string> = {
+  Gm: lull('Bb3', 'D4'),
+  Cm: lull('C4', 'Eb4'),
+  Eb: lull('Bb3', 'Eb4'),
+  D: lull('A3', 'F#4'),
+  Bb: lull('D4', 'F4'),
+  F: lull('A3', 'C4'),
+};
+
+const G_TICK = '....h.......h...';
+const G_TURN = '....h.......h.h.';
+const GRAVEYARD_DRUMS = [
+  G_TICK, G_TICK, G_TICK, G_TURN,
+  G_TICK, G_TICK, G_TICK, G_TURN,
+  G_TICK, G_TICK, G_TICK, G_TURN,
+  G_TICK, G_TICK, G_TICK, G_TURN,
+];
+
+const GRAVEYARD = makeTrack(100, 'G minor', 16, [
+  toneCh(
+    'lead',
+    { wave: 'sine', vol: 0.18, gate: 0.95, sus: 0.08, echo: [4, 0.22], layer: { wave: 'p12', vol: 0.02, semis: 12 } },
+    GRAVEYARD_LEAD,
+  ),
+  toneCh('harp', { wave: 'tri', vol: 0.1, gate: 0.9, sus: 0.2 }, byChord(GRAVEYARD_CHORDS, GRAVEYARD_HARP)),
+  toneCh(
+    'bell',
+    { wave: 'tri', vol: 0.34, gate: 0.95, sus: 0.2, layer: { wave: 'sine', vol: 0.06, semis: 19 } },
+    byChord(GRAVEYARD_CHORDS, GRAVEYARD_BELL),
+  ),
+  drumCh(0.22, GRAVEYARD_DRUMS, 'fight'),
+], true);
+
+// --- crypt: a creeping bass under a hollow lead, C minor, 4/4, 16 bars -------
+
+const CRYPT_CHORDS = 'Cm Cm Fm Cm Cm Cm Ab G Fm Fm Cm Cm Ab Fm G G';
+
+// Held notes keep off the bass's passing notes: nothing sits a semitone over them.
+const CRYPT_LEAD = [
+  '-:4 G4:4 Eb4:6 -:2',
+  'G3:4 C4:8 -:4',
+  '-:4 C5:4 Ab4:4 -:4',
+  'G4:8 Eb4:6 -:2',
+  '-:4 G4:4 C5:4 -:4',
+  'Bb4:4 G4:8 -:4',
+  'C5:6 Ab4:6 -:4',
+  'D4:4 B3:6 -:6',
+  'C5:8 Ab4:6 -:2',
+  '-:4 Ab4:2 G4:2 F4:4 -:4',
+  '-:8 Eb4:4 G4:4',
+  'C5:10 -:6',
+  'Eb5:6 C5:2 Ab4:4 -:4',
+  'C5:6 -:2 F4:4 -:4',
+  '-:4 D4:4 G4:6 -:2',
+  'B3:8 D4:4 -:4',
+];
+
+/** Creeping bass: up two steps and back, a held breath, then a snatch at the note below. */
+const creep = (r: string, s: string, t: string, n: string): string =>
+  `${r}:2 ${s}:2 ${t}:2 ${s}:2 ${r}:4 -:1 ${n}:1 ${r}:2`;
+const CRYPT_BASS: Record<string, string> = {
+  Cm: creep('C3', 'D3', 'Eb3', 'B2'),
+  Fm: creep('F2', 'G2', 'Ab2', 'E2'),
+  Ab: creep('Ab2', 'Bb2', 'C3', 'G2'),
+  G: creep('G2', 'Ab2', 'B2', 'F2'),
+};
+
+/** Two drips a bar, high up and off the beat. */
+const drips = (a: string, b: string): string => `-:6 ${a}:1 -:3 ${b}:1 -:5`;
+const CRYPT_DRIP: Record<string, string> = {
+  Cm: drips('C6', 'G5'),
+  Fm: drips('C6', 'Ab5'),
+  Ab: drips('C6', 'Eb6'),
+  G: drips('D6', 'G5'),
+};
+
+const K_BEAT = 'k.k.............';
+const K_KNOCK = 'k.k.........t...';
+const CRYPT_DRUMS = [
+  K_BEAT, K_BEAT, K_BEAT, K_BEAT,
+  K_BEAT, K_BEAT, K_BEAT, K_KNOCK,
+  K_BEAT, K_BEAT, K_BEAT, K_BEAT,
+  K_BEAT, K_BEAT, K_BEAT, K_KNOCK,
+];
+
+const CRYPT = makeTrack(80, 'C minor', 16, [
+  toneCh('lead', { wave: 'p50', vol: 0.1, gate: 0.9, sus: 0.4, echo: [4, 0.28] }, CRYPT_LEAD),
+  toneCh('drip', { wave: 'tri', vol: 0.08, gate: 0.6, sus: 0.1, echo: [3, 0.4] }, byChord(CRYPT_CHORDS, CRYPT_DRIP)),
+  toneCh('bass', { wave: 'tri', vol: 0.34, gate: 0.8, sus: 0.6 }, byChord(CRYPT_CHORDS, CRYPT_BASS)),
+  drumCh(0.2, CRYPT_DRUMS, 'fight'),
+], true);
+
 /** Exported for tooling and tests; the game only needs `audio`. */
-export const MUSIC: Record<MusicTrack, TrackData> = { hub: HUB, forest: FOREST, cave: CAVE, swamp: SWAMP, temple: TEMPLE, boss: BOSS };
+export const MUSIC: Record<MusicTrack, TrackData> = {
+  hub: HUB,
+  forest: FOREST,
+  cave: CAVE,
+  swamp: SWAMP,
+  temple: TEMPLE,
+  graveyard: GRAVEYARD,
+  crypt: CRYPT,
+  boss: BOSS,
+};
 
 // ---------------------------------------------------------------------------
 // Engine
@@ -1091,6 +1229,60 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     T(x, 'tri', 82, 0, 0.5, 0.3, { f2: 60, s: 0.7 });
   },
 
+  // --- bone, bell and ghost (map 3) ---
+  bones: (x) => {
+    // six dry knocks, falling in pitch and bunching up, then the heap settling
+    const at = [0, 0.06, 0.11, 0.19, 0.25, 0.36];
+    const f = [1500, 1150, 1700, 950, 1300, 800];
+    for (let i = 0; i < at.length; i++) {
+      N(x, 'bandpass', f[i] * x.k, at[i], 0.03, 0.4 - i * 0.03, { q: 4, a: 0.001 });
+      T(x, 'tri', f[i] * 0.42 * x.k, at[i], 0.035, 0.2, { f2: f[i] * 0.3 * x.k, s: 0.1, a: 0.001 });
+    }
+    N(x, 'lowpass', 500, 0.3, 0.14, 0.25, { f2: 180 });
+  },
+  rise: (x) => {
+    // earth shifting and a groan that climbs, with a run of clicks as the joints find each other
+    N(x, 'lowpass', 300, 0, 0.55, 0.4, { f2: 1100, a: 0.08, s: 0.6 });
+    T(x, 'saw', 55 * x.k, 0, 0.55, 0.15, { f2: 120 * x.k, vib: [11, 5], a: 0.06, s: 0.8 });
+    T(x, 'tri', 48, 0, 0.5, 0.3, { f2: 96, a: 0.05, s: 0.8 });
+    for (let i = 0; i < 4; i++) {
+      N(x, 'bandpass', (900 + i * 350) * x.k, 0.14 + i * 0.1, 0.025, 0.24, { q: 4, a: 0.001 });
+    }
+  },
+  lamp: (x) => {
+    // an open fifth, high and thin, on a breath of flame
+    N(x, 'highpass', 7000, 0, 0.12, 0.05, { a: 0.03, s: 0.3 });
+    T(x, 'sine', noteHz('E6'), 0, 0.5, 0.2, { s: 0.1, r: 0.1, vib: [6, 4] });
+    T(x, 'sine', noteHz('B6'), 0.07, 0.5, 0.13, { s: 0.1, r: 0.1 });
+    T(x, 'p12', noteHz('E7'), 0.07, 0.25, 0.025, { s: 0.1 });
+  },
+  snuff: (x) => {
+    // the puff, the lamp's note dropping away, then the wick hissing out
+    N(x, 'bandpass', 900, 0, 0.14, 0.32, { f2: 350, q: 0.8, a: 0.03, s: 0.4 });
+    T(x, 'sine', noteHz('E6'), 0, 0.16, 0.07, { f2: noteHz('E5'), s: 0.2 });
+    N(x, 'highpass', 5200, 0.09, 0.4, 0.13, { f2: 3000, a: 0.02, s: 0.25 });
+  },
+  toll: (x) => {
+    // a bell's partials: the hum an octave under the strike note, a minor third, a fifth and a beating octave over it
+    const f = noteHz('G3');
+    N(x, 'bandpass', 1400, 0, 0.03, 0.2, { q: 1.5, a: 0.001 });
+    T(x, 'sine', f / 2, 0, 1.2, 0.34, { s: 0.15, r: 0.4 });
+    T(x, 'tri', f, 0, 1.0, 0.3, { s: 0.08, a: 0.003, r: 0.3 });
+    T(x, 'sine', f * 1.189, 0, 0.8, 0.12, { s: 0.05, r: 0.2 });
+    T(x, 'sine', f * 1.5, 0, 0.6, 0.07, { s: 0.05, r: 0.1 });
+    T(x, 'sine', f * 2, 0, 0.7, 0.08, { s: 0.05, r: 0.1 });
+    T(x, 'sine', f * 2.012, 0, 0.7, 0.05, { s: 0.05, r: 0.1 });
+  },
+  wail: (x) => {
+    // a cry that climbs an octave and sinks further than it rose, with a thin voice a fifth above
+    const k = x.k;
+    T(x, 'tri', 370 * k, 0, 0.3, 0.26, { f2: 740 * k, vib: [7, 12], a: 0.08, r: 0.1, s: 0.9 });
+    T(x, 'tri', 740 * k, 0.22, 0.45, 0.26, { f2: 311 * k, vib: [7, 16], a: 0.08, r: 0.2, s: 0.7 });
+    T(x, 'sine', 555 * k, 0, 0.3, 0.09, { f2: 1110 * k, vib: [7, 18], a: 0.08, r: 0.1, s: 0.9 });
+    T(x, 'sine', 1110 * k, 0.22, 0.45, 0.09, { f2: 466 * k, vib: [7, 24], a: 0.08, r: 0.2, s: 0.7 });
+    N(x, 'bandpass', 1100, 0, 0.65, 0.12, { f2: 2200, q: 3, a: 0.1, r: 0.15, s: 0.6 });
+  },
+
   // --- defeats ---
   // a soft pop and a puff, with one bright note after it: a thing sent packing
   monsterDie: (x) => {
@@ -1490,6 +1682,32 @@ function swampBed(e: Engine, dest: AudioNode): Amb {
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (crickets(now), frogs(now), bubbles(now)) };
 }
 
+/** An owl, some way off: a short hoot and a longer one that sinks. */
+function owl(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(320, 400);
+  const v = between(0.015, 0.035);
+  tone(e, dest, t, { w: 'sine', f, f2: f * 0.95, d: 0.2, v, a: 0.04, r: 0.08, s: 0.8 });
+  tone(e, dest, t + 0.34, { w: 'sine', f: f * 0.98, f2: f * 0.86, d: 0.4, v, a: 0.05, r: 0.15, s: 0.8 });
+}
+/** A colder, emptier wind than the woods', with no birds in it: only an owl, now and then. */
+function graveyardBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const wind = bed.group(0.5);
+  bed.loop(0.33, 'lowpass', 340, 0.4, 0.32, wind);
+  bed.loop(0.71, 'bandpass', 760, 2.5, 0.02, wind);
+  const gust = wander(wind.gain, 0.25, 1, () => between(2, 5), 1.3);
+  const owls = scatter(bed.now + 4, () => between(9, 24), (t) => owl(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (gust(now), owls(now)) };
+}
+/** Still, dead air under the ground, and a drip a long way off. */
+function cryptBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const air = bed.group(0.5);
+  bed.loop(0.23, 'lowpass', 110, 0.5, 0.6, air);
+  const draught = wander(air.gain, 0.5, 1, () => between(3, 7), 1.6);
+  const drips = scatter(bed.now + 2, () => between(4, 12), (t) => waterDrop(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
+}
 /** A drowned hall: the air of a cave, water running somewhere out of sight, and slow drips. */
 function templeBed(e: Engine, dest: AudioNode): Amb {
   const bed = openBed(e, dest, PLACE);
@@ -1501,7 +1719,7 @@ function templeBed(e: Engine, dest: AudioNode): Amb {
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
 }
 
-const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed };
+const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed, graveyard: graveyardBed, crypt: cryptBed };
 
 /** Fades a bed out and lets go of it. */
 function stopBed(e: Engine, a: Amb): void {

@@ -5,13 +5,13 @@ import { getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { MUSIC, variation } from '../src/audio/audio';
-import { MASONRY, PIT_TILES, blocksWalk, wallKind, type MapDef } from '../src/world/mapdef';
+import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, type MapDef } from '../src/world/mapdef';
 import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
-import { CRUMBLE, World } from '../src/game/world';
-import { MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
+import { CRUMBLE, LAMP, World } from '../src/game/world';
+import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
@@ -922,13 +922,13 @@ assert.equal(tierDef(9).tier, 1);
 // a variant is the same kind of monster as the one it replaces, with one thing of its own and its own look
 {
   for (const m of Object.values(MONSTERS)) if (m.sheet !== 'objects') assert.ok(SHEETS[m.sheet], `${m.id} has a sprite sheet`);
-  assert.deepEqual(TIERS.map((t) => Object.keys(t.variants).length), [0, 4, 8], 'none on tier 1; on tier 2 two kinds for each map built, on tier 3 four');
+  assert.deepEqual(TIERS.map((t) => Object.keys(t.variants).length), [0, 6, 12], 'none on tier 1; on tier 2 two kinds for each map built, on tier 3 four');
   for (const t of TIERS)
     for (const [base, [id, chance]] of Object.entries(t.variants)) {
       const [b, v] = [MONSTERS[base], MONSTERS[id]];
       assert.ok(b && v && v.ai === b.ai, `${id} behaves like ${base}`);
       assert.ok(v.sheet !== b.sheet && v.hp > b.hp && v.dmg >= b.dmg, `${id} looks different and is tougher`);
-      assert.ok(v.split || v.lunges || v.volley || v.heavy || v.cloud || v.sparks || v.thrust?.combo, `${id} has a trick of its own`);
+      assert.ok(v.split || v.lunges || v.volley || v.heavy || v.cloud || v.sparks || v.thrust?.combo || v.relentless || (v.revives && v.revives.hp > (b.revives?.hp ?? 0)), `${id} has a trick of its own`);
       assert.ok(chance > 0 && chance < 1);
       assert.ok(!TIERS[t.tier - 2] || (TIERS[t.tier - 2].variants[base]?.[1] ?? 0) <= chance, 'more common on the higher tier');
     }
@@ -1187,7 +1187,7 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
   assert.deepEqual(maps.map((m) => m.clearUnlocks), [['blowpipe', 'firebolt'], ['leechring'], ['crown']]);
   assert.deepEqual([d2, d3].map((m) => m.objects.filter((o) => o.type === 'pedestal' && o.item).map((o) => ITEMS[o.item!].rarity)), [[2], [3]], 'a rare on Veteran, a legendary on Legend');
   // every item that is not in a new save's pool can be found somewhere
-  const findable = new Set(['map1', 'map2'].flatMap((id) => [1, 2, 3].flatMap((t) => [...getMap(id, t).clearUnlocks, ...getMap(id, t).objects.filter((o) => o.item).map((o) => o.item!)])));
+  const findable = new Set(['map1', 'map2', 'map3'].flatMap((id) => [1, 2, 3].flatMap((t) => [...getMap(id, t).clearUnlocks, ...getMap(id, t).objects.filter((o) => o.item).map((o) => o.item!)])));
   for (const d of ITEM_LIST) assert.ok(d.starter || findable.has(d.id), `${d.name} can be found on some map`);
   // monsters: the shared roster keeps its ids, tier 1 has no generator, the higher tiers add to the packs
   const shared = d1.spawns.filter((sp) => !sp.minTier);
@@ -1286,6 +1286,134 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
   assert.deepEqual(half.rows[0].feats, [FEATS.half]);
 }
 
+// ---------------------------------------------------------------- map 3: Hollow Graves
+
+{
+  const maps = [1, 2, 3].map((t) => getMap('map3', t));
+  const [g1, g2, g3] = maps;
+  // seven sections and six campfires on every tier, the halfway campfire just inside the crypt door
+  for (const m of maps) {
+    assert.equal(m.sectionNames.length, 7);
+    assert.equal(m.checkpoints.length, 7, 'the start and six campfires');
+    assert.equal(m.boss.type, 'sexton');
+    assert.ok(MUSIC[m.music.outdoor] && MUSIC[m.music.indoor], 'its music exists');
+    assert.equal(new Set(m.spawns.map((sp) => sp.id)).size, m.spawns.length, 'spawn ids are unique');
+    assert.equal(new Set(m.secrets.map((x) => x.id)).size, m.secrets.length);
+    assert.ok(m.objects.every((o) => !o.secret || m.secrets.some((x) => x.id === o.secret)), "no object belongs to another tier's secret");
+    for (const x of m.secrets) assert.ok(m.objects.some((o) => o.type === 'pedestal' && o.secret === x.id), `${x.id} has a prize`);
+    for (const sp of m.spawns) for (const id of sp.options) assert.ok(MONSTERS[id], `${id} is a monster`);
+    for (const o of m.objects) for (const id of o.ambush ?? []) assert.ok(MONSTERS[id], `${id} can be called up`);
+    assert.deepEqual(m.checkpoints, g1.checkpoints);
+    assert.equal(m.indoor[53 * m.w + 136], 1, 'the crypt is indoors');
+    assert.equal(m.indoor[104 * m.w + 14], 0, 'the graveyard is not');
+    assert.equal(Object.keys(m.water).length, 0, 'no water here');
+  }
+  assert.deepEqual(maps.map((m) => m.secrets.length), [3, 2, 2]);
+  assert.deepEqual(maps.map((m) => m.clearUnlocks), [['spade', 'javelin'], ['sickle'], ['scythe']]);
+  assert.deepEqual([g2, g3].map((m) => m.objects.filter((o) => o.type === 'pedestal' && o.item).map((o) => ITEMS[o.item!].rarity)), [[2], [3]], 'a rare on Veteran, a legendary on Legend');
+  // monsters: the shared roster keeps its ids, tier 1 has no generator, the higher tiers add to the packs
+  const shared = g1.spawns.filter((sp) => !sp.minTier);
+  assert.deepEqual(shared.map((sp) => sp.id), shared.map((_, i) => `m${i}`));
+  for (let seed = 1; seed <= 40; seed++) {
+    const roster = (tier: number) => g1.spawns.map((sp) => spawnOn(sp, seed * 104729, TIERS[tier - 1])).filter((x): x is string => !!x);
+    assert.equal(roster(1).length, shared.length);
+    assert.equal(roster(1).filter((id) => MONSTERS[id].ai === 'generator').length, 0, 'no restless grave or spirit urn on tier 1');
+    assert.ok(roster(2).some((id) => id === 'grave') && roster(2).some((id) => id === 'urn'));
+    assert.ok(roster(2).length > roster(1).length + 8 && roster(3).length > roster(2).length + 8);
+    assert.ok(roster(1).every((id) => !['boneknight', 'rotghoul', 'banshee', 'prelate'].includes(id)), 'no variants on tier 1');
+  }
+  // a shade can only be fought in soul light, so every one of them stands within a short walk of a lamp
+  for (const m of maps)
+    for (const sp of m.spawns.filter((x) => x.options.includes('shade')))
+      assert.ok(m.objects.some((o) => o.type === 'lamp' && Math.hypot(o.x - sp.x, o.y - sp.y) < 12), `the shade at ${sp.x},${sp.y} has a lamp near it`);
+  // its monsters are tougher than the table says: tier 1 here is tier 2 of map 1, as tier 1 of every map is of the map two before it
+  const here = tierOnMap(TIERS[0], g1.scale);
+  assert.ok(Math.abs(here.hp - TIERS[1].hp) < 0.02 && Math.abs(here.dmg - TIERS[1].dmg) < 0.02, `map 3 on tier 1 is map 1 on tier 2: ${here.hp}, ${here.dmg}`);
+  assert.ok(g1.scale.hp > getMap('map2').scale.hp && g1.scale.dmg > getMap('map2').scale.dmg);
+  assert.equal(BOSS_PHASES.sexton.length, 3);
+  assert.deepEqual(TIERS.map((t) => t.bossMoves.sexton), [[], ['reap'], ['reap', 'storm']]);
+  assert.ok(MONSTERS.skeleton.revives && MONSTERS.boneknight.revives!.hp === 1 && MONSTERS.boneknight.revives!.after < MONSTERS.skeleton.revives.after, 'a bone knight gets up sooner, and whole');
+  assert.ok(MONSTERS.shade.shade && MONSTERS.wraith.phases && MONSTERS.banshee.phases && MONSTERS.caller.raises && MONSTERS.prelate.raises && MONSTERS.ghoul.lurks);
+
+  // soul lamps: one burns for a while and goes out; a puzzle's lamps open it only when they all burn at once
+  const s = newSave();
+  s.heroes.push({ name: 'Wick', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  s.mapsUnlocked = 3;
+  const r = createRun(s, [0], 'map3');
+  const w = new World(g1, r, s);
+  const px = (t: number) => (t + 0.5) * 16;
+  const [la, lb] = w.ofPuzzle('vigil', 'lamp');
+  const gate = w.objs.find((o) => o.def.type === 'gate' && o.def.puzzle === 'vigil')!;
+  assert.ok(la && lb && !la.lit && !lb.lit && !gate.open && !w.walkable(gate.x, gate.y));
+  assert.ok(!w.walkable(la.x, la.y), 'a lamp stands in the way like any other thing of stone');
+  assert.equal(w.lightLamp(la), null, 'one lamp alone opens nothing');
+  assert.ok(w.lampLight(px(la.x) + LAMP.r - 4, px(la.y)) && !w.lampLight(px(la.x) + LAMP.r + 4, px(la.y)), 'its light reaches so far and no further');
+  assert.equal(w.updateLamps(la.def.burn! * 1000 - 500).length, 0, 'it burns for its time');
+  assert.deepEqual(w.updateLamps(600), [la], 'and then goes out');
+  assert.ok(!la.lit && !w.lampLight(px(la.x), px(la.y) + 10));
+  w.lightLamp(la);
+  w.updateLamps(la.def.burn! * 1000 + 100);
+  assert.equal(w.lightLamp(lb), null, 'the second, lit after the first has gone out, opens nothing either');
+  assert.equal(w.lightLamp(la), 'vigil', 'both burning at once: solved');
+  setFlag(r, 'pz:vigil');
+  w.syncGates();
+  assert.ok(gate.open && w.walkable(gate.x, gate.y), 'and the gate is open');
+  assert.equal(w.updateLamps(600000).length, 0, "a solved puzzle's lamps burn for good");
+  const free = w.objs.find((o) => o.def.type === 'lamp' && !o.def.puzzle)!;
+  assert.equal(w.lightLamp(free), null);
+  assert.deepEqual(w.updateLamps(LAMP.burn * 1000 + 10), [free], 'a lamp of no puzzle burns its time and goes out');
+  w.lightLamp(free);
+  w.resetPuzzlePieces();
+  assert.ok(la.lit && lb.lit && !free.lit, 'a new turn: the solved lamps still burn, the others are cold');
+  assert.deepEqual(w.ofPuzzle('fourlamps', 'lamp').length, 4);
+  assert.equal(g1.objects.filter((o) => o.type === 'lamp' && !o.puzzle && o.x >= g1.boss.arena.x0 && o.x <= g1.boss.arena.x1 && o.y >= g1.boss.arena.y0 && o.y <= g1.boss.arena.y1).length, 4, "four lamps stand in the Sexton's hall");
+
+  // the three brothers: one lever opens the vault, and it is the one their epitaphs single out
+  const levers = g1.objects.filter((o) => o.type === 'lever' && o.puzzle === 'riddle');
+  assert.deepEqual(levers.map((o) => !!o.ambush), [true, true, false]);
+  {
+    // each brother's claim, as a test of which lever (0 Corwin, 1 Bran, 2 Aldous) is the way: only one of them tells the truth
+    const says = [(way: number) => way !== 2, (way: number) => way !== 1, (way: number) => way === 1];
+    const fits = [0, 1, 2].filter((way) => says.filter((f) => f(way)).length === 1);
+    assert.deepEqual(fits, [2], 'exactly one lever fits "only one of them tells the truth"');
+    assert.ok(!levers[fits[0]].ambush, 'and it is the one that opens the way');
+    const signs = levers.map((l) => g1.objects.find((o) => o.type === 'sign' && o.x === l.x - 1 && o.y === l.y)!.text!);
+    assert.ok(signs[0].includes('CORWIN') && signs[1].includes('BRAN') && signs[2].includes('ALDOUS'));
+  }
+
+  // a hidden wall in the crypt opens to its flagstones, and the mausoleum in the graveyard is the same stone
+  s.knowledge.map3 = { secrets: [], prizes: [], shortcuts: [], bestCheckpoint: 0, clears: 1, tierClears: [1, 1, 0] }; // tiers 2 and 3 are open
+  const w2 = new World(g2, createRun(s, [0], 'map3', 2), s);
+  for (const p of ['patient', 'plague']) {
+    const slab = w2.objs.find((o) => o.def.type === 'hidden' && o.def.puzzle === p)!;
+    assert.ok(wallKind(w2.hiddenTile(slab, false)) === CRYPT && w2.hiddenTile(slab, true) === T.CryptFloor);
+  }
+  assert.ok(w2.pit(48, 37) && w2.objAt(48, 38, 'lever'), 'the plague pit lever stands out in the drop');
+  assert.equal(wallKind(g1.tiles[63 * g1.w + 31]), CRYPT, 'tier 1: the mausoleum wall is cracked');
+  assert.equal(g1.tiles[63 * g1.w + 31], T.CryptCracked);
+  assert.notEqual(g2.tiles[63 * g2.w + 31], T.CryptCracked, 'and whole on the higher tiers');
+  const w3 = new World(g3, createRun(s, [0], 'map3', 3), s);
+  const pyre = w3.ofPuzzle('pyre', 'lamp')[0];
+  assert.ok([1, 2, 3, 4].every((d) => w3.pit(pyre.x - 1 - d, pyre.y)) && !w3.pit(pyre.x - 6, pyre.y), 'the ledge lamp is four tiles of drop away: too far to dash');
+  assert.equal(w3.lightLamp(pyre), 'pyre', 'lighting it is all it asks');
+
+  // the passives found here
+  const rh = r.heroes[0];
+  const stats = (id: string) => heroStats(s, { ...rh, passive: { id } });
+  assert.deepEqual(['ward', 'candle', 'palelantern', 'lantern'].map((id) => [stats(id).ward, stats(id).soul, stats(id).pale]), [[true, 0, false], [false, CANDLE_LIGHT, false], [false, PALE_LIGHT, true], [false, 0, false]]);
+  assert.ok(PALE_LIGHT > CANDLE_LIGHT && CANDLE_LIGHT < LAMP.r, 'a candle is a small light, a lamp a bigger one');
+  assert.equal(stats('palelantern').light, stats('lantern').light, 'the Pale Lantern lights as far as a lantern');
+  assert.equal(stats('locket').heartBonus, stats('lantern').heartBonus + 2);
+  assert.deepEqual(['spade', 'sickle', 'scythe', 'javelin', 'bell'].map((id) => kitRole(ITEMS[id])), ['weapon', 'weapon', 'weapon', 'active', 'active']);
+
+  // reaching the crypt door's campfire is the halfway feat
+  s.run = r;
+  r.checkpoint = 3;
+  const half = finishRun(s, false, [], 3);
+  assert.deepEqual(s.heroes[0].feats, ['half:map3'], 'the crypt door is the halfway campfire');
+  assert.deepEqual(half.rows[0].feats, [FEATS.half]);
+}
+
 // sound is hushed only where the game is tested: this computer, by any of its names
 for (const h of ['localhost', 'LOCALHOST', '127.0.0.1', '[::1]', 'game.localhost']) assert.ok(isLocalHost(h), `${h} is a local host`);
 for (const h of ['', 'jaaydenh.github.io', 'localhost.example.com', 'notlocalhost', '192.168.1.20', '127.0.0.1.example.com', '.localhost']) assert.ok(!isLocalHost(h), `${h} is not a local host`);
@@ -1303,7 +1431,7 @@ for (const [name, track] of Object.entries(MUSIC)) {
     assert.ok(track.channels.some((ch) => ch.name === 'lead' && !ch.when), `${name} has a tune`);
   }
 }
-for (const name of ['forest', 'cave', 'swamp', 'temple'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
+for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
 for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${name} is always played whole`);
 
 // a greeting is never the one before it, nor the one before that, and every one of them comes up

@@ -13,6 +13,9 @@ export const BASE_LIGHT = 5;
 export const BASE_IFRAMES = 800; // ms of safety after being hit
 export const BASE_PULL = 20; // px from which pickups fly to the hero
 export const TRAP_DMG = 3;
+/** How far, in pixels, the soul light of a Corpse Candle and of the Pale Lantern reaches round the hero carrying it. */
+export const CANDLE_LIGHT = 30;
+export const PALE_LIGHT = 50;
 
 export interface HeroStats {
   maxHp: number;
@@ -36,6 +39,9 @@ export interface HeroStats {
   waders: boolean; // mire does not slow them, and floors that give way hold longer
   leech: boolean; // every kill heals 1 HP
   wisp: boolean; // a caught wisp circles them and strikes monsters
+  ward: boolean; // nothing slows them
+  soul: number; // px of soul light they carry round them: shades in it can be hurt. 0 for none
+  pale: boolean; // that light is the Pale Lantern's: it slows monsters, and bones that fall in it stay down
 }
 
 const lvl = (p: HeroProfile, id: string) => p.upgrades[id] ?? 0;
@@ -47,12 +53,12 @@ export function heroStats(save: SaveFile, rh: RunHero): HeroStats {
     maxHp: BASE_HP + 4 * lvl(p, 'vit') + (passive === 'vigor' ? 8 : 0) + 4 * rh.charmHp,
     dmgMult: (1 + 0.15 * lvl(p, 'might')) * (1 + 0.1 * rh.charmDmg),
     speed: BASE_SPEED * (1 + 0.05 * lvl(p, 'swift')),
-    light: BASE_LIGHT + lvl(p, 'eyes') + (passive === 'lantern' || passive === 'wisplantern' ? 3 : 0),
+    light: BASE_LIGHT + lvl(p, 'eyes') + (passive === 'lantern' || passive === 'wisplantern' || passive === 'palelantern' ? 3 : passive === 'candle' ? 1 : 0),
     goldMult: (1 + 0.15 * lvl(p, 'fortune')) * (passive === 'magnet' ? 1.2 : 1),
     armour: passive === 'armour',
     magnet: passive === 'magnet',
     iframes: BASE_IFRAMES + 150 * lvl(p, 'thick'),
-    heartBonus: lvl(p, 'hearty'),
+    heartBonus: lvl(p, 'hearty') + (passive === 'locket' ? 2 : 0),
     trapDmg: Math.max(1, TRAP_DMG - lvl(p, 'trap')),
     cdMult: 1 - 0.06 * lvl(p, 'quick'),
     knockMult: 1 + 0.25 * lvl(p, 'heavy'),
@@ -65,6 +71,9 @@ export function heroStats(save: SaveFile, rh: RunHero): HeroStats {
     waders: passive === 'waders',
     leech: passive === 'leechring',
     wisp: passive === 'wisplantern',
+    ward: passive === 'ward',
+    soul: passive === 'palelantern' ? PALE_LIGHT : passive === 'candle' ? CANDLE_LIGHT : 0,
+    pale: passive === 'palelantern',
   };
 }
 

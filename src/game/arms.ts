@@ -27,6 +27,7 @@ export interface SwingLook {
   sparks: number[]; // the colours that fly from what it strikes
   blunt?: boolean; // it lands with a thump, not a cut: a bigger, warmer star where it strikes
   shed?: number[]; // colours it sheds as it swings: an enchanted blade's embers or motes of light
+  round?: boolean; // it goes all the way round the hero, and a ring opens out along its path
 }
 
 /** What a missile leaves behind it in the air. */
@@ -59,6 +60,8 @@ const KNUCKLE = [0xffffff, 0xfff3a8];
 const EMBER = [0xfff3a8, 0xf8cb3a, 0xec7a26, 0xcf3438];
 const LIGHT = [0xffffff, 0xfff3a8, 0xf8cb3a];
 const VENOM = [0xc6e066, 0x86bf4e];
+const SOUL = [0xffffff, 0xbfe8ff, 0x9fd0ff];
+const BONE = [0xffffff, 0xe8e0c8, 0xb8ae94];
 
 export const SWING_LOOKS = {
   fists: { held: { sheet: 'fx', frame: F.Fist, ox: 0.5, oy: 0.5, tilt: 0, scale: 1 }, move: 'jab', sparks: KNUCKLE, blunt: true },
@@ -69,6 +72,9 @@ export const SWING_LOOKS = {
   spear: { held: icon(IC.Spear, 0.22, 0.78, 1.25), move: 'thrust', sparks: STEEL },
   ember: { held: icon(IC.Ember, 0.25, 0.69, 1.1), move: 'slash', sparks: EMBER, shed: EMBER },
   dawn: { held: icon(IC.Dawn, 0.19, 0.72, 1.15), move: 'slash', sparks: LIGHT, shed: LIGHT },
+  spade: { held: icon(IC.Spade, 0.22, 0.72, 1.15), move: 'chop', sparks: STEEL, blunt: true },
+  sickle: { held: icon(IC.Sickle, 0.38, 0.84, 1), move: 'slash', sparks: SOUL, shed: SOUL },
+  scythe: { held: icon(IC.Scythe, 0.28, 0.81, 1.25), move: 'slash', sparks: SOUL, round: true },
 } satisfies Record<string, SwingLook>;
 
 export const SHOT_LOOKS = {
@@ -76,6 +82,7 @@ export const SHOT_LOOKS = {
   knives: { kick: 1.5, sparks: STEEL, trail: { every: 30, tints: [0xffffff, 0xb0e8f6], ms: 110 } },
   firebolt: { kick: -1, sparks: EMBER, trail: { every: 34, tints: EMBER, ms: 380, rise: 7 }, puff: EMBER },
   blowpipe: { held: icon(IC.Blowpipe, 0.2, 0.8, 1), kick: -1, sparks: VENOM, trail: { every: 46, tints: VENOM, ms: 200 }, puff: [0xe4e9ee, 0xc6e066] },
+  javelin: { kick: 2, sparks: BONE, trail: { every: 30, tints: [0xffffff, 0xe8e0c8], ms: 130 } },
   /** Kingsplitter, thrown. */
   axe: { kick: 2, sparks: STEEL, trail: { every: 40, tints: [0xfff3a8, 0xf8cb3a], ms: 260 } },
   /** Dawnbreaker's wave of light. */
@@ -121,7 +128,7 @@ function holdImage(s: GameScene, h: Hero, held: Held, flip = false): Img {
  * away. Whatever the hero's hand was still showing from the blow before is cleared first. `own`: the seat of a guest whose own
  * screen has drawn this already, so none of it is sent to them.
  */
-function play(s: GameScene, h: Hero, total: number, made: Img[], own: number | undefined, draw: (t: number) => void, head = 0): void {
+function play(s: GameScene, h: Hero, total: number, made: Phaser.GameObjects.GameObject[], own: number | undefined, draw: (t: number) => void, head = 0): void {
   const st = handOf(h);
   st.stop?.();
   if (own !== undefined) for (const o of made) s.ownFx.set(o, own);
@@ -194,15 +201,18 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
 
   const { sweep, after, lunge, head } = PACE[move];
   const total = sweep + after;
-  const arc = sw.half * 0.92;
+  // a blade that goes all the way round starts and ends behind the hero
+  const arc = look.round ? Math.PI : sw.half * 0.92;
   const size = (range - 1) / SWEEP.r;
   // the smear is drawn for the widest arc there is: a narrower one is the same picture, pressed in at the sides
-  const narrow = Math.min(1, Math.sin(sw.half) / Math.sin(SWEEP.half));
+  const narrow = sw.half >= Math.PI / 2 ? 1 : Math.min(1, Math.sin(sw.half) / Math.sin(SWEEP.half));
   const smear = s.add.image(h.x, h.y, 'swing', SW.Sweep0).setOrigin(SWEEP.cx / SHEETS.swing.w, SWEEP.cy / SHEETS.swing.h).setRotation(aim).setScale(size, size * narrow * dir).setDepth(DEPTH.fx).setVisible(false);
   if (sw.tint) smear.setTint(sw.tint);
+  const ring = look.round ? s.add.circle(h.x, h.y + HAND, range, sw.tint ?? 0xffffff, 0.12).setStrokeStyle(2, sw.tint ?? 0xffffff, 0.9).setDepth(DEPTH.fx) : null;
   let shedAt = 12;
   let landed = false;
-  play(s, h, total, [blade, smear], own, (t) => {
+  play(s, h, total, ring ? [blade, smear, ring] : [blade, smear], own, (t) => {
+    ring?.setPosition(h.x, h.y + HAND).setScale(lerp(0.45, 1, Cubic.Out(Math.min(1, t / 170)))).setAlpha(Math.max(0, 1 - t / 170));
     const k = Math.min(1, t / sweep);
     // a heavy weapon swings past the end of its arc and settles back; a light one carries on a little and stops
     const p = move === 'chop' ? Back.Out(k, 1.3) : Cubic.Out(k);
@@ -210,8 +220,11 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     const ang = aim + dir * (arc * (2 * p - 1) + (move === 'chop' ? 0 : 0.22 * on));
     place(ang, 3, Math.min(1, (total - t) / 70));
     // the smear follows the blade: each frame of it ends where the blade has just been
-    const frame = p < 0.3 ? -1 : p < 0.6 ? SW.Sweep0 : p < 0.85 ? SW.Sweep1 : t < sweep + 25 ? SW.Sweep2 : t < sweep + 60 ? SW.Sweep3 : SW.Sweep4;
+    const fading = t < sweep + 25 ? SW.Sweep2 : t < sweep + 60 ? SW.Sweep3 : SW.Sweep4;
+    const frame = look.round ? (p < 0.15 ? -1 : fading) : p < 0.3 ? -1 : p < 0.6 ? SW.Sweep0 : p < 0.85 ? SW.Sweep1 : fading;
     smear.setVisible(frame >= 0).setPosition(h.x, h.y + HAND);
+    // a blade that goes all the way round outruns one picture of an arc: the whole smear turns with it, trailing behind
+    if (look.round) smear.setRotation(ang - dir * SWEEP.half);
     if (frame >= 0) smear.setFrame(frame).setAlpha(frame === SW.Sweep4 ? 0.5 : frame === SW.Sweep3 ? 0.75 : 1);
     leanIn(t, lunge);
     for (; look.shed && shedAt <= t && shedAt < sweep; shedAt += 15) {

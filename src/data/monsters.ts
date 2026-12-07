@@ -1,6 +1,6 @@
 import { F, O, type SheetKey } from '../art/manifest';
 
-export type MonsterAi = 'hopper' | 'lunger' | 'melee' | 'ranged' | 'flyer' | 'spitter' | 'leaper' | 'swimmer' | 'wisp' | 'generator' | 'boss';
+export type MonsterAi = 'hopper' | 'lunger' | 'melee' | 'ranged' | 'flyer' | 'spitter' | 'leaper' | 'swimmer' | 'creeper' | 'wisp' | 'generator' | 'boss';
 
 export interface MonsterDef {
   id: string;
@@ -32,11 +32,20 @@ export interface MonsterDef {
   heals?: number; // ranged: HP it restores to a wounded ally near it instead of shooting
   cloud?: number; // leaves a poison cloud this many ms long where it dies
   sparks?: number; // wisp: sparks thrown outward by its burst
+  // Map 3:
+  lurkFx?: F; // lurks: what shows where it lies, the first of two frames. Missing means rings on the water
+  revives?: { after: number; hp: number }; // falls into a heap of bones when beaten, and gets up once, `after` ms later, at this share of its health, unless the bones are struck first
+  phases?: boolean; // flyer: passes through walls
+  chill?: boolean; // its touch, or its bolt, leaves the hero slowed
+  relentless?: boolean; // flyer: does not back off after it strikes
+  shade?: boolean; // nothing hurts it outside soul light
+  raises?: boolean; // ranged: stands a fallen skeleton near it back up at once, instead of shooting
 }
 
 /** HP of each boss phase. A boss's entry in the table below starts with the first. */
 export const CHIEF_PHASES = [50, 55, 65];
 export const PRIEST_PHASES = [48, 56, 66];
+export const SEXTON_PHASES = [54, 62, 74];
 
 const defs: MonsterDef[] = [
   { id: 'slime', name: 'Slime', desc: 'Hops at you. Harmless alone, a nuisance in groups.', sheet: 'slime', ai: 'hopper', hp: 6, dmg: 3, speed: 34, aggro: 6, radius: 5, gold: [1, 3] },
@@ -62,20 +71,35 @@ const defs: MonsterDef[] = [
   { id: 'gravelight', name: 'Grave Light', desc: 'A wisp that has fed. Its burst throws sparks in every direction.', sheet: 'gravelight', ai: 'wisp', hp: 9, dmg: 4, speed: 62, aggro: 9, radius: 4, gold: [4, 7], sparks: 6 },
   { id: 'stalker', name: 'Marsh Stalker', desc: 'A lizardfolk veteran. It thrusts twice, turning between them: sidestep both.', sheet: 'stalker', ai: 'melee', hp: 22, dmg: 6, speed: 62, aggro: 9, radius: 5, gold: [6, 10], scale: 1.15, swims: true, thrust: { from: 36, reach: 46, half: 0.34, windup: 430, recover: 750, combo: 2 } },
   { id: 'witch', name: 'Mire Witch', desc: 'Throws three hexes in a fan and mends more than a shaman does.', sheet: 'witch', ai: 'ranged', hp: 12, dmg: 3, speed: 46, aggro: 10, radius: 5, gold: [7, 11], swims: true, poison: 4000, bolt: { frame: F.Hex, speed: 112, reach: 170 }, heals: 8, volley: 3 },
+  // Map 3: the graveyard and the crypt
+  { id: 'skeleton', name: 'Skeleton', desc: 'Falls into a heap of bones and gets up again a few seconds later. Strike the bones before they knit.', sheet: 'skeleton', ai: 'melee', hp: 12, dmg: 5, speed: 54, aggro: 7, radius: 5, gold: [3, 6], revives: { after: 4200, hp: 0.5 } },
+  { id: 'ghoul', name: 'Ghoul', desc: 'Lies under heaped earth until you are close, then bursts out and lunges. Watch for graves that shift.', sheet: 'ghoul', ai: 'lunger', hp: 13, dmg: 5, speed: 80, aggro: 3.4, radius: 5, gold: [4, 7], lurks: true, lurkFx: F.Mound0 },
+  { id: 'wraith', name: 'Wraith', desc: 'Drifts through walls as if they were not there. Its touch chills you to a crawl. It is frail: hit it as it comes.', sheet: 'wraith', ai: 'flyer', hp: 6, dmg: 4, speed: 80, aggro: 8, radius: 4, gold: [2, 5], phases: true, chill: true },
+  { id: 'shade', name: 'Shade', desc: 'Nothing bites on it in the dark. Light a soul lamp and fight it in the glow.', sheet: 'gloom', ai: 'creeper', hp: 14, dmg: 5, speed: 34, aggro: 7, radius: 5, gold: [5, 9], shade: true, chill: true },
+  { id: 'caller', name: 'Gravecaller', desc: 'Throws chilling curses, and stands fallen skeletons back up at once. Kill it first.', sheet: 'caller', ai: 'ranged', hp: 9, dmg: 3, speed: 46, aggro: 9, radius: 5, gold: [5, 8], chill: true, bolt: { frame: F.CurseBolt, speed: 108, reach: 168 }, raises: true },
+  // Their variants on the higher tiers
+  { id: 'boneknight', name: 'Bone Knight', desc: 'A skeleton in rusted mail. It gets up sooner, and whole.', sheet: 'boneknight', ai: 'melee', hp: 20, dmg: 6, speed: 50, aggro: 8, radius: 5, gold: [6, 10], scale: 1.15, revives: { after: 3000, hp: 1 } },
+  { id: 'rotghoul', name: 'Rot Ghoul', desc: 'Its bite poisons, and it leaves a cloud of rot where it dies.', sheet: 'rotghoul', ai: 'lunger', hp: 18, dmg: 5, speed: 80, aggro: 3.4, radius: 6, gold: [6, 9], scale: 1.2, lurks: true, lurkFx: F.Mound0, poison: 2500, cloud: 3200 },
+  { id: 'banshee', name: 'Banshee', desc: 'A wraith that does not back off after it strikes. It stays on you until it is dead.', sheet: 'banshee', ai: 'flyer', hp: 10, dmg: 5, speed: 88, aggro: 9, radius: 4, gold: [5, 8], phases: true, chill: true, relentless: true },
+  { id: 'prelate', name: 'Bone Prelate', desc: 'Throws three curses in a fan, and raises the fallen as a gravecaller does.', sheet: 'prelate', ai: 'ranged', hp: 12, dmg: 3, speed: 46, aggro: 10, radius: 5, gold: [7, 11], chill: true, bolt: { frame: F.CurseBolt, speed: 108, reach: 168 }, raises: true, volley: 3 },
   { id: 'den', name: 'Wolf Den', desc: 'Wolves keep coming until the den is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Den },
   { id: 'nest', name: 'Spider Nest', desc: 'Hatches spiders until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Nest },
   { id: 'clutch', name: 'Leech Clutch', desc: 'A rotten log full of eggs. Leeches keep hatching until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 30, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [9, 13], frame: O.Clutch },
   { id: 'coffin', name: 'Sunken Coffin', desc: 'The drowned keep climbing out of it until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 34, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [10, 14], frame: O.Coffin },
+  { id: 'grave', name: 'Restless Grave', desc: 'Skeletons keep climbing out of it until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 32, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [10, 14], frame: O.GraveGen },
+  { id: 'urn', name: 'Spirit Urn', desc: 'Wraiths keep seeping out of it until it is broken.', sheet: 'objects', ai: 'generator', hp: 34, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [11, 15], frame: O.Urn },
   { id: 'chief', name: 'The Bandit Chief', desc: 'Lord of the cave. Cleaves, charges and hurls axes.', sheet: 'chief', ai: 'boss', hp: CHIEF_PHASES[0], dmg: 6, speed: 40, aggro: 30, radius: 10, gold: [40, 40] },
   { id: 'priest', name: 'The Drowned Priest', desc: 'Keeper of the sunken temple. Hurls water, calls geysers and floods his own sanctum: keep to dry ground.', sheet: 'priest', ai: 'boss', hp: PRIEST_PHASES[0], dmg: 6, speed: 26, aggro: 30, radius: 9, gold: [50, 50] },
+  { id: 'sexton', name: 'The Pale Sexton', desc: 'Keeper of the crypt. He reaps, hurls bones and calls up the dead, and when he draws the dark round him only soul light will strip it off.', sheet: 'sexton', ai: 'boss', hp: SEXTON_PHASES[0], dmg: 6, speed: 36, aggro: 30, radius: 9, gold: [60, 60] },
 ];
 
 export const MONSTERS: Record<string, MonsterDef> = Object.fromEntries(defs.map((d) => [d.id, d]));
 /** What each generator hatches. */
-export const GENERATOR_SPAWN: Record<string, string> = { den: 'wolf', nest: 'spider', clutch: 'leech', coffin: 'drowned' };
-export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, priest: PRIEST_PHASES };
+export const GENERATOR_SPAWN: Record<string, string> = { den: 'wolf', nest: 'spider', clutch: 'leech', coffin: 'drowned', grave: 'skeleton', urn: 'wraith' };
+export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, priest: PRIEST_PHASES, sexton: SEXTON_PHASES };
 /** What the party is told when a boss's guard breaks: the first break, then the second. */
 export const BOSS_LINES: Record<string, { short: string; breaks: string[]; help: string; beaten: string; ahead: string }> = {
   chief: { short: 'The Chief', breaks: ["The Chief's guard is broken", 'The Chief is enraged! His guard is broken again'], help: 'He calls for help!', beaten: 'The Bandit Chief is beaten.', ahead: "The Chief's hall lies ahead." },
   priest: { short: 'The Priest', breaks: ['The Priest falters and the water rises', 'The Priest howls and the sanctum floods'], help: 'The drowned answer him!', beaten: 'The Drowned Priest sinks for the last time.', ahead: 'The Drowned Sanctum lies ahead.' },
+  sexton: { short: 'The Sexton', breaks: ['The Sexton staggers, and the graves stir', 'The Sexton shrieks and pulls the dark about him'], help: 'The dead answer him!', beaten: 'The Pale Sexton is laid to rest.', ahead: "The Sexton's hall lies ahead." },
 };

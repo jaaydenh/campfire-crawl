@@ -2,7 +2,7 @@
 // the Drowned Priest and two NPCs. The builders for each sheet call in here to fill their map 2 frames.
 
 import { F, IC, O, T } from './manifest';
-import { type Img, type Run, blank, blinkOf, get, ol, outline, over, recolour, rng, set, setWrap, spr, stampRuns } from './draw';
+import { type Img, type Run, blank, blinkOf, get, ol, outline, over, recolour, rng, set, setWrap, spr, stampRuns, stride } from './draw';
 import { ON_MUD, deadTree, mireTree, treeFoot } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
@@ -1112,16 +1112,6 @@ const DROWNED = `
 ....UU...UU.....
 ................
 `;
-
-/** Second walk frame for an upright figure: the body drops 1px and the feet spread. `feet` is the colour of its feet. */
-function stride(name: string, src: string, feet: string): Img {
-  const rows = src
-    .split('\n')
-    .map((r) => r.trim())
-    .filter((r) => r.length > 0);
-  const out = ['................', ...rows.slice(0, 13), `....${feet}${feet}....${feet}${feet}....`, '................'];
-  return spr(name, out.join('\n'));
-}
 
 const BLOAT = { H: 'O', y: 'Y', G: 'a', j: 'B', S: 'Y' }; // Bloat Toad: sickly yellow
 const GRAVE = { c: 'P', w: 'q' }; // Grave Light: violet

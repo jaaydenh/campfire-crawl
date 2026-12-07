@@ -1,6 +1,7 @@
 // Characters: heroes, monsters, the Bandit Chief, NPCs, and damage digits.
 
-import { type Img, type Run, blank, blinkOf, line, ol, outline, over, recolour, set, spr, stampRuns } from './draw';
+import { type Img, type Run, blank, blinkOf, line, ol, outline, over, recolour, set, spr, stampRuns, stride } from './draw';
+import { graveNpcs } from './graves';
 import { mireNpcs } from './mire';
 
 // ---------------------------------------------------------------- heroes
@@ -423,16 +424,6 @@ const ARCHER = `
 ................
 `;
 
-/** Second walk frame for an upright humanoid: body drops 1px, legs spread into a stride. */
-function stride(name: string, src: string): Img {
-  const rows = src
-    .split('\n')
-    .map((r) => r.trim())
-    .filter((r) => r.length > 0);
-  const out = ['................', ...rows.slice(0, 13), '....bb....bb....', '................'];
-  return spr(name, out.join('\n'));
-}
-
 // ---------------------------------------------------------------- bat
 
 const BAT0 = `
@@ -760,7 +751,7 @@ const MERCHANT = `
 `;
 
 export function buildNpcs(): Img[] {
-  return [ol('Hermit', HERMIT), ol('Merchant', MERCHANT), ...mireNpcs()];
+  return [ol('Hermit', HERMIT), ol('Merchant', MERCHANT), ...mireNpcs(), ...graveNpcs()];
 }
 
 // ---------------------------------------------------------------- digits (5x7 cell, 3x5 glyph)

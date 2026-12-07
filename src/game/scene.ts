@@ -8,16 +8,17 @@ import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
-import { ARROW_MAX, ARROW_PILE, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, heroStats, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
+import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, heroStats, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
-import { CRUMBLE_TILES, opensForGood, wallKind, type MapDef } from '../world/mapdef';
+import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { SHOT_LOOKS, SWING_LOOKS, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
 import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj } from './ents';
-import { damageMon, drawTelegraphs, spawnMonsters, updateMonsters } from './monsters';
+import { damageMon, drawTelegraphs, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
 import { Scenery } from './scenery';
-import { CRUMBLE, World, type Obj, type TileChange } from './world';
+import { stripVeil } from './sexton';
+import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
 
 type Img = Phaser.GameObjects.Image;
 
@@ -26,12 +27,13 @@ export const entDepth = (y: number) => DEPTH.ent + y / 100;
 const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const DUST_STRIDE = 18; // pixels a hero walks between puffs of dust at their heels
 /** Grass with something growing in it, to brush through. */
-const LEAFY = new Set<T>([T.Grass2, T.Grass3]);
+const LEAFY = new Set<T>([T.Grass2, T.Grass3, T.Sod2, T.Sod3]);
 /** The colour of the dust a hero kicks up from each kind of dry ground. Nothing rises from the rest. */
 const DUST: Partial<Record<T, number>> = {
   [T.Dirt]: 0xdab274, [T.Dirt2]: 0xdab274, [T.Planks]: 0xdab274,
   [T.CaveFloor]: 0xa3a6b8, [T.CaveFloor2]: 0xa3a6b8, [T.CaveFloor3]: 0xa3a6b8, [T.Rubble]: 0xa3a6b8,
   [T.TempleFloor]: 0x8a9a8a, [T.TempleFloor2]: 0x8a9a8a, [T.TempleFloor3]: 0x8a9a8a, [T.TempleRubble]: 0x8a9a8a,
+  [T.CryptFloor]: 0x8c9bb6, [T.CryptFloor2]: 0x8c9bb6, [T.CryptFloor3]: 0x8c9bb6, [T.CryptRubble]: 0x8c9bb6,
   [T.Mud]: 0x6a6440, [T.Mud2]: 0x6a6440, [T.Mud3]: 0x6a6440,
 };
 const spread = (r: number): number => (Math.random() * 2 - 1) * r;
@@ -46,9 +48,10 @@ const TRAP_EARSHOT = 7 * TILE; // how far off a trap can be heard working
 const TRAP_CLOSE = 2 * TILE; // within this it is as loud as it gets, which is not very
 /** What a footfall sounds like on each kind of ground. Anything not listed is trodden earth. */
 const FOOTING: Partial<Record<T, SfxName>> = {
-  [T.Grass]: 'stepGrass', [T.Grass2]: 'stepGrass', [T.Grass3]: 'stepGrass',
+  [T.Grass]: 'stepGrass', [T.Grass2]: 'stepGrass', [T.Grass3]: 'stepGrass', [T.Sod]: 'stepGrass', [T.Sod2]: 'stepGrass', [T.Sod3]: 'stepGrass',
   [T.CaveFloor]: 'stepStone', [T.CaveFloor2]: 'stepStone', [T.CaveFloor3]: 'stepStone', [T.Rubble]: 'stepStone',
   [T.TempleFloor]: 'stepStone', [T.TempleFloor2]: 'stepStone', [T.TempleFloor3]: 'stepStone', [T.TempleRubble]: 'stepStone', [T.Raft]: 'stepStone', [T.Crumble]: 'stepStone',
+  [T.CryptFloor]: 'stepStone', [T.CryptFloor2]: 'stepStone', [T.CryptFloor3]: 'stepStone', [T.CryptRubble]: 'stepStone',
   [T.Planks]: 'stepWood', [T.Sinking]: 'stepWood',
   [T.Mud]: 'stepMud', [T.Mud2]: 'stepMud', [T.Mud3]: 'stepMud', [T.Drained]: 'stepMud',
   [T.Bog]: 'stepWater', [T.Bog2]: 'stepWater',
@@ -63,6 +66,8 @@ const FIGHT_LINGER = 2500; // ms the fighting mood outlasts the last such monste
 const CAMP_EARSHOT = 4 * TILE; // this near a burning campfire, with no fight on, the music is a music box
 /** Places to stand around a point, nearest first: for setting heroes down beside a campfire or beside each other. */
 const SPOTS = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [14, 14], [-14, 14], [14, -14], [-14, -14], [28, 0], [-28, 0], [0, 28], [0, -28]];
+/** What hangs in a wall bracket: a torch, or in the crypt a candle. */
+const sconceName = (o: Obj): string => (o.def.frame === O.CSconce || o.def.frame === O.CSconceOdd ? 'candle' : 'torch');
 const tx = (px: number) => Math.floor(px / TILE);
 const center = (t: number) => t * TILE + TILE / 2;
 
@@ -79,6 +84,9 @@ interface Swing {
   burn?: number; // ms a monster it hits keeps burning; such a blade also lights braziers
   wave?: boolean; // each swing also sends a piercing wave of light flying on
   edge?: boolean; // a blade: it cuts wood, so it can fell a marked tree
+  final?: boolean; // what it kills is buried: fallen bones do not get up again
+  burst?: number; // what it kills bursts, for this much damage to everything standing near
+  reset?: boolean; // a kill readies the next swing at once
 }
 const MELEE: Record<string, Swing> = {
   fists: { range: 15, half: 0.95, dmg: 2, knock: 70, stun: 200, look: SWING_LOOKS.fists, sfx: 'punch' },
@@ -89,7 +97,16 @@ const MELEE: Record<string, Swing> = {
   spear: { range: 36, half: 0.3, dmg: 4.5, knock: 110, stun: 400, look: SWING_LOOKS.spear, sfx: 'swing' },
   ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, look: SWING_LOOKS.ember, sfx: 'swing', tint: 0xff9a3c, burn: 3000, edge: true },
   dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, look: SWING_LOOKS.dawn, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
+  spade: { range: 22, half: 1.05, dmg: 5.5, knock: 220, stun: 1000, look: SWING_LOOKS.spade, heavy: true, sfx: 'swing', final: true },
+  sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, look: SWING_LOOKS.sickle, sfx: 'swing', tint: 0xbfe8ff, burst: 3, edge: true },
+  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, reset: true, edge: true },
 };
+/** The Reaper's Sickle: how far the burst of what it kills reaches. */
+const BURST_R = 24;
+/** Harrow: the wait before the next sweep after one that killed. */
+const REAP_READY = 130;
+/** The Mourner's Bell: how far its toll carries, what it does to the living, and how long shades stay bare after it. */
+const BELL = { r: 58, dmg: 1, stun: 1400, bare: 3500 };
 
 /** Dawnbreaker's wave of light: it starts where the slash ends and passes through monsters. */
 const WAVE = { speed: 210, dmg: 3, life: 560 };
@@ -120,6 +137,7 @@ const SHOTS: Record<string, Shot> = {
   firebolt: { frame: F.Firebolt0, speed: 175, dmg: 5, life: 1200, fire: true, sfx: 'fire', look: SHOT_LOOKS.firebolt },
   blowpipe: { frame: F.Dart, speed: 265, dmg: 1.5, life: 640, poison: 4200, sfx: 'shoot', look: SHOT_LOOKS.blowpipe },
   kingsplitter: { frame: F.Axe, speed: AXE.speed, dmg: AXE.dmg, life: 3000, sfx: 'swing', look: SHOT_LOOKS.axe, back: AXE.out, pierce: true, spin: 16, r: 5 },
+  javelin: { frame: F.Javelin, speed: 250, dmg: 5, life: 760, sfx: 'shoot', look: SHOT_LOOKS.javelin, pierce: true, r: 4 },
 };
 
 /**
@@ -313,6 +331,11 @@ export class GameScene extends Phaser.Scene {
   private cutDebounce = new WeakMap<Obj, number>();
   private ending = false;
   private valveT = 0;
+  /** Things the party is told once a turn: what a shade is, and what a heap of bones is. */
+  toldShade = false;
+  toldBones = false;
+  /** Wrong levers that have already called up their dead this turn. */
+  private ambushed = new WeakSet<Obj>();
 
   constructor() {
     super('game');
@@ -454,6 +477,8 @@ export class GameScene extends Phaser.Scene {
     this.clearActors();
     this.attemptKills = [];
     this.cuts = new WeakMap(); // a tree half cut through is whole again
+    this.ambushed = new WeakSet();
+    this.toldShade = this.toldBones = false;
     this.world.bossLocked = false;
     this.world.resetPuzzlePieces();
     // the water stands where it started, fallen floors are back, and the sanctum is as flooded as the Priest's phase left it
@@ -825,7 +850,7 @@ export class GameScene extends Phaser.Scene {
       const my = tx(m.y);
       if (this.world.walkable(mx, my) || (m.def.swims && this.world.deep(mx, my))) continue;
       this.fx(F.Splash, m.x, m.y, 300);
-      damageMon(this, m, 9999, 0, 0, 0, null);
+      damageMon(this, m, 9999, 0, 0, 0, null, true);
     }
   }
 
@@ -1116,7 +1141,7 @@ export class GameScene extends Phaser.Scene {
     if (m) return { x: m.x, y: m.y, r: m.r, mon: m };
     if (a.kind === 'throw') return null;
     const wanted = (o: Obj) =>
-      a.kind === 'swing' ? o.def.type === 'pot' && !o.open : (o.def.type === 'lever' && !o.on && !w.solved(o.def.puzzle!)) || (a.fire && o.def.type === 'brazier' && !o.lit && !w.solved(o.def.puzzle!));
+      a.kind === 'swing' ? o.def.type === 'pot' && !o.open : (o.def.type === 'lever' && !o.on && !w.solved(o.def.puzzle!)) || (a.fire && o.def.type === 'brazier' && !o.lit && !w.solved(o.def.puzzle!)) || (a.fire && o.def.type === 'lamp' && !o.lit);
     const objs = w.objs.filter((o) => wanted(o) && h.visible[w.idx(o.x, o.y)]).map((o) => ({ x: center(o.x), y: center(o.y), r: 6, mon: null }));
     return pickTarget(objs, h.x, h.y, h.face, a.reach, a.cone, clear);
   }
@@ -1349,7 +1374,7 @@ export class GameScene extends Phaser.Scene {
     const k = opts.knock ?? 150;
     h.kx = -Math.cos(a) * k;
     h.ky = -Math.sin(a) * k;
-    if (opts.slow) h.slowT = 2200;
+    if (opts.slow && !h.stats.ward) h.slowT = 2200;
     if (opts.poison) this.poisonHero(h, opts.poison);
     this.number(h.x, h.y - 10, dmg, 0xff5a4a);
     this.shake(120, 0.004, h);
@@ -1519,7 +1544,8 @@ export class GameScene extends Phaser.Scene {
     const target = this.assist(h, id);
     // a guest's own screen has already shown this slot's swing or shot for the frame being played
     const shown = h.remote && ((h.shown >> i) & 1) === 1;
-    if (MELEE[id]) this.melee(h, MELEE[id], mult, shown);
+    let reaped = false;
+    if (MELEE[id]) reaped = this.melee(h, MELEE[id], mult, shown) > 0 && !!MELEE[id].reset;
     else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult, i, shown);
     else {
       switch (id) {
@@ -1602,6 +1628,20 @@ export class GameScene extends Phaser.Scene {
           this.sfx('splash');
           break;
         }
+        case 'bell': {
+          // the toll: everything near is stunned, bones lying in wait break, and shades and the Sexton lose their dark
+          this.sfx('toll');
+          const ring = this.add.circle(h.x, h.y - 4, BELL.r, 0xcfe8ff, 0.2).setStrokeStyle(2, 0xffffff).setDepth(DEPTH.fx).setScale(0.15);
+          this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 420, onComplete: () => ring.destroy() });
+          for (const m of this.mons) {
+            if (m.dead || Math.hypot(m.x - h.x, m.y - h.y) > BELL.r + m.r) continue;
+            if (m.def.shade) m.bareT = BELL.bare;
+            if (m.boss && m.boss.veil > 0) stripVeil(this, m);
+            damageMon(this, m, BELL.dmg * mult, 0, 0, BELL.stun, h);
+            this.fx(F.Soul, m.x, m.y - 8, 400);
+          }
+          break;
+        }
         case 'scroll':
           this.world.revealAround(tx(h.x), tx(h.y), 22);
           this.updateVision(true);
@@ -1613,6 +1653,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     h.cd[i] = h.cdMax[i] = def.cooldown * h.stats.cdMult;
+    if (reaped) h.cd[i] = Math.min(h.cd[i], REAP_READY);
     if (stack && stack.charges !== undefined) {
       stack.charges--;
       if (stack.charges <= 0) {
@@ -1642,7 +1683,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** `shown`: the swing is a guest's and their own screen has already drawn and sounded it, so neither is sent to them again. */
-  private melee(h: Hero, sw: Swing, mult: number, shown = false): void {
+  private melee(h: Hero, sw: Swing, mult: number, shown = false): number {
     const { range, half } = sw;
     const dmg = sw.dmg * mult;
     const knock = sw.knock * h.stats.knockMult;
@@ -1656,12 +1697,16 @@ export class GameScene extends Phaser.Scene {
       return d < 5 || angDiff(Math.atan2(y - h.y, x - h.x), h.aim) <= half;
     };
     const struck = new Set<Mon>();
+    const felled: Mon[] = []; // what this swing killed, or laid out in a heap
     for (const m of this.mons) {
       if (m.dead || !inArc(m.x, m.y, m.r)) continue;
       if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
       const a = Math.atan2(m.y - h.y, m.x - h.x);
-      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h);
+      const wasDown = m.state === 'down';
+      // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
+      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn);
       struck.add(m);
+      if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);
       // sparks fly from the side of it the blow came in on, the way the blow was going
       showHit(this, m.x - Math.cos(a) * m.r * 0.5, m.y - 4 - Math.sin(a) * m.r * 0.5, a, sw.look.sparks, sw.heavy ? 7 : 5, sw.look.blunt);
       if (sw.burn && !m.dead) {
@@ -1672,13 +1717,27 @@ export class GameScene extends Phaser.Scene {
     }
     for (const o of this.world.objs) {
       const t = o.def.type;
-      if ((t === 'pot' && !o.open) || t === 'lever' || (t === 'brazier' && sw.burn)) if (inArc(center(o.x), center(o.y), 6)) this.hitObject(o, !!sw.burn);
+      if ((t === 'pot' && !o.open) || t === 'lever' || ((t === 'brazier' || t === 'lamp') && sw.burn)) if (inArc(center(o.x), center(o.y), 6)) this.hitObject(o, !!sw.burn);
       if (t === 'tree' && !o.open && sw.edge && inArc(center(o.x), center(o.y), 6)) this.cutTree(o);
     }
     if (struck.size) this.sfx(sw.burn ? 'torch' : 'hit');
     if (struck.size && sw.heavy) this.shake(80, 0.0025, h);
     // the wave leaves from the end of the slash and spares what the slash itself just hit
     if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, look: SHOT_LOOKS.wave, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
+    if (sw.burst) for (const m of felled) this.soulBurst(m.x, m.y, sw.burst * mult, h, m);
+    return felled.length;
+  }
+
+  /** What the Reaper's Sickle kills goes off in a burst of cold light. The burst's own kills do not burst in turn. */
+  private soulBurst(x: number, y: number, dmg: number, by: Hero, from: Mon): void {
+    const ring = this.add.circle(x, y - 3, BURST_R, 0xbfe8ff, 0.3).setStrokeStyle(1, 0xffffff).setDepth(DEPTH.fx).setScale(0.3);
+    this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 240, onComplete: () => ring.destroy() });
+    this.fx(F.Soul, x, y - 8, 380);
+    for (const m of this.mons) {
+      const d = Math.hypot(m.x - x, m.y - y);
+      if (m === from || m.dead || d > BURST_R + m.r) continue;
+      damageMon(this, m, dmg, ((m.x - x) / (d || 1)) * 120, ((m.y - y) / (d || 1)) * 120, 200, by);
+    }
   }
 
   /** `shown`: the shot is a guest's and their own screen has already fired and sounded it, so neither is sent to them again. */
@@ -1855,6 +1914,7 @@ export class GameScene extends Phaser.Scene {
     const w = this.world;
     const r = Math.ceil(radius / TILE) + 1;
     let broke = false;
+    let brokeRock = false;
     for (let yy = tx(y) - r; yy <= tx(y) + r; yy++)
       for (let xx = tx(x) - r; xx <= tx(x) + r; xx++) {
         const kind = wallKind(w.tile(xx, yy));
@@ -1863,10 +1923,11 @@ export class GameScene extends Phaser.Scene {
         setFlag(run(), `crack:${xx},${yy}`);
         this.fx(F.Poof0, center(xx), center(yy), 300);
         broke = true;
+        brokeRock = kind === ROCK;
       }
     if (broke) {
       this.sfx('door');
-      this.toast(this.indoors && this.def.music.indoor === 'temple' ? 'The cracked wall gives way!' : 'The cracked rock gives way!', 'good');
+      this.toast(brokeRock ? 'The cracked rock gives way!' : 'The cracked wall gives way!', 'good');
       this.updateVision(true);
     }
   }
@@ -1910,6 +1971,8 @@ export class GameScene extends Phaser.Scene {
         return o.on ? O.LeverOn : O.LeverOff;
       case 'brazier':
         return o.lit ? O.BrazierOn0 : O.BrazierOff;
+      case 'lamp':
+        return o.lit ? O.LampOn0 : O.LampOff;
       case 'spikes':
         return o.exists ? (o.up ? O.SpikesUp : O.SpikesDown) : -1;
       case 'arrowtrap':
@@ -1947,7 +2010,7 @@ export class GameScene extends Phaser.Scene {
     spr.setDepth(flat ? DEPTH.floor : entDepth(center(o.y)));
     if (d.type === 'arrowtrap') spr.setRotation([0, Math.PI / 2, Math.PI, -Math.PI / 2][d.dir ?? 0]);
     this.objSpr.set(o, spr);
-    if (d.type === 'chest' || d.type === 'pot' || d.type === 'sign' || d.type === 'block' || d.type === 'pedestal' || (d.type === 'decor' && d.solid)) this.scenery.shadow(spr, 'mid', spr, 7);
+    if (d.type === 'chest' || d.type === 'pot' || d.type === 'sign' || d.type === 'block' || d.type === 'pedestal' || d.type === 'lamp' || (d.type === 'decor' && d.solid)) this.scenery.shadow(spr, 'mid', spr, 7);
     if (d.type === 'campfire' && d.merchant) {
       const m = this.add.image(center(o.x + 1), center(o.y), 'npc', 1).setDepth(entDepth(center(o.y)));
       this.itemSpr.set(o, m);
@@ -1987,7 +2050,7 @@ export class GameScene extends Phaser.Scene {
     for (const o of this.world.objs) {
       if (o.def.puzzle !== puzzle) continue;
       if (o.def.type === 'lever') o.on = true;
-      if (o.def.type === 'brazier') o.lit = true;
+      if (o.def.type === 'brazier' || o.def.type === 'lamp') o.lit = true;
       this.refreshObjSprite(o);
     }
   }
@@ -2010,6 +2073,8 @@ export class GameScene extends Phaser.Scene {
       this.pullLever(o);
     } else if (d.type === 'brazier' && fire) {
       this.lightBrazier(o);
+    } else if (d.type === 'lamp' && fire) {
+      this.kindle(o);
     }
   }
 
@@ -2041,6 +2106,27 @@ export class GameScene extends Phaser.Scene {
     this.leverDebounce.set(o, this.clock + 500);
     this.sfx('lever');
     this.bounce(this.objSpr.get(o), 0.15);
+    if (o.def.ambush) {
+      // a wrong lever: it opens nothing, and the first pull of a turn calls up the dead
+      o.on = true;
+      this.refreshObjSprite(o);
+      this.time.delayedCall(600, () => {
+        if (w.solved(p)) return;
+        o.on = false;
+        this.refreshObjSprite(o);
+      });
+      this.sfx('wrong');
+      if (this.ambushed.has(o)) {
+        this.toast('The lever falls back. Nothing more comes of it.', 'info');
+        return;
+      }
+      this.ambushed.add(o);
+      o.def.ambush.forEach((type, n) => summon(this, type, center(o.x) + [0, 18, -18, 34, -34][n % 5], center(o.y) + 20, null));
+      this.sfx('rise');
+      this.shake(160, 0.004);
+      this.toast(o.def.text ?? 'A liar\'s lever. The dead come up to answer it.', 'bad');
+      return;
+    }
     if (o.def.timed) {
       w.timers[p] = o.def.timed;
       o.on = true;
@@ -2097,6 +2183,47 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Lights a soul lamp, or feeds one that is burning. A puzzle's lamps open it when they all burn at once. */
+  private kindle(o: Obj): void {
+    const w = this.world;
+    if (o.def.puzzle && w.solved(o.def.puzzle)) return;
+    const was = o.lit;
+    const solved = w.lightLamp(o);
+    if (!was) {
+      this.sfx('lamp');
+      this.refreshObjSprite(o);
+      this.fx(F.Soul, center(o.x), center(o.y) - 10, 420);
+    }
+    if (!solved) return;
+    this.solvePuzzle(solved, w.ofPuzzle(solved, 'lamp').length > 1 ? 'The lamps burn together, and hold. Stone grinds somewhere close.' : 'The lamp takes, and holds. Stone grinds somewhere close.');
+    this.applyGateChanges(w.syncGates());
+  }
+
+  /** Puts out the burning lamps within r pixels of a point. Lamps a solved puzzle keeps alight are beyond it. */
+  snuffLamps(x: number, y: number, r: number): void {
+    let any = false;
+    for (const o of this.world.objs) {
+      if (o.def.type !== 'lamp' || !o.lit || (o.def.puzzle && this.world.solved(o.def.puzzle))) continue;
+      if (Math.hypot(center(o.x) - x, center(o.y) - y) > r) continue;
+      o.lit = false;
+      o.timer = 0;
+      this.refreshObjSprite(o);
+      this.fx(F.Poof0, center(o.x), center(o.y) - 8, 300);
+      any = true;
+    }
+    if (any) this.sfx('snuff');
+  }
+
+  /** True where soul light falls: round a burning lamp, or round a hero who carries some. */
+  soulLit(x: number, y: number): boolean {
+    return this.world.lampLight(x, y) || this.heroes.some((h) => !h.dead && h.stats.soul > 0 && Math.hypot(h.x - x, h.y - y) < h.stats.soul);
+  }
+
+  /** True in the cold light of the Pale Lantern, where bones that fall stay down. */
+  paleAt(x: number, y: number): boolean {
+    return this.heroes.some((h) => !h.dead && h.stats.pale && Math.hypot(h.x - x, h.y - y) < PALE_LIGHT);
+  }
+
   private pushBlock(o: Obj, dx: number, dy: number): void {
     const w = this.world;
     if (w.solved(o.def.puzzle ?? '')) return;
@@ -2145,9 +2272,10 @@ export class GameScene extends Phaser.Scene {
       else if (t === 'npc') label = `Talk to ${o.def.name}`;
       else if (t === 'lever' && !this.world.solved(o.def.puzzle!)) label = 'Pull lever';
       else if (t === 'brazier' && !o.lit) label = 'Light brazier';
+      else if (t === 'lamp' && !(o.def.puzzle && this.world.solved(o.def.puzzle))) label = !o.lit ? 'Light the lamp' : o.timer < (o.def.burn ?? LAMP.burn) * 1000 - 2000 ? 'Tend the lamp' : '';
       else if (t === 'shrine' && !o.open) label = 'Pray at the shrine';
       else if (t === 'pedestal' && !o.open) label = `Take ${ITEMS[o.item!].name}`;
-      else if (t === 'sconce') label = 'Examine torch';
+      else if (t === 'sconce') label = `Examine ${sconceName(o)}`;
       else if (t === 'valve') label = this.world.low.has(o.def.channel!) ? 'Turn the wheel: raise the water' : 'Turn the wheel: lower the water';
       else if (t === 'block' && !this.world.solved(o.def.puzzle ?? '')) label = 'Send the stone back';
       else if (t === 'door' && !o.open) label = r.keys.includes(o.def.key!) ? `Unlock (${o.def.key} key)` : `Locked: needs the ${o.def.key} key`;
@@ -2233,6 +2361,9 @@ export class GameScene extends Phaser.Scene {
       case 'brazier':
         this.lightBrazier(o);
         break;
+      case 'lamp':
+        this.kindle(o);
+        break;
       case 'shrine':
         o.open = true;
         setFlag(r, 'o:' + d.id);
@@ -2263,9 +2394,9 @@ export class GameScene extends Phaser.Scene {
       case 'sconce':
         if (d.puzzle && !this.world.solved(d.puzzle)) {
           this.sfx('lever');
-          this.solvePuzzle(d.puzzle, 'The crooked torch twists in your hand. Stone grinds somewhere close.');
+          this.solvePuzzle(d.puzzle, `The crooked ${sconceName(o)} twists in your hand. Stone grinds somewhere close.`);
           this.applyGateChanges(this.world.syncGates());
-        } else this.toast(d.puzzle ? 'The torch has already been turned.' : 'An ordinary torch, firmly fixed.', 'info');
+        } else this.toast(d.puzzle ? `The ${sconceName(o)} has already been turned.` : `An ordinary ${sconceName(o)}, firmly fixed.`, 'info');
         break;
       case 'block': {
         o.x = d.x;
@@ -2354,6 +2485,11 @@ export class GameScene extends Phaser.Scene {
       const spr = this.objSpr.get(o);
       if (d.type === 'campfire' && d.index! <= run().checkpoint) spr?.setFrame(O.CampfireOn0 + flame);
       else if (d.type === 'brazier' && o.lit) spr?.setFrame(O.BrazierOn0 + flame);
+      else if (d.type === 'lamp' && o.lit) {
+        // a lamp near its end gutters
+        const low = !(d.puzzle && w.solved(d.puzzle)) && o.timer < LAMP.gutter * 1000;
+        spr?.setFrame(low && Math.floor(this.clock / 70) % 3 === 0 ? O.LampOff : O.LampOn0 + flame);
+      }
       else if (d.type === 'pedestal' && !o.open) {
         this.itemSpr.get(o)?.setY(center(o.y) - 7 + Math.sin(this.clock / 300) * 1.5);
         // a legendary on its pedestal sheds light
@@ -2392,6 +2528,12 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+    const out = w.updateLamps(dt);
+    for (const o of out) {
+      this.refreshObjSprite(o);
+      this.fx(F.Poof0, center(o.x), center(o.y) - 8, 300);
+    }
+    if (out.some((o) => this.heroNear(center(o.x), center(o.y), 10 * TILE))) this.sfx('snuff');
     this.playHeard();
     for (const [g, spr] of this.groundSpr) spr.setY(g.y + Math.sin(this.clock / 350 + g.x) * 1.2);
     // floors that are giving way
@@ -2420,6 +2562,26 @@ export class GameScene extends Phaser.Scene {
       const i = w.idx(tx(x), tx(y));
       return [...(w.visible[i] ? [this.tele] : []), ...(this.netEye?.visible[i] ? [this.teleNet] : [])];
     };
+    // soul light: the pool round every burning lamp, and round a hero who carries some
+    const soul = (x: number, y: number, r: number, k: number) => {
+      for (const g of pens(x, y)) {
+        g.fillStyle(0xbfe8ff, 0.07 * k);
+        g.fillCircle(x, y, r);
+        g.lineStyle(1, 0xcfe8ff, 0.4 * k);
+        g.strokeCircle(x, y, r);
+      }
+    };
+    for (const o of w.objs) {
+      if (o.def.type !== 'lamp' || !o.lit) continue;
+      const k = o.def.puzzle && w.solved(o.def.puzzle) ? 1 : Math.min(1, o.timer / (LAMP.gutter * 1000));
+      soul(center(o.x), center(o.y), LAMP.r, 0.35 + 0.65 * k);
+    }
+    for (const h of this.heroes) {
+      if (h.dead || !h.stats.soul) continue;
+      soul(h.x, h.y, h.stats.soul, 0.7);
+      // the Pale Lantern's light is cold: what walks in it walks slowly
+      if (h.stats.pale) for (const m of this.mons) if (!m.dead && !m.boss && Math.hypot(m.x - h.x, m.y - h.y) < PALE_LIGHT + m.r) m.dragT = 250;
+    }
     for (const c of this.clouds) {
       c.t -= dt;
       c.puff -= dt;
