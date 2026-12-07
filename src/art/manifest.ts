@@ -48,6 +48,21 @@ export enum T {
   Drained, // the same channel at low water: wet, weedy floor
   Raft, // a stone float riding at high water: walkable. At low water it lies at the bottom of its shaft (a Pit)
   Crumble, // a cracked slab over a drop: it falls away a moment after it is stepped on, then grinds back up
+  // --- map 3: the graveyard ---
+  Sod, // plain graveyard ground: thin, withered grey-green grass
+  Sod2, // sod strewn with dead leaves
+  Sod3, // sod with pale grave-flowers and a bone or two
+  YewTree, // the foot of a dark yew. Its top is drawn over the tile behind it (solid, blocks sight)
+  BareTree, // the foot of a bare, twisted tree, the same way (solid, blocks sight)
+  Fence, // iron railings with spear points (solid, does not block sight)
+  // --- map 3: the crypt ---
+  CryptFloor, // cold blue-grey paving slabs
+  CryptFloor2, // paving with a cracked slab
+  CryptFloor3, // paving with a scatter of small bones
+  CryptWall, // top of a crypt wall: dressed dark stone (solid, blocks sight)
+  CryptWallFace, // front face of a crypt wall, with burial niches, drawn where floor lies directly below (solid, blocks sight)
+  CryptCracked, // crypt wall face with obvious cracks, can be bombed (solid, blocks sight)
+  CryptRubble, // paving strewn with rubble where a cracked wall was blown open
   COUNT,
 }
 
@@ -103,6 +118,20 @@ export enum O {
   TSconce, // wall torch on a temple wall face background
   TSconceOdd, // the same, unlit and slightly tilted: a hidden switch
   TreeMark, // a woodcutter's blaze, drawn over the trunk of a tree tile: two pixels, easy to miss. Everything else is clear
+  // --- map 3 ---
+  LampOff, // soul lamp: an iron lantern on a stone post, dark (solid)
+  LampOn0, // the lamp lit: a pale blue-white flame, frame 1
+  LampOn1, // lit, flame frame 2
+  Headstone, // a rounded headstone (solid)
+  Headstone2, // a leaning, cracked headstone (solid)
+  Cross, // a stone cross over a grave (solid)
+  Tomb, // a low stone tomb chest with a carved lid (solid)
+  Angel, // a weeping stone angel on a plinth (solid)
+  GraveGen, // restless grave: an open grave with bony fingers on its rim (monster generator, graveyard)
+  Urn, // spirit urn: a cracked funerary urn leaking pale mist (monster generator, crypt)
+  CSconce, // wall candle-bracket on a crypt wall face background
+  CSconceOdd, // the same, unlit and slightly tilted: a hidden switch
+  Skulls, // a small heap of skulls (non-blocking)
   COUNT,
 }
 
@@ -151,6 +180,14 @@ export enum F {
   Splash, // a burst of water
   Poison, // small green drip shown over poisoned creatures
   Zap, // a wisp's spark
+  // --- map 3 ---
+  Bone, // a thrown bone, tumbling (the Sexton's)
+  CurseBolt, // a gravecaller's bolt: a pale violet skull of flame
+  Mound0, // heaped grave earth over something lying in wait
+  Mound1, // the same earth, shifting
+  Hand, // a skeletal hand bursting up out of the ground
+  Soul, // a wisp of pale soul-light, rising
+  Javelin, // a bone javelin (hero's), pointing right
   COUNT,
 }
 
@@ -202,6 +239,16 @@ export enum IC {
   WispLantern, // Wisp Lantern: a lantern with a blue-green wisp inside
   Crown, // the Drowned Crown: a corroded crown dripping water
   PoisonUI, // poison status mark for the HUD
+  // --- map 3 ---
+  Candle, // Corpse Candle: a stub of pale candle with a blue-white flame
+  Ward, // Ward Charm: an iron nail bent into a ring, on a cord
+  Locket, // Mourner's Locket: a silver heart-shaped locket
+  Spade, // Gravedigger's Spade: a heavy long-handled spade
+  Javelins, // Bone Javelins: a bundle of sharpened long bones
+  Bell, // Mourner's Bell: a small bronze handbell
+  Sickle, // Reaper's Sickle: a curved blade with a pale edge
+  PaleLantern, // The Pale Lantern: a silver lantern burning with cold white light
+  Scythe, // Harrow, the Sexton's scythe: a long black scythe with a moon-pale blade
   COUNT,
 }
 
@@ -229,7 +276,7 @@ export const FRINGE_SHAPES: number[] = (() => {
 })();
 
 /** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones) and what it reaches over. */
-export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained'] as const;
+export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt'] as const;
 export type FringeKind = (typeof FRINGES)[number];
 
 /**
@@ -243,6 +290,8 @@ export enum D {
   PineDeep,
   MireDeep, // swamp tree with more swamp in front of it
   DeadDeep,
+  YewDeep, // yew with more graveyard trees in front of it
+  BareDeep, // bare tree, the same
   // The side of a wall where it stands next to open ground, over the wall's top: open to the west, to the east, to both.
   CaveEdgeW,
   CaveEdgeE,
@@ -257,6 +306,12 @@ export enum D {
   TempleFaceW,
   TempleFaceE,
   TempleFaceWE,
+  CryptEdgeW,
+  CryptEdgeE,
+  CryptEdgeWE,
+  CryptFaceW,
+  CryptFaceE,
+  CryptFaceWE,
   Fringe, // first of the fringes
 }
 export const D_COUNT = D.Fringe + FRINGES.length * FRINGE_SHAPES.length;
@@ -273,6 +328,8 @@ export enum C {
   Pine,
   Mire,
   Dead,
+  Yew,
+  Bare,
   CaveLip,
   CaveLipW,
   CaveLipE,
@@ -281,6 +338,10 @@ export enum C {
   TempleLipW,
   TempleLipE,
   TempleLipWE,
+  CryptLip,
+  CryptLipW,
+  CryptLipE,
+  CryptLipWE,
   COUNT,
 }
 /** How many pixels of a tree stand over the tile behind it. */
@@ -350,12 +411,24 @@ export const SHEETS = {
   gravelight: { w: 16, h: 16, frames: 2 }, // Grave Light: a violet wisp
   stalker: { w: 16, h: 16, frames: 2 }, // Marsh Stalker: lizardfolk in dark scales with a red crest
   witch: { w: 16, h: 16, frames: 2 }, // Mire Witch: shaman in a bone-white mask
+  // Map 3: the graveyard and the crypt
+  skeleton: { w: 16, h: 16, frames: 3 }, // skeleton with a rusty blade: [walk0, walk1, fallen: a heap of its own bones with the skull on top]
+  ghoul: { w: 16, h: 16, frames: 2 }, // ghoul: a hunched grey corpse-eater with long claws, in profile
+  wraith: { w: 16, h: 16, frames: 2 }, // wraith: a tattered pale-blue ghost with hollow eyes, trailing off to nothing
+  gloom: { w: 16, h: 16, frames: 2 }, // the Shade (a monster; 'shade' is the wall-shadow sheet): a tall figure of solid darkness with two white pinprick eyes
+  caller: { w: 16, h: 16, frames: 2 }, // gravecaller: a hooded cultist in grey with a bone staff
+  boneknight: { w: 16, h: 16, frames: 3 }, // Bone Knight: a skeleton in rusted mail and helm, same three frames
+  rotghoul: { w: 16, h: 16, frames: 2 }, // Rot Ghoul: a bloated, sickly green ghoul
+  banshee: { w: 16, h: 16, frames: 2 }, // Banshee: a bone-white wraith with a red mouth
+  prelate: { w: 16, h: 16, frames: 2 }, // Bone Prelate: a gravecaller in black and gold
   // Mini-boss: frames [walk0, walk1, windup (axe raised), enraged walk0, enraged walk1, enraged windup]
   chief: { w: 32, h: 32, frames: 6 }, // the Bandit Chief: burly, horned helm, big axe
   // Mini-boss of map 2, same frame layout: [drift0, drift1, casting (arms raised), then the three again, enraged]
   priest: { w: 32, h: 32, frames: 6 }, // the Drowned Priest: robed, mitred, weed-hung, holding a censer
-  // NPCs: frames [hermit, merchant, ferryman, penitent]
-  npc: { w: 16, h: 16, frames: 4 },
+  // Mini-boss of map 3, same frame layout: [walk0, walk1, scythe raised, then the three again, enraged]
+  sexton: { w: 32, h: 32, frames: 6 }, // the Pale Sexton: a gaunt gravedigger in a long black coat and a wide hat, with a scythe and a lantern
+  // NPCs: frames [hermit, merchant, ferryman, penitent, gravedigger, mourner]
+  npc: { w: 16, h: 16, frames: 6 },
   // Damage-number digits 0-9, tiny bold white digits with a dark outline
   digits: { w: 5, h: 7, frames: 10 },
 } as const satisfies Record<string, SheetDef>;

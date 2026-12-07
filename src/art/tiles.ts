@@ -2,9 +2,10 @@
 
 import { C, D, D_COUNT, FRINGES, FRINGE_SHAPES, T, type FringeKind } from './manifest';
 import { type Img, blank, get, ol, outline, over, rng, set, setWrap, spr } from './draw';
-import { type FringeStyle, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, grassAtWater, grassOnDirt, mudAtBog, mudAtMurk, mudOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
+import { CRYPT_WALL, type FringeStyle, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, grassAtWater, grassOnDirt, mudAtBog, mudAtMurk, mudOnDirt, sodOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
+import { addGraveTiles, cryptWallTop, sodBase } from './graves';
 import { addMireTiles, bogBase, mudBase, templeWallTop } from './mire';
-import { IN_FOREST, IN_SWAMP, ON_GRASS, bush, deadTree, leafTree, mireTree, pineTree, treeFoot, treeTop } from './trees';
+import { IN_FOREST, IN_GRAVES, IN_SWAMP, ON_GRASS, bareTree, bush, deadTree, leafTree, mireTree, pineTree, treeFoot, treeTop, yewTree } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
   for (let i = 0; i < n; i++) set(img, Math.floor(rand() * img.w), Math.floor(rand() * img.h), key);
@@ -362,9 +363,12 @@ export function buildDetail(): Img[] {
   d[D.PineDeep] = treeFoot(pineTree(), grassBase(151), IN_FOREST);
   d[D.MireDeep] = treeFoot(mireTree(), mudBase(1401), IN_SWAMP);
   d[D.DeadDeep] = treeFoot(deadTree(), mudBase(1411), { ...IN_SWAMP, leafy: false });
+  d[D.YewDeep] = treeFoot(yewTree(), sodBase(3401), IN_GRAVES);
+  d[D.BareDeep] = treeFoot(bareTree(), sodBase(3411), { ...IN_GRAVES, leafy: false });
   const rock = ROCK_WALL(caveWallTop());
   const temple = TEMPLE_WALL(templeWallTop());
-  [...wallEdges(rock), ...faceEdges(rock), ...wallEdges(temple), ...faceEdges(temple)].forEach((img, i) => (d[D.CaveEdgeW + i] = img));
+  const crypt = CRYPT_WALL(cryptWallTop());
+  [...wallEdges(rock), ...faceEdges(rock), ...wallEdges(temple), ...faceEdges(temple), ...wallEdges(crypt), ...faceEdges(crypt)].forEach((img, i) => (d[D.CaveEdgeW + i] = img));
   const turf = grassBase(161);
   const mud = mudBase(1161);
   const styles: Record<FringeKind, FringeStyle> = {
@@ -377,6 +381,7 @@ export function buildDetail(): Img[] {
     stoneBog: stoneAtBog,
     stoneFlood: stoneAtFlood,
     stoneDrained: stoneAtDrained,
+    sodDirt: sodOnDirt(sodBase(3161)),
   };
   FRINGES.forEach((kind, k) => FRINGE_SHAPES.forEach((shape, i) => (d[D.Fringe + k * FRINGE_SHAPES.length + i] = fringe(shape, styles[kind]))));
   return d;
@@ -390,8 +395,11 @@ export function buildCanopy(): Img[] {
   c[C.Pine] = treeTop(pineTree());
   c[C.Mire] = treeTop(mireTree());
   c[C.Dead] = treeTop(deadTree());
+  c[C.Yew] = treeTop(yewTree());
+  c[C.Bare] = treeTop(bareTree());
   wallLips(ROCK_WALL(caveWallTop())).forEach((img, i) => (c[C.CaveLip + i] = img));
   wallLips(TEMPLE_WALL(templeWallTop())).forEach((img, i) => (c[C.TempleLip + i] = img));
+  wallLips(CRYPT_WALL(cryptWallTop())).forEach((img, i) => (c[C.CryptLip + i] = img));
   return c;
 }
 
@@ -419,5 +427,6 @@ export function buildTiles(): Img[] {
   t[T.PitEdge] = spr('PitEdge', PIT_EDGE);
   t[T.Planks] = spr('Planks', PLANKS);
   addMireTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'));
+  addGraveTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'));
   return t;
 }

@@ -69,7 +69,9 @@ export interface BossState {
     // the Bandit Chief
     | 'cleaveWind' | 'chargeWind' | 'charge' | 'throwWind' | 'whirlWind' | 'slamWind' | 'leapWind' | 'leap'
     // the Drowned Priest
-    | 'boltWind' | 'geyserWind' | 'surgeWind' | 'poolWind' | 'waveWind' | 'sink' | 'rise';
+    | 'boltWind' | 'geyserWind' | 'surgeWind' | 'poolWind' | 'waveWind' | 'sink' | 'rise'
+    // the Pale Sexton
+    | 'sweepWind' | 'bonesWind' | 'handsWind' | 'veilWind' | 'reapWind' | 'reap' | 'stormWind' | 'storm';
   t: number;
   ang: number;
   chargeCd: number;
@@ -88,6 +90,9 @@ export interface BossState {
   marks: { x: number; y: number; r: number }[]; // where his geysers are about to burst
   near: number; // ms the hero has been right on top of him
   wave: { side: number; gap: number }; // the wall of water he is calling: which side it comes from and where its gap is
+  // the Pale Sexton
+  veil: number; // ms left of the dark he has drawn round him: nothing hurts him in it, until soul light strips it off
+  told: boolean; // the party has been told what the veil is, this time
 }
 
 export interface Mon {
@@ -100,7 +105,7 @@ export interface Mon {
   hp: number;
   maxHp: number;
   r: number;
-  state: 'idle' | 'chase' | 'windup' | 'attack' | 'recover' | 'flee';
+  state: 'idle' | 'chase' | 'windup' | 'attack' | 'recover' | 'flee' | 'down'; // down: a skeleton lying in a heap, waiting to get up
   t: number; // state timer, ms
   cd: number; // attack cooldown, ms
   hitCd: number; // contact damage cooldown, ms
@@ -116,9 +121,13 @@ export interface Mon {
   burnTick: number; // ms until the next tick of burn damage
   poisonT: number; // ms left poisoned, the same way
   poisonTick: number;
+  downT: number; // ms until a fallen skeleton gets up
+  rose: boolean; // it has got up once already: the next time it falls, it stays down
+  bareT: number; // ms a shade stays stripped of its dark, wherever it stands
+  dragT: number; // ms left in the Pale Lantern's cold light: it walks slower
   sx: number; // a leap: where it started
   sy: number;
-  aid: Mon | null; // a shaman's spell in the making: the ally it is about to mend
+  aid: Mon | null; // a spell in the making: the ally a shaman is about to mend, or the bones a gravecaller is about to raise
   flashT: number;
   face: number; // 1 right, -1 left
   dirX: number;

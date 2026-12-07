@@ -7,8 +7,9 @@ import { GENERATOR_SPAWN, MONSTERS, type MonsterDef } from './monsters';
 /**
  * The Chief. slam: a shockwave around him. leap: he jumps to where the hero stands and lands with one.
  * The Drowned Priest. pool: a whirlpool that drags the hero in. wave: a wall of water with one gap crosses the sanctum.
+ * The Pale Sexton. reap: he steps out of the dark beside the hero and cuts all the way round. storm: he stands and throws bones in a turning spiral.
  */
-export type BossMove = 'slam' | 'leap' | 'pool' | 'wave';
+export type BossMove = 'slam' | 'leap' | 'pool' | 'wave' | 'reap' | 'storm';
 
 export interface TierDef {
   tier: number; // 1-based
@@ -39,9 +40,9 @@ export interface TierDef {
  * Tier 2 is about level with tier 1 of the map two further on, and tier 3 with the map four further on.
  */
 export const TIERS: TierDef[] = [
-  { tier: 1, name: 'Adventurer', blurb: 'Weaker monsters, more hearts, no dens or nests.', hp: 0.8, dmg: 0.75, hearts: 1.5, generators: false, hatchEvery: 5200, hatchMax: 3, trapDmg: 0, trapChance: 0, bossHelp: { chief: [['bandit', 'bandit'], []], priest: [['drowned', 'drowned'], []] }, bossMoves: { chief: [], priest: [] }, variants: {}, clearBonus: 30 },
-  { tier: 2, name: 'Veteran', blurb: 'Tougher monsters in larger packs, new kinds among them, dens and nests.', hp: 1.2, dmg: 1.25, hearts: 1, generators: true, hatchEvery: 5200, hatchMax: 3, trapDmg: 0, trapChance: 0.2, bossHelp: { chief: [['bandit', 'bandit', 'archer'], []], priest: [['drowned', 'drowned', 'shaman'], []] }, bossMoves: { chief: ['slam'], priest: ['pool'] }, variants: { slime: ['brood', 0.3], wolf: ['dire', 0.3], toad: ['bloat', 0.3], wisp: ['gravelight', 0.3] }, clearBonus: 60 },
-  { tier: 3, name: 'Legend', blurb: 'Deadly monsters and more new kinds, every trap armed, few hearts.', hp: 1.5, dmg: 1.6, hearts: 0.75, generators: true, hatchEvery: 4200, hatchMax: 4, trapDmg: 1, trapChance: 1, bossHelp: { chief: [['bandit', 'bandit', 'archer'], ['brute', 'marksman']], priest: [['drowned', 'drowned', 'shaman'], ['stalker', 'witch']] }, bossMoves: { chief: ['slam', 'leap'], priest: ['pool', 'wave'] }, variants: { slime: ['brood', 0.45], wolf: ['dire', 0.45], archer: ['marksman', 0.4], bandit: ['brute', 0.3], toad: ['bloat', 0.45], wisp: ['gravelight', 0.45], lizard: ['stalker', 0.35], shaman: ['witch', 0.4] }, clearBonus: 100 },
+  { tier: 1, name: 'Adventurer', blurb: 'Weaker monsters, more hearts, no dens or nests.', hp: 0.8, dmg: 0.75, hearts: 1.5, generators: false, hatchEvery: 5200, hatchMax: 3, trapDmg: 0, trapChance: 0, bossHelp: { chief: [['bandit', 'bandit'], []], priest: [['drowned', 'drowned'], []], sexton: [['skeleton', 'skeleton'], []] }, bossMoves: { chief: [], priest: [], sexton: [] }, variants: {}, clearBonus: 30 },
+  { tier: 2, name: 'Veteran', blurb: 'Tougher monsters in larger packs, new kinds among them, dens and nests.', hp: 1.2, dmg: 1.25, hearts: 1, generators: true, hatchEvery: 5200, hatchMax: 3, trapDmg: 0, trapChance: 0.2, bossHelp: { chief: [['bandit', 'bandit', 'archer'], []], priest: [['drowned', 'drowned', 'shaman'], []], sexton: [['skeleton', 'skeleton', 'caller'], []] }, bossMoves: { chief: ['slam'], priest: ['pool'], sexton: ['reap'] }, variants: { slime: ['brood', 0.3], wolf: ['dire', 0.3], toad: ['bloat', 0.3], wisp: ['gravelight', 0.3], ghoul: ['rotghoul', 0.3], wraith: ['banshee', 0.3] }, clearBonus: 60 },
+  { tier: 3, name: 'Legend', blurb: 'Deadly monsters and more new kinds, every trap armed, few hearts.', hp: 1.5, dmg: 1.6, hearts: 0.75, generators: true, hatchEvery: 4200, hatchMax: 4, trapDmg: 1, trapChance: 1, bossHelp: { chief: [['bandit', 'bandit', 'archer'], ['brute', 'marksman']], priest: [['drowned', 'drowned', 'shaman'], ['stalker', 'witch']], sexton: [['skeleton', 'skeleton', 'caller'], ['boneknight', 'prelate']] }, bossMoves: { chief: ['slam', 'leap'], priest: ['pool', 'wave'], sexton: ['reap', 'storm'] }, variants: { slime: ['brood', 0.45], wolf: ['dire', 0.45], archer: ['marksman', 0.4], bandit: ['brute', 0.3], toad: ['bloat', 0.45], wisp: ['gravelight', 0.45], lizard: ['stalker', 0.35], shaman: ['witch', 0.4], ghoul: ['rotghoul', 0.45], wraith: ['banshee', 0.45], skeleton: ['boneknight', 0.3], caller: ['prelate', 0.4] }, clearBonus: 100 },
 ];
 
 export const TIER_COUNT = TIERS.length;

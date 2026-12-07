@@ -131,9 +131,9 @@ export class Scenery {
     for (const o of world.objs) {
       const t = o.def.type;
       if (t !== 'secret' && t !== 'hidden' && isTreetop(this.canopy.getTileAt(o.x, o.y)?.index ?? -1)) this.kept.add(world.idx(o.x, o.y));
-      if (t === 'campfire' || t === 'brazier') {
-        const img = this.scene.add.image(center(o.x), center(o.y) - 2, 'glow-fire').setBlendMode(Phaser.BlendModes.ADD).setTint(t === 'campfire' ? 0xff9440 : 0xffa860).setDepth(lightDepth()).setVisible(false);
-        if (t === 'brazier') img.setScale(0.5);
+      if (t === 'campfire' || t === 'brazier' || t === 'lamp') {
+        const img = this.scene.add.image(center(o.x), center(o.y) - 2, 'glow-fire').setBlendMode(Phaser.BlendModes.ADD).setTint(t === 'campfire' ? 0xff9440 : t === 'lamp' ? 0x9fd0ff : 0xffa860).setDepth(lightDepth()).setVisible(false);
+        if (t !== 'campfire') img.setScale(0.5);
         this.scene.localOnly.add(img);
         this.lights.push({ img, obj: o, seed: (o.x * 31 + o.y * 17) % 97 });
       }

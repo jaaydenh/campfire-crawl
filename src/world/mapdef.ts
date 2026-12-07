@@ -26,6 +26,7 @@ export type ObjType =
   | 'decor'
   | 'valve' // sluice wheel: turning it raises or lowers the water of its channel
   | 'vent' // gas vent: puffs a poison cloud on a timer
+  | 'lamp' // soul lamp: burns for a while once lit. Its light bares shades; a puzzle's lamps must all burn at once
   | 'secret'; // invisible zone: entering it counts as finding the secret
 
 export interface MapObject {
@@ -42,7 +43,9 @@ export interface MapObject {
   sprite?: number; // npc frame
   lines?: string[]; // npc
   key?: string; // door colour
-  puzzle?: string; // gate, hidden, tree, plate, block, lever, brazier, sconce
+  puzzle?: string; // gate, hidden, tree, plate, block, lever, brazier, sconce, lamp
+  burn?: number; // lamp: seconds it stays lit
+  ambush?: string[]; // lever: a wrong one. Pulling it opens nothing and brings these monsters
   meta?: boolean; // lever/gate: a shortcut that stays open in later runs
   timed?: number; // lever: seconds the gate stays open
   order?: number; // brazier: position in the correct sequence
@@ -123,8 +126,12 @@ export interface WaterChannel {
 export const SOLID_TILES = new Set<number>([
   T.Void, T.Tree, T.Tree2, T.Bush, T.Rock, T.Water, T.CaveWall, T.CaveWallFace, T.Cracked,
   T.MireTree, T.MireTree2, T.Reeds, T.TempleWall, T.TempleWallFace, T.TempleCracked,
+  T.YewTree, T.BareTree, T.Fence, T.CryptWall, T.CryptWallFace, T.CryptCracked,
 ]);
-export const OPAQUE_TILES = new Set<number>([T.Void, T.Tree, T.Tree2, T.CaveWall, T.CaveWallFace, T.Cracked, T.MireTree, T.MireTree2, T.TempleWall, T.TempleWallFace, T.TempleCracked]);
+export const OPAQUE_TILES = new Set<number>([
+  T.Void, T.Tree, T.Tree2, T.CaveWall, T.CaveWallFace, T.Cracked, T.MireTree, T.MireTree2, T.TempleWall, T.TempleWallFace, T.TempleCracked,
+  T.YewTree, T.BareTree, T.CryptWall, T.CryptWallFace, T.CryptCracked,
+]);
 export const PIT_TILES = new Set<number>([T.Pit, T.PitEdge]);
 /** Deep water: nothing walks through it or dashes over it, but shots and flyers cross. */
 export const DEEP_TILES = new Set<number>([T.Murk, T.Flood]);
@@ -145,22 +152,26 @@ export interface WallKind {
 }
 export const ROCK: WallKind = { wall: T.CaveWall, face: T.CaveWallFace, cracked: T.Cracked, rubble: T.Rubble, floor: T.CaveFloor };
 export const MASONRY: WallKind = { wall: T.TempleWall, face: T.TempleWallFace, cracked: T.TempleCracked, rubble: T.TempleRubble, floor: T.TempleFloor };
+export const CRYPT: WallKind = { wall: T.CryptWall, face: T.CryptWallFace, cracked: T.CryptCracked, rubble: T.CryptRubble, floor: T.CryptFloor };
+const WALL_KINDS = [ROCK, MASONRY, CRYPT];
 /** The kind of wall a tile belongs to, or null for a tile that is not a wall. */
 export function wallKind(t: number): WallKind | null {
-  for (const k of [ROCK, MASONRY]) if (t === k.wall || t === k.face || t === k.cracked) return k;
+  for (const k of WALL_KINDS) if (t === k.wall || t === k.face || t === k.cracked) return k;
   return null;
 }
 
-/** Trees, of the woods and of the swamp. */
-export const TREE_TILES = new Set<number>([T.Tree, T.Tree2, T.MireTree, T.MireTree2]);
+/** Trees, of the woods, the swamp and the graveyard. */
+export const TREE_TILES = new Set<number>([T.Tree, T.Tree2, T.MireTree, T.MireTree2, T.YewTree, T.BareTree]);
 /** A wall that opens for good when its puzzle is solved: a slab in the rock, or a tree that can be felled. */
 export const opensForGood = (type: ObjType): boolean => type === 'hidden' || type === 'tree';
 
 /** Object types the hero cannot walk through. */
-export const SOLID_OBJECTS = new Set<ObjType>(['campfire', 'chest', 'pot', 'sign', 'npc', 'door', 'gate', 'block', 'lever', 'brazier', 'shrine', 'pedestal', 'valve']);
+export const SOLID_OBJECTS = new Set<ObjType>(['campfire', 'chest', 'pot', 'sign', 'npc', 'door', 'gate', 'block', 'lever', 'brazier', 'shrine', 'pedestal', 'valve', 'lamp']);
 
-export type Zone = 'forest' | 'cave' | 'swamp' | 'temple';
-const INDOOR: Record<Zone, boolean> = { forest: false, swamp: false, cave: true, temple: true };
+export type Zone = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
+const INDOOR: Record<Zone, boolean> = { forest: false, swamp: false, graveyard: false, cave: true, temple: true, crypt: true };
+/** The wall a zone is cut out of, for the zones that lie under a roof. */
+const ZONE_WALL: Partial<Record<Zone, T>> = { cave: T.CaveWall, temple: T.TempleWall, crypt: T.CryptWall };
 
 export class MapBuilder {
   tiles: Uint8Array;
@@ -186,7 +197,7 @@ export class MapBuilder {
         // Only trees draw from the seeded stream: walls of rock and masonry must not, or every layout
         // built after them (map 1's included) would shift.
         const z = this.zone(x, y);
-        this.tiles[y * w + x] = z === 'cave' ? T.CaveWall : z === 'temple' ? T.TempleWall : z === 'swamp' ? (this.rng.chance(0.3) ? T.MireTree2 : T.MireTree) : this.rng.chance(0.3) ? T.Tree2 : T.Tree;
+        this.tiles[y * w + x] = ZONE_WALL[z] ?? (z === 'swamp' ? (this.rng.chance(0.3) ? T.MireTree2 : T.MireTree) : z === 'graveyard' ? (this.rng.chance(0.35) ? T.BareTree : T.YewTree) : this.rng.chance(0.3) ? T.Tree2 : T.Tree);
       }
   }
 
@@ -200,6 +211,8 @@ export class MapBuilder {
     if (z === 'cave') return r < 0.7 ? T.CaveFloor : r < 0.85 ? T.CaveFloor2 : T.CaveFloor3;
     if (z === 'temple') return r < 0.86 ? T.TempleFloor : r < 0.92 ? T.TempleFloor2 : T.TempleFloor3;
     if (z === 'swamp') return r < 0.74 ? T.Mud : r < 0.9 ? T.Mud2 : T.Mud3;
+    if (z === 'graveyard') return r < 0.72 ? T.Sod : r < 0.9 ? T.Sod2 : T.Sod3;
+    if (z === 'crypt') return r < 0.8 ? T.CryptFloor : r < 0.9 ? T.CryptFloor2 : T.CryptFloor3;
     return r < 0.7 ? T.Grass : r < 0.9 ? T.Grass2 : T.Grass3;
   }
 
@@ -237,7 +250,7 @@ export class MapBuilder {
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         const z = this.zone(x, y);
-        this.set(x, y, z === 'cave' ? T.CaveWall : z === 'temple' ? T.TempleWall : z === 'swamp' ? T.MireTree : T.Tree);
+        this.set(x, y, ZONE_WALL[z] ?? (z === 'swamp' ? T.MireTree : z === 'graveyard' ? T.YewTree : T.Tree));
       }
   }
 
@@ -287,7 +300,7 @@ export class MapBuilder {
             if (d > r + 0.2) continue;
             const cur = this.get(x, y);
             const z = this.zone(x, y);
-            if ((z === 'forest' || z === 'swamp') && d < 0.8) this.set(x, y, this.rng.chance(0.25) ? T.Dirt2 : T.Dirt);
+            if (!INDOOR[z] && d < 0.8) this.set(x, y, this.rng.chance(0.25) ? T.Dirt2 : T.Dirt);
             else if (SOLID_TILES.has(cur)) this.set(x, y);
           }
       }
@@ -346,6 +359,7 @@ export class MapBuilder {
         if (SOLID_TILES.has(below) || PIT_TILES.has(below)) continue;
         if (tiles[i] === T.CaveWall) tiles[i] = T.CaveWallFace;
         if (tiles[i] === T.TempleWall) tiles[i] = T.TempleWallFace;
+        if (tiles[i] === T.CryptWall) tiles[i] = T.CryptWallFace;
       }
     for (let y = 1; y < h; y++)
       for (let x = 0; x < w; x++) {

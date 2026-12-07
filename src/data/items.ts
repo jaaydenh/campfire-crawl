@@ -44,6 +44,11 @@ const defs: ItemDef[] = [
   { id: 'blowpipe', name: 'Blowpipe', desc: 'Quick poisoned darts. Each one does little, but the poison keeps working.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Blowpipe, cooldown: 420, price: 65, kit: 3, starter: false },
   { id: 'tide', name: 'Tidecaller', desc: 'A shell horn. Its wave hurls back everything in front of you and leaves it soaked and slow.', slot: 'active', cat: 'offensive', rarity: 2, icon: IC.Tide, cooldown: 3200, price: 115, kit: 6, starter: false },
   { id: 'crown', name: 'The Drowned Crown', desc: "The Priest's crown. It opens a whirlpool at the cursor that drags monsters in, holds them and grinds them down.", slot: 'active', cat: 'offensive', rarity: 3, icon: IC.Crown, cooldown: 7000, price: 210, kit: 8, starter: false },
+  // Found in Hollow Graves
+  { id: 'spade', name: "Gravedigger's Spade", desc: 'A heavy swing with a long stun. What it kills is buried: bones it breaks do not get up.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Spade, cooldown: 520, price: 70, kit: 4, starter: false },
+  { id: 'javelin', name: 'Bone Javelins', desc: 'A hard throw that goes on through every monster in its path. Limited supply.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Javelins, cooldown: 520, charges: 10, price: 55, kit: 3, starter: false },
+  { id: 'sickle', name: "Reaper's Sickle", desc: 'A quick, wide cut. What it kills bursts, hurting everything that stands near.', slot: 'active', cat: 'offensive', rarity: 2, icon: IC.Sickle, cooldown: 330, price: 115, kit: 6, starter: false },
+  { id: 'scythe', name: 'Harrow', desc: "The Sexton's scythe. It cuts all the way round you, and every kill readies the next sweep at once.", slot: 'active', cat: 'offensive', rarity: 3, icon: IC.Scythe, cooldown: 700, price: 215, kit: 9, starter: false },
   // Defensive
   { id: 'shield', name: 'Shield', desc: 'Hold to block attacks from the direction of the cursor. Slows you while raised.', slot: 'active', cat: 'defensive', rarity: 0, icon: IC.Shield, cooldown: 0, hold: true, price: 30, kit: 2, starter: true },
   { id: 'dash', name: 'Dash Boots', desc: 'A quick dash that passes through danger and over gaps.', slot: 'active', cat: 'defensive', rarity: 1, icon: IC.DashBoots, cooldown: 1500, price: 70, kit: 4, starter: false },
@@ -52,11 +57,16 @@ const defs: ItemDef[] = [
   { id: 'stoneskin', name: 'Stone Skin', desc: 'Turn to stone for a few seconds: nothing hurts or moves you, but you walk at half speed.', slot: 'active', cat: 'defensive', rarity: 1, icon: IC.StoneSkin, cooldown: 9000, price: 75, kit: 4, starter: false },
   { id: 'antivenom', name: 'Antivenom Charm', desc: 'Passive. Poison cannot touch you.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Antivenom, cooldown: 0, price: 55, kit: 3, starter: false },
   { id: 'leechring', name: 'Leech Ring', desc: 'Passive. Every monster you kill gives you 1 HP back.', slot: 'passive', cat: 'defensive', rarity: 2, icon: IC.LeechRing, cooldown: 0, price: 110, kit: 6, starter: false },
+  { id: 'ward', name: 'Ward Charm', desc: 'Passive. Nothing slows you: not webs, not a cold touch, not a dead hand.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Ward, cooldown: 0, price: 55, kit: 3, starter: false },
+  { id: 'locket', name: "Mourner's Locket", desc: 'Passive. Every heart heals 2 more HP.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Locket, cooldown: 0, price: 55, kit: 3, starter: false },
+  { id: 'bell', name: "Mourner's Bell", desc: 'Its toll stuns everything near you, shatters bones that lie waiting, and strips the dark from shades for a few seconds.', slot: 'active', cat: 'defensive', rarity: 2, icon: IC.Bell, cooldown: 7000, price: 110, kit: 6, starter: false },
   // Utility
   { id: 'lantern', name: 'Lantern', desc: 'Passive. See much further through the dark.', slot: 'passive', cat: 'utility', rarity: 0, icon: IC.Lantern, cooldown: 0, price: 30, kit: 2, starter: true },
   { id: 'magnet', name: 'Magnet Charm', desc: 'Passive. Pulls in coins and hearts, and finds a fifth more gold.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Magnet, cooldown: 0, price: 50, kit: 3, starter: true },
   { id: 'waders', name: 'Wading Boots', desc: 'Passive. Mire does not slow you, and floors that give way hold a little longer.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Waders, cooldown: 0, price: 50, kit: 3, starter: false },
   { id: 'wisplantern', name: 'Wisp Lantern', desc: 'Passive. A caught wisp circles you: it lights the dark like a lantern and strikes the nearest monster every moment or two.', slot: 'passive', cat: 'utility', rarity: 3, icon: IC.WispLantern, cooldown: 0, price: 230, kit: 9, starter: false },
+  { id: 'candle', name: 'Corpse Candle', desc: 'Passive. You carry a little soul light: shades close to you can be hurt, and you see a little further.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Candle, cooldown: 0, price: 50, kit: 3, starter: false },
+  { id: 'palelantern', name: 'The Pale Lantern', desc: 'Passive. It lights the dark like a lantern, and wraps you in cold soul light: monsters in it are slowed, shades can be hurt, and bones that fall in it stay down.', slot: 'passive', cat: 'utility', rarity: 3, icon: IC.PaleLantern, cooldown: 0, price: 235, kit: 10, starter: false },
   { id: 'scroll', name: 'Reveal Scroll', desc: 'Reveals the map far around you. Limited supply.', slot: 'active', cat: 'utility', rarity: 0, icon: IC.Scroll, cooldown: 1500, charges: 3, price: 20, kit: 1, starter: true },
 ];
 

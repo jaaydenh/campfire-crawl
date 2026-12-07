@@ -4,7 +4,7 @@ import { T } from '../art/manifest';
 import { tierDef } from '../data/tiers';
 import { hasFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
-import type { RunState, SaveFile } from '../types';
+import { TILE, type RunState, type SaveFile } from '../types';
 import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, OPAQUE_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
 import { unpackBits } from '../run';
 
@@ -19,10 +19,12 @@ export interface Obj {
   pressed: boolean; // plate
   exists: boolean; // traps may be absent in a given run
   up: boolean; // spikes
-  timer: number; // trap clock, ms
+  timer: number; // trap clock, ms. For a lit lamp, the ms it has left to burn
 }
 
 export const FLOW_MAX = 30;
+/** A soul lamp: how far its light reaches, in pixels, how many seconds it burns, and how long before the end it gutters. */
+export const LAMP = { r: 46, burn: 14, gutter: 3000 };
 /** A floor that gives way: how long it shakes underfoot, and how long it stays gone. */
 export const CRUMBLE = { shake: 600, gone: 4500 };
 
@@ -206,6 +208,42 @@ export class World {
     return this.put(out);
   }
 
+  // ---------------------------------------------------------------- soul lamps
+
+  /**
+   * Lights a lamp, or feeds one already burning. Returns the lamp's puzzle when that was the last of its lamps to
+   * catch while the others still burn, which solves it.
+   */
+  lightLamp(o: Obj): string | null {
+    const p = o.def.puzzle;
+    if (p && this.solved(p)) return null;
+    o.lit = true;
+    o.timer = (o.def.burn ?? LAMP.burn) * 1000;
+    return p && this.ofPuzzle(p, 'lamp').every((l) => l.lit) ? p : null;
+  }
+
+  /** Runs the lamps down. Returns the ones that went out. A solved puzzle's lamps burn for good. */
+  updateLamps(dt: number): Obj[] {
+    const out: Obj[] = [];
+    for (const o of this.objs) {
+      if (o.def.type !== 'lamp' || !o.lit || (o.def.puzzle && this.solved(o.def.puzzle))) continue;
+      o.timer -= dt;
+      if (o.timer > 0) continue;
+      o.lit = false;
+      out.push(o);
+    }
+    return out;
+  }
+
+  /** True when a point lies in the light of a burning lamp. */
+  lampLight(px: number, py: number): boolean {
+    for (const o of this.objs) {
+      if (o.def.type !== 'lamp' || !o.lit) continue;
+      if (Math.hypot((o.x + 0.5) * TILE - px, (o.y + 0.5) * TILE - py) < LAMP.r) return true;
+    }
+    return false;
+  }
+
   solved(puzzle: string): boolean {
     return hasFlag(this.run, 'pz:' + puzzle) || !!this.save.knowledge[this.def.id]?.shortcuts.includes(puzzle);
   }
@@ -222,10 +260,13 @@ export class World {
   resetPuzzlePieces(): void {
     for (const o of this.objs) {
       const p = o.def.puzzle;
+      // a lamp that belongs to no puzzle has burnt out by the next turn
+      if (o.def.type === 'lamp') o.lit = false;
       if (!p) continue;
       const done = this.solved(p);
       if (o.def.type === 'lever') o.on = done;
       if (o.def.type === 'brazier') o.lit = done;
+      if (o.def.type === 'lamp') o.lit = done;
       if (o.def.type === 'block') {
         const plate = done ? this.ofPuzzle(p, 'plate')[0] : undefined;
         o.x = plate ? plate.x : o.def.x;
@@ -286,7 +327,7 @@ export class World {
   hiddenTile(o: Obj, open: boolean): T {
     const shut = this.def.tiles[this.idx(o.x, o.y)] as T;
     if (!open) return shut;
-    if (TREE_TILES.has(shut)) return shut === T.MireTree || shut === T.MireTree2 ? T.Mud : (o.x + o.y) % 2 ? T.Grass2 : T.Grass;
+    if (TREE_TILES.has(shut)) return shut === T.MireTree || shut === T.MireTree2 ? T.Mud : shut === T.YewTree || shut === T.BareTree ? T.Sod : (o.x + o.y) % 2 ? T.Grass2 : T.Grass;
     return (wallKind(shut) ?? ROCK).floor;
   }
 

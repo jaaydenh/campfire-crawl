@@ -2,6 +2,7 @@
 
 import { O } from './manifest';
 import { type Img, blank, line, mirror, ol, outline, over, recolour, set, shift, spr } from './draw';
+import { addGraveObjects } from './graves';
 import { addMireObjects } from './mire';
 import { wallFaceTile } from './tiles';
 
@@ -686,6 +687,7 @@ export function buildObjects(): Img[] {
   o[O.Bones] = ol('Bones', BONES);
   o[O.Stump] = shift(ol('Stump', STUMP), 0, 1);
   addMireObjects(o, ol('Sconce', SCONCE), ol('SconceOdd', SCONCE_ODD));
+  addGraveObjects(o);
   // The mark on a tree that can be felled: a nick in the bark with a sliver of pale wood under it. It lies on
   // the trunk of a tree's own tile, which is columns 6-10 below the leaves, for a leafy tree and a pine alike.
   const mark = blank(16, 16);

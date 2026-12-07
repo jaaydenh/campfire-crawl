@@ -3,6 +3,7 @@
 
 import { F } from './manifest';
 import { type Img, ol, outline, over, recolour, spr } from './draw';
+import { addGraveFx } from './graves';
 import { addMireFx } from './mire';
 
 const SLASH0 = `
@@ -611,5 +612,6 @@ export function buildFx(): Img[] {
   f[F.Slow] = spr('Slow', SLOW);
   f[F.ArrowPile] = ol('ArrowPile', ARROW_PILE);
   addMireFx(f);
+  addGraveFx(f);
   return f;
 }

@@ -2,6 +2,7 @@
 
 import { IC } from './manifest';
 import { type Img, line, ol, outline, recolour, shift, spr } from './draw';
+import { addGraveIcons } from './graves';
 import { addMireIcons } from './mire';
 
 const FISTS = `
@@ -675,5 +676,6 @@ export function buildIcons(): Img[] {
   i[IC.Dawn] = ol('Dawn', DAWN);
   i[IC.Kingsplitter] = ol('Kingsplitter', KINGSPLITTER);
   addMireIcons(i);
+  addGraveIcons(i);
   return i;
 }

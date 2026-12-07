@@ -1,7 +1,7 @@
 # Game Design Document
 
 Title: **Campfire Crawl** (project folder: `reflow`).
-Status: design approved 2026-11-24. Built so far: the hub, all of map 1 (section 12) and all of map 2 (section 6, "Map 2"). Maps 3-8 and the two full bosses are not built.
+Status: design approved 2026-11-24. Built so far: the hub, all of map 1 (section 12), all of map 2 (section 6, "Map 2") and all of map 3 (section 6, "Map 3"). Maps 4-8 and the two full bosses are not built.
 Revised 2026-11-25: difficulty tiers per map, starter kits paid with Prowess, a fourth rarity, and
 first-time secret prizes. Built from that revision: the starter kit rework (Prowess, offers by
 role, pinned items, renown re-rolls), first-time secret prizes, and the three difficulty tiers on
@@ -9,6 +9,7 @@ map 1 with their unlocks and rewards, each higher tier's own secrets, the legend
 four tier-only items, four monster variants and two added boss attacks (2026-11-26).
 Map 2, the Drowned Mire, was built on 2026-11-27 on all three tiers: see "Map 2" in section 6.
 Co-op for two players on two browsers was built on 2026-11-30: see "Co-op" in section 3.
+Map 3, Hollow Graves, was built on 2026-12-06 on all three tiers: see "Map 3" in section 6.
 
 A top-down, pixel-art, classic-fantasy dungeon crawler for 1-4 players who take
 turns at one keyboard and mouse. Two players can instead play at the same time, each
@@ -289,9 +290,10 @@ or from the pause menu, so players passing the keyboard never have to change it 
 - Rarities: common, uncommon, rare, legendary. A
   rarer item is not the same item with bigger numbers: each step up adds a power
   and a better look.
-- Built so far are 30 items: 22 from map 1 and 8 new ones found in the Drowned Mire (listed under
-  "Map 2" in section 6). That list has a ninth row, Fire Bolt: it is one of the 22, but until map 2
-  it could not be found anywhere. Four are found only on map 1's higher tiers:
+- Built so far are 39 items: 22 from map 1, 8 new ones found in the Drowned Mire and 9 found in
+  Hollow Graves (listed under "Map 2" and "Map 3" in section 6). Map 2's list has a ninth row, Fire
+  Bolt: it is one of the 22, but until map 2 it could not be found anywhere. Four are found only on
+  map 1's higher tiers:
 
   | Item | Rarity | Power | Found |
   |---|---|---|---|
@@ -540,6 +542,113 @@ The Wisp Lantern costs 9 Prowess, more than one map's feats can reach: it needs 
 **Also built with it:** the camp's map list now picks the map (the furthest open one is suggested),
 two music tracks (swamp, temple), five sound effects, and two NPCs (the Old Ferryman, the Penitent).
 
+### Map 3: Hollow Graves
+
+Graveyard into the crypt under it: seven sections, six campfires (the third, just inside the crypt
+door, is the halfway one), a 3-phase mini-boss. Built on all three tiers. Everything marked
+**(default)** here was my call and is the first thing to change if it plays wrong.
+
+**How hard.** The map's multipliers are x1.5 health and x1.67 damage **(default)**, which makes its
+tier 1 the same as map 1's tier 2, as section "Difficulty tiers" asks of a map two further on.
+
+**What is new.** Where map 2 was about footing, this map is about what will not stay dead and what
+cannot be hit.
+
+| Thing | Rule |
+|---|---|
+| Bones | A skeleton at 0 HP falls into a heap and gets up 4.2 s later at half health. Any hit on the heap kills it for good. It gets up only once: the second fall is final. Bones that fall while burning, or to the Gravedigger's Spade, or in the Pale Lantern's light, stay down. A Gravecaller stands a heap near it back up at once, as often as it likes |
+| Fresh graves | A ghoul lies under a mound of earth until a hero is within about three tiles, then bursts out and lunges |
+| Wraiths | Fly through walls. A wall is no shelter from one, and a corridor is no choke point. Their touch slows |
+| Shades | Nothing hurts a shade outside soul light: blows pass through it. In soul light it is an ordinary, slow monster. Its touch slows |
+| Soul lamps | Lit with the interact key, or by anything that carries fire. A lamp lights about three tiles round it for 14 s (some less), gutters for the last 3 s, and can be tended to start its time again. A puzzle's lamps open it only when they all burn at once; once solved they burn for good. Every other lamp is cold again next turn |
+| Open graves | Pits. Shots and flyers cross them |
+| A wrong lever | Opens nothing, and the first pull of a turn brings up the dead round it |
+
+**Sections.**
+
+| # | Section | What it asks |
+|---|---|---|
+| 1 | The Lych Gate | Skeletons for the first time, wolves, and the first grave that is not asleep |
+| 2 | The Paupers' Field | A timed lever on the far side of a field of open graves and sleeping ghouls lifts the gate in the hedge for 9 s |
+| 3 | The Yew Walk | Gravecallers with skeletons to raise. The red key is at the Sexton's lodge to the north-east; the crypt door needs it |
+| 4 | The Undercroft | The first lamps and the first shades: the hall's two lamps must burn at once to lift the west gate. A side hall of shades with a chest. Past the gate, wraiths, and a lever that opens a shortcut back to the crypt door for good |
+| 5 | The Bone Galleries | Three lanes between two drops, with darts and spikes. Then four lamps round a block of tombs, 13 s each, with shades walking between them |
+| 6 | The Charnel Vault | A catacomb of narrow ways that wraiths ignore. Then three brothers' tombs, each with a lever and an epitaph, and the Mourner's word that only one brother tells the truth: one lever opens the vault, the other two wake the dead |
+| 7 | The Sexton's Hall | A guard room, then the Sexton |
+
+The three epitaphs: Corwin, "The way is not through my brother Aldous's lever"; Bran, "The way is
+not through my lever"; Aldous, "The way is through my brother Bran's lever". With exactly one of
+them true the way can only be Aldous's lever. The rule checks work the riddle out and fail if it
+stops having exactly one answer.
+
+**Monsters.** Wolves and bats return as filler. Base numbers, before the map and the tier:
+
+| Monster | HP / hit | What it does |
+|---|---|---|
+| Skeleton | 12 / 5 | Walks up and swings. Falls into a heap and gets up once |
+| Ghoul | 13 / 5 | Lies in a grave until the hero is close, then lunges |
+| Wraith | 6 / 4 | Flies through walls. Its touch slows |
+| Shade | 14 / 5 | Slow. Cannot be hurt outside soul light. Its touch slows |
+| Gravecaller | 9 / 3 | Throws curses that slow, and raises a fallen skeleton near it instead when there is one |
+| Restless Grave, Spirit Urn | 32, 34 | Generators (tier 2 and up) for skeletons and wraiths |
+
+| Variant | Replaces | Trick | Tiers |
+|---|---|---|---|
+| Rot Ghoul (bloated, green) | Ghoul | Its bite poisons, and it leaves a cloud where it dies | 2: 30% of ghouls, 3: 45% |
+| Banshee (white, red mouth) | Wraith | Does not back off after it strikes | 2: 30% of wraiths, 3: 45% |
+| Bone Knight (rusted mail) | Skeleton | Gets up after 3 s, at full health | 3: 30% of skeletons |
+| Bone Prelate (black and gold) | Gravecaller | Three curses in a fan | 3: 40% of gravecallers |
+
+The shared roster is 85 monsters. Tier 2 adds 20 and tier 3 adds 41. Every shade stands within a
+short walk of a lamp; the rule checks hold the map to that.
+
+**The Pale Sexton.** The Chief runs the hero down and the Priest keeps away; the Sexton walks,
+steadily, and has to be led. 54, 62 and 74 HP in his three phases, before the map and the tier. The
+hall is lit for the fight, and four soul lamps stand in it.
+
+- **Scythe:** when the hero is close, a wide arc that cuts everyone in it.
+- **Bones:** a fan of three (five in the last phase).
+- **Hands:** red circles, one under each hero and the rest around the one he is after; hands come
+  up through them. A hit slows.
+- **The dark** (from the second phase): he draws the dark round himself for 9 s (12 s in the last
+  phase) and puts out every lamp in the hall. Nothing hurts him in it and he walks a third faster.
+  A lamp's light strips it: light one and lead him into it, and he reels for 2.2 s, taking half as
+  much again. The light a hero carries is not enough; the Mourner's Bell is.
+- **Helpers:** two skeletons at the first break; on tier 2 a gravecaller as well; on tier 3 a Bone
+  Knight and a Bone Prelate at the second.
+- **Reap** (tiers 2 and 3): he fades, steps out of the dark behind the hero and cuts all the way
+  round. A red circle follows the hero until just before he goes.
+- **Storm** (tier 3): he stands and throws bones in a turning spiral, two arms (three in the last
+  phase).
+
+**Secrets and items.** As on the other maps, a tier's secrets are sealed on the other tiers.
+
+| Tier | Secret | How it opens | Prize |
+|---|---|---|---|
+| 1 | The cracked mausoleum | Bomb the cracked wall of the mausoleum north of the wolves' field | Corpse Candle |
+| 1 | The sealed sepulchre | Park the chapel yard's stone on its plate | Ward Charm |
+| 1 | Across the long drop | Dash over the gap south of the first gallery | Mourner's Locket, and a life shrine |
+| 2 | Two flames at once | A lamp at each end of the first gallery, 8 s each: run the darts and spikes between them | Mourner's Bell |
+| 2 | The plague pit | Hit the lever on the stump in the pit south of the Paupers' Field with something thrown or shot | A rare or better item |
+| 3 | The lamp on the ledge | A lamp across a drop too wide to dash, in the hall of shades: light it with a fire bolt or a bomb | The Pale Lantern |
+| 3 | Behind the crooked candle | Turn the odd candle on the catacomb's north wall | A rare or better item, and a life shrine |
+
+| Item | Rarity | Power | Found |
+|---|---|---|---|
+| Corpse Candle | Uncommon, passive | A little soul light round the hero: shades close by can be hurt. Sees a little further | Adventurer secret |
+| Ward Charm | Uncommon, passive | Nothing slows the hero | Adventurer secret |
+| Mourner's Locket | Uncommon, passive | Every heart heals 2 more | Adventurer secret |
+| Gravedigger's Spade | Uncommon | A heavy swing with a long stun. Bones it breaks do not get up | The Sexton's first defeat on Adventurer |
+| Bone Javelins | Uncommon, 10 | A throw that goes on through every monster in its path | The Sexton's first defeat on Adventurer |
+| Mourner's Bell | Rare | Stuns everything near, shatters waiting bones, strips the dark from shades for 3.5 s and from the Sexton | Veteran secret |
+| Reaper's Sickle | Rare | A quick, wide cut. What it kills bursts and hurts what stands near | The Sexton's first defeat on Veteran |
+| The Pale Lantern | Legendary, passive | Lights like a lantern, and a wide soul light: monsters in it walk at 60%, shades can be hurt, bones that fall stay down | Legend secret |
+| Harrow | Legendary | The Sexton's scythe. Cuts all the way round, and a kill readies the next sweep at once | The Sexton's first defeat on Legend |
+
+**Also built with it:** two music tracks (graveyard, crypt), six sound effects, two NPCs (the
+Gravedigger, the Mourner), and the soul lamp as a new kind of puzzle piece (`lamp` in
+`src/world/mapdef.ts`), with levers that can be wrong (`ambush`).
+
 ### Inside a section
 
 - **Scrolling:** the area is larger than the screen and the camera follows the hero.
@@ -734,7 +843,7 @@ upgrades, so map 2 is close to impossible on a first run.
 - About 12-15 items across the three categories.
 - Three music tracks (hub, map, boss) and core sound effects.
 
-Maps 3-8 and the two full bosses follow. Map 2 and the tier system are built (section 6).
+Maps 4-8 and the two full bosses follow. Maps 2 and 3 and the tier system are built (section 6).
 Of the 2026-11-25 revision, the starter kit rework (Prowess, offers by role,
 one pinned item, re-rolls) is built on map 1. Prowess for the halfway campfire
 is awarded when the run ends, not at the campfire itself. First-time secret
@@ -766,6 +875,13 @@ higher tier's own secrets, and four tier-only items.
   first guesses: the map's multipliers, every monster and item, vent and plank timings, the Priest.
 - Map 2's water: whether resetting the levels every turn is right, or whether they should stay as
   the last hero left them.
+- Map 3 has been checked the same way: the map validator, the rule checks, and a scripted
+  play-through of each mechanic, each secret and the Sexton on tiers 1 and 3. Nobody has played it
+  start to finish, its music and sounds have not been listened to, and co-op on it has not been
+  tried. Its numbers are all first guesses: the map's multipliers, every monster and item, lamp
+  times, the Sexton. It has a third more monsters than map 2; that may be too many.
+- Map 3's lamps: whether a puzzle's lamps should stay lit across turns once solved (they do), and
+  whether shades are fun or only a chore for a hero with no light of their own.
 - Co-op numbers: monster and boss health for two, heart drops, and both bosses have
   not been tuned by play. Neither has the last-life rule or the campfire rule.
 - Co-op: how the joined player's attacks feel over a real connection. Swings and

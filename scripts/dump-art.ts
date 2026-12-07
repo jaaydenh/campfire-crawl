@@ -3,18 +3,20 @@
 //
 //   <sheet>.png            the sheet strip, 8x nearest-neighbour
 //   seams.png              every terrain tile as a 6x6 patch (2x)
-//   seams_a.png / _b.png   the same patches, larger (4x)
+//   seams_a.png / _b / _c  the same patches, larger (4x): map 1, map 2, map 3
 //   scene.png              grass / trees / cave tiles mixed, with sprites on top and treetops over them
+//   scene3.png             the same for map 3: graveyard and crypt, with its objects, monsters and effects
 //   view_<map>_<n>.png     the real map round checkpoint n, and after the last checkpoint round the boss, dressed
 //                          as the game dresses it (no objects or monsters)
-//   contact_<sheet>.png    frames wrapped onto rows, shown over grass and cave floor
+//   contact_<sheet>.png    frames wrapped onto rows, shown over grass and cave floor (map 3's monsters: sod and crypt paving)
+//   contact_graves.png     map 3's objects, effects, icons and NPCs, over sod and crypt paving
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { artWarnings, buildArtPixels } from '../src/art/art';
-import { F, O, SHEETS, T, sheetCols, type SheetKey, type SheetPixels } from '../src/art/manifest';
+import { F, IC, O, SHEETS, T, sheetCols, type SheetKey, type SheetPixels } from '../src/art/manifest';
 import { PALETTE_HEX } from '../src/art/palette';
 import { getMap } from '../src/data/maps';
 import { dressTile } from '../src/world/dress';
@@ -166,7 +168,8 @@ function seams(tileIds: number[], perRow: number): Surface {
 const allTiles = Array.from({ length: T.COUNT }, (_, i) => i);
 seams(allTiles, 7).save(join(outDir, 'seams.png'), 2);
 seams(allTiles.slice(0, 12), 4).save(join(outDir, 'seams_a.png'), 4);
-seams(allTiles.slice(12), 4).save(join(outDir, 'seams_b.png'), 4);
+seams(allTiles.slice(12, T.Sod), 4).save(join(outDir, 'seams_b.png'), 4);
+seams(allTiles.slice(T.Sod), 4).save(join(outDir, 'seams_c.png'), 4);
 
 /** Draws one tile of ground with the scenery that lies on it. */
 function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: number, py: number): void {
@@ -305,8 +308,114 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
   s.save(join(outDir, 'scene.png'), 4);
 }
 
+// 3b. scene3: map 3's graveyard on the left, its crypt on the right, with everything that lives there
+{
+  const W = 22;
+  const H = 12;
+  const r = rng(5353);
+  const map: number[][] = [];
+  const sod = () => {
+    const v = r();
+    return v < 0.6 ? T.Sod : v < 0.82 ? T.Sod2 : T.Sod3;
+  };
+  const floor = () => {
+    const v = r();
+    return v < 0.65 ? T.CryptFloor : v < 0.83 ? T.CryptFloor2 : T.CryptFloor3;
+  };
+  for (let y = 0; y < H; y++) {
+    map.push([]);
+    for (let x = 0; x < W; x++) map[y].push(x < 11 ? sod() : T.CryptWall);
+  }
+  // a yew hedge along the top and the west, a few bare trees standing alone
+  for (let x = 0; x < 11; x++) {
+    map[0][x] = r() < 0.75 ? T.YewTree : T.BareTree;
+    map[1][x] = r() < 0.75 ? T.YewTree : T.BareTree;
+  }
+  for (let y = 0; y < H; y++) map[y][0] = T.YewTree;
+  map[4][3] = T.BareTree;
+  map[9][8] = T.BareTree;
+  map[10][2] = T.YewTree;
+  map[5][9] = T.YewTree;
+  for (let x = 4; x <= 8; x++) map[3][x] = T.Fence;
+  for (let x = 1; x < 11; x++) map[7][x] = r() < 0.7 ? T.Dirt : T.Dirt2;
+  for (let y = 8; y < H; y++) map[y][5] = T.Dirt;
+  // the crypt
+  for (let y = 3; y <= 10; y++) for (let x = 12; x <= 20; x++) map[y][x] = floor();
+  map[7][11] = T.CryptFloor;
+  for (let y = 6; y <= 7; y++) for (let x = 15; x <= 16; x++) map[y][x] = T.CryptWall; // pillar
+  map[4][20] = T.CryptRubble;
+  for (let y = 0; y < H - 1; y++) {
+    for (let x = 11; x < W; x++) {
+      const below = map[y + 1][x];
+      const isFloor = below === T.CryptFloor || below === T.CryptFloor2 || below === T.CryptFloor3 || below === T.CryptRubble;
+      if (map[y][x] === T.CryptWall && isFloor) map[y][x] = T.CryptWallFace;
+    }
+  }
+  map[2][18] = T.CryptCracked;
+
+  const s = new Surface(W * 16, H * 16, [0, 0, 0, 255]);
+  const at = (x: number, y: number): number => map[y]?.[x] ?? T.Void;
+  const dressed = map.map((row, y) => row.map((_, x) => dressTile(at, x, y)));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ground(s, map[y][x], dressed[y][x], x * 16, y * 16);
+
+  const put = (key: SheetKey, index: number, tx: number, ty: number) => {
+    const def = SHEETS[key];
+    s.frame(art[key], def.w, index, Math.round(tx * 16), Math.round(ty * 16));
+  };
+  // graveyard
+  put('objects', O.Headstone, 2, 5);
+  put('objects', O.Headstone2, 4, 5);
+  put('objects', O.Cross, 6, 5);
+  put('objects', O.Headstone, 8, 5);
+  put('objects', O.Tomb, 2, 9);
+  put('objects', O.Angel, 7, 4);
+  put('objects', O.GraveGen, 3, 10);
+  put('objects', O.LampOn0, 4, 6);
+  put('objects', O.LampOff, 8, 6);
+  put('objects', O.Skulls, 9, 10);
+  put('fx', F.Mound0, 6, 9);
+  put('fx', F.Mound1, 7, 10);
+  put('fx', F.Hand, 6, 10);
+  put('npc', 4, 2, 6);
+  put('npc', 5, 3, 6);
+  put('hero0', 4, 5, 7);
+  put('skeleton', 0, 7, 7);
+  put('skeleton', 2, 9, 7);
+  put('ghoul', 0, 8, 8);
+  put('gloom', 0, 1, 8);
+  put('caller', 0, 10, 8);
+  put('fx', F.CurseBolt, 9, 8);
+  put('fx', F.Javelin, 6, 7);
+  // crypt
+  put('objects', O.CSconce, 13, 2);
+  put('objects', O.CSconceOdd, 16, 2);
+  put('objects', O.Urn, 12, 3);
+  put('objects', O.LampOn1, 14, 3);
+  put('objects', O.Tomb, 17, 3);
+  put('objects', O.Skulls, 19, 3);
+  put('objects', O.LampOff, 20, 10);
+  put('fx', F.Mound0, 13, 9);
+  put('fx', F.Soul, 18, 4);
+  put('fx', F.Bone, 17, 7);
+  put('skeleton', 1, 12, 5);
+  put('boneknight', 0, 13, 5);
+  put('boneknight', 2, 14, 5);
+  put('ghoul', 1, 12, 7);
+  put('rotghoul', 0, 13, 7);
+  put('wraith', 0, 17, 5);
+  put('banshee', 1, 18, 5);
+  put('gloom', 1, 19, 5);
+  put('caller', 1, 12, 9);
+  put('prelate', 0, 14, 9);
+  put('sexton', 0, 16, 8);
+  put('sexton', 2, 18.4, 8);
+  put('hero1', 4, 15, 9);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (dressed[y][x].canopy >= 0) s.frame(art.canopy, 16, dressed[y][x].canopy, x * 16, y * 16);
+  s.save(join(outDir, 'scene3.png'), 4);
+}
+
 // 4. views: the real maps round each checkpoint
-for (const id of ['map1', 'map2']) {
+for (const id of ['map1', 'map2', 'map3']) {
   const m = getMap(id, 1);
   const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= m.w || y >= m.h ? T.Void : m.tiles[y * m.w + x]);
   const W = 32;
@@ -331,30 +440,26 @@ for (const id of ['map1', 'map2']) {
   });
 }
 
-// 5. contact sheets: each frame over grass and over cave floor
-for (const key of keys) {
-  const def = SHEETS[key];
-  const sheet = art[key];
-  const isTiles = key === 'tiles';
-  const perRow = def.w >= 32 ? 3 : 8;
-  const scale = def.w >= 32 ? 6 : key === 'digits' ? 12 : 8;
-  const cellW = def.w + 2;
-  const cellH = def.h + 2;
-  const rows = Math.ceil(def.frames / perRow);
-  const bands = isTiles ? 1 : 2;
+// 5. contact sheets: each frame over open ground and over a cave floor (map 3's, over sod and crypt paving)
+const GRAVE_SHEETS = new Set<SheetKey>(['skeleton', 'ghoul', 'wraith', 'gloom', 'caller', 'boneknight', 'rotghoul', 'banshee', 'prelate', 'sexton']);
+function contact(file: string, cells: Array<[SheetKey, number]>, w: number, h: number, backs: number[], perRow: number, scale: number): void {
+  const cellW = w + 2;
+  const cellH = h + 2;
+  const rows = Math.ceil(cells.length / perRow);
+  const bands = Math.max(1, backs.length);
   const s = new Surface(perRow * cellW + 2, rows * bands * cellH + 2, BACKDROP);
-  for (let i = 0; i < def.frames; i++) {
+  cells.forEach(([key, index], i) => {
     const cx = 2 + (i % perRow) * cellW;
     const row = Math.floor(i / perRow);
     for (let b = 0; b < bands; b++) {
       const cy = 2 + (row * bands + b) * cellH;
-      if (!isTiles) {
-        const bg = b === 0 ? T.Grass : T.CaveFloor;
-        for (let ty = 0; ty < def.h; ty += 16) {
-          for (let tx = 0; tx < def.w; tx += 16) {
+      if (backs.length) {
+        const bg = backs[b];
+        for (let ty = 0; ty < h; ty += 16) {
+          for (let tx = 0; tx < w; tx += 16) {
             // clip the backdrop tile to the cell
-            for (let y = 0; y < 16 && ty + y < def.h; y++) {
-              for (let x = 0; x < 16 && tx + x < def.w; x++) {
+            for (let y = 0; y < 16 && ty + y < h; y++) {
+              for (let x = 0; x < 16 && tx + x < w; x++) {
                 const si = (y * art.tiles.width + bg * 16 + x) * 4; // 'tiles' is a single strip
                 const di = ((cy + ty + y) * s.width + cx + tx + x) * 4;
                 s.data[di] = art.tiles.data[si];
@@ -366,10 +471,22 @@ for (const key of keys) {
           }
         }
       }
-      s.frame(sheet, def.w, i, cx, cy);
+      s.frame(art[key], w, index, cx, cy);
     }
-  }
-  s.save(join(outDir, `contact_${key}.png`), scale);
+  });
+  s.save(join(outDir, file), scale);
+}
+for (const key of keys) {
+  const def = SHEETS[key];
+  const backs = key === 'tiles' ? [] : GRAVE_SHEETS.has(key) ? [T.Sod, T.CryptFloor] : [T.Grass, T.CaveFloor];
+  const cells = Array.from({ length: def.frames }, (_, i): [SheetKey, number] => [key, i]);
+  contact(`contact_${key}.png`, cells, def.w, def.h, backs, def.w >= 32 ? 3 : 8, def.w >= 32 ? 6 : key === 'digits' ? 12 : 8);
+}
+// map 3's share of the sheets it shares with the other maps, over its own ground
+{
+  const from = (key: SheetKey, first: number, end: number): Array<[SheetKey, number]> => Array.from({ length: end - first }, (_, i): [SheetKey, number] => [key, first + i]);
+  const cells = [...from('objects', O.LampOff, O.COUNT), ...from('fx', F.Bone, F.COUNT), ...from('icons', IC.Candle, IC.COUNT), ...from('npc', 4, 6)];
+  contact('contact_graves.png', cells, 16, 16, [T.Sod, T.CryptFloor], 8, 8);
 }
 
 // 6. report

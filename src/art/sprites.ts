@@ -1,6 +1,7 @@
 // Characters: heroes, monsters, the Bandit Chief, NPCs, and damage digits.
 
 import { type Img, type Run, blank, line, ol, outline, over, recolour, set, spr, stampRuns } from './draw';
+import { graveNpcs } from './graves';
 import { mireNpcs } from './mire';
 
 // ---------------------------------------------------------------- heroes
@@ -692,7 +693,7 @@ const MERCHANT = `
 `;
 
 export function buildNpcs(): Img[] {
-  return [ol('Hermit', HERMIT), ol('Merchant', MERCHANT), ...mireNpcs()];
+  return [ol('Hermit', HERMIT), ol('Merchant', MERCHANT), ...mireNpcs(), ...graveNpcs()];
 }
 
 // ---------------------------------------------------------------- digits (5x7 cell, 3x5 glyph)

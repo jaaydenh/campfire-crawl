@@ -1,4 +1,4 @@
-// Monster behaviour, including generators and the Bandit Chief. The Drowned Priest has his own file.
+// Monster behaviour, including generators and the Bandit Chief. The Drowned Priest and the Pale Sexton have their own files.
 import { F, O } from '../art/manifest';
 import { G, run } from '../core';
 import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
@@ -7,6 +7,7 @@ import { bowEquipped, hasFlag, setFlag } from '../run';
 import { TILE } from '../types';
 import { angDiff, type Hero, type Mon } from './ents';
 import { drawPriest, priestBreak, updatePriest } from './priest';
+import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
 import { DEPTH, type GameScene } from './scene';
 
 const tx = (px: number) => Math.floor(px / TILE);
@@ -35,9 +36,23 @@ const BOG_DRAG = 0.6; // what wading through mire does to a monster that cannot 
 const TOAD = { range: 84, from: 100, wind: 540, lock: 240, air: 360, r: 13, rest: 950, cd: 1500 }; // a toad's leap: how far, from how far, timings, and the landing circle
 const WISP = { from: 30, wind: 680, r: 27, rest: 900, cd: 1400, blink: [52, 84] }; // a wisp's flare and burst, and how far it blinks afterwards
 const HEAL = { reach: 84, wind: 620, cd: 3000, under: 0.75 }; // a shaman mending an ally that is below this share of its health
+const RAISE = { reach: 92, wind: 700, cd: 3600 }; // a gravecaller standing fallen bones back up
+const PALE_DRAG = 0.6; // what the Pale Lantern's cold light does to a monster's walk
 
 /** True for a monster that passes over pits and deep water. */
 const flies = (def: MonsterDef): boolean => def.ai === 'flyer' || def.ai === 'wisp';
+
+/** A wraith goes where it likes: walls are nothing to it. It only keeps inside the map. */
+function moveMon(s: GameScene, m: Mon, dx: number, dy: number, r: number, fly: boolean): boolean {
+  if (!m.def.phases) return s.moveBody(m, dx, dy, r, fly);
+  const w = s.world;
+  m.x = Math.max(TILE * 2, Math.min((w.w - 2) * TILE, m.x + dx));
+  m.y = Math.max(TILE * 2, Math.min((w.h - 2) * TILE, m.y + dy));
+  return true;
+}
+
+/** True while a shade can be hurt: it stands in soul light, or a bell has stripped the dark from it. */
+const bared = (s: GameScene, m: Mon): boolean => m.bareT > 0 || s.soulLit(m.x, m.y);
 
 function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: string | null, parent: Mon | null): Mon {
   const def = tierMonster(MONSTERS[type], s.tier); // this tier's health and damage
@@ -48,7 +63,7 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
   const m: Mon = {
     spawnId, def, x, y, kx: 0, ky: 0, hp: def.hp, maxHp: def.hp, r: def.radius,
     state: 'idle', t: gen ? 1500 : 0, cd: 400 + Math.random() * 600, hitCd: 0,
-    alerted: false, target: null, burnBy: null, poisonBy: null, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
+    alerted: false, target: null, burnBy: null, poisonBy: null, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, downT: 0, rose: false, bareT: 0, dragT: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,
     parent, children: 0, dead: false, boss: null, spr, mark: null,
   };
@@ -70,7 +85,7 @@ export function spawnMonsters(s: GameScene): void {
     m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
     m.boss = {
       phase: r.bossPhase, mode: 'idle', t: 0, ang: 0, chargeCd: 3500, throwCd: 2500, whirlCd: 4000, chain: 0, slamCd: 4500, leapCd: 6000, sx: 0, sy: 0, tx: 0, ty: 0,
-      cd: { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 },
+      cd: b.type === 'sexton' ? SEXTON_CDS(0) : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
     };
     s.mons.push(m);
     s.boss = m;
@@ -88,8 +103,9 @@ function alert(s: GameScene, m: Mon): void {
       // it heaves itself up out of the water before it can do anything
       m.state = 'recover';
       m.t = 620;
-      s.fx(F.Splash, m.x, m.y, 350);
-      s.sfx('splash');
+      // out of the water, or out of the earth
+      s.fx(m.def.lurkFx ? F.Poof0 : F.Splash, m.x, m.y, 350);
+      s.sfx(m.def.lurkFx ? 'rise' : 'splash');
     }
   }
   if (m.def.ai === 'generator' || m.boss) return;
@@ -117,7 +133,7 @@ function clearLine(s: GameScene, x0: number, y0: number, x1: number, y1: number,
  * A monster's body hurts whoever it touches: the hero it is after, and any other standing hero it has run into
  * on the way. With one hero in the world that is the same thing. Returns true if it landed on anyone.
  */
-function touchHurt(s: GameScene, m: Mon, reach: number, opts: { poison?: number; knock?: number } = {}, dmg = m.def.dmg): boolean {
+function touchHurt(s: GameScene, m: Mon, reach: number, opts: { poison?: number; knock?: number; slow?: boolean } = {}, dmg = m.def.dmg): boolean {
   let any = false;
   for (const h of s.heroes) if (!h.dead && Math.hypot(h.x - m.x, h.y - m.y) < reach && s.hurtHero(h, dmg, m.x, m.y, opts)) any = true;
   return any;
@@ -146,11 +162,11 @@ function targetOf(s: GameScene, m: Mon): Hero {
 }
 
 /** Walks toward a point: straight if the way is clear, otherwise along the flow field of the hero it is after. */
-function steer(s: GameScene, m: Mon, tgx: number, tgy: number, speed: number, dt: number, fly: boolean, useFlow: boolean): void {
+export function steer(s: GameScene, m: Mon, tgx: number, tgy: number, speed: number, dt: number, fly: boolean, useFlow: boolean): void {
   let dx = tgx - m.x;
   let dy = tgy - m.y;
   if (Math.hypot(dx, dy) < 1.5) return;
-  if (useFlow && !clearLine(s, m.x, m.y, tgx, tgy, fly)) {
+  if (useFlow && !m.def.phases && !clearLine(s, m.x, m.y, tgx, tgy, fly)) {
     const w = s.world;
     const field = flow ?? w.flow;
     const cx = tx(m.x);
@@ -175,7 +191,7 @@ function steer(s: GameScene, m: Mon, tgx: number, tgy: number, speed: number, dt
   }
   const d = Math.hypot(dx, dy) || 1;
   const step = (speed * dt) / 1000;
-  s.moveBody(m, (dx / d) * step, (dy / d) * step, m.boss ? 8 : BODY, fly);
+  moveMon(s, m, (dx / d) * step, (dy / d) * step, m.boss ? 8 : BODY, fly);
   if (Math.abs(dx) > 2) m.face = dx < 0 ? -1 : 1;
 }
 
@@ -199,19 +215,43 @@ export function summon(s: GameScene, type: string, x: number, y: number, parent:
  * Hurts a monster and shoves it. `stun` is how long, in ms, the hit leaves it unable to act.
  * `by` is the hero who dealt it: their damage bonuses apply, the monster turns on them, and a kill is theirs.
  * It is null for what no hero did: a floor giving way, rising water.
+ * `final`: what this kills stays dead, bones and all.
  */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null): void {
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false): void {
   if (m.dead) return;
+  if (m.state === 'down') {
+    // the bones are broken before they can knit
+    s.fx(F.Spark, m.x, m.y - 2, 150);
+    kill(s, m, by);
+    return;
+  }
   if (m.boss) {
     if (m.boss.mode === 'break' || m.boss.mode === 'idle' || m.boss.mode === 'sink' || m.boss.mode === 'rise') {
       s.fx(F.Spark, m.x, m.y - 8, 150);
       return;
     }
-    if (m.boss.mode === 'stun') dmg *= 1.5;
+    if (m.boss.veil > 0) {
+      // the dark turns every blow
+      s.fx(F.Soul, m.x, m.y - 10, 220);
+      if (!m.boss.told) s.toast('Nothing bites on him in the dark. Draw him into the light of a soul lamp.', 'info');
+      m.boss.told = true;
+      return;
+    }
+    if (m.boss.mode === 'stun' && m.def.id === 'sexton') dmg *= 1.5; // stripped of his dark, he is wide open
     kx *= 0.12;
     ky *= 0.12;
   }
   if (m.def.ai === 'generator') kx = ky = 0;
+  if (m.def.shade && !bared(s, m)) {
+    // the blow goes through it as through smoke. It still knows who struck
+    s.fx(F.Soul, m.x, m.y - 6, 220);
+    s.sfx('dash');
+    if (by && !by.dead) m.target = by;
+    alert(s, m);
+    if (by && !s.toldShade) s.toast('Your blow passes through the shade. It can only be hurt in soul light: light a lamp.', 'info', by);
+    s.toldShade = true;
+    return;
+  }
   if (m.def.heavy) {
     // a brute barely budges and shakes a stun off fast
     kx *= 0.3;
@@ -242,7 +282,74 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
   s.number(m.x, m.y - 12, dmg, 0xffffff);
   if (m.hp > 0) return;
   if (m.boss && m.boss.phase < BOSS_PHASES[m.def.id].length - 1) bossBreak(s, m);
+  else if (m.def.revives && !m.rose && !final && m.burnT <= 0 && !s.paleAt(m.x, m.y)) fall(s, m);
   else kill(s, m, by);
+}
+
+/** A skeleton goes down in a heap. It is not dead: it gets up again unless the bones are struck first. */
+function fall(s: GameScene, m: Mon): void {
+  m.state = 'down';
+  m.downT = m.def.revives!.after;
+  m.hp = 0;
+  m.kx *= 0.4;
+  m.ky *= 0.4;
+  m.stunT = m.poisonT = m.slowT = 0;
+  m.chain = 0;
+  m.aid = null;
+  m.mark?.destroy();
+  m.mark = null;
+  s.fx(F.Poof0, m.x, m.y - 2, 260);
+  s.sfx('bones');
+  if (!s.toldBones) s.toast('The bones are only resting. Strike the heap before it gets up.', 'info');
+  s.toldBones = true;
+}
+
+/** The heap knits itself back together, at a share of its health. */
+function rise(s: GameScene, m: Mon, share: number, natural: boolean): void {
+  if (natural) m.rose = true;
+  m.state = 'recover';
+  m.t = 650;
+  m.cd = 500;
+  m.downT = 0;
+  m.hp = Math.max(1, Math.round(m.maxHp * share));
+  m.flashT = 120;
+  s.fx(F.Soul, m.x, m.y - 8, 420);
+  s.sfx('rise');
+}
+
+/** A fallen skeleton: it lies still, shivers when it is about to get up, and then does. */
+function updateDown(s: GameScene, m: Mon, dt: number): void {
+  m.downT -= dt;
+  m.flashT -= dt;
+  if (Math.abs(m.kx) + Math.abs(m.ky) > 2) {
+    s.moveBody(m, (m.kx * dt) / 1000, (m.ky * dt) / 1000, BODY, false);
+    const damp = Math.min(1, dt * 0.012);
+    m.kx -= m.kx * damp;
+    m.ky -= m.ky * damp;
+  }
+  const soon = m.downT < 1000;
+  const spr = m.spr;
+  spr.setFrame(2).setFlipX(m.face < 0).setDepth(DEPTH.ent + m.y / 100);
+  spr.setPosition(Math.round(m.x) + (soon ? Math.round(Math.sin(s.clock / 28)) : 0), Math.round(m.y));
+  if (m.flashT > 0) spr.setTintFill(0xffffff);
+  else if (soon && Math.floor(s.clock / 90) % 2) spr.setTint(0xbfe8ff);
+  else spr.clearTint();
+  if (m.downT <= 0) rise(s, m, m.def.revives!.hp, true);
+}
+
+/** The nearest heap of bones a gravecaller could raise. */
+function fallenNear(s: GameScene, m: Mon): Mon | null {
+  let best: Mon | null = null;
+  let near = RAISE.reach;
+  for (const o of s.mons) {
+    if (o.dead || o.state !== 'down') continue;
+    const d = Math.hypot(o.x - m.x, o.y - m.y);
+    if (d < near) {
+      near = d;
+      best = o;
+    }
+  }
+  return best;
 }
 
 function kill(s: GameScene, m: Mon, by: Hero | null): void {
@@ -304,6 +411,7 @@ function bossBreak(s: GameScene, m: Mon): void {
   b.mode = 'break';
   b.t = 1700;
   if (m.def.id === 'priest') priestBreak(s, m);
+  if (m.def.id === 'sexton') sextonBreak(s, m);
   b.chargeCd = 3000;
   b.throwCd = 1500;
   b.whirlCd = 2500;
@@ -517,7 +625,7 @@ function wounded(s: GameScene, m: Mon): Mon | null {
   let best: Mon | null = null;
   let near = HEAL.reach;
   for (const o of s.mons) {
-    if (o === m || o.dead || o.boss || o.def.ai === 'generator' || !o.alerted || o.hp >= o.maxHp * HEAL.under) continue;
+    if (o === m || o.dead || o.boss || o.state === 'down' || o.def.ai === 'generator' || !o.alerted || o.hp >= o.maxHp * HEAL.under) continue;
     const d = Math.hypot(o.x - m.x, o.y - m.y);
     if (d < near) {
       near = d;
@@ -532,6 +640,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
   const sec = dt / 1000;
   for (const m of s.mons) {
     if (m.dead) continue;
+    if (m.state === 'down') {
+      updateDown(s, m, dt);
+      continue;
+    }
     const h = targetOf(s, m);
     flow = h.flow;
     const dx = h.x - m.x;
@@ -542,6 +654,8 @@ export function updateMonsters(s: GameScene, dt: number): void {
     m.slowT -= dt;
     m.stunT -= dt;
     m.flashT -= dt;
+    m.bareT -= dt;
+    m.dragT -= dt;
     if (m.burnT > 0) {
       // set alight by a burning blade: a little damage every tick until it burns out
       m.burnT -= dt;
@@ -572,7 +686,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     const fly = flies(m.def);
     const airborne = ai === 'leaper' && m.state === 'attack';
     if (Math.abs(m.kx) + Math.abs(m.ky) > 2 && !airborne) {
-      s.moveBody(m, m.kx * sec, m.ky * sec, m.boss ? 8 : BODY, fly);
+      moveMon(s, m, m.kx * sec, m.ky * sec, m.boss ? 8 : BODY, fly);
       const damp = Math.min(1, dt * 0.012);
       m.kx -= m.kx * damp;
       m.ky -= m.ky * damp;
@@ -593,7 +707,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     const inBog = w.bog(tx(m.x), tx(m.y));
     // mire drags at whatever cannot swim; a leech is only quick in the water, and slow on dry ground
     const dry = !inBog && !w.deep(tx(m.x), tx(m.y));
-    const speed = m.def.speed * slow * (inBog && !fly && !m.def.swims ? BOG_DRAG : 1) * (dry && m.def.land ? m.def.land : 1);
+    const speed = m.def.speed * slow * (inBog && !fly && !m.def.swims ? BOG_DRAG : 1) * (dry && m.def.land ? m.def.land : 1) * (m.dragT > 0 ? PALE_DRAG : 1);
     let mending = false;
     let windup = false;
 
@@ -601,6 +715,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       // does nothing: its state timer waits too, so a wind-up picks up where it stopped
     } else if (m.boss) {
       if (m.def.id === 'priest') updatePriest(s, m, h, dt, dist, toHero, los);
+      else if (m.def.id === 'sexton') updateSexton(s, m, h, dt, dist, toHero, los);
       else updateBoss(s, m, h, dt, dist, toHero, los);
     } else if (ai === 'generator') {
       if (m.alerted) {
@@ -656,7 +771,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
           } else if (m.state === 'attack') {
             const step = LUNGE_SPEED * slow * sec;
             s.moveBody(m, m.dirX * step, m.dirY * step, BODY, false);
-            if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 600;
+            if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { poison: m.def.poison })) m.hitCd = 600;
             if (m.t <= 0) {
               if (m.chain + 1 < (m.def.lunges ?? 1)) {
                 // a dire wolf gathers itself and lunges again at once
@@ -721,7 +836,17 @@ export function updateMonsters(s: GameScene, dt: number): void {
             windup = !m.aid;
             mending = !!m.aid;
             m.face = dx < 0 ? -1 : 1;
-            if (m.t <= 0 && m.aid) {
+            if (m.t <= 0 && m.aid && m.def.raises) {
+              // a gravecaller stands fallen bones back up, whole
+              const heap = m.aid;
+              m.aid = null;
+              if (!heap.dead && heap.state === 'down') {
+                s.bolt(m.x, m.y - 8, heap.x, heap.y - 4, 0xc9a8ff);
+                rise(s, heap, 1, false);
+              }
+              m.cd = RAISE.cd;
+              m.state = 'chase';
+            } else if (m.t <= 0 && m.aid) {
               // a shaman mends a wounded friend instead of shooting
               const ally = m.aid;
               m.aid = null;
@@ -741,7 +866,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
               const sp = bolt?.speed ?? ARROW_SPEED;
               for (let i = 0; i < n; i++) {
                 const a = toHero + (i - (n - 1) / 2) * VOLLEY_SPREAD;
-                s.addProj(m.x + Math.cos(a) * 8, m.y - 3 + Math.sin(a) * 8, Math.cos(a) * sp, Math.sin(a) * sp, { frame: bolt?.frame ?? F.EnemyArrow, dmg: m.def.dmg, life: ((bolt?.reach ?? ARROW_REACH) / sp) * 1000, owner: null, poison: bolt ? m.def.poison : 0, spin: bolt ? 5 : 0 });
+                s.addProj(m.x + Math.cos(a) * 8, m.y - 3 + Math.sin(a) * 8, Math.cos(a) * sp, Math.sin(a) * sp, { frame: bolt?.frame ?? F.EnemyArrow, dmg: m.def.dmg, life: ((bolt?.reach ?? ARROW_REACH) / sp) * 1000, owner: null, poison: bolt ? m.def.poison : 0, web: !!m.def.chill, spin: bolt ? 5 : 0 });
               }
               s.sfx(bolt ? 'fire' : 'shoot');
               m.cd = bolt ? 2300 : 1900;
@@ -751,10 +876,15 @@ export function updateMonsters(s: GameScene, dt: number): void {
             if (dist < 56) steer(s, m, m.x - dx, m.y - dy, speed, dt, false, false);
             else if (dist > ARCHER_STANDOFF || !los) steer(s, m, h.x, h.y, speed, dt, false, true);
             const ally = m.cd <= 0 && m.def.heals ? wounded(s, m) : null;
+            const heap = m.cd <= 0 && m.def.raises ? fallenNear(s, m) : null;
             if (ally) {
               m.aid = ally;
               m.state = 'windup';
               m.t = HEAL.wind;
+            } else if (heap) {
+              m.aid = heap;
+              m.state = 'windup';
+              m.t = RAISE.wind;
             } else if (m.cd <= 0 && los && dist < ARCHER_RANGE) {
               m.state = 'windup';
               m.t = 520;
@@ -818,6 +948,11 @@ export function updateMonsters(s: GameScene, dt: number): void {
           if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { poison: m.def.poison, knock: 60 })) m.hitCd = 1000;
           break;
         }
+        case 'creeper':
+          // it only comes on, steadily, and what it touches goes cold
+          steer(s, m, h.x, h.y, speed, dt, false, true);
+          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { slow: m.def.chill, knock: 120 })) m.hitCd = 1100;
+          break;
         case 'wisp':
           if (m.state === 'windup') {
             windup = true;
@@ -866,10 +1001,12 @@ export function updateMonsters(s: GameScene, dt: number): void {
           } else {
             const off = Math.sin(s.clock / 280 + m.seed) * Math.min(26, dist * 0.6);
             steer(s, m, h.x - Math.sin(toHero) * off, h.y + Math.cos(toHero) * off, speed, dt, true, true);
-            if (m.hitCd <= 0 && touchHurt(s, m, 9, { knock: 80 })) {
-              m.hitCd = 500;
-              m.state = 'flee';
-              m.t = 750;
+            if (m.hitCd <= 0 && touchHurt(s, m, 9, { knock: 80, slow: m.def.chill })) {
+              m.hitCd = m.def.relentless ? 950 : 500;
+              if (!m.def.relentless) {
+                m.state = 'flee';
+                m.t = 750;
+              }
             }
           }
           break;
@@ -901,7 +1038,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
     if (lurking) {
       // nothing to see but rings on the water
       if (spr.texture.key !== 'fx') spr.setTexture('fx', F.Ripple0).setOrigin(0.5).setScale(1);
-      spr.setFrame(F.Ripple0 + (Math.floor((s.clock + m.seed * 40) / 420) % 2)).setFlipX(false);
+      // rings on the water, or heaped earth that shifts now and then
+      const first = m.def.lurkFx ?? F.Ripple0;
+      spr.setFrame(first + (m.def.lurkFx ? Number((s.clock + m.seed * 400) % 2600 < 260) : Math.floor((s.clock + m.seed * 40) / 420) % 2)).setFlipX(false);
     } else if (ai !== 'generator') {
       if (spr.texture.key !== m.def.sheet) spr.setTexture(m.def.sheet, 0).setOrigin(0.5, 0.65).setScale(m.def.scale ?? 1);
       if (ai === 'leaper') spr.setFrame(m.state === 'attack' ? 1 : 0);
@@ -910,10 +1049,15 @@ export function updateMonsters(s: GameScene, dt: number): void {
     }
     if (airborne) spr.y -= Math.sin((1 - Math.max(0, m.t) / TOAD.air) * Math.PI) * 12;
     if (ai === 'wisp') spr.y -= 3 + Math.round(Math.sin(s.clock / 240 + m.seed) * 2);
+    if (m.def.phases) spr.setAlpha(0.85).y -= 2 + Math.round(Math.sin(s.clock / 300 + m.seed) * 1.5);
+    const dark = !!m.def.shade && !bared(s, m);
+    if (m.def.shade) spr.setAlpha(dark ? 0.6 : 1);
     if (m.boss?.mode === 'leap') spr.y -= Math.sin((1 - Math.max(0, m.boss.t) / LEAP.air) * Math.PI) * 22; // in the air
     if (m.flashT > 0) spr.setTintFill(0xffffff);
     else if (stunned || m.boss?.mode === 'stun') spr.setTint(0x9a9aa8);
     else if (m.boss?.mode === 'break') spr.setTint(Math.floor(s.clock / 90) % 2 ? 0xffe08a : 0xffffff);
+    else if (m.boss && m.boss.veil > 0) spr.setTint(0x6a5aa8);
+    else if (m.def.shade && !dark) spr.setTint(0xcfe8ff);
     else if (lurking) spr.clearTint();
     else if (m.burnT > 0) spr.setTint(0xffa860);
     else if (m.poisonT > 0) spr.setTint(0x9be06a);
@@ -925,7 +1069,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
   }
 
   // keep alerted monsters from stacking on one spot
-  const live = s.mons.filter((m) => !m.dead && m.alerted && m.def.ai !== 'generator' && !(m.def.ai === 'leaper' && m.state === 'attack'));
+  const live = s.mons.filter((m) => !m.dead && m.alerted && m.state !== 'down' && m.def.ai !== 'generator' && !(m.def.ai === 'leaper' && m.state === 'attack'));
   for (let i = 0; i < live.length; i++)
     for (let j = i + 1; j < live.length; j++) {
       const a = live[i];
@@ -956,8 +1100,13 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
     // on this screen a monster is warned of when it is drawn; for a guest's screen, when the guest's hero can see its tile
     if (m.dead || !(seen ? seen[w.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE))] : m.spr.visible)) continue;
     const h = m.target ?? me;
+    if (m.state === 'down') continue;
     if (m.boss && m.def.id === 'priest') {
       drawPriest(s, g, m);
+      continue;
+    }
+    if (m.boss && m.def.id === 'sexton') {
+      drawSexton(s, g, m);
       continue;
     }
     if (m.boss) {

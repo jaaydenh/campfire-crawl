@@ -41,9 +41,15 @@ export type SfxName =
   | 'zap' // a wisp's spark
   | 'crumble' // a floor starts to give way
   | 'valve' // water rushing after a sluice wheel turns
+  | 'bones' // a skeleton clatters down into a heap
+  | 'rise' // something heaves itself up: bones knitting, a ghoul out of its grave
+  | 'lamp' // a soul lamp catches: a soft, cold chime
+  | 'snuff' // a soul lamp goes out: a breath and a hiss
+  | 'toll' // a deep bell
+  | 'wail' // a ghost's cry
   | 'pop'; // a log in the title screen's campfire pops and spits sparks
 
-export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'boss';
+export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'boss';
 
 /** A continuous background sound, played under the music on the sound-effects volume. */
 export type Ambience = 'campfire';

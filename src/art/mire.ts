@@ -1114,7 +1114,7 @@ const DROWNED = `
 `;
 
 /** Second walk frame for an upright figure: the body drops 1px and the feet spread. `feet` is the colour of its feet. */
-function stride(name: string, src: string, feet: string): Img {
+export function stride(name: string, src: string, feet: string): Img {
   const rows = src
     .split('\n')
     .map((r) => r.trim())
