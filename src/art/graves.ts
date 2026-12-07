@@ -2,8 +2,7 @@
 // the Pale Sexton and two NPCs. The builders for each sheet call in here to fill their map 3 frames.
 
 import { F, IC, O, T } from './manifest';
-import { type Img, type Run, blank, clone, get, line, ol, outline, over, recolour, rng, set, setWrap, spr, stampRuns } from './draw';
-import { stride } from './mire';
+import { type Img, type Run, blank, clone, get, line, ol, outline, over, recolour, rng, set, setWrap, spr, stampRuns, stride } from './draw';
 import { ON_SOD, bareTree, treeFoot, yewTree } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {

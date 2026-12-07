@@ -1682,7 +1682,6 @@ function swampBed(e: Engine, dest: AudioNode): Amb {
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (crickets(now), frogs(now), bubbles(now)) };
 }
 
-/** A drowned hall: the air of a cave, water running somewhere out of sight, and slow drips. */
 /** An owl, some way off: a short hoot and a longer one that sinks. */
 function owl(e: Engine, dest: AudioNode, t: number): void {
   const f = between(320, 400);
@@ -1709,6 +1708,7 @@ function cryptBed(e: Engine, dest: AudioNode): Amb {
   const drips = scatter(bed.now + 2, () => between(4, 12), (t) => waterDrop(e, bed.gain, t));
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
 }
+/** A drowned hall: the air of a cave, water running somewhere out of sight, and slow drips. */
 function templeBed(e: Engine, dest: AudioNode): Amb {
   const bed = openBed(e, dest, PLACE);
   const air = bed.group(0.5);

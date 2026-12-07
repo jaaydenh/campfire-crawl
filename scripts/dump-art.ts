@@ -167,8 +167,8 @@ function seams(tileIds: number[], perRow: number): Surface {
 }
 const allTiles = Array.from({ length: T.COUNT }, (_, i) => i);
 seams(allTiles, 7).save(join(outDir, 'seams.png'), 2);
-seams(allTiles.slice(0, 12), 4).save(join(outDir, 'seams_a.png'), 4);
-seams(allTiles.slice(12, T.Sod), 4).save(join(outDir, 'seams_b.png'), 4);
+seams(allTiles.slice(0, T.Mud), 4).save(join(outDir, 'seams_a.png'), 4);
+seams(allTiles.slice(T.Mud, T.Sod), 4).save(join(outDir, 'seams_b.png'), 4);
 seams(allTiles.slice(T.Sod), 4).save(join(outDir, 'seams_c.png'), 4);
 
 /** Draws one tile of ground with the scenery that lies on it. */

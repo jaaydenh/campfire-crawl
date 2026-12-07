@@ -86,7 +86,6 @@ interface Swing {
   edge?: boolean; // a blade: it cuts wood, so it can fell a marked tree
   final?: boolean; // what it kills is buried: fallen bones do not get up again
   burst?: number; // what it kills bursts, for this much damage to everything standing near
-  ring?: boolean; // it cuts all the way round the hero
   reset?: boolean; // a kill readies the next swing at once
 }
 const MELEE: Record<string, Swing> = {
@@ -100,7 +99,7 @@ const MELEE: Record<string, Swing> = {
   dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, look: SWING_LOOKS.dawn, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
   spade: { range: 22, half: 1.05, dmg: 5.5, knock: 220, stun: 1000, look: SWING_LOOKS.spade, heavy: true, sfx: 'swing', final: true },
   sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, look: SWING_LOOKS.sickle, sfx: 'swing', tint: 0xbfe8ff, burst: 3, edge: true },
-  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, ring: true, reset: true, edge: true },
+  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, reset: true, edge: true },
 };
 /** The Reaper's Sickle: how far the burst of what it kills reaches. */
 const BURST_R = 24;
@@ -2487,7 +2486,7 @@ export class GameScene extends Phaser.Scene {
       else if (d.type === 'brazier' && o.lit) spr?.setFrame(O.BrazierOn0 + flame);
       else if (d.type === 'lamp' && o.lit) {
         // a lamp near its end gutters
-        const low = !(d.puzzle && w.solved(d.puzzle)) && o.timer < LAMP.gutter;
+        const low = !(d.puzzle && w.solved(d.puzzle)) && o.timer < LAMP.gutter * 1000;
         spr?.setFrame(low && Math.floor(this.clock / 70) % 3 === 0 ? O.LampOff : O.LampOn0 + flame);
       }
       else if (d.type === 'pedestal' && !o.open) {
@@ -2573,7 +2572,7 @@ export class GameScene extends Phaser.Scene {
     };
     for (const o of w.objs) {
       if (o.def.type !== 'lamp' || !o.lit) continue;
-      const k = o.def.puzzle && w.solved(o.def.puzzle) ? 1 : Math.min(1, o.timer / LAMP.gutter);
+      const k = o.def.puzzle && w.solved(o.def.puzzle) ? 1 : Math.min(1, o.timer / (LAMP.gutter * 1000));
       soul(center(o.x), center(o.y), LAMP.r, 0.35 + 0.65 * k);
     }
     for (const h of this.heroes) {

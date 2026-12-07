@@ -129,7 +129,7 @@ export function spawnMonsters(s: GameScene): void {
     m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
     m.boss = {
       phase: r.bossPhase, mode: 'idle', t: 0, ang: 0, chargeCd: 3500, throwCd: 2500, whirlCd: 4000, chain: 0, slamCd: 4500, leapCd: 6000, sx: 0, sy: 0, tx: 0, ty: 0,
-      cd: b.type === 'sexton' ? SEXTON_CDS(0) : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
+      cd: b.type === 'sexton' ? SEXTON_CDS(r.bossPhase) : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
     };
     s.mons.push(m);
     s.boss = m;
@@ -319,7 +319,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
       m.boss.told = true;
       return;
     }
-    if (m.boss.mode === 'stun' && m.def.id === 'sexton') dmg *= 1.5; // stripped of his dark, he is wide open
+    if (m.boss.mode === 'stun') dmg *= 1.5; // reeling: the Chief off a wall, the Priest spent, the Sexton stripped of his dark
     kx *= 0.12;
     ky *= 0.12;
   }

@@ -220,8 +220,11 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     const ang = aim + dir * (arc * (2 * p - 1) + (move === 'chop' ? 0 : 0.22 * on));
     place(ang, 3, Math.min(1, (total - t) / 70));
     // the smear follows the blade: each frame of it ends where the blade has just been
-    const frame = p < 0.3 ? -1 : p < 0.6 ? SW.Sweep0 : p < 0.85 ? SW.Sweep1 : t < sweep + 25 ? SW.Sweep2 : t < sweep + 60 ? SW.Sweep3 : SW.Sweep4;
+    const fading = t < sweep + 25 ? SW.Sweep2 : t < sweep + 60 ? SW.Sweep3 : SW.Sweep4;
+    const frame = look.round ? (p < 0.15 ? -1 : fading) : p < 0.3 ? -1 : p < 0.6 ? SW.Sweep0 : p < 0.85 ? SW.Sweep1 : fading;
     smear.setVisible(frame >= 0).setPosition(h.x, h.y + HAND);
+    // a blade that goes all the way round outruns one picture of an arc: the whole smear turns with it, trailing behind
+    if (look.round) smear.setRotation(ang - dir * SWEEP.half);
     if (frame >= 0) smear.setFrame(frame).setAlpha(frame === SW.Sweep4 ? 0.5 : frame === SW.Sweep3 ? 0.75 : 1);
     leanIn(t, lunge);
     for (; look.shed && shedAt <= t && shedAt < sweep; shedAt += 15) {

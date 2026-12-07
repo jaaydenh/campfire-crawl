@@ -23,8 +23,8 @@ export interface Obj {
 }
 
 export const FLOW_MAX = 30;
-/** A soul lamp: how far its light reaches, in pixels, how many seconds it burns, and how long before the end it gutters. */
-export const LAMP = { r: 46, burn: 14, gutter: 3000 };
+/** A soul lamp: how far its light reaches, in pixels, how many seconds it burns, and for how many seconds before the end it gutters. */
+export const LAMP = { r: 46, burn: 14, gutter: 3 };
 /** A floor that gives way: how long it shakes underfoot, and how long it stays gone. */
 export const CRUMBLE = { shake: 600, gone: 4500 };
 
