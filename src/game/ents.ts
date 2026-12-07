@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { MonsterDef } from '../data/monsters';
 import type { HeroCmd, HeroInput } from '../input';
 import type { HeroStats } from '../run';
+import type { ShotLook } from './arms';
 import type { ControlMode, GroundItem } from '../types';
 import type { Obj } from './world';
 
@@ -57,6 +58,8 @@ export interface Hero {
   dash: { x0: number; y0: number; x1: number; y1: number; t: number; dur: number } | null;
   moving: boolean;
   walkT: number;
+  lx: number; // pixels their sprite leans away from where they stand, into a blow or back from a shot: for the eye only
+  ly: number;
   dead: boolean;
   spr: Img;
   shield: Img;
@@ -145,6 +148,9 @@ export interface Mon {
   boss: BossState | null;
   spr: Img;
   mark: Img | null; // "!" shown briefly when it notices the hero
+  doze: boolean; // it sleeps where it was put until it notices someone, and does not wander
+  startle: number; // ms left of the little jump it gives on noticing someone
+  zT: number; // ms until the next "z" drifts up from it while it sleeps
 }
 
 export interface Proj {
@@ -158,7 +164,8 @@ export interface Proj {
   trap: boolean; // an arrow trap's: how hard it hits depends on who it hits
   life: number; // ms
   pierce: boolean; // passes through monsters, hitting each once
-  trail?: number; // set on shots that shed sparkles: ms until the next one
+  look?: ShotLook; // a hero's shot: what it leaves in the air, and the sparks it strikes
+  trail?: number; // ms until it next leaves something in the air
   /** A thrown weapon that returns: `t` is the ms left flying out, `slot` the slot it was thrown from. */
   back?: { t: number; slot: number; turned: boolean };
   fire: boolean; // bursts and lights braziers

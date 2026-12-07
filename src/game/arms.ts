@@ -1,0 +1,303 @@
+// Weapons in the hand: what a swing, a thrust, a jab or a shot looks like on screen, and the sparks a blow throws.
+// Nothing here decides what is hit, or when: the scene does that the moment the button is pressed, and this only
+// draws it. So a guest's own screen can show its hero's swing at once, ahead of the host.
+import Phaser from 'phaser';
+import { F, IC, SHEETS, SW, SWEEP } from '../art/manifest';
+import type { Hero } from './ents';
+import { DEPTH, entDepth, type GameScene } from './scene';
+
+type Img = Phaser.GameObjects.Image;
+const { Back, Cubic, Quadratic: Quad } = Phaser.Math.Easing;
+
+/** A weapon as it is drawn in the hand: which picture, where the hand grips it, and which way the picture points. */
+interface Held {
+  sheet: 'icons' | 'fx';
+  frame: number;
+  ox: number; // the grip, as a fraction of the frame
+  oy: number;
+  tilt: number; // radians to turn the picture so that it points right: an item icon points up and to the right
+  scale: number;
+  sided?: boolean; // it has one cutting side, which is turned to lead the swing
+}
+
+export interface SwingLook {
+  held: Held;
+  /** A slash sweeps across the arc; a chop does the same with weight; a thrust goes straight out; a jab is a quick fist. */
+  move: 'slash' | 'chop' | 'thrust' | 'jab';
+  sparks: number[]; // the colours that fly from what it strikes
+  blunt?: boolean; // it lands with a thump, not a cut: a bigger, warmer star where it strikes
+  shed?: number[]; // colours it sheds as it swings: an enchanted blade's embers or motes of light
+  round?: boolean; // it goes all the way round the hero, and a ring opens out along its path
+}
+
+/** What a missile leaves behind it in the air. */
+export interface Trail {
+  every: number; // ms between flecks
+  tints: number[];
+  ms: number; // how long each one lasts
+  rise?: number; // pixels each drifts up as it fades
+  twinkle?: boolean; // it sheds sparkles instead
+}
+
+export interface ShotLook {
+  /**
+   * What the hero is seen to loose it from: a bow, a blowpipe. A knife, an axe or a spell has none. The missile is
+   * the weapon and is already in the air, so a second one in the hand would be one too many.
+   */
+  held?: Held;
+  kick: number; // pixels the hero rocks: back from a bowshot (negative), forward into a throw
+  sparks: number[];
+  trail?: Trail;
+  puff?: number[]; // colours that burst from the hand as it leaves
+}
+
+const DIAG = Math.PI / 4;
+const icon = (frame: IC, ox: number, oy: number, scale: number): Held => ({ sheet: 'icons', frame, ox, oy, tilt: DIAG, scale });
+
+const STEEL = [0xffffff, 0xb0e8f6, 0xe4e9ee];
+const WOOD = [0xdab274, 0xb0804c, 0xfff3a8];
+const KNUCKLE = [0xffffff, 0xfff3a8];
+const EMBER = [0xfff3a8, 0xf8cb3a, 0xec7a26, 0xcf3438];
+const LIGHT = [0xffffff, 0xfff3a8, 0xf8cb3a];
+const VENOM = [0xc6e066, 0x86bf4e];
+const SOUL = [0xffffff, 0xbfe8ff, 0x9fd0ff];
+const BONE = [0xffffff, 0xe8e0c8, 0xb8ae94];
+
+export const SWING_LOOKS = {
+  fists: { held: { sheet: 'fx', frame: F.Fist, ox: 0.5, oy: 0.5, tilt: 0, scale: 1 }, move: 'jab', sparks: KNUCKLE, blunt: true },
+  club: { held: icon(IC.Club, 0.16, 0.72, 1), move: 'chop', sparks: WOOD, blunt: true },
+  sword: { held: icon(IC.Sword, 0.28, 0.66, 1), move: 'slash', sparks: STEEL },
+  longsword: { held: icon(IC.Longsword, 0.16, 0.78, 1.15), move: 'slash', sparks: STEEL },
+  cleaver: { held: { sheet: 'icons', frame: IC.Cleaver, ox: 0.62, oy: 0.78, tilt: Math.PI / 2, scale: 1.2, sided: true }, move: 'chop', sparks: STEEL },
+  spear: { held: icon(IC.Spear, 0.22, 0.78, 1.25), move: 'thrust', sparks: STEEL },
+  ember: { held: icon(IC.Ember, 0.25, 0.69, 1.1), move: 'slash', sparks: EMBER, shed: EMBER },
+  dawn: { held: icon(IC.Dawn, 0.19, 0.72, 1.15), move: 'slash', sparks: LIGHT, shed: LIGHT },
+  spade: { held: icon(IC.Spade, 0.22, 0.72, 1.15), move: 'chop', sparks: STEEL, blunt: true },
+  sickle: { held: icon(IC.Sickle, 0.38, 0.84, 1), move: 'slash', sparks: SOUL, shed: SOUL },
+  scythe: { held: icon(IC.Scythe, 0.28, 0.81, 1.25), move: 'slash', sparks: SOUL, round: true },
+} satisfies Record<string, SwingLook>;
+
+export const SHOT_LOOKS = {
+  bow: { held: { sheet: 'fx', frame: F.BowHeld, ox: 0.62, oy: 0.5, tilt: 0, scale: 1 }, kick: -1.5, sparks: STEEL, trail: { every: 26, tints: [0xffffff, 0xe4e9ee], ms: 150 } },
+  knives: { kick: 1.5, sparks: STEEL, trail: { every: 30, tints: [0xffffff, 0xb0e8f6], ms: 110 } },
+  firebolt: { kick: -1, sparks: EMBER, trail: { every: 34, tints: EMBER, ms: 380, rise: 7 }, puff: EMBER },
+  blowpipe: { held: icon(IC.Blowpipe, 0.2, 0.8, 1), kick: -1, sparks: VENOM, trail: { every: 46, tints: VENOM, ms: 200 }, puff: [0xe4e9ee, 0xc6e066] },
+  javelin: { kick: 2, sparks: BONE, trail: { every: 30, tints: [0xffffff, 0xe8e0c8], ms: 130 } },
+  /** Kingsplitter, thrown. */
+  axe: { kick: 2, sparks: STEEL, trail: { every: 40, tints: [0xfff3a8, 0xf8cb3a], ms: 260 } },
+  /** Dawnbreaker's wave of light. */
+  wave: { kick: 0, sparks: LIGHT, trail: { every: 45, tints: LIGHT, ms: 280, twinkle: true } },
+} satisfies Record<string, ShotLook>;
+
+/** A second swing within this long of the last comes back the other way. After a rest, the first always goes the same way. */
+const COMBO_MS = 900;
+/**
+ * How long the blade takes to cross its arc (`sweep`), and how long it then carries on and fades (`after`).
+ *
+ * A blow lands the moment the button is pressed, so its picture starts a little way in (`head` ms): the blade is
+ * already near the middle of its arc, where the target is, on the frame the target is struck. What follows is the
+ * rest of the swing and its follow-through, and none of it is wind-up.
+ */
+const PACE = { slash: { sweep: 100, after: 90, lunge: 2, head: 22 }, chop: { sweep: 130, after: 130, lunge: 2.5, head: 30 } };
+const THRUST = { out: 70, hold: 50, back: 90, lunge: 3, reach: 8, head: 25 };
+const JAB = { out: 45, hold: 30, back: 65, lunge: 1.5, head: 20 };
+const SHOT_MS = 210;
+/** How far above a hero's feet their hands are: everything they hold or swing is drawn about that point. */
+const HAND = -2;
+
+/** Each hero's hand: which way their last swing went and when, and how to clear away what it is still showing. */
+const hands = new WeakMap<Hero, { dir: number; at: number; stop: (() => void) | null }>();
+const handOf = (h: Hero) => {
+  let st = hands.get(h);
+  if (!st) hands.set(h, (st = { dir: -1, at: -1e9, stop: null }));
+  return st;
+};
+
+const pick = (list: number[]): number => list[Math.floor(Math.random() * list.length)];
+const spread = (r: number): number => (Math.random() * 2 - 1) * r;
+const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
+/** The hero leans into a blow and comes back: 0 at rest, 1 at the furthest, `t` ms after it began. */
+const lean = (t: number): number => (t < 40 ? t / 40 : Math.max(0, 1 - (t - 40) / 120));
+
+function holdImage(s: GameScene, h: Hero, held: Held, flip = false): Img {
+  return s.add.image(h.x, h.y, held.sheet, held.frame).setOrigin(flip ? 1 - held.ox : held.ox, held.oy).setScale(held.scale).setFlipX(flip);
+}
+
+/**
+ * Runs `draw` every frame with the time since the blow began, from `head` ms in until `total`, then clears `made`
+ * away. Whatever the hero's hand was still showing from the blow before is cleared first. `own`: the seat of a guest whose own
+ * screen has drawn this already, so none of it is sent to them.
+ */
+function play(s: GameScene, h: Hero, total: number, made: Phaser.GameObjects.GameObject[], own: number | undefined, draw: (t: number) => void, head = 0): void {
+  const st = handOf(h);
+  st.stop?.();
+  if (own !== undefined) for (const o of made) s.ownFx.set(o, own);
+  const tween = s.tweens.addCounter({ from: head, to: total, duration: total - head, onUpdate: (tw) => draw(tw.getValue() ?? total), onComplete: () => st.stop?.() });
+  st.stop = () => {
+    st.stop = null;
+    tween.remove();
+    for (const o of made) o.destroy();
+    h.lx = h.ly = 0;
+  };
+  draw(head);
+}
+
+/**
+ * Draws a hero swinging the weapon in their hand, the way they aim: the weapon itself crossing its arc, the smear
+ * it leaves, and the hero leaning into it. `sw` is the swing as the rules know it, for its reach and its width.
+ */
+export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: number; tint?: number; look: SwingLook }, own?: number): void {
+  const st = handOf(h);
+  const now = s.time.now;
+  const dir = (st.dir = now - st.at < COMBO_MS ? -st.dir : 1);
+  st.at = now;
+  const { look, range } = sw;
+  const { held, move } = look;
+  const aim = h.aim;
+  const c = Math.cos(aim);
+  const sn = Math.sin(aim);
+  const blade = holdImage(s, h, held, !!held.sided && dir > 0);
+  /** Puts the weapon in the hand, `d` pixels out from the hero's middle and pointing along `ang`. */
+  const place = (ang: number, d: number, alpha: number, px = 0, py = 0) =>
+    blade
+      .setPosition(h.x + Math.cos(ang) * d + px, h.y + HAND + Math.sin(ang) * d + py)
+      .setRotation(ang + held.tilt)
+      .setAlpha(alpha)
+      .setDepth(entDepth(h.y + Math.sin(ang) * 6));
+  const leanIn = (t: number, by: number) => {
+    h.lx = c * by * lean(t);
+    h.ly = sn * by * lean(t);
+  };
+
+  if (move === 'thrust') {
+    const { out, hold, back, lunge, reach } = THRUST;
+    const total = out + hold + back;
+    // the streak of the point, from where the spear's own length ends to the end of its reach
+    const streak = s.add.image(h.x, h.y, 'fx', F.Thrust).setRotation(aim).setScale(1.6, 1).setDepth(DEPTH.fx).setAlpha(0);
+    if (sw.tint) streak.setTint(sw.tint);
+    play(s, h, total, [blade, streak], own, (t) => {
+      const d = t < out ? lerp(-2, reach, Cubic.Out(t / out)) : t < out + hold ? reach : lerp(reach, 2, Quad.InOut((t - out - hold) / back));
+      place(aim, d, Math.min(1, (total - t) / 70));
+      streak.setPosition(h.x + c * (range - 10.4), h.y + HAND + sn * (range - 10.4)).setAlpha(t < 20 ? 0 : Math.max(0, 1 - (t - 20) / 130));
+      leanIn(t, lunge);
+    }, THRUST.head);
+    return;
+  }
+
+  if (move === 'jab') {
+    const { out, hold, back, lunge } = JAB;
+    const total = out + hold + back;
+    const far = range - 4;
+    // one fist, then the other
+    const px = -sn * dir * 2.5;
+    const py = c * dir * 2.5;
+    play(s, h, total, [blade], own, (t) => {
+      const d = t < out ? lerp(3, far, Cubic.Out(t / out)) : t < out + hold ? far : lerp(far, 4, (t - out - hold) / back);
+      place(aim, d, Math.min(1, (total - t) / 50), px, py);
+      leanIn(t, lunge);
+    }, JAB.head);
+    return;
+  }
+
+  const { sweep, after, lunge, head } = PACE[move];
+  const total = sweep + after;
+  // a blade that goes all the way round starts and ends behind the hero
+  const arc = look.round ? Math.PI : sw.half * 0.92;
+  const size = (range - 1) / SWEEP.r;
+  // the smear is drawn for the widest arc there is: a narrower one is the same picture, pressed in at the sides
+  const narrow = sw.half >= Math.PI / 2 ? 1 : Math.min(1, Math.sin(sw.half) / Math.sin(SWEEP.half));
+  const smear = s.add.image(h.x, h.y, 'swing', SW.Sweep0).setOrigin(SWEEP.cx / SHEETS.swing.w, SWEEP.cy / SHEETS.swing.h).setRotation(aim).setScale(size, size * narrow * dir).setDepth(DEPTH.fx).setVisible(false);
+  if (sw.tint) smear.setTint(sw.tint);
+  const ring = look.round ? s.add.circle(h.x, h.y + HAND, range, sw.tint ?? 0xffffff, 0.12).setStrokeStyle(2, sw.tint ?? 0xffffff, 0.9).setDepth(DEPTH.fx) : null;
+  let shedAt = 12;
+  let landed = false;
+  play(s, h, total, ring ? [blade, smear, ring] : [blade, smear], own, (t) => {
+    ring?.setPosition(h.x, h.y + HAND).setScale(lerp(0.45, 1, Cubic.Out(Math.min(1, t / 170)))).setAlpha(Math.max(0, 1 - t / 170));
+    const k = Math.min(1, t / sweep);
+    // a heavy weapon swings past the end of its arc and settles back; a light one carries on a little and stops
+    const p = move === 'chop' ? Back.Out(k, 1.3) : Cubic.Out(k);
+    const on = t > sweep ? Quad.Out(Math.min(1, (t - sweep) / after)) : 0;
+    const ang = aim + dir * (arc * (2 * p - 1) + (move === 'chop' ? 0 : 0.22 * on));
+    place(ang, 3, Math.min(1, (total - t) / 70));
+    // the smear follows the blade: each frame of it ends where the blade has just been
+    const frame = p < 0.3 ? -1 : p < 0.6 ? SW.Sweep0 : p < 0.85 ? SW.Sweep1 : t < sweep + 25 ? SW.Sweep2 : t < sweep + 60 ? SW.Sweep3 : SW.Sweep4;
+    smear.setVisible(frame >= 0).setPosition(h.x, h.y + HAND);
+    if (frame >= 0) smear.setFrame(frame).setAlpha(frame === SW.Sweep4 ? 0.5 : frame === SW.Sweep3 ? 0.75 : 1);
+    leanIn(t, lunge);
+    for (; look.shed && shedAt <= t && shedAt < sweep; shedAt += 15) {
+      const r = range * (0.5 + Math.random() * 0.45);
+      s.fleck(h.x + Math.cos(ang) * r, h.y + HAND + Math.sin(ang) * r, pick(look.shed), { dx: Math.cos(ang) * 3 + spread(2), dy: Math.sin(ang) * 3 - 6 - Math.random() * 4, ms: 300 + Math.random() * 160, own });
+    }
+    if (move === 'chop' && !landed && k >= 1) {
+      // the head comes down: it knocks a little dust out of the ground where the swing ends
+      landed = true;
+      const end = aim + dir * arc;
+      const x = h.x + Math.cos(end) * (range - 5);
+      const y = h.y + Math.sin(end) * (range - 5);
+      const tint = s.dustOf(x, y) ?? 0xcdd6c0;
+      for (let i = 0; i < 3; i++) s.fleck(x + spread(3), y + 2, tint, { dx: spread(7), dy: -3 - Math.random() * 2, ms: 300 + Math.random() * 80, puff: 0.3, grow: 1.8, alpha: 0.65, own });
+    }
+  }, head);
+}
+
+/** Draws a hero loosing a shot: the bow or the pipe in their hand, kicking as it lets go, and a puff from a spell. */
+export function showShot(s: GameScene, h: Hero, look: ShotLook, own?: number): void {
+  const aim = h.aim;
+  const c = Math.cos(aim);
+  const sn = Math.sin(aim);
+  const held = look.held;
+  const img = held ? holdImage(s, h, held) : null;
+  play(s, h, SHOT_MS, img ? [img] : [], own, (t) => {
+    h.lx = c * look.kick * lean(t);
+    h.ly = sn * look.kick * lean(t);
+    if (!img || !held) return;
+    // it starts drawn back and springs forward as the string lets go
+    const k = Back.Out(Math.min(1, t / 110), 2.2);
+    const d = lerp(1, 4, k);
+    img
+      .setPosition(h.x + c * d, h.y + HAND + sn * d)
+      .setRotation(aim + held.tilt)
+      .setAlpha(Math.min(1, (SHOT_MS - t) / 70))
+      .setDepth(entDepth(h.y + sn * 6));
+    if (!held.tilt) img.setScale(held.scale * lerp(0.75, 1, k), held.scale);
+  });
+  for (let i = 0; look.puff && i < 5; i++) {
+    const a = aim + spread(0.7);
+    s.fleck(h.x + c * 7, h.y + HAND + sn * 7, pick(look.puff), { dx: Math.cos(a) * (5 + Math.random() * 6), dy: Math.sin(a) * (5 + Math.random() * 6) - 2, ms: 220 + Math.random() * 120, own });
+  }
+}
+
+/**
+ * A blow has landed at (x, y), travelling along `ang`: a star where it struck, bigger and warmer for a `blunt`
+ * blow, and `n` sparks thrown on the way the blow was going. Only the host knows what was struck, so these are never drawn ahead of it.
+ */
+export function showHit(s: GameScene, x: number, y: number, ang: number, tints: number[], n = 5, blunt = false): void {
+  const star = s.add.image(x, y, 'fx', blunt ? F.Punch : F.Spark).setDepth(DEPTH.fx).setRotation(Math.random() < 0.5 ? 0 : DIAG);
+  if (!blunt) star.setTint(tints[0]);
+  const size = blunt ? 0.45 : 0.7;
+  star.setScale(size);
+  s.tweens.add({ targets: star, scale: size * 2, alpha: 0, duration: blunt ? 170 : 130, ease: 'Quad.easeOut', onComplete: () => star.destroy() });
+  for (let i = 0; i < n; i++) {
+    const a = ang + spread(0.8);
+    const far = 8 + Math.random() * 10;
+    s.fleck(x, y, pick(tints), { dx: Math.cos(a) * far, dy: Math.sin(a) * far, rise: 3 + Math.random() * 4, ms: 260 + Math.random() * 160, size: i < 2 ? 2 : 1 });
+  }
+}
+
+/**
+ * One frame of what a missile leaves in the air behind it. `p.trail` counts down to its next fleck. `seen` is
+ * false where nobody who could be shown it is looking, and then nothing is made, though the count goes on.
+ */
+export function shedTrail(s: GameScene, p: { x: number; y: number; vx: number; vy: number; trail?: number }, look: Trail, dt: number, seen: boolean, own?: number): void {
+  if ((p.trail = (p.trail ?? 0) - dt) > 0) return;
+  p.trail = look.every;
+  if (!seen) return;
+  if (look.twinkle) {
+    s.fx(F.Sparkle, p.x + spread(4), p.y + spread(4), look.ms);
+    return;
+  }
+  const sp = Math.hypot(p.vx, p.vy) || 1;
+  const ux = p.vx / sp;
+  const uy = p.vy / sp;
+  s.fleck(p.x - ux * 6 + spread(1), p.y - uy * 6 + spread(1), pick(look.tints), { dx: -ux * 3 + spread(1.5), dy: -uy * 3 - (look.rise ?? 0) + spread(1.5), ms: look.ms, alpha: 0.85, own });
+}

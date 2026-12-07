@@ -4,14 +4,14 @@ import { T } from '../src/art/manifest';
 import { getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
-import { MUSIC } from '../src/audio/audio';
+import { MUSIC, variation } from '../src/audio/audio';
 import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, type MapDef } from '../src/world/mapdef';
 import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { CRUMBLE, LAMP, World } from '../src/game/world';
-import { CANDLE_LIGHT, PALE_LIGHT, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
+import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
@@ -208,6 +208,22 @@ assert.equal(run.active, 0);
   c.heroes[1].hp = 1;
   campRest(s, c);
   assert.equal(c.heroes[1].hp, 10, 'half of 20');
+
+  // a shared meal: once at each campfire, only at the one the party is camped at, and never past full health
+  assert.ok(!shareMeal(s, c, 0), 'there is no meal at the start of the map');
+  c.checkpoint = 1;
+  assert.ok(!shareMeal(s, c, 2), 'nor at a campfire the party has not reached');
+  c.heroes[0].hp = 23;
+  assert.ok(!mealShared(c, 1));
+  assert.ok(shareMeal(s, c, 1));
+  assert.equal(c.heroes[0].hp, 24, 'a meal does not fill a hero past full health');
+  assert.equal(c.heroes[1].hp, 10 + MEAL_HP);
+  assert.ok(mealShared(c, 1) && !shareMeal(s, c, 1), 'one meal to a campfire');
+  assert.equal(c.heroes[1].hp, 10 + MEAL_HP);
+  c.checkpoint = 2;
+  c.heroes[0].hp = 30; // more than their most just now, as after taking off a ring that raised it
+  assert.ok(shareMeal(s, c, 2), 'the next campfire has its own');
+  assert.equal(c.heroes[0].hp, 30, 'a meal never lowers a hero who holds more than their most');
 
   // ---- co-op: everyone is in the world at once
   const co = createRun(s, [0, 1], 'map1', 1, 'coop');
@@ -1402,5 +1418,28 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
 for (const h of ['localhost', 'LOCALHOST', '127.0.0.1', '[::1]', 'game.localhost']) assert.ok(isLocalHost(h), `${h} is a local host`);
 for (const h of ['', 'jaaydenh.github.io', 'localhost.example.com', 'notlocalhost', '192.168.1.20', '127.0.0.1.example.com', '.localhost']) assert.ok(!isLocalHost(h), `${h} is not a local host`);
 assert.ok(!soundHushed() && musicOn(), 'nothing is hushed where there is no address at all');
+
+// every piece of music is written in whole bars, and all its parts come round together
+for (const [name, track] of Object.entries(MUSIC)) {
+  for (const ch of track.channels) {
+    ch.parts.forEach((steps, bar) => assert.equal(steps, track.stepsPerBar, `${name}, ${ch.name}, bar ${bar + 1} is a whole bar`));
+    assert.equal(track.steps % ch.steps, 0, `${name}, ${ch.name} fits the loop`);
+  }
+  // a piece that changes with the mood has something left to play when the fight is over, and a tune for the music box
+  if (track.moods) {
+    assert.ok(track.channels.some((ch) => !ch.when), `${name} has parts that always play`);
+    assert.ok(track.channels.some((ch) => ch.name === 'lead' && !ch.when), `${name} has a tune`);
+  }
+}
+for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
+for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${name} is always played whole`);
+
+// a greeting is never the one before it, nor the one before that, and every one of them comes up
+{
+  const picks = Array.from({ length: 300 }, () => variation('talk'));
+  for (let i = 1; i < picks.length; i++) assert.ok(picks[i] !== picks[i - 1] && (i < 2 || picks[i] !== picks[i - 2]), 'a greeting does not come round again at once');
+  assert.equal(new Set(picks).size, 7, 'all seven greetings are used');
+  assert.equal(variation('coin'), 0, 'a sound with one form has only that');
+}
 
 console.log('All rule checks passed');

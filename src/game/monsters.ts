@@ -18,6 +18,8 @@ const BODY = 4;
 const LUNGE_SPEED = 250; // px per second
 const LUNGE_RANGE = 39; // ground a wolf covers in one lunge
 const LUNGE_FROM = 28; // a wolf crouches to lunge once the hero is this close
+const HOP_MS = 360; // a slime's hop: this long moving
+const HOP_REST_MS = 480; // and this long gathering itself for the next
 const ARROW_SPEED = 155;
 const ARROW_REACH = 195; // an archer's arrow fades after flying this far
 const ARCHER_RANGE = 95; // an archer draws once the hero is this close
@@ -54,6 +56,47 @@ function moveMon(s: GameScene, m: Mon, dx: number, dy: number, r: number, fly: b
 /** True while a shade can be hurt: it stands in soul light, or a bell has stripped the dark from it. */
 const bared = (s: GameScene, m: Mon): boolean => m.bareT > 0 || s.soulLit(m.x, m.y);
 
+/** The chance that one of these is found asleep: it stays where it was put, and does not wander, until it notices someone. */
+const DOZERS: Partial<Record<MonsterDef['sheet'], number>> = { slime: 0.5, brood: 0.5, wolf: 0.4, dire: 0.4, bat: 1 };
+/**
+ * The extra frames some sheets have after their first two: `blink` is added to the frame being shown to shut its
+ * eyes, and `sleep` is shown while the monster dozes.
+ */
+const LOOKS: Partial<Record<MonsterDef['sheet'], { blink?: number; sleep?: number }>> = {
+  slime: { blink: 2, sleep: 4 }, brood: { blink: 2, sleep: 4 },
+  wolf: { blink: 2, sleep: 4 }, dire: { blink: 2, sleep: 4 },
+  bat: { sleep: 2 },
+  toad: { blink: 2 }, bloat: { blink: 2 },
+};
+const STARTLE_MS = 200;
+/** A monster asleep notices a hero only this much of the way out: near enough that it can be seen sleeping first. */
+const DOZE_HEARING = 0.6;
+
+/**
+ * The small life in a monster's drawing, laid over the frame its behaviour chose. One that dozes shows its sleeping
+ * frame under a drift of z's; one that is awake blinks now and then; one that has just noticed someone gives a
+ * little jump. Returns how far off the ground to draw it.
+ */
+function idleLook(s: GameScene, m: Mon, spr: Mon['spr'], frame: number, dt: number): number {
+  const look = LOOKS[m.def.sheet];
+  if (!m.alerted && m.doze && look?.sleep !== undefined) {
+    spr.setFrame(look.sleep).setFlipX(false);
+    m.zT -= dt;
+    // only where a screen can see it: this one, or in co-op the other browser's, which is sent what its hero sees
+    const tile = s.world.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE));
+    if (m.zT <= 0 && (spr.visible || !!s.netEye?.visible[tile])) {
+      m.zT = 900 + Math.random() * 500;
+      const z = s.add.image(m.x + 5, m.y - 9, 'fx', F.Zzz).setDepth(DEPTH.fx).setAlpha(0);
+      s.fxHome.set(z, { x: m.x, y: m.y }); // it drifts up into the tile above, but it is the sleeper's
+      s.tweens.add({ targets: z, x: m.x + 9 + Math.random() * 4, y: m.y - 22, alpha: { from: 0.9, to: 0 }, duration: 1500, ease: 'Sine.easeOut', onComplete: () => z.destroy() });
+    }
+    return 0;
+  }
+  // every few seconds, each at its own moment, and only in a pose that has a blinking frame
+  if (look?.blink !== undefined && frame < 2 && (s.clock + m.seed * 97) % 3400 < 130 && !(m.def.ai === 'leaper' && frame !== 0)) spr.setFrame(frame + look.blink);
+  return m.startle > 0 ? Math.sin((1 - m.startle / STARTLE_MS) * Math.PI) * 4 : 0;
+}
+
 function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: string | null, parent: Mon | null): Mon {
   const def = tierMonster(MONSTERS[type], s.tier); // this tier's health and damage
   const gen = def.ai === 'generator';
@@ -66,6 +109,7 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
     alerted: false, target: null, burnBy: null, poisonBy: null, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, downT: 0, rose: false, bareT: 0, dragT: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,
     parent, children: 0, dead: false, boss: null, spr, mark: null,
+    doze: Math.random() < (DOZERS[def.sheet] ?? 0), startle: 0, zT: Math.random() * 900,
   };
   // what flies casts a smaller shadow, further below it
   if (!gen) s.scenery.shadow(spr, def.ai === 'boss' ? 'big' : flies(def) ? 'small' : 'mid', m, def.ai === 'boss' ? 8 : flies(def) ? 8 : 4);
@@ -110,7 +154,10 @@ function alert(s: GameScene, m: Mon): void {
   }
   if (m.def.ai === 'generator' || m.boss) return;
   m.mark?.destroy();
+  m.doze = false; // awake for good: if it loses the hero it wanders like any other, and hears as far
+  m.startle = STARTLE_MS;
   const mark = s.add.image(m.x, m.y - 14, 'fx', F.Alert).setDepth(DEPTH.top);
+  s.tweens.add({ targets: mark, scale: { from: 0.2, to: 1 }, duration: 220, ease: 'Back.easeOut' });
   m.mark = mark;
   s.time.delayedCall(600, () => {
     mark.destroy();
@@ -203,12 +250,47 @@ export function summon(s: GameScene, type: string, x: number, y: number, parent:
     if (!s.world.walkable(cx, cy)) continue;
     const m = makeMon(s, type, center(cx), center(cy), null, parent);
     m.alerted = true;
+    m.doze = false; // it arrives awake and after the party: it is never one of the sleepers
     m.state = 'chase';
     s.mons.push(m);
     s.fx(F.Poof0, m.x, m.y, 300);
     return m;
   }
   return null;
+}
+
+const unit = (v: number): number => Math.max(0, Math.min(1, v));
+
+/**
+ * How a monster's body is drawn out of true this frame, and how far off the ground: flattened for a moment by a
+ * blow, drawn up as a slime hops and squashed as it lands, bunched as a wolf crouches and long as it springs.
+ * Only the drawing changes: nothing here is read by the rules.
+ */
+function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: number } {
+  let sx = 1;
+  let sy = 1;
+  let lift = 0;
+  const ai = m.def.ai;
+  if (ai === 'hopper' && m.alerted && !stunned) {
+    if (m.state === 'chase') {
+      const k = Math.sin((1 - unit(m.t / HOP_MS)) * Math.PI); // 0 on the ground, 1 at the top of the hop
+      lift = k * 4;
+      sy += k * 0.14;
+      sx -= k * 0.1;
+    } else {
+      const k = unit((m.t - (HOP_REST_MS - 140)) / 140); // 1 as it lands, 0 once it has settled
+      sy -= k * 0.22;
+      sx += k * 0.2;
+    }
+  } else if (ai === 'lunger' && m.state === 'windup') {
+    sy -= 0.14;
+    sx += 0.1;
+  } else if (ai === 'lunger' && m.state === 'attack') {
+    sy -= 0.08;
+    sx += 0.16;
+  }
+  const hit = unit(m.flashT / 90);
+  return { sx: sx + hit * 0.2, sy: sy - hit * 0.16, lift };
 }
 
 /**
@@ -329,7 +411,8 @@ function updateDown(s: GameScene, m: Mon, dt: number): void {
   }
   const soon = m.downT < 1000;
   const spr = m.spr;
-  spr.setFrame(2).setFlipX(m.face < 0).setDepth(DEPTH.ent + m.y / 100);
+  // its own size again: the blow that felled it had flattened it
+  spr.setFrame(2).setFlipX(m.face < 0).setScale(m.def.scale ?? 1).setDepth(DEPTH.ent + m.y / 100);
   spr.setPosition(Math.round(m.x) + (soon ? Math.round(Math.sin(s.clock / 28)) : 0), Math.round(m.y));
   if (m.flashT > 0) spr.setTintFill(0xffffff);
   else if (soon && Math.floor(s.clock / 90) % 2) spr.setTint(0xbfe8ff);
@@ -355,6 +438,10 @@ function fallenNear(s: GameScene, m: Mon): Mon | null {
 function kill(s: GameScene, m: Mon, by: Hero | null): void {
   const r = run();
   m.dead = true;
+  // Seen by either screen: this one, or in co-op the other browser's, whose hero may be fighting a monster this
+  // screen's hero cannot see. Nothing bursts from one still lying under the water.
+  const seen = m.spr.visible || !!s.netEye?.visible[s.world.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE))];
+  if (seen && m.spr.texture.key !== 'fx') s.burst(m.spr, m.x, m.y - 2);
   m.spr.setVisible(false);
   m.mark?.destroy();
   m.mark = null;
@@ -656,6 +743,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     m.flashT -= dt;
     m.bareT -= dt;
     m.dragT -= dt;
+    m.startle -= dt;
     if (m.burnT > 0) {
       // set alight by a burning blade: a little damage every tick until it burns out
       m.burnT -= dt;
@@ -693,7 +781,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     }
     const toHero = Math.atan2(dy, dx);
     const los = dist < 15 * TILE && w.los(tx(m.x), tx(m.y), tx(h.x), tx(h.y));
-    if (!m.alerted && !h.dead && !m.boss && dist < m.def.aggro * TILE && los) alert(s, m);
+    if (!m.alerted && !h.dead && !m.boss && dist < m.def.aggro * TILE * (m.doze ? DOZE_HEARING : 1) && los) alert(s, m);
     if (m.alerted && !m.boss) {
       if (dist > 15 * TILE || h.dead) {
         m.lostT += dt;
@@ -735,7 +823,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
         m.wx = m.homeX + (Math.random() - 0.5) * 40;
         m.wy = m.homeY + (Math.random() - 0.5) * 40;
       }
-      steer(s, m, m.wx, m.wy, m.def.speed * 0.3, dt, fly, false);
+      if (!m.doze) steer(s, m, m.wx, m.wy, m.def.speed * 0.3, dt, fly, false);
     } else {
       m.t -= dt;
       switch (ai) {
@@ -744,11 +832,11 @@ export function updateMonsters(s: GameScene, dt: number): void {
             steer(s, m, h.x, h.y, speed * 2.2, dt, false, true);
             if (m.t <= 0) {
               m.state = 'recover';
-              m.t = 480;
+              m.t = HOP_REST_MS;
             }
           } else if (m.t <= 0) {
             m.state = 'chase';
-            m.t = 360;
+            m.t = HOP_MS;
           }
           if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5)) m.hitCd = 800;
           break;
@@ -1042,10 +1130,17 @@ export function updateMonsters(s: GameScene, dt: number): void {
       const first = m.def.lurkFx ?? F.Ripple0;
       spr.setFrame(first + (m.def.lurkFx ? Number((s.clock + m.seed * 400) % 2600 < 260) : Math.floor((s.clock + m.seed * 40) / 420) % 2)).setFlipX(false);
     } else if (ai !== 'generator') {
-      if (spr.texture.key !== m.def.sheet) spr.setTexture(m.def.sheet, 0).setOrigin(0.5, 0.65).setScale(m.def.scale ?? 1);
+      if (spr.texture.key !== m.def.sheet) spr.setTexture(m.def.sheet, 0).setOrigin(0.5, 0.65);
+      // a boss is left alone: it sets its own size, as the Drowned Priest does when he sinks and rises
+      if (!m.boss) {
+        const shape = bodyShape(m, stunned);
+        spr.setScale((m.def.scale ?? 1) * shape.sx, (m.def.scale ?? 1) * shape.sy);
+        spr.y -= shape.lift;
+      }
       if (ai === 'leaper') spr.setFrame(m.state === 'attack' ? 1 : 0);
       else if (!m.boss) spr.setFrame(Math.floor(m.anim / (fly ? 110 : 230)) % 2);
       spr.setFlipX(m.face < 0);
+      if (!m.boss) spr.y -= idleLook(s, m, spr, Number(spr.frame.name) || 0, dt);
     }
     if (airborne) spr.y -= Math.sin((1 - Math.max(0, m.t) / TOAD.air) * Math.PI) * 12;
     if (ai === 'wisp') spr.y -= 3 + Math.round(Math.sin(s.clock / 240 + m.seed) * 2);

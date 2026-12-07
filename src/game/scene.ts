@@ -2,7 +2,7 @@
 import Phaser from 'phaser';
 import { F, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
-import type { SfxName } from '../audio/manifest';
+import type { Mood, SfxName } from '../audio/manifest';
 import { G, profileOf, run, seatOf } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
@@ -12,6 +12,7 @@ import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, addArrows, coopRegroup
 import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
+import { SHOT_LOOKS, SWING_LOOKS, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
 import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj } from './ents';
 import { damageMon, drawTelegraphs, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
@@ -22,16 +23,47 @@ import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
 type Img = Phaser.GameObjects.Image;
 
 export const DEPTH = { floor: 2, ent: 10, fx: 60, fog: 100, top: 110 };
-const entDepth = (y: number) => DEPTH.ent + y / 100;
+export const entDepth = (y: number) => DEPTH.ent + y / 100;
 const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
+const DUST_STRIDE = 18; // pixels a hero walks between puffs of dust at their heels
+/** Grass with something growing in it, to brush through. */
+const LEAFY = new Set<T>([T.Grass2, T.Grass3, T.Sod2, T.Sod3]);
+/** The colour of the dust a hero kicks up from each kind of dry ground. Nothing rises from the rest. */
+const DUST: Partial<Record<T, number>> = {
+  [T.Dirt]: 0xdab274, [T.Dirt2]: 0xdab274, [T.Planks]: 0xdab274,
+  [T.CaveFloor]: 0xa3a6b8, [T.CaveFloor2]: 0xa3a6b8, [T.CaveFloor3]: 0xa3a6b8, [T.Rubble]: 0xa3a6b8,
+  [T.TempleFloor]: 0x8a9a8a, [T.TempleFloor2]: 0x8a9a8a, [T.TempleFloor3]: 0x8a9a8a, [T.TempleRubble]: 0x8a9a8a,
+  [T.CryptFloor]: 0x8c9bb6, [T.CryptFloor2]: 0x8c9bb6, [T.CryptFloor3]: 0x8c9bb6, [T.CryptRubble]: 0x8c9bb6,
+  [T.Mud]: 0x6a6440, [T.Mud2]: 0x6a6440, [T.Mud3]: 0x6a6440,
+};
+const spread = (r: number): number => (Math.random() * 2 - 1) * r;
+/** How far off the ground a dropped coin or heart is, this many ms after it fell: one hop, then a smaller one. */
+const dropLift = (age: number): number => (age < 320 ? Math.sin((age / 320) * Math.PI) * 9 : age < 520 ? Math.sin(((age - 320) / 200) * Math.PI) * 3 : 0);
 const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
+const STRIDE = 22; // pixels a hero walks between footfalls
+const FIRE_EARSHOT = 7 * TILE; // how far off a burning campfire can be heard
+const TRAP_EARSHOT = 7 * TILE; // how far off a trap can be heard working
+const TRAP_CLOSE = 2 * TILE; // within this it is as loud as it gets, which is not very
+/** What a footfall sounds like on each kind of ground. Anything not listed is trodden earth. */
+const FOOTING: Partial<Record<T, SfxName>> = {
+  [T.Grass]: 'stepGrass', [T.Grass2]: 'stepGrass', [T.Grass3]: 'stepGrass', [T.Sod]: 'stepGrass', [T.Sod2]: 'stepGrass', [T.Sod3]: 'stepGrass',
+  [T.CaveFloor]: 'stepStone', [T.CaveFloor2]: 'stepStone', [T.CaveFloor3]: 'stepStone', [T.Rubble]: 'stepStone',
+  [T.TempleFloor]: 'stepStone', [T.TempleFloor2]: 'stepStone', [T.TempleFloor3]: 'stepStone', [T.TempleRubble]: 'stepStone', [T.Raft]: 'stepStone', [T.Crumble]: 'stepStone',
+  [T.CryptFloor]: 'stepStone', [T.CryptFloor2]: 'stepStone', [T.CryptFloor3]: 'stepStone', [T.CryptRubble]: 'stepStone',
+  [T.Planks]: 'stepWood', [T.Sinking]: 'stepWood',
+  [T.Mud]: 'stepMud', [T.Mud2]: 'stepMud', [T.Mud3]: 'stepMud', [T.Drained]: 'stepMud',
+  [T.Bog]: 'stepWater', [T.Bog2]: 'stepWater',
+};
 const REMOTE_SLACK = 250; // co-op: ms of a guest hero's time the host will play ahead of its own clock
 const REMOTE_QUEUE = 90; // co-op: the most frames of a guest's controls the host keeps waiting
 const CAMP_REACH = 22; // how close (px) a hero must come to a campfire to reach it
 const CAMP_GATHER = 44; // co-op: how close the rest of the party must be for the camp to open
 const REVIVE_SAFE = 2000; // co-op: ms of safety for a hero who has just been helped up
+const FIGHT_EARSHOT = 9 * TILE; // a monster that has noticed the party, this near a hero, puts the music in its fighting mood
+const FIGHT_LINGER = 2500; // ms the fighting mood outlasts the last such monster, so it does not flicker
+const CAMP_EARSHOT = 4 * TILE; // this near a burning campfire, with no fight on, the music is a music box
 /** Places to stand around a point, nearest first: for setting heroes down beside a campfire or beside each other. */
 const SPOTS = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [14, 14], [-14, 14], [14, -14], [-14, -14], [28, 0], [-28, 0], [0, 28], [0, -28]];
 /** What hangs in a wall bracket: a torch, or in the crypt a candle. */
@@ -45,10 +77,10 @@ interface Swing {
   dmg: number;
   knock: number;
   stun: number; // ms a monster it hits is stunned. When this is longer than the weapon's cooldown, repeated hits never let the monster act
-  scale: number;
-  frame: F;
+  look: SwingLook; // how it is drawn in the hand and in the air
+  heavy?: boolean; // a blow with weight behind it: it jolts the screen of the hero who lands it
   sfx: 'punch' | 'swing';
-  tint?: number; // colour of the swing's arc
+  tint?: number; // colour of the smear the swing leaves
   burn?: number; // ms a monster it hits keeps burning; such a blade also lights braziers
   wave?: boolean; // each swing also sends a piercing wave of light flying on
   edge?: boolean; // a blade: it cuts wood, so it can fell a marked tree
@@ -58,17 +90,17 @@ interface Swing {
   reset?: boolean; // a kill readies the next swing at once
 }
 const MELEE: Record<string, Swing> = {
-  fists: { range: 15, half: 0.95, dmg: 2, knock: 70, stun: 200, scale: 0.7, frame: F.Punch, sfx: 'punch' },
-  club: { range: 20, half: 1.0, dmg: 3.5, knock: 190, stun: 800, scale: 1, frame: F.Slash0, sfx: 'swing' },
-  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, scale: 1.15, frame: F.Slash0, sfx: 'swing', edge: true },
-  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, scale: 1.55, frame: F.Slash0, sfx: 'swing', edge: true },
-  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 1000, scale: 1.4, frame: F.Slash0, sfx: 'swing', edge: true },
-  spear: { range: 36, half: 0.3, dmg: 4.5, knock: 110, stun: 400, scale: 1, frame: F.Thrust, sfx: 'swing' },
-  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, scale: 1.25, frame: F.Slash0, sfx: 'swing', tint: 0xff9a3c, burn: 3000, edge: true },
-  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, scale: 1.55, frame: F.Slash0, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
-  spade: { range: 22, half: 1.05, dmg: 5.5, knock: 220, stun: 1000, scale: 1.1, frame: F.Slash0, sfx: 'swing', final: true },
-  sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, scale: 1.15, frame: F.Slash0, sfx: 'swing', tint: 0xbfe8ff, burst: 3, edge: true },
-  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, scale: 1.5, frame: F.Slash0, sfx: 'swing', tint: 0xcfd8ff, ring: true, reset: true, edge: true },
+  fists: { range: 15, half: 0.95, dmg: 2, knock: 70, stun: 200, look: SWING_LOOKS.fists, sfx: 'punch' },
+  club: { range: 20, half: 1.0, dmg: 3.5, knock: 190, stun: 800, look: SWING_LOOKS.club, heavy: true, sfx: 'swing' },
+  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, look: SWING_LOOKS.sword, sfx: 'swing', edge: true },
+  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, look: SWING_LOOKS.longsword, sfx: 'swing', edge: true },
+  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 1000, look: SWING_LOOKS.cleaver, heavy: true, sfx: 'swing', edge: true },
+  spear: { range: 36, half: 0.3, dmg: 4.5, knock: 110, stun: 400, look: SWING_LOOKS.spear, sfx: 'swing' },
+  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, look: SWING_LOOKS.ember, sfx: 'swing', tint: 0xff9a3c, burn: 3000, edge: true },
+  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, look: SWING_LOOKS.dawn, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
+  spade: { range: 22, half: 1.05, dmg: 5.5, knock: 220, stun: 1000, look: SWING_LOOKS.spade, heavy: true, sfx: 'swing', final: true },
+  sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, look: SWING_LOOKS.sickle, sfx: 'swing', tint: 0xbfe8ff, burst: 3, edge: true },
+  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, ring: true, reset: true, edge: true },
 };
 /** The Reaper's Sickle: how far the burst of what it kills reaches. */
 const BURST_R = 24;
@@ -93,16 +125,55 @@ interface Shot {
   life: number; // ms
   fire?: boolean;
   poison?: number; // ms of poison it leaves on a monster
-  pierce?: boolean; // it goes on through every monster in its path
-  sfx: 'shoot' | 'fire';
+  sfx: 'shoot' | 'fire' | 'swing';
+  look: ShotLook; // how loosing it is drawn, and what it leaves in the air
+  back?: number; // it is thrown and comes back to the hand: ms it flies out before it turns
+  pierce?: boolean; // it goes on through each monster it hits
+  spin?: number; // radians per second
+  r?: number;
 }
 const SHOTS: Record<string, Shot> = {
-  bow: { frame: F.Arrow, speed: 240, dmg: 3.5, life: 900, sfx: 'shoot' },
-  knives: { frame: F.Knife, speed: 270, dmg: 2.5, life: 520, sfx: 'shoot' },
-  firebolt: { frame: F.Firebolt0, speed: 175, dmg: 5, life: 1200, fire: true, sfx: 'fire' },
-  blowpipe: { frame: F.Dart, speed: 265, dmg: 1.5, life: 640, poison: 4200, sfx: 'shoot' },
-  javelin: { frame: F.Javelin, speed: 250, dmg: 5, life: 760, pierce: true, sfx: 'shoot' },
+  bow: { frame: F.Arrow, speed: 240, dmg: 3.5, life: 900, sfx: 'shoot', look: SHOT_LOOKS.bow },
+  knives: { frame: F.Knife, speed: 270, dmg: 2.5, life: 520, sfx: 'shoot', look: SHOT_LOOKS.knives },
+  firebolt: { frame: F.Firebolt0, speed: 175, dmg: 5, life: 1200, fire: true, sfx: 'fire', look: SHOT_LOOKS.firebolt },
+  blowpipe: { frame: F.Dart, speed: 265, dmg: 1.5, life: 640, poison: 4200, sfx: 'shoot', look: SHOT_LOOKS.blowpipe },
+  kingsplitter: { frame: F.Axe, speed: AXE.speed, dmg: AXE.dmg, life: 3000, sfx: 'swing', look: SHOT_LOOKS.axe, back: AXE.out, pierce: true, spin: 16, r: 5 },
+  javelin: { frame: F.Javelin, speed: 250, dmg: 5, life: 760, sfx: 'shoot', look: SHOT_LOOKS.javelin, pierce: true, r: 4 },
 };
+
+/**
+ * A guest's own picture of a shot its hero has loosed. It flies on that screen for the eye only, until it ends
+ * there or the host says the real one has ended.
+ */
+export interface OwnShot {
+  spr: Img;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  fire: boolean;
+  pierce: boolean;
+  spin: number;
+  back?: { t: number; turned: boolean };
+  trail?: number;
+  look: ShotLook;
+}
+
+/**
+ * One frame of a thrown weapon that comes back: once its time flying out is up it turns and makes for its hero's
+ * hand, wherever they have gone. True once it is caught. The host's real axe and a guest's picture of its own both
+ * fly by this, so they turn and land alike.
+ */
+export function comeBack(p: { x: number; y: number; vx: number; vy: number }, b: { t: number; turned: boolean }, h: Hero, dt: number): boolean {
+  b.t -= dt;
+  if (b.t <= 0) b.turned = true;
+  if (!b.turned) return false;
+  const d = Math.hypot(h.x - p.x, h.y - 3 - p.y) || 1;
+  p.vx = ((h.x - p.x) / d) * AXE.speed * 1.15;
+  p.vy = ((h.y - 3 - p.y) / d) * AXE.speed * 1.15;
+  return d < 9 || h.dead;
+}
 
 /** Poison on the hero: 1 damage each tick, through armour and the moment of safety after a hit. */
 const POISON_TICK = 1000;
@@ -135,8 +206,8 @@ function aimReach(id: string): Reach | null {
   const sh = SHOTS[id];
   if (sw) return { kind: 'swing', reach: sw.range + MELEE_SLACK, cone: MELEE_CONE, speed: 0, fire: false };
   // a shot fades at the end of its life: stop a little short, so the assist never picks a target the shot dies in front of
-  if (sh) return { kind: 'shot', reach: ((sh.speed * sh.life) / 1000) * 0.92, cone: RANGED_CONE, speed: sh.speed, fire: !!sh.fire };
-  if (id === 'kingsplitter') return { kind: 'shot', reach: ((AXE.speed * AXE.out) / 1000) * 0.92, cone: RANGED_CONE, speed: AXE.speed, fire: false };
+  // (a weapon that comes back reaches as far as it flies out)
+  if (sh) return { kind: 'shot', reach: ((sh.speed * (sh.back ?? sh.life)) / 1000) * 0.92, cone: RANGED_CONE, speed: sh.speed, fire: !!sh.fire };
   if (id === 'bombs') return { kind: 'throw', reach: BOMB_THROW, cone: RANGED_CONE, speed: 0, fire: false };
   if (id === 'crown') return { kind: 'throw', reach: POOL.reach, cone: RANGED_CONE, speed: 0, fire: false };
   if (id === 'tide') return { kind: 'swing', reach: TIDE.range, cone: MELEE_CONE, speed: 0, fire: false };
@@ -145,13 +216,14 @@ function aimReach(id: string): Reach | null {
 
 /** Something in the world that every screen has to hear or see. `seat` names the one hero whose screen alone gets it. */
 export type WorldEvent =
-  | { k: 'sfx'; name: SfxName; seat?: number; not?: number }
+  | { k: 'sfx'; name: SfxName; seat?: number; not?: number; v?: number } // `v`: how loud, for one heard from a distance
   | { k: 'toast'; msg: string; kind?: 'good' | 'bad' | 'info'; seat?: number }
   | { k: 'shake'; ms: number; n: number; seat?: number }
   | { k: 'flash'; ms: number; r: number; g: number; b: number; seat?: number }
   | { k: 'tiles'; c: TileChange[] }
   | { k: 'shotEnd'; seat: number; q: number; slot: number }
-  | { k: 'dialog'; seat: number; name: string; lines: string[] };
+  | { k: 'dialog'; seat: number; name: string; lines: string[] }
+  | { k: 'mood'; mood: Mood; seat: number };
 
 /** What the scene asks of the network code when co-op runs across two browsers. Null in one browser. */
 export interface NetHooks {
@@ -191,9 +263,18 @@ export class GameScene extends Phaser.Scene {
   netUrgent = false;
   /** Host: effects a guest's own screen has already drawn for itself, by that guest's hero: they are not sent to it again. */
   ownFx = new WeakMap<object, number>();
+  /**
+   * Host: where an effect belongs, when that is not where it is drawn. A guest is sent it if their hero can see that
+   * place: the z's of a sleeper rise out of its tile, and should be seen by whoever can see the sleeper.
+   */
+  fxHome = new WeakMap<object, { x: number; y: number }>();
   mons: Mon[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
+  /** Sounds made at places this frame: for each, how loud the nearest is on this screen and on the guest's. */
+  private heard = new Map<SfxName, [number, number]>();
+  /** Where each hero last kicked up dust on this screen. */
+  private trod = new WeakMap<Hero, { x: number; y: number }>();
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
@@ -201,6 +282,13 @@ export class GameScene extends Phaser.Scene {
   tier: TierDef = TIERS[0];
   fogVersion = 0;
   indoors = false;
+  /** Where this screen's hero stood last frame, how far their walk cycle had turned, and the ground walked since their last footfall. */
+  private strideX = 0;
+  private strideY = 0;
+  private strideT = 0;
+  private walked = 0;
+  /** The furthest campfire that has been lit on this screen, which may be one ahead of the run's own count. */
+  private litAhead = 0;
   tele!: Phaser.GameObjects.Graphics;
   /** Host: the same warning shapes as a guest should see them, drawn here only to be sent. */
   teleNet!: Phaser.GameObjects.Graphics;
@@ -226,6 +314,8 @@ export class GameScene extends Phaser.Scene {
   /** Things this screen draws for itself. A host does not send them to a guest, who draws its own. */
   localOnly = new WeakSet<object>();
   private fogData: ImageData | null = null;
+  /** The mood of the music on this screen and on the other browser's, and how long each one's fight has left to linger. */
+  private moods = { mine: { mood: 'calm' as Mood, fight: 0 }, theirs: { mood: 'calm' as Mood, fight: 0 } };
   private objSpr = new Map<Obj, Img>();
   private itemSpr = new Map<Obj, Img>();
   private groundSpr = new Map<GroundItem, Img>();
@@ -312,6 +402,10 @@ export class GameScene extends Phaser.Scene {
 
   unloadRun(): void {
     this.clearActors();
+    audio.ambience(null);
+    audio.fire(0);
+    audio.room('open');
+    this.litAhead = 0;
     this.scenery.clear();
     this.objSpr.forEach((s) => s.destroy());
     this.itemSpr.forEach((s) => s.destroy());
@@ -335,6 +429,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   clearActors(): void {
+    this.calmMoods();
     this.aimMark?.clear();
     for (const h of this.heroes) {
       h.spr.destroy();
@@ -462,12 +557,105 @@ export class GameScene extends Phaser.Scene {
     this.ambience();
   }
 
-  /** Sets the music for where the followed hero stands: outdoors, indoors, or shut in with the boss. */
+  /**
+   * Sets the music for where the followed hero stands: outdoors, indoors, or shut in with the boss. The sound of the
+   * place goes with it: its air, and how much it echoes.
+   */
   ambience(): void {
     const e = this.eye;
     if (!e) return;
     this.indoors = this.world.indoor(tx(e.x), tx(e.y));
-    audio.music(this.world.bossLocked ? 'boss' : this.def.music[this.indoors ? 'indoor' : 'outdoor']);
+    const place = this.def.music[this.indoors ? 'indoor' : 'outdoor'];
+    audio.music(this.world.bossLocked ? 'boss' : place);
+    audio.ambience(place === 'hub' || place === 'boss' ? null : place);
+    audio.room(this.indoors ? 'stone' : 'open');
+  }
+
+  /**
+   * What this screen alone hears of where its hero is: their own footfalls, by what is underfoot, and the nearest
+   * burning campfire, louder the closer the followed hero stands. Neither is sent to the other screen.
+   */
+  private soundscape(): void {
+    const me = this.me;
+    if (me && !me.dead) {
+      const moved = Math.hypot(me.x - this.strideX, me.y - this.strideY);
+      // a hero's walk cycle turns only while their player is steering them, on the host's screen and on a guest's
+      const walking = me.walkT !== this.strideT && !me.dash;
+      this.strideX = me.x;
+      this.strideY = me.y;
+      this.strideT = me.walkT;
+      // Only ground walked counts, however it winds about: a dash, a shove, a fall or being set down somewhere
+      // new covers ground without a step.
+      if (walking && moved < STRIDE) {
+        this.walked += moved;
+        if (this.walked >= STRIDE) {
+          this.walked -= STRIDE;
+          audio.sfx(FOOTING[this.world.tile(tx(me.x), tx(me.y))] ?? 'stepDirt');
+        }
+      }
+    }
+    this.hearFire();
+  }
+
+  /**
+   * Sets how loud the nearest burning campfire is for the hero this screen follows. It is kept up while the world is
+   * stopped too, so the fire a party has just reached is heard on the camp screen.
+   */
+  private hearFire(): void {
+    const eye = this.eye;
+    let near = 0;
+    if (eye) {
+      const lit = Math.max(run().checkpoint, this.litAhead);
+      for (const o of this.world.objs) {
+        if (o.def.type === 'campfire' && o.def.index! <= lit) near = Math.max(near, 1 - Math.hypot(center(o.x) - eye.x, center(o.y) - eye.y) / FIRE_EARSHOT);
+      }
+    }
+    audio.fire(near);
+  }
+
+  /** The mood of the music for the hero a screen is following, from what is round them. */
+  private moodFor(h: Hero, st: { mood: Mood; fight: number }, dt: number): Mood {
+    const fight = this.mons.some((m) => !m.dead && m.alerted && m.def.ai !== 'generator' && Math.hypot(m.x - h.x, m.y - h.y) < FIGHT_EARSHOT);
+    st.fight = fight ? FIGHT_LINGER : st.fight - dt;
+    if (st.fight > 0) return 'fight';
+    const lit = run().checkpoint;
+    const camp = this.world.objs.some((o) => o.def.type === 'campfire' && o.def.index! <= lit && Math.hypot(center(o.x) - h.x, center(o.y) - h.y) < CAMP_EARSHOT);
+    return camp ? 'camp' : 'calm';
+  }
+
+  /**
+   * Keeps each screen's music in the mood of the hero it follows: this screen's is set here, and the other browser's
+   * is sent to it when it changes.
+   */
+  private setMoods(dt: number): void {
+    const mine = this.moods.mine;
+    if (this.eye) {
+      const mood = this.moodFor(this.eye, mine, dt);
+      if (mood !== mine.mood) audio.mood((mine.mood = mood));
+    }
+    const theirs = this.moods.theirs;
+    const guest = this.heroes.find((h) => h.remote);
+    if (this.netEye && guest) {
+      const mood = this.moodFor(this.netEye, theirs, dt);
+      if (mood !== theirs.mood) this.net?.event({ k: 'mood', mood: (theirs.mood = mood), seat: guest.idx });
+    }
+  }
+
+  /**
+   * The guest's screen is starting afresh, with its music in the quiet mood: at the start of an attempt, or because
+   * the guest has just come back in the middle of one. Whatever mood was last sent no longer holds there, so the
+   * next frame sends the true one again if it is anything else.
+   */
+  guestBegan(): void {
+    this.moods.theirs.mood = 'calm';
+  }
+
+  /** Puts the music back in its quiet mood on both screens: a turn or an attempt is starting, or the world is going away. */
+  private calmMoods(): void {
+    const guest = this.heroes.find((h) => h.remote);
+    if (guest && this.moods.theirs.mood !== 'calm') this.net?.event({ k: 'mood', mood: 'calm', seat: guest.idx });
+    this.moods = { mine: { mood: 'calm', fight: 0 }, theirs: { mood: 'calm', fight: 0 } };
+    audio.mood('calm');
   }
 
   /** A free place to stand at or beside (x, y), clear of the other heroes. `ok` can rule places out. */
@@ -492,7 +680,7 @@ export class GameScene extends Phaser.Scene {
       idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, credit: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
       pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
       x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
-      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, moving: false, walkT: 0, dead: false, spr, shield,
+      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, moving: false, walkT: 0, lx: 0, ly: 0, dead: false, spr, shield,
     };
     this.localOnly.add(spr).add(shield).add(this.scenery.shadow(spr, 'mid', h, 4));
     this.heroes.push(h);
@@ -533,13 +721,18 @@ export class GameScene extends Phaser.Scene {
     if (this.loaded && !this.paused && this.me) {
       const dt = Math.min(delta, 34);
       this.clock += dt;
+      this.flourish();
       if (G.role === 'guest') this.net?.guestFrame(dt);
       else {
         if (this.stopped) this.dropRemoteInput();
         this.simulate(dt);
       }
+      this.soundscape();
       this.stopped = false;
-    } else this.stopped = true;
+    } else {
+      this.stopped = true;
+      if (this.loaded && this.eye) this.hearFire();
+    }
     this.net?.frame(delta);
     G.hooks.frame();
     input.endFrame();
@@ -568,6 +761,7 @@ export class GameScene extends Phaser.Scene {
       if (this.netEye) drawTelegraphs(this, this.teleNet, this.netEye.visible);
       else this.teleNet.clear();
       this.updateHazards(dt);
+      this.setMoods(dt);
       this.drawAimMark();
       this.scenery.update(dt);
     }
@@ -682,14 +876,14 @@ export class GameScene extends Phaser.Scene {
     return h.keys || (h.ctl ?? controlsOf(profileOf(this.rh(h)))) === 'facing';
   }
 
-  /** Turns a hero's sprite the way they aim, in step with their walking, and puts it where they stand. */
+  /** Turns a hero's sprite the way they aim, in step with their walking, and puts it where they stand, leaning into any blow they are making. */
   poseHero(h: Hero): void {
     const step = Math.floor(h.walkT / 150) % 2;
     const c = Math.cos(h.aim);
     const sn = Math.sin(h.aim);
     const base = Math.abs(c) > Math.abs(sn) ? 4 : sn > 0 ? 0 : 2;
     h.spr.setFrame(base + step).setFlipX(base === 4 && c < 0);
-    h.spr.setPosition(Math.round(h.x), Math.round(h.y)).setDepth(entDepth(h.y));
+    h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly)).setDepth(entDepth(h.y));
   }
 
   /**
@@ -1148,6 +1342,7 @@ export class GameScene extends Phaser.Scene {
     this.ending = true;
     this.paused = true;
     this.objSpr.get(o)?.setFrame(O.CampfireOn0);
+    this.litAhead = o.def.index!; // burning from now, though the run does not count it as reached until the camp opens
     this.sfx('checkpoint');
     this.time.delayedCall(700, () => G.hooks.onCheckpoint(o.def.index!));
   }
@@ -1352,7 +1547,7 @@ export class GameScene extends Phaser.Scene {
     const shown = h.remote && ((h.shown >> i) & 1) === 1;
     let reaped = false;
     if (MELEE[id]) reaped = this.melee(h, MELEE[id], mult, shown) > 0 && !!MELEE[id].reset;
-    else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult, shown ? i : -1);
+    else if (SHOTS[id]) this.shoot(h, SHOTS[id], mult, i, shown);
     else {
       switch (id) {
         case 'frost': {
@@ -1396,13 +1591,6 @@ export class GameScene extends Phaser.Scene {
           h.kx = h.ky = 0;
           this.fx(F.Poof0, h.x, h.y, 200);
           this.sfx('dash');
-          break;
-        }
-        case 'kingsplitter': {
-          const c = Math.cos(h.aim);
-          const s = Math.sin(h.aim);
-          this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * AXE.speed, s * AXE.speed, { frame: F.Axe, dmg: AXE.dmg * mult, life: 3000, owner: h, spin: 16, r: 5, pierce: true, back: { t: AXE.out, slot: i, turned: false } });
-          this.sfx('swing');
           break;
         }
         case 'stoneskin': {
@@ -1479,34 +1667,17 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Draws a swing's arc in front of a hero, the way they aim. It decides nothing: `melee` does that. */
-  private swingArc(h: Hero, sw: Swing): Phaser.GameObjects.GameObject[] {
-    const { range, scale, frame } = sw;
-    const c = Math.cos(h.aim);
-    const s = Math.sin(h.aim);
-    const reach = frame === F.Thrust ? range * 0.55 : range * 0.6;
-    const spr = this.add.image(h.x + c * reach, h.y - 3 + s * reach, 'fx', frame).setRotation(h.aim).setScale(frame === F.Thrust ? 2 : scale, scale).setDepth(DEPTH.fx);
-    if (sw.tint) spr.setTint(sw.tint);
-    this.time.delayedCall(60, () => frame === F.Slash0 && spr.active && spr.setFrame(F.Slash1));
-    this.tweens.add({ targets: spr, alpha: 0, duration: 130, delay: 40, onComplete: () => spr.destroy() });
-    if (!sw.ring) return [spr];
-    // a cut all the way round: the blade's path is a ring about the hero
-    const ring = this.add.circle(h.x, h.y - 3, range, sw.tint ?? 0xffffff, 0.12).setStrokeStyle(2, sw.tint ?? 0xffffff, 0.9).setDepth(DEPTH.fx).setScale(0.45);
-    this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 170, onComplete: () => ring.destroy() });
-    return [spr, ring];
-  }
-
   /**
-   * Guest: this screen's hero swings the weapon in a slot here and now, for the eye and the ear only: the arc, the
-   * sound, and the cooldown starting. The host makes the same swing when it plays this frame and decides what it
-   * hit. Only with mouse controls, where both sides work out the same aim; with facing controls the host's aim
-   * assist chooses the direction. Returns true if a swing was shown.
+   * Guest: this screen's hero swings the weapon in a slot here and now, for the eye and the ear only: the weapon
+   * crossing its arc, the sound, and the cooldown starting. The host makes the same swing when it plays this frame
+   * and decides what it hit. Only with mouse controls, where both sides work out the same aim; with facing controls
+   * the host's aim assist chooses the direction. Returns true if a swing was shown.
    */
   predictSwing(h: Hero, i: number): boolean {
     const id = this.rh(h).slots[i]?.id ?? 'fists';
     const sw = MELEE[id];
     if (!sw || h.dead || h.dash || h.cd[i] > 0 || this.facingOf(h)) return false;
-    this.swingArc(h, sw);
+    showSwing(this, h, sw);
     audio.sfx(sw.sfx);
     h.cd[i] = h.cdMax[i] = ITEMS[id].cooldown * h.stats.cdMult;
     return true;
@@ -1520,8 +1691,7 @@ export class GameScene extends Phaser.Scene {
     this.sfx(sw.sfx, undefined, shown ? h : undefined);
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
-    const arc = this.swingArc(h, sw);
-    if (shown) for (const a of arc) this.ownFx.set(a, h.idx);
+    showSwing(this, h, sw, shown ? h.idx : undefined);
     const inArc = (x: number, y: number, r: number) => {
       const d = Math.hypot(x - h.x, y - h.y) - r;
       if (d > range) return false;
@@ -1537,6 +1707,8 @@ export class GameScene extends Phaser.Scene {
       damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final);
       struck.add(m);
       if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);
+      // sparks fly from the side of it the blow came in on, the way the blow was going
+      showHit(this, m.x - Math.cos(a) * m.r * 0.5, m.y - 4 - Math.sin(a) * m.r * 0.5, a, sw.look.sparks, sw.heavy ? 7 : 5, sw.look.blunt);
       if (sw.burn && !m.dead) {
         m.burnT = Math.max(m.burnT, sw.burn);
         m.burnBy = h;
@@ -1549,8 +1721,9 @@ export class GameScene extends Phaser.Scene {
       if (t === 'tree' && !o.open && sw.edge && inArc(center(o.x), center(o.y), 6)) this.cutTree(o);
     }
     if (struck.size) this.sfx(sw.burn ? 'torch' : 'hit');
+    if (struck.size && sw.heavy) this.shake(80, 0.0025, h);
     // the wave leaves from the end of the slash and spares what the slash itself just hit
-    if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, trail: true, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
+    if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, look: SHOT_LOOKS.wave, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
     if (sw.burst) for (const m of felled) this.soulBurst(m.x, m.y, sw.burst * mult, h, m);
     return felled.length;
   }
@@ -1567,24 +1740,27 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** `shownSlot`: the slot of a guest's shot that their own screen has already fired and sounded, or -1. */
-  private shoot(h: Hero, sh: Shot, mult: number, shownSlot = -1): void {
+  /** `shown`: the shot is a guest's and their own screen has already fired and sounded it, so neither is sent to them again. */
+  private shoot(h: Hero, sh: Shot, mult: number, slot: number, shown = false): void {
     const c = Math.cos(h.aim);
     const s = Math.sin(h.aim);
-    const p = this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, owner: h, fire: !!sh.fire, poison: sh.poison, pierce: !!sh.pierce, r: sh.pierce ? 4 : undefined });
-    if (shownSlot >= 0) {
-      p.tag = { seat: h.idx, q: h.seq, slot: shownSlot };
+    const back = sh.back === undefined ? undefined : { t: sh.back, slot, turned: false };
+    const p = this.addProj(h.x + c * 6, h.y - 2 + s * 6, c * sh.speed, s * sh.speed, { frame: sh.frame, dmg: sh.dmg * mult, life: sh.life, owner: h, fire: !!sh.fire, poison: sh.poison, look: sh.look, pierce: sh.pierce, spin: sh.spin, r: sh.r, back });
+    showShot(this, h, sh.look, shown ? h.idx : undefined);
+    if (shown) {
+      p.tag = { seat: h.idx, q: h.seq, slot };
       this.ownFx.set(p.spr, h.idx);
     }
-    this.sfx(sh.sfx, undefined, shownSlot >= 0 ? h : undefined);
+    this.sfx(sh.sfx, undefined, shown ? h : undefined);
   }
 
   /**
    * Guest: this screen's hero looses the shot in a slot here and now, for the eye and the ear only: the missile,
-   * the sound, and the cooldown starting. The host fires the real one when it plays this frame, decides what it
-   * hits, and says where it ended. Only with mouse controls, as for a swing. Returns the missile to fly, or null.
+   * the bow in their hand, the sound, and the cooldown starting. The host fires the real one when it plays this
+   * frame, decides what it hits, and says where it ended. Only with mouse controls, as for a swing. Returns the
+   * missile to fly, or null.
    */
-  predictShot(h: Hero, i: number): { spr: Img; x: number; y: number; vx: number; vy: number; life: number; fire: boolean } | null {
+  predictShot(h: Hero, i: number): OwnShot | null {
     const stack = this.rh(h).slots[i];
     const sh = stack ? SHOTS[stack.id] : undefined;
     if (!stack || !sh || h.dead || h.dash || h.cd[i] > 0 || this.facingOf(h)) return null;
@@ -1595,9 +1771,11 @@ export class GameScene extends Phaser.Scene {
     const x = h.x + c * 6;
     const y = h.y - 2 + s * 6;
     const spr = this.add.image(x, y, 'fx', sh.frame).setRotation(h.aim).setDepth(DEPTH.fx);
+    showShot(this, h, sh.look);
     audio.sfx(sh.sfx);
     h.cd[i] = h.cdMax[i] = def.cooldown * h.stats.cdMult;
-    return { spr, x, y, vx: c * sh.speed, vy: s * sh.speed, life: sh.life, fire: !!sh.fire };
+    const back = sh.back === undefined ? undefined : { t: sh.back, turned: false };
+    return { spr, x, y, vx: c * sh.speed, vy: s * sh.speed, life: sh.life, fire: !!sh.fire, pierce: !!sh.pierce, spin: sh.spin ?? 0, back, look: sh.look };
   }
 
   addProj(
@@ -1605,12 +1783,12 @@ export class GameScene extends Phaser.Scene {
     y: number,
     vx: number,
     vy: number,
-    o: { frame: F; dmg: number; life: number; owner: Hero | null; trap?: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; trail?: boolean; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back'] },
+    o: { frame: F; dmg: number; life: number; owner: Hero | null; trap?: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; look?: ShotLook; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back'] },
   ): Proj {
     const spr = this.add.image(x, y, 'fx', o.frame).setRotation(Math.atan2(vy, vx)).setDepth(DEPTH.fx);
     if (o.tint) spr.setTint(o.tint);
     if (o.scale) spr.setScale(o.scale);
-    const p: Proj = { x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, trail: o.trail ? 0 : undefined, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr };
+    const p: Proj = { x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, look: o.look, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr };
     this.projs.push(p);
     return p;
   }
@@ -1630,17 +1808,9 @@ export class GameScene extends Phaser.Scene {
       const h = p.owner;
       if (b && h) {
         // a returning weapon flies out, then homes in on the hero's hand; it can hit each monster once each way
-        b.t -= dt;
-        if (!b.turned && b.t <= 0) {
-          b.turned = true;
-          p.hit.clear();
-        }
-        if (b.turned) {
-          const d = Math.hypot(h.x - p.x, h.y - 3 - p.y) || 1;
-          p.vx = ((h.x - p.x) / d) * AXE.speed * 1.15;
-          p.vy = ((h.y - 3 - p.y) / d) * AXE.speed * 1.15;
-          caught = d < 9 || h.dead;
-        }
+        const out = !b.turned;
+        caught = comeBack(p, b, h, dt);
+        if (out && b.turned) p.hit.clear();
       }
       p.x += p.vx * s;
       p.y += p.vy * s;
@@ -1649,10 +1819,9 @@ export class GameScene extends Phaser.Scene {
       if (p.fire) p.spr.setFrame(Math.floor(this.clock / 90) % 2 ? F.Firebolt1 : F.Firebolt0);
       const seen = !!this.world.visible[this.world.idx(tx(p.x), tx(p.y))];
       p.spr.setVisible(seen);
-      if (p.trail !== undefined && (p.trail -= dt) <= 0) {
-        p.trail = 45;
-        if (seen) this.fx(F.Sparkle, p.x + (Math.random() - 0.5) * 8, p.y + (Math.random() - 0.5) * 8, 280);
-      }
+      // What it leaves in the air is made where either screen's hero can see it. A guest whose own screen fired this
+      // shot draws its own trail behind its own copy, so this one's is not sent to them.
+      if (p.look?.trail) shedTrail(this, p, p.look.trail, dt, seen || !!this.netEye?.visible[this.world.idx(tx(p.x), tx(p.y))], p.tag?.seat);
       let gone = p.life <= 0 || caught;
       const ptx = tx(p.x);
       const pty = tx(p.y);
@@ -1672,6 +1841,7 @@ export class GameScene extends Phaser.Scene {
           if (m.dead || p.hit.has(m) || Math.hypot(m.x - p.x, m.y - 3 - p.y) > p.r + m.r + 1) continue;
           const sp = Math.hypot(p.vx, p.vy) || 1;
           damageMon(this, m, p.dmg, (p.vx / sp) * 80, (p.vy / sp) * 80, 0, h);
+          if (p.look && !p.fire) showHit(this, p.x, p.y, Math.atan2(p.vy, p.vx), p.look.sparks, 3);
           if (p.poison && !m.dead) {
             m.poisonT = Math.max(m.poisonT, p.poison);
             m.poisonBy = h;
@@ -1893,6 +2063,8 @@ export class GameScene extends Phaser.Scene {
       setFlag(run(), 'o:' + d.id);
       this.world.refreshBlocked();
       this.refreshObjSprite(o);
+      this.bounce(this.objSpr.get(o), 0.2);
+      for (let i = 0; i < 5; i++) this.fleck(center(o.x) + spread(3), center(o.y), i % 2 ? 0xc9855f : 0x9a6c40, { dx: spread(10), dy: spread(4), rise: 5 + Math.random() * 3, ms: 420 });
       this.sfx('chest');
       const roll = Math.random();
       if (roll < 0.45) this.dropCoin(center(o.x), center(o.y), 1 + Math.floor(Math.random() * 3));
@@ -1933,6 +2105,7 @@ export class GameScene extends Phaser.Scene {
     if ((this.leverDebounce.get(o) ?? 0) > this.clock || w.solved(p)) return;
     this.leverDebounce.set(o, this.clock + 500);
     this.sfx('lever');
+    this.bounce(this.objSpr.get(o), 0.15);
     if (o.def.ambush) {
       // a wrong lever: it opens nothing, and the first pull of a turn calls up the dead
       o.on = true;
@@ -2144,6 +2317,7 @@ export class GameScene extends Phaser.Scene {
         o.open = true;
         setFlag(r, 'o:' + d.id);
         this.refreshObjSprite(o);
+        this.bounce(this.objSpr.get(o));
         this.sfx('chest');
         if (d.loot?.startsWith('key:')) {
           const key = d.loot.slice(4);
@@ -2327,6 +2501,7 @@ export class GameScene extends Phaser.Scene {
         if (up !== o.up) {
           o.up = up;
           spr?.setFrame(up ? O.SpikesUp : O.SpikesDown);
+          this.sfxAt(up ? 'spikesUp' : 'spikesDown', center(o.x), center(o.y));
         }
         if (up) for (const h of this.heroes) if (!h.dead && tx(h.x) === o.x && tx(h.y) === o.y) this.hurtHero(h, h.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
       } else if (d.type === 'vent' && o.exists) {
@@ -2338,6 +2513,7 @@ export class GameScene extends Phaser.Scene {
         if (up !== o.up) {
           o.up = up;
           spr?.setFrame(up ? O.VentOn : O.VentOff);
+          if (up) this.sfxAt('vent', center(o.x), center(o.y));
         }
         if (o.timer < before && this.heroNear(center(o.x), center(o.y), 14 * TILE)) this.addCloud(center(o.x), center(o.y), 19, period * 0.34);
       } else if (d.type === 'arrowtrap' && o.exists) {
@@ -2347,6 +2523,7 @@ export class GameScene extends Phaser.Scene {
           if (this.heroNear(center(o.x), center(o.y), 14 * TILE)) {
             const [dx, dy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][d.dir ?? 0];
             this.addProj(center(o.x) + dx * 12, center(o.y) + dy * 12, dx * 150, dy * 150, { frame: F.EnemyArrow, dmg: this.tier.trapDmg, life: 2000, owner: null, trap: true });
+            this.sfxAt('dart', center(o.x), center(o.y));
           }
         }
       }
@@ -2357,6 +2534,7 @@ export class GameScene extends Phaser.Scene {
       this.fx(F.Poof0, center(o.x), center(o.y) - 8, 300);
     }
     if (out.some((o) => this.heroNear(center(o.x), center(o.y), 10 * TILE))) this.sfx('snuff');
+    this.playHeard();
     for (const [g, spr] of this.groundSpr) spr.setY(g.y + Math.sin(this.clock / 350 + g.x) * 1.2);
     // floors that are giving way
     const fell = w.updateCrumble(dt);
@@ -2536,7 +2714,8 @@ export class GameScene extends Phaser.Scene {
         p.y += p.vy * s;
       } else this.moveBody(p, p.vx * s, p.vy * s, 2, true);
       if (before.x === p.x && before.y === p.y && !pulled) p.vx = p.vy = 0;
-      p.spr.setPosition(p.x, p.y);
+      p.spr.setPosition(p.x, p.y - dropLift(p.age));
+      if (p.kind === 'heart') p.spr.setScale(1 + 0.08 * Math.sin(this.clock / 180));
       if (p.kind === 'coin') p.spr.setFrame(Math.floor((this.clock + p.x * 7) / 160) % 2 ? F.Coin1 : F.Coin0);
       if (p.age > 250 && h && d < 9) {
         const rh = this.rh(h);
@@ -2556,6 +2735,7 @@ export class GameScene extends Phaser.Scene {
           this.sfx('heart');
           this.number(h.x, h.y - 10, heal, 0x7be06a);
         }
+        this.fx(F.Sparkle, p.x, p.y - 3, 260);
         p.age = 1e9;
       }
       if (p.age > 40000) p.spr.destroy();
@@ -2575,6 +2755,32 @@ export class GameScene extends Phaser.Scene {
   sfx(name: SfxName, only?: Hero, not?: Hero): void {
     if (this.mine(only) && not !== this.me) audio.sfx(name);
     this.net?.event({ k: 'sfx', name, seat: only?.idx, not: not?.idx });
+  }
+
+  /**
+   * A sound that comes from a place, such as a trap working. Each screen hears it by how far the hero it follows
+   * stands from that place: quieter with distance, and not at all from out of earshot. It is played at the end of
+   * the frame, so a row of spikes moving together is heard once, as the nearest of them.
+   */
+  sfxAt(name: SfxName, x: number, y: number): void {
+    const vol = (h: Hero | null): number => (h ? Math.max(0, Math.min(1, (TRAP_EARSHOT - Math.hypot(h.x - x, h.y - y)) / (TRAP_EARSHOT - TRAP_CLOSE))) : 0);
+    // The guest's listener is found afresh: the one kept for drawing is set later in the frame, and is not there
+    // yet on the first frame of an attempt.
+    const guest = this.heroes.find((h) => h.remote);
+    const theirs = guest ? (guest.dead ? (this.heroes.find((h) => !h.dead) ?? guest) : guest) : null;
+    const was = this.heard.get(name) ?? [0, 0];
+    this.heard.set(name, [Math.max(was[0], vol(this.eye)), Math.max(was[1], vol(theirs))]);
+  }
+
+  /** Plays this frame's sounds from places on this screen, and sends the guest's to the guest. */
+  private playHeard(): void {
+    if (!this.heard.size) return;
+    const guest = this.heroes.find((h) => h.remote);
+    for (const [name, [mine, theirs]] of this.heard) {
+      if (mine > 0) audio.sfx(name, { vol: mine });
+      if (guest && theirs > 0) this.net?.event({ k: 'sfx', name, seat: guest.idx, v: Math.round(theirs * 100) / 100 });
+    }
+    this.heard.clear();
   }
 
   /** A line of text across the top of the screen. */
@@ -2614,6 +2820,83 @@ export class GameScene extends Phaser.Scene {
     const w = SHEETS.digits.w - 1;
     const sprs = [...str].map((ch, i) => this.add.image(x - ((str.length - 1) * w) / 2 + i * w, y, 'digits', Number(ch)).setDepth(DEPTH.top).setTint(tint));
     this.tweens.add({ targets: sprs, y: y - 12, alpha: { from: 1, to: 0 }, duration: 600, ease: 'Quad.easeOut', onComplete: () => sprs.forEach((s) => s.destroy()) });
+    // it lands big and settles, so a hit is felt as well as read
+    this.tweens.add({ targets: sprs, scale: { from: 1.7, to: 1 }, duration: 170, ease: 'Back.easeOut' });
+  }
+
+  /**
+   * A fleck of something small thrown up from the ground: dust, a leaf, a shard of pot. It drifts `dx`, `dy` as it
+   * fades, hopping `rise` pixels on the way. It is a single bright pixel, or a square `size` pixels wide, unless
+   * `puff` makes it a small cloud, this many times the size of the smoke a beaten monster leaves. `local` keeps it
+   * on this screen alone; `own` names a guest whose own screen has drawn it already, so it is not sent to them.
+   */
+  fleck(x: number, y: number, tint: number, o: { dx?: number; dy?: number; rise?: number; ms?: number; puff?: number; size?: number; grow?: number; alpha?: number; local?: boolean; own?: number } = {}): void {
+    const { dx = 0, dy = 0, rise = 0, grow = 1, alpha = 1 } = o;
+    const size = o.puff ?? o.size ?? 1;
+    const spr = (o.puff ? this.add.image(x, y, 'fx', F.Poof1) : this.add.image(x, y, 'mote')).setTint(tint).setAlpha(alpha).setScale(size);
+    // One a screen draws for itself lies at a hero's heels. One the host makes for both screens goes with the other
+    // effects, which are sent to a guest only where their hero can see: under the thin fog of explored ground it
+    // would give away what threw it up.
+    spr.setDepth(o.local ? entDepth(y) - 0.02 : DEPTH.fx);
+    if (o.local) this.localOnly.add(spr);
+    if (o.own !== undefined) this.ownFx.set(spr, o.own);
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: o.ms ?? 320,
+      ease: 'Quad.easeOut',
+      onUpdate: (tw) => {
+        const k = tw.getValue() ?? 1;
+        spr.setPosition(x + dx * k, y + dy * k - 4 * rise * k * (1 - k)).setAlpha(alpha * (1 - k * k)).setScale(size * (1 + (grow - 1) * k));
+      },
+      onComplete: () => spr.destroy(),
+    });
+  }
+
+  /** The colour of the dust that rises from the ground at a point, if any does there. */
+  dustOf(x: number, y: number): number | undefined {
+    return DUST[this.world.tile(tx(x), tx(y))];
+  }
+
+  /** A quick squash that springs back, for something just opened, struck or thrown. */
+  bounce(spr: Img | undefined, amount = 0.25): void {
+    if (!spr?.active) return;
+    spr.setScale(1 + amount, 1 - amount);
+    this.tweens.add({ targets: spr, scaleX: 1, scaleY: 1, duration: 340, ease: 'Back.easeOut' });
+  }
+
+  /** A monster is beaten: its shape flashes out wide and is gone, and puffs and a few stars fly from where it stood. */
+  burst(body: Img, x: number, y: number): void {
+    const ghost = this.add.image(body.x, body.y, body.texture.key, body.frame.name).setOrigin(body.originX, body.originY).setScale(body.scaleX, body.scaleY).setFlipX(body.flipX).setDepth(DEPTH.fx).setTintFill(0xffffff); // an effect, so a guest is sent it only in their hero's sight
+    this.tweens.add({ targets: ghost, scaleX: body.scaleX * 1.5, scaleY: body.scaleY * 0.5, alpha: 0, duration: 130, ease: 'Quad.easeOut', onComplete: () => ghost.destroy() });
+    const turn = Math.random() * Math.PI * 2;
+    for (let i = 0; i < 5; i++) {
+      const a = turn + (i / 5) * Math.PI * 2;
+      const puff = this.add.image(x, y, 'fx', F.Poof1).setDepth(DEPTH.fx).setScale(0.6).setAlpha(0.9);
+      this.tweens.add({ targets: puff, x: x + Math.cos(a) * 12, y: y + Math.sin(a) * 8 - 3, scale: 0.2, alpha: 0, duration: 300 + Math.random() * 90, ease: 'Cubic.easeOut', onComplete: () => puff.destroy() });
+    }
+    for (let i = 0; i < 3; i++) this.time.delayedCall(40 + i * 70, () => this.fx(F.Sparkle, x + spread(9), y - 2 + spread(6), 240));
+  }
+
+  /**
+   * Small things each screen draws for itself wherever a hero walks: a puff of dust at their heels on dry ground, a
+   * leaf or two where they brush through long grass. None of it is sent to the other screen.
+   */
+  private flourish(): void {
+    for (const h of this.heroes) {
+      let at = this.trod.get(h);
+      if (!at) this.trod.set(h, (at = { x: h.x, y: h.y }));
+      const d = Math.hypot(h.x - at.x, h.y - at.y);
+      if (d < DUST_STRIDE) continue;
+      at.x = h.x;
+      at.y = h.y;
+      // a hero set down somewhere new has not walked there, and one who is down raises nothing
+      if (d > DUST_STRIDE * 2 || h.dead || !h.spr.visible) continue;
+      const t = this.world.tile(tx(h.x), tx(h.y));
+      if (LEAFY.has(t)) {
+        for (let i = 0; i < 2; i++) this.fleck(h.x + spread(3), h.y + 2, i ? 0x86bf4e : 0xc6e066, { dx: spread(6), dy: spread(2), rise: 4 + Math.random() * 3, ms: 380, local: true });
+      } else if (DUST[t] !== undefined) this.fleck(h.x + spread(1), h.y + 3, DUST[t]!, { dy: -3, ms: 340, puff: 0.3, grow: 1.9, alpha: 0.7, local: true });
+    }
   }
 
   // ------------------------------------------------------------------ vision

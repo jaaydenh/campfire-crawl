@@ -39,7 +39,7 @@ they are my proposals and the first things to change if they feel wrong.
 | Rescue | A fallen hero's life waits where they fell; the next hero to reach the spot wins it back |
 | Run failure | Shared pool of lives: 2 per player, more earned during the run |
 | Bosses | On a death, the boss heals only to the start of its current phase |
-| Healing | Heart drops, merchant healing for gold, full HP plus comeback health on respawn, at least half HP at every campfire |
+| Healing | Heart drops, merchant healing for gold, full HP plus comeback health on respawn, at least half HP at every campfire, and a shared meal there for 3 HP more |
 | Loot | Finder keeps; trade between heroes at checkpoint camps |
 | In-run growth | Gear and gold shops. No XP or levels |
 | Inventory | 6-space backpack; re-equip only when no monster is alerted |
@@ -49,7 +49,7 @@ they are my proposals and the first things to change if they feel wrong.
 | Profiles | Per-player hero profiles inside a save file; map unlocks belong to the save |
 | Saving | 3 save files, autosave at every checkpoint and at the hub, export/import to a file |
 | Endgame | Tier 3 of every map, and completing the item collection |
-| Art / audio | Original 16x16 pixel art authored in code; synthesised chiptune and effects |
+| Art / audio | Original 16x16 pixel art authored in code; synthesised music and effects. A map's music plays its quiet parts while nothing is wrong, adds bass and drums while a monster near the hero has noticed the party, and becomes a music box beside a burning campfire |
 | Platform | Browser, TypeScript |
 | First delivery | Hub + all of map 1, with every core system working |
 
@@ -109,6 +109,11 @@ they are my proposals and the first things to change if they feel wrong.
   first, cannot be healed back, and ends when the turn does.
 - **Campfire rest:** reaching a campfire raises every hero who is below half
   health to half their max HP (rounded up). Nobody is lowered.
+- **A shared meal:** once at each campfire, from the camp screen, the party can eat
+  together. Every hero gets 3 HP back, on top of the rest and never past full health.
+  It costs nothing: the fire is a place to be glad to reach. Like trades and purchases made
+  at the camp, a meal is saved when the party breaks camp: close the game before that and
+  the save is from the moment of arrival, so the meal and its health are both still to come.
 
 ### Lives
 
@@ -276,6 +281,10 @@ or from the pause menu, so players passing the keyboard never have to change it 
   pile of 10 arrows.
 - Enemies are finite per section. Rarely, a **monster generator** keeps spawning
   until it is destroyed.
+- **Sleepers:** about half of all slimes, two wolves in five and every bat are found
+  asleep. A sleeper stays where it is instead of wandering, and notices a hero only at
+  60% of its usual distance, so it can be seen sleeping, walked round, or struck first.
+  Once it has noticed anyone it behaves as any other of its kind.
 - **Traps:** spikes, arrow slits, flame jets, pits, collapsing floors. Some trap
   placements are re-rolled per run.
 
@@ -815,11 +824,45 @@ upgrades, so map 2 is close to impossible on a first run.
   monsters **(default)**.
 - **View:** low internal resolution (about 384x216) scaled up by whole numbers
   for crisp pixels **(default)**.
+- **Feel:** small movements answer what happens, and none of them changes a rule. A struck
+  monster flattens for a moment, a slime leaves the ground as it hops and squashes as it lands,
+  a wolf bunches before it springs, and a beaten monster bursts into puffs and stars. Coins and
+  hearts hop as they drop, chests and pots spring when opened, damage numbers land big and
+  settle. A weapon a hero keeps hold of is seen in their hand for as long as a blow lasts: a
+  blade crosses its arc and leaves a smear behind it, coming back the other way if the next
+  swing follows soon; a club or the cleaver swings past the end of its arc and knocks dust from
+  the ground; the spear goes straight out; fists jab one after the other; a bow springs as it
+  lets go, and a blowpipe puffs. A thrown knife, a thrown axe or a bolt of fire is in the air
+  the moment the button is pressed, so nothing is drawn in the hand for those. The hero leans
+  into each blow and each throw, and rocks back from a bowshot. A blow still lands the moment
+  the button is pressed, so its picture starts with the blade already at the middle of its arc,
+  and everything after is follow-through. Sparks fly from whatever is struck, in the weapon's
+  own colours: pale steel, wood chips, embers from Emberbrand, motes of light from Dawnbreaker.
+  Those two also shed their colours as they swing, and every shot a hero looses leaves a thin
+  trail in the air. Heroes kick up dust on dry ground and leaves in long grass. A screen's
+  panels ease in when it opens. The gold count jumps when gold is gained, the health bar jolts
+  when health is lost, and an ability's slot dips when it is used.
+- **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
+  hold still, the campfire on the camp screen is a still picture, and the scenery stops its
+  idle movement: firelight is steady and no fireflies or sparks drift. Movement that answers
+  something happening in the world is drawn the same either way. That covers everything under
+  Feel that happens in the dungeon, a hero's swings, smears, sparks, lean and shot trails
+  included, and the screen shakes.
 - **HUD:** HP (comeback health as a gold strip), the 3 active slots with cooldown
   sweeps, the passive slot, gold, party lives and any life waiting for rescue,
   whose turn it is, a small minimap. In co-op, a name and health bar over the other
   hero, or at the screen's edge with an arrow when they are out of view.
 - **Audio:** sound effects and looping chiptune tracks synthesised in the browser.
+  Menus, pickups and jingles are played on a soft struck-bar voice, and coins picked up in quick succession climb a scale.
+  Each place has its own air under the music (wind and birdsong, cave drips, frogs and crickets, running water, a cold wind and an owl),
+  a campfire crackles louder as a hero walks up to it, footfalls change with the ground, and caves and
+  temples echo. Footfalls and the campfire are heard only on a hero's own screen.
+  Traps are heard at work: spikes coming up and drawing back, a dart loosed, a gas vent breathing
+  out. The spikes and the dart are a few hundredths of a second long, and the vent's puff about
+  a third of a second. All are quiet, since they come round again and again, and are heard only
+  within seven tiles, fading with distance. Somebody the hero talks to opens
+  with a murmur ("hmm", "oh", "mm-hm"): one of seven, never one of the last two, pitched to that
+  speaker's own voice. A sign says nothing.
 
 ## 11. Technology
 

@@ -47,21 +47,56 @@ export type SfxName =
   | 'snuff' // a soul lamp goes out: a breath and a hiss
   | 'toll' // a deep bell
   | 'wail' // a ghost's cry
-  | 'pop'; // a log in the title screen's campfire pops and spits sparks
+  | 'pop' // a log in the title screen's campfire pops and spits sparks
+  // a footfall, by what is underfoot
+  | 'stepGrass'
+  | 'stepDirt'
+  | 'stepStone'
+  | 'stepWood'
+  | 'stepMud'
+  | 'stepWater'
+  // traps at work: short and soft, because they come round again and again
+  | 'spikesUp' // floor spikes come up
+  | 'spikesDown' // and draw back
+  | 'dart' // an arrow trap looses a dart
+  | 'vent' // a gas vent starts to breathe out
+  | 'talk'; // somebody greets the hero with a murmur as a conversation opens: "hmm", "oh", "mm-hm"
+
+/**
+ * How a map's music is played: its quiet parts alone while nothing is wrong, every part while a fight is on, or the
+ * tune by itself on a music box, beside a burning campfire.
+ */
+export type Mood = 'calm' | 'fight' | 'camp';
 
 export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'boss';
 
-/** A continuous background sound, played under the music on the sound-effects volume. */
-export type Ambience = 'campfire';
+/**
+ * A continuous background sound, played under the music on the sound-effects volume: the title screen's fire, or the
+ * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark, a cold wind and an owl).
+ */
+export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
+
+/** How a place answers a sound: open air gives a short, faint tail, stone walls a long one. */
+export type Room = 'open' | 'stone';
 
 export interface AudioApi {
   /** Create/resume the AudioContext. Safe to call repeatedly; must be called from a user gesture at least once. */
   unlock(): void;
-  sfx(name: SfxName): void;
+  /**
+   * Plays a sound effect. `vol` (0..1) plays it quieter, for one heard from a distance. `pitch` moves it up or down,
+   * as a multiple: a deeper or a lighter voice.
+   */
+  sfx(name: SfxName, how?: { vol?: number; pitch?: number }): void;
   /** Switch looping music (cross-fades briefly). null stops music. Calling with the current track is a no-op. */
   music(track: MusicTrack | null): void;
+  /** Changes how the map's music is played. The camp's music and a boss's are always played whole. */
+  mood(mood: Mood): void;
   /** Fades a background sound in, or out with null. Like music, it waits for unlock() if there is no context yet. */
   ambience(name: Ambience | null): void;
+  /** How near a burning campfire is, 0 (out of earshot) to 1 (beside it): it crackles louder the closer it is. */
+  fire(near: number): void;
+  /** Sets the echo of the place the listener stands in. */
+  room(name: Room): void;
   /** Volumes 0..1. */
   setVolumes(music: number, sfx: number): void;
   getVolumes(): { music: number; sfx: number };

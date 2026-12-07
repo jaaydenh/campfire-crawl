@@ -1,7 +1,7 @@
 // Mood, not rules: treetops and wall tops that stand over the tile behind them, grass spilling onto paths,
 // shadows under everyone's feet and beside every wall, firelight and fireflies. Nothing here is read by the simulation.
 import Phaser from 'phaser';
-import { T } from '../art/manifest';
+import { F, T } from '../art/manifest';
 import { PALETTE } from '../art/palette';
 import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
@@ -47,6 +47,27 @@ interface Light {
   seed: number;
 }
 
+/** A small bird on the grass. It pecks about until a hero comes near, then flies off. Each screen has its own. */
+interface Bird {
+  img: Img;
+  x: number;
+  y: number;
+  /** Which way it faces and flies: 1 right, -1 left. */
+  face: number;
+  flying: boolean;
+  /** ms in its present state. */
+  t: number;
+  /** ms until it next pecks or hops. */
+  next: number;
+  pecking: boolean;
+}
+
+/** Ground a bird will land on. */
+const LAWN = new Set<number>([T.Grass, T.Grass2, T.Grass3]);
+const BIRDS_MAX = 4;
+const BIRD_SCARE = 34; // pixels: a hero this near puts a bird up
+const BIRD_FLIGHT = 900; // ms from taking off to gone
+
 interface Mote {
   img: Img;
   x: number;
@@ -73,6 +94,7 @@ export class Scenery {
   private lights: Light[] = [];
   private heroLight: Img | null = null;
   private motes: Mote[] = [];
+  private birds: Bird[] = [];
   private emberT = 0;
   private still = false;
 
@@ -244,6 +266,60 @@ export class Scenery {
     }
 
     if (!this.still) this.drift(dt, lit);
+    this.flock(dt);
+  }
+
+  /** Birds on the grass: they come down out of sight, peck about, and fly from any hero who walks up. */
+  private flock(dt: number): void {
+    const s = this.scene;
+    const w = this.world!;
+    const cam = s.cameras.main;
+    const F0 = F.Bird0;
+    for (const b of this.birds) {
+      b.t += dt;
+      if (b.flying) {
+        const sec = dt / 1000;
+        b.x += b.face * (46 + b.t * 0.05) * sec;
+        b.y -= (30 + b.t * 0.09) * sec;
+        b.img.setFrame(Math.floor(b.t / 90) % 2 ? F.BirdFly1 : F.BirdFly0).setAlpha(Math.max(0, 1 - (b.t / BIRD_FLIGHT) ** 2)).setDepth(DEPTH.fx);
+      } else {
+        const hero = s.heroes.find((h) => !h.dead && Math.hypot(h.x - b.x, h.y - b.y) < BIRD_SCARE);
+        if (hero) {
+          b.flying = true;
+          b.t = 0;
+          b.face = hero.x > b.x ? -1 : 1; // away from whoever came
+        } else if ((b.next -= dt) <= 0) {
+          // mostly it pecks; now and then it hops a little way along, if that is still grass
+          b.next = 350 + Math.random() * 900;
+          if (b.pecking || Math.random() < 0.6) b.img.setFrame((b.pecking = !b.pecking) ? F.Bird1 : F0);
+          else {
+            if (Math.random() < 0.3) b.face = -b.face;
+            const nx = b.x + b.face * 3;
+            if (LAWN.has(w.tile(tx(nx), tx(b.y))) && !w.objAt(tx(nx), tx(b.y))) b.x = nx;
+          }
+        }
+        b.img.setDepth(DEPTH.ent + b.y / 100).setAlpha(1);
+      }
+      // a bird is seen only where the hero can see the ground it stands on
+      b.img.setPosition(Math.round(b.x), Math.round(b.y)).setFlipX(b.face < 0).setVisible(w.inside(tx(b.x), tx(b.y)) && !!w.visible[w.idx(tx(b.x), tx(b.y))]);
+    }
+    const gone = (b: Bird): boolean => (b.flying ? b.t >= BIRD_FLIGHT : Math.abs(b.x - cam.midPoint.x) > VIEW_W || Math.abs(b.y - cam.midPoint.y) > VIEW_H);
+    if (this.birds.some(gone)) {
+      for (const b of this.birds) if (gone(b)) b.img.destroy();
+      this.birds = this.birds.filter((b) => !gone(b));
+    }
+    // a new one comes down on grass the hero cannot see just now, on the screen or a little way off it, so it is
+    // found already there and never seen to arrive
+    if (this.still || this.birds.length >= BIRDS_MAX || Math.random() > dt / 1500) return;
+    const x = cam.scrollX + (Math.random() * 1.3 - 0.15) * VIEW_W;
+    const y = cam.scrollY + (Math.random() * 1.3 - 0.15) * VIEW_H;
+    if (!w.inside(tx(x), tx(y)) || w.indoor(tx(x), tx(y)) || !LAWN.has(w.tile(tx(x), tx(y))) || w.visible[w.idx(tx(x), tx(y))]) return;
+    if (w.objAt(tx(x), tx(y))) return; // not on a tile with a fire, a chest or anything else standing on it
+    if (s.heroes.some((h) => Math.hypot(h.x - x, h.y - y) < BIRD_SCARE * 2)) return;
+    if (isTreetop(this.canopy?.getTileAt(tx(x), tx(y))?.index ?? -1)) return; // not under the top of a tree, where it would be half hidden
+    const img = s.add.image(x, y, 'fx', F0).setOrigin(0.5, 0.72).setVisible(false);
+    s.localOnly.add(img);
+    this.birds.push({ img, x, y, face: Math.random() < 0.5 ? 1 : -1, flying: false, t: 0, next: 400 + Math.random() * 800, pecking: false });
   }
 
   /** Fireflies over the grass and sparks off the fires. */
@@ -297,6 +373,8 @@ export class Scenery {
     for (const sh of this.shadows) sh.img.destroy();
     for (const l of this.lights) l.img.destroy();
     for (const m of this.motes) m.img.destroy();
+    for (const b of this.birds) b.img.destroy();
+    this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();
     this.detail2?.destroy();
