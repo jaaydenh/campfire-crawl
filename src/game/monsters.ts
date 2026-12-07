@@ -368,6 +368,9 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
   else kill(s, m, by);
 }
 
+/** True of bones lying in a heap. A function, so that it can be asked again after something may have felled them. */
+const isDown = (m: Mon): boolean => m.state === 'down';
+
 /** A skeleton goes down in a heap. It is not dead: it gets up again unless the bones are struck first. */
 function fall(s: GameScene, m: Mon): void {
   m.state = 'down';
@@ -752,7 +755,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
         m.burnTick = BURN_EVERY;
         damageMon(s, m, BURN_DMG * (m.burnBy?.stats.dmgMult ?? 1), 0, 0, 0, m.burnBy);
         if (m.spr.visible) s.fx(F.Firebolt1, m.x + (Math.random() - 0.5) * 6, m.y - 8, 260);
-        if (m.dead) continue;
+        if (m.dead || isDown(m)) continue; // beaten, or bones laid out in a heap: the heap is drawn from the next frame
       }
     }
     if (m.poisonT > 0) {
@@ -762,7 +765,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
         m.poisonTick = VENOM_EVERY;
         damageMon(s, m, m.poisonBy?.stats.dmgMult ?? 1, 0, 0, 0, m.poisonBy);
         if (m.spr.visible) s.fx(F.Poison, m.x + (Math.random() - 0.5) * 6, m.y - 9, 300);
-        if (m.dead) continue;
+        if (m.dead || isDown(m)) continue;
       }
     }
     const stunned = m.stunT > 0;
