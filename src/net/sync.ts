@@ -381,6 +381,12 @@ let swung = [0, 0, 0];
 let windFrom: 'mine' | 'host' | null = null;
 let windQ = 0;
 let looseQ = 0;
+/**
+ * The frames, of those the host has yet to play, in which this screen's hero moved with a blow being wound up: at the
+ * slower pace. A frame played again after the host's answer is played at the pace it was first played at, whatever
+ * is in the hero's hands by then.
+ */
+const woundQ = new Set<number>();
 /** Every slot held: the controls a blow the host is winding up is drawn with here, so this screen never lets it go. */
 const ALL_HELD = { mx: 0, my: 0, cx: 0, cy: 0, slots: [true, true, true] as [boolean, boolean, boolean], interact: false };
 
@@ -392,6 +398,7 @@ export function startGuest(sendMsg: (m: SyncMsg) => void, runChanged: () => void
   outbox = [];
   swung = [0, 0, 0];
   windFrom = null;
+  woundQ.clear();
   scene.net = { remote: () => false, event: () => {}, guestFrame, frame: () => {} };
 }
 
@@ -572,8 +579,12 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
       h.slowT = hs.slow;
       h.stoneT = hs.stone;
       pending = pending.filter((c) => c.q > hs.q);
+      for (const q of woundQ) if (q <= hs.q) woundQ.delete(q);
       matchWind(h, hs, pending.reduce((ms, c) => ms + c.dt, 0));
-      if (!h.dead) for (const c of pending) scene.stepHero(h, c.i, c.dt);
+      if (!h.dead) {
+        for (const c of pending) scene.stepHero(h, c.i, c.dt, woundQ.has(c.q));
+        if (h.wind) h.blocking = false; // the last of those frames may be the one the weapon went back in
+      }
     } else {
       h.blocking = hs.block;
       const far = Math.hypot(hs.x - h.x, hs.y - h.y) > 48;
@@ -603,6 +614,7 @@ function matchWind(me: Hero, hs: HeroSnap, ahead: number): void {
     if (!hs.wind && hs.q > windQ + (windFrom === 'host' ? 2 : 3)) {
       scene.dropWind(me);
       windFrom = null;
+      woundQ.clear(); // the host is winding nothing up, so it plays the frames it has yet to play at full pace
     } else if (hs.wind && windFrom === 'host') w.t = hs.wind[1] + ahead;
     return;
   }
@@ -613,6 +625,7 @@ function matchWind(me: Hero, hs: HeroSnap, ahead: number): void {
   me.wind = { slot: hs.wind[0], id, t: hs.wind[1] + ahead, held: true, full: false };
   windFrom = 'host';
   windQ = hs.q;
+  for (const c of pending) woundQ.add(c.q); // the host is winding it up through every frame it has yet to play
 }
 
 /** Guest: one frame. Reads this screen's controls, moves its own hero ahead of the host, and draws everything else where the host last put it. */
@@ -624,7 +637,8 @@ function guestFrame(dt: number): void {
   const cmd: HeroCmd = { q: ++seq, dt, i: scene.readInput(me) };
   me.input = cmd.i;
   pending.push(cmd);
-  if (pending.length > 240) pending.shift(); // the host has gone quiet: do not hoard
+  if (pending.length > 240) woundQ.delete(pending.shift()!.q); // the host has gone quiet: do not hoard
+  if (me.wind && !me.dead) woundQ.add(cmd.q);
   outbox.push(cmd);
   // a fresh press, the interact key, or a button let go goes to the host at once and does not wait for the next batch
   const was = heldBefore;
@@ -760,6 +774,7 @@ export function receive(m: { t: string }): boolean {
     pending = [];
     outbox = [];
     windFrom = null;
+    woundQ.clear();
     eyeTile = -1;
     scene.beginGuest(from64(msg.tiles), msg.heroes);
   } else if (msg.t === 'run') {

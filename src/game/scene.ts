@@ -262,9 +262,9 @@ interface Reach {
 /** What the aim assist settled on: a monster, or an object when `mon` is null. */
 type Aimed = AimTarget & { mon: Mon | null };
 
-function aimReach(id: string): Reach | null {
-  const sw = MELEE[id];
-  const sh = SHOTS[id];
+/** `k` is the charge the item is held to, 0 to 1: a charged blow reaches further, and a charged shot flies faster. */
+function aimReach(id: string, k = 0): Reach | null {
+  const { sw, sh } = armOf(id, k);
   if (sw) return { kind: 'swing', reach: sw.range + MELEE_SLACK, cone: MELEE_CONE, speed: 0, fire: false };
   // a shot fades at the end of its life: stop a little short, so the assist never picks a target the shot dies in front of
   // (a weapon that comes back reaches as far as it flies out)
@@ -952,9 +952,10 @@ export class GameScene extends Phaser.Scene {
   /**
    * Moves a hero for one frame of their controls: along the dash they are in, or by their walking and whatever is
    * knocking them about. Nothing here needs the monsters, so a guest runs the same step on its own hero ahead of
-   * the host's answer. `free` is false when a wall stopped them.
+   * the host's answer. `free` is false when a wall stopped them. `winding` is whether a blow is being wound up as
+   * they move: a guest playing an old frame again gives what was true in that frame, not what is true now.
    */
-  stepHero(h: Hero, inp: HeroInput, dt: number): { mx: number; my: number; free: boolean } {
+  stepHero(h: Hero, inp: HeroInput, dt: number, winding = !!h.wind): { mx: number; my: number; free: boolean } {
     const s = dt / 1000;
     h.slowT -= dt;
     h.stoneT -= dt;
@@ -970,10 +971,10 @@ export class GameScene extends Phaser.Scene {
     const mx = inp.mx;
     const my = inp.my;
     // both hands are on a weapon that is being wound up: the shield stays down, and the feet slow
-    h.blocking = !h.wind && [0, 1, 2].some((i) => rh.slots[i]?.id === 'shield' && inp.slots[i]);
+    h.blocking = !winding && [0, 1, 2].some((i) => rh.slots[i]?.id === 'shield' && inp.slots[i]);
     const len = Math.hypot(mx, my) || 1;
     const wading = this.world.bog(tx(h.x), tx(h.y));
-    const sp = h.stats.speed * (h.blocking ? 0.5 : 1) * (h.wind ? WIND_SLOW : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !h.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1);
+    const sp = h.stats.speed * (h.blocking ? 0.5 : 1) * (winding ? WIND_SLOW : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !h.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1);
     const free = this.moveBody(h, ((mx / len) * sp + h.kx) * s, ((my / len) * sp + h.ky) * s, HERO_R, false);
     const damp = Math.min(1, dt * 0.012);
     h.kx -= h.kx * damp;
@@ -1183,9 +1184,10 @@ export class GameScene extends Phaser.Scene {
   /**
    * Facing controls: turns the hero toward the best target ahead before an item is used, leading a walking
    * monster when the item is a shot. Returns what it turned to, or null when the item goes straight ahead.
+   * `k` is the charge the item is let go at: the assist looks as far as that blow reaches, and leads by its speed.
    */
-  private assist(h: Hero, id: string): Aimed | null {
-    const a = this.facingOf(h) ? aimReach(id) : null;
+  private assist(h: Hero, id: string, k = 0): Aimed | null {
+    const a = this.facingOf(h) ? aimReach(id, k) : null;
     if (!a) return null;
     const t = this.aimTarget(h, a);
     h.aim = h.face;
@@ -1266,7 +1268,7 @@ export class GameScene extends Phaser.Scene {
     let target: Aimed | null = null;
     let near = Infinity;
     for (let i = 0; i < 3; i++) {
-      const a = aimReach(rh.slots[i]?.id ?? 'fists');
+      const a = aimReach(rh.slots[i]?.id ?? 'fists', this.chargeOf(h, i));
       const t = a && this.aimTarget(h, a);
       if (!t) continue;
       const d = Math.hypot(t.x - h.x, t.y - h.y);
@@ -1687,7 +1689,7 @@ export class GameScene extends Phaser.Scene {
     const id = stack?.id ?? 'fists';
     const def = ITEMS[id];
     const mult = h.stats.dmgMult * (this.raging(h) ? RAGE_MULT : 1);
-    const target = this.assist(h, id);
+    const target = this.assist(h, id, k);
     // A guest's own screen has already shown this slot's swing or shot: for the frame being played, or for a blow
     // that was wound up, within a frame or two of it, since the two screens may not let go on the very same frame.
     const shown = h.remote && (WINDS[id] ? h.seq - h.shownAt[i] <= 2 : ((h.shown >> i) & 1) === 1);
