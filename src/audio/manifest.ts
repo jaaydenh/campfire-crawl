@@ -92,12 +92,17 @@ export const RAINED_OFF = 0.15;
 export type Room = 'open' | 'stone';
 
 /**
- * When a story piece's phrase is heard, in seconds from the moment it was asked for: each note's start, so the words
- * can keep time with them, and when the last note has been played out.
+ * When a story piece's phrase is heard, in seconds from the start of the piece: each note's start, so the words can
+ * keep time with them, and when the last note has rung out.
  */
 export interface VisionTimes {
   notes: number[];
   end: number;
+  /**
+   * How far into the piece the phrase is, in seconds. It is the phrase's own clock, not the wall's: it stops while
+   * the page is hidden, as the sound does. Ask it several times a second.
+   */
+  now(): number;
 }
 
 export interface AudioApi {
@@ -123,8 +128,8 @@ export interface AudioApi {
   rain(level: number, indoors: boolean): void;
   /**
    * The music box plays a phrase of the hidden theme, by number: whatever music is on sinks away, a low drone comes
-   * up under a long echo, the phrase is played, and the music comes back after it. The times are given even when
-   * nothing can be heard.
+   * up under a long echo, the phrase is played, and the music comes back after it. The times and the clock are
+   * given even when nothing can be heard.
    */
   vision(phrase: number): VisionTimes;
   /** Sets the echo of the place the listener stands in. */

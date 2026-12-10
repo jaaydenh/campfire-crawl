@@ -130,11 +130,12 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .screen.story .campscene { height: 92px; }
 .screen.story .campscene .campfire { transform: scale(0.66); margin: 0 -12px 6px; }
 .storylines { min-height: 130px; text-align: center; font-size: 24px; }
-.storylines p { margin-bottom: 14px; opacity: 0; animation: surface 2.6s ease-out var(--at, 0s) forwards; }
+.storylines p { margin-bottom: 14px; opacity: 0; }
+.storylines p.up { animation: surface 2.6s ease-out forwards; }
 .storyfoot { height: 50px; }
 .storyfoot .btn { animation: surface 1.2s ease-out both; }
 @keyframes surface { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .storylines p, .storyfoot .btn { animation: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .storylines p, .storylines p.up, .storyfoot .btn { animation: none; opacity: 1; } }
 /* with less motion asked for, nobody breathes and the heart does not float: it stays put over a fed hero, as a mark that they have eaten */
 @media (prefers-reduced-motion: reduce) { .seat .heroico, .seat .fedmark { animation: none; } .seat .fedmark { top: 2px; opacity: 0.9; } }
 .hubhead { display: flex; align-items: baseline; gap: 14px; }

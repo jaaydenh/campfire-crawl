@@ -1187,23 +1187,27 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
 
 /** Counts the story pieces shown, so a timer left over from one does nothing to the next. */
 let storyShown = 0;
+/** How often a story piece looks at its phrase's clock, in milliseconds. */
+const STORY_TICK = 100;
 
 /**
  * A story piece at a campfire, before the camp opens: the party round the fire, and a few lines that come up one by
- * one as the music box plays its phrase. Nothing can be pressed until the phrase is over, so a piece is not skipped
- * by a key that was already on its way down. `onDone` is null on a guest's screen: the host goes on for the party.
+ * one as the music box plays its phrase. Nothing can be pressed until the last note has rung out, so a piece is not
+ * skipped by a key that was already on its way down. The lines and the button go by the phrase's own clock: a page
+ * that is hidden half way through picks up where the sound does. `onDone` is null on a guest's screen: the host goes
+ * on for the party.
  */
 export function storyScreen(piece: StoryPiece, onDone: (() => void) | null): void {
   const r = run();
   const s = G.save!;
-  const { notes, end } = audio.vision(piece.phrase);
+  const vision = audio.vision(piece.phrase);
   // the lines are spread over the phrase, each coming up on a note
-  const at = (i: number): number => notes[Math.floor((i * notes.length) / piece.lines.length)] ?? 0;
+  const at = (i: number): number => vision.notes[Math.floor((i * vision.notes.length) / piece.lines.length)] ?? 0;
   show(
     'story',
     `<div class="screen story">
       ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color))}
-      <div class="storylines">${piece.lines.map((line, i) => `<p style="--at:${at(i).toFixed(2)}s">${esc(line)}</p>`).join('')}</div>
+      <div class="storylines">${piece.lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div>
       <div class="storyfoot"></div>
     </div>`,
     {
@@ -1215,11 +1219,16 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null): voi
   );
   tendFire(false);
   const shown = ++storyShown;
-  setTimeout(() => {
-    const foot = modal.querySelector('.storyfoot');
-    if (!foot || current !== 'story' || shown !== storyShown) return;
+  const lines = [...modal.querySelectorAll('.storylines p')];
+  const foot = modal.querySelector('.storyfoot') as HTMLElement;
+  const timer = setInterval(() => {
+    if (current !== 'story' || shown !== storyShown || !foot.isConnected) return clearInterval(timer);
+    const t = vision.now();
+    lines.forEach((p, i) => p.classList.toggle('up', t >= at(i)));
+    if (t < vision.end) return;
+    clearInterval(timer);
     foot.innerHTML = onDone ? '<button class="btn" data-act="go" data-default>Make camp</button>' : '<p class="muted small">Waiting for the host to make camp.</p>';
-  }, end * 1000);
+  }, STORY_TICK);
 }
 
 export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void): void {

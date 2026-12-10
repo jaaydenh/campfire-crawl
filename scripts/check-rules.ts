@@ -1489,6 +1489,9 @@ for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${na
     assert.ok(!/trauma|psyche|subconscious|childhood|memory|mind|soul/i.test(p.lines.join(' ')), `${p.id} does not say what anything means`);
     const t = audio.vision(p.phrase);
     assert.ok(t.notes.length >= p.lines.length && t.notes.every((at, i) => at > 0 && at < t.end && (i === 0 || at > t.notes[i - 1])), `${p.id} has a phrase with a note for each line`);
+    assert.ok(t.end - t.notes[t.notes.length - 1] > 3, `${p.id}: the last note is left to ring out before anything can be pressed`);
+    const began = t.now();
+    assert.ok(began >= 0 && began < 0.25 && t.now() >= began && t.now() < t.end, `${p.id}: the phrase has a clock of its own, which starts with it`);
   }
   const r = createRun(s, [0], 'map1', 1);
   assert.equal(STORY_FROM, 2);

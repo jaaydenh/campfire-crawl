@@ -1068,11 +1068,12 @@ earnest. Its words and its phrase are first drafts.
   pieces it has heard, and a save from before the story has heard none.
 - The piece has a screen of its own before the camp opens: the dark, the fire with the party
   round it, and the lines coming up one at a time, each on a note. Nothing can be pressed until
-  the phrase is over, about 13 seconds, so a piece is not skipped by a key already on its way
-  down. Then "Make camp" opens the camp as usual.
+  the last note has rung out, about 15 seconds, so a piece is not skipped by a key already on
+  its way down. Then "Make camp" opens the camp as usual. The lines and the button keep the
+  phrase's own time: if the page is hidden half way through, both wait with the sound.
 - The map's music sinks away, a low drone comes up, and the music box plays the hidden theme's
   first phrase through a long echo of its own. The phrase is ten notes in E minor and stops on
-  the fourth, unresolved. The music comes back after it.
+  the fourth, unresolved. The music comes back a rest after the last note has rung out.
 - A piece counts as heard when "Make camp" is pressed. Closing the game in the middle of one
   leaves it for the next campfire.
 - In co-op both screens show the piece and hear the phrase, and the host makes camp for both.
@@ -1095,7 +1096,7 @@ earnest. Its words and its phrase are first drafts.
 - Story: how the layers' table stretches if a map gets five tiers, how many pieces a layer
   holds, and the pace. The one piece that is built has draft words and a draft phrase.
 - Story: nobody has listened to the built piece's phrase, its drone or its echo, and the piece
-  has not been tried in co-op. Whether 13 seconds with nothing to press is right is open, and so
+  has not been tried in co-op. Whether 15 seconds with nothing to press is right is open, and so
   is whether the piece should be a screen of its own or play over the camp screen.
 - Exact numbers: HP, damage, prices, upgrade costs. These will be tuned by
   playing the vertical slice.

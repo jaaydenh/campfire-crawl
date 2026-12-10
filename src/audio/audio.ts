@@ -1958,15 +1958,31 @@ const VISION_REST = 1.6;
 /** Each note of a phrase rings this long past its place, over the ones that follow. */
 const VISION_RING = 1.5;
 
-function visionTimes(n: number): VisionTimes {
+/** When each note of a phrase starts, and when the last has rung out, in seconds from the start of the piece. */
+function visionSpan(n: number): Pick<VisionTimes, 'notes' | 'end'> {
   const { events, steps } = parseNotes(THEME[n] ?? THEME[0]);
-  return { notes: events.map((ev) => VISION_LEAD + ev.step * THEME_UNIT), end: VISION_LEAD + steps * THEME_UNIT };
+  return { notes: events.map((ev) => VISION_LEAD + ev.step * THEME_UNIT), end: VISION_LEAD + steps * THEME_UNIT + VISION_RING };
+}
+
+/**
+ * A clock for a phrase that cannot be heard. Like the audio clock it stands in for, it stops while the page is
+ * hidden. It counts a quarter of a second at most between one asking and the next, so it has to be asked often.
+ */
+function stopwatch(): () => number {
+  let secs = 0;
+  let last = Date.now();
+  return () => {
+    const stamp = Date.now();
+    if (!isHidden()) secs += Math.min(0.25, Math.max(0, (stamp - last) / 1000));
+    last = stamp;
+    return secs;
+  };
 }
 
 function playVision(e: Engine, n: number): void {
   const now = e.c.currentTime;
-  const { end } = visionTimes(n);
-  // whatever is playing sinks away under the phrase and comes back after it
+  const { end } = visionSpan(n);
+  // whatever is playing sinks away under the phrase and comes back once its last note has rung out and a rest has passed
   if (current) {
     const g = current.gain.gain;
     g.cancelScheduledValues(now);
@@ -1979,14 +1995,14 @@ function playVision(e: Engine, n: number): void {
   tone(e, e.music, droneAt, { w: 'sine', f: noteHz('E2'), d: droneFor, v: 0.14, a: 2.2, r: 3, s: 1 });
   tone(e, e.music, droneAt, { w: 'tri', f: noteHz('E3'), d: droneFor, v: 0.035, a: 2.6, r: 3, s: 1, vib: [0.35, 0.6] });
   tone(e, e.music, droneAt, { w: 'sine', f: noteHz('B3'), d: droneFor, v: 0.03, a: 3, r: 3, s: 1 });
-  // the phrase, on the music box, heard as it is and through the hall
+  // the phrase, on the music box, heard as it is and through the hall. Nothing here is timed by the wall clock:
+  // the page may be hidden half way through, and the audio clock stops until it is back
   const bus = e.c.createGain();
   bus.connect(e.music);
   bus.connect(e.hall);
   for (const ev of parseNotes(THEME[n] ?? THEME[0]).events) {
     for (const m of ev.midis) boxNote(e, bus, now + VISION_LEAD + ev.step * THEME_UNIT, hz(m) * 2, ev.len * THEME_UNIT + VISION_RING);
   }
-  setTimeout(() => bus.disconnect(), (end + VISION_RING + HALL.secs + 1) * 1000);
 }
 
 function fadeOutCurrent(e: Engine): void {
@@ -2266,17 +2282,19 @@ export const audio: AudioApi = {
   },
 
   vision(phrase: number): VisionTimes {
-    const times = visionTimes(phrase);
+    const span = visionSpan(phrase);
     const e = eng;
     // a context that is not running would play the phrase late, after the words have gone by
     if (e && e.c.state === 'running') {
       try {
+        const t0 = e.c.currentTime;
         playVision(e, phrase);
+        return { ...span, now: () => e.c.currentTime - t0 };
       } catch {
         // Audio must never take the game down.
       }
     }
-    return times;
+    return { ...span, now: stopwatch() };
   },
 
   room(name: Room): void {
