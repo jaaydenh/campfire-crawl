@@ -3,7 +3,7 @@ import type { SheetKey } from './art/manifest';
 import type { RunHero, RunState, SaveFile } from './types';
 
 export interface Hooks {
-  toast(msg: string, kind?: 'good' | 'bad' | 'info'): void;
+  toast(msg: string, kind?: 'good' | 'bad' | 'info' | 'tip'): void;
   dialog(name: string, lines: string[]): void;
   onCheckpoint(index: number): void;
   onHeroDeath(x: number, y: number): void; // turns: where the hero fell, in world pixels

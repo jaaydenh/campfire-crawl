@@ -131,14 +131,16 @@ function onKey(e: KeyboardEvent): void {
   else if (e.code === 'Escape') pauseScreen();
 }
 
-export function toast(msg: string, kind: 'good' | 'bad' | 'info' = 'info'): void {
+/** A line across the top of the screen. A 'tip' explains how something is used, and stays up long enough to be read and tried. */
+export function toast(msg: string, kind: 'good' | 'bad' | 'info' | 'tip' = 'info'): void {
   const t = document.createElement('div');
   t.className = 'toast ' + kind;
   t.textContent = msg;
   toasts.appendChild(t);
   while (toasts.children.length > 4) toasts.firstChild!.remove();
-  setTimeout(() => t.classList.add('out'), 3600);
-  setTimeout(() => t.remove(), 4200);
+  const ms = kind === 'tip' ? 9000 : 3600;
+  setTimeout(() => t.classList.add('out'), ms);
+  setTimeout(() => t.remove(), ms + 600);
 }
 
 function describe(id: string, charges?: string): string {

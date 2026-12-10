@@ -1,5 +1,6 @@
-// Weapons in the hand: what a swing, a thrust, a jab or a shot looks like on screen, and the sparks a blow throws.
-// Nothing here decides what is hit, or when: the scene does that the moment the button is pressed, and this only
+// Weapons in the hand: what a swing, a thrust, a jab or a shot looks like on screen, the weapon held back while a
+// heavy blow is wound up or a charge is held, and the sparks a blow throws.
+// Nothing here decides what is hit, or when: the scene does that the moment the blow is let go, and this only
 // draws it. So a guest's own screen can show its hero's swing at once, ahead of the host.
 import Phaser from 'phaser';
 import { F, IC, SHEETS, SW, SWEEP } from '../art/manifest';
@@ -7,6 +8,7 @@ import type { Hero } from './ents';
 import { DEPTH, entDepth, type GameScene } from './scene';
 
 type Img = Phaser.GameObjects.Image;
+type Arc = Phaser.GameObjects.Arc;
 const { Back, Cubic, Quadratic: Quad } = Phaser.Math.Easing;
 
 /** A weapon as it is drawn in the hand: which picture, where the hand grips it, and which way the picture points. */
@@ -79,6 +81,9 @@ export const SWING_LOOKS = {
 
 export const SHOT_LOOKS = {
   bow: { held: { sheet: 'fx', frame: F.BowHeld, ox: 0.62, oy: 0.5, tilt: 0, scale: 1 }, kick: -1.5, sparks: STEEL, trail: { every: 26, tints: [0xffffff, 0xe4e9ee], ms: 150 } },
+  warbow: { held: { sheet: 'fx', frame: F.WarBowHeld, ox: 0.66, oy: 0.47, tilt: 0, scale: 1 }, kick: -1.5, sparks: STEEL, trail: { every: 26, tints: [0xffffff, 0xe4e9ee], ms: 150 } },
+  /** The War Bow, drawn full: the arrow leaves a bright wake. */
+  warshot: { held: { sheet: 'fx', frame: F.WarBowHeld, ox: 0.66, oy: 0.47, tilt: 0, scale: 1 }, kick: -3, sparks: LIGHT, trail: { every: 12, tints: [0xffffff, 0xfff3a8, 0xf8cb3a], ms: 260 } },
   knives: { kick: 1.5, sparks: STEEL, trail: { every: 30, tints: [0xffffff, 0xb0e8f6], ms: 110 } },
   firebolt: { kick: -1, sparks: EMBER, trail: { every: 34, tints: EMBER, ms: 380, rise: 7 }, puff: EMBER },
   blowpipe: { held: icon(IC.Blowpipe, 0.2, 0.8, 1), kick: -1, sparks: VENOM, trail: { every: 46, tints: VENOM, ms: 200 }, puff: [0xe4e9ee, 0xc6e066] },
@@ -105,11 +110,24 @@ const SHOT_MS = 210;
 /** How far above a hero's feet their hands are: everything they hold or swing is drawn about that point. */
 const HAND = -2;
 
-/** Each hero's hand: which way their last swing went and when, and how to clear away what it is still showing. */
-const hands = new WeakMap<Hero, { dir: number; at: number; stop: (() => void) | null }>();
+/** A weapon held back, as it is being drawn: the weapon, the arrow on a bow's string, and the ring that closes as a charge fills. */
+interface WindPose {
+  blade: Img;
+  arrow: Img | null;
+  ring: Arc | null;
+  dir: number; // the side the swing will start from
+  full: boolean; // the charge has been seen to fill
+  shed: number; // ms until the next mote is drawn in toward it
+}
+/**
+ * Each hero's hand: which way their last swing went and when, how to clear away what it is still showing, the
+ * animation of the blow in progress, the weapon they are holding back, and the side their next swing has been
+ * wound up to start from.
+ */
+const hands = new WeakMap<Hero, { dir: number; at: number; stop: (() => void) | null; tween: Phaser.Tweens.Tween | null; wind: WindPose | null; next: number | null }>();
 const handOf = (h: Hero) => {
   let st = hands.get(h);
-  if (!st) hands.set(h, (st = { dir: -1, at: -1e9, stop: null }));
+  if (!st) hands.set(h, (st = { dir: -1, at: -1e9, stop: null, tween: null, wind: null, next: null }));
   return st;
 };
 
@@ -133,8 +151,10 @@ function play(s: GameScene, h: Hero, total: number, made: Phaser.GameObjects.Gam
   st.stop?.();
   if (own !== undefined) for (const o of made) s.ownFx.set(o, own);
   const tween = s.tweens.addCounter({ from: head, to: total, duration: total - head, onUpdate: (tw) => draw(tw.getValue() ?? total), onComplete: () => st.stop?.() });
+  st.tween = tween;
   st.stop = () => {
     st.stop = null;
+    st.tween = null;
     tween.remove();
     for (const o of made) o.destroy();
     h.lx = h.ly = 0;
@@ -143,13 +163,136 @@ function play(s: GameScene, h: Hero, total: number, made: Phaser.GameObjects.Gam
 }
 
 /**
+ * A blow has landed: the weapon in the hero's hand stops where it is for `ms`, then finishes its swing. With the
+ * struck monster held still for the same moment, this is what gives a hit its weight.
+ */
+export function hitPause(s: GameScene, h: Hero, ms: number): void {
+  const st = handOf(h);
+  const tw = st.tween;
+  if (!tw || tw.isPaused()) return;
+  tw.pause();
+  s.time.delayedCall(ms, () => st.tween === tw && tw.resume());
+}
+
+/** Clears a hero's hands of whatever they are showing: a blow in progress, or a weapon held back. */
+export function dropHand(h: Hero): void {
+  const st = handOf(h);
+  st.stop?.();
+  st.next = null;
+}
+
+/**
+ * Draws one frame of a hero holding a weapon back, the way they aim: a blade raised behind the arc it will cross, a
+ * spear drawn back, a bow bent with an arrow on the string. `t` is how long the button has been down and `ms` the
+ * weapon's wind-up, by the end of which it is fully back. `k` is how far its charge has filled, 0 to 1, or -1 for a
+ * weapon that cannot be charged. A charge shows: the weapon trembles, motes are drawn in to it, a ring closes on the
+ * hero, and when it fills the weapon flashes and goes on flickering. Returns true on the frame the charge fills.
+ * `reach` and `half` are the swing's, for where its far end is. `own`: as for a swing.
+ */
+export function poseWind(s: GameScene, h: Hero, look: SwingLook | ShotLook, reach: number, half: number, t: number, ms: number, k: number, dt: number, own?: number): boolean {
+  const held = look.held;
+  if (!held) return false;
+  const st = handOf(h);
+  const swing = 'move' in look;
+  let w = st.wind;
+  if (!w) {
+    st.stop?.();
+    const dir = s.time.now - st.at < COMBO_MS ? -st.dir : 1;
+    const blade = holdImage(s, h, held, swing && !!held.sided && dir > 0);
+    const arrow = swing ? null : s.add.image(h.x, h.y, 'fx', F.Arrow).setOrigin(0.5);
+    const ring = k >= 0 ? s.add.circle(h.x, h.y, 15).setStrokeStyle(1, 0xffffff, 0.4).setDepth(DEPTH.fx).setVisible(false) : null;
+    const made = [blade, arrow, ring].filter((o) => !!o);
+    if (own !== undefined) for (const o of made) s.ownFx.set(o, own);
+    const pose = (w = st.wind = { blade, arrow, ring, dir, full: false, shed: 0 });
+    st.next = dir;
+    st.stop = () => {
+      st.stop = null;
+      if (st.wind === pose) st.wind = null;
+      for (const o of made) o.destroy();
+      h.lx = h.ly = 0;
+    };
+  }
+  const aim = h.aim;
+  const c = Math.cos(aim);
+  const sn = Math.sin(aim);
+  const back = Cubic.Out(Math.min(1, t / ms)); // how far it has been drawn back
+  const kk = Math.max(0, k);
+  const full = k >= 1;
+  const charging = k >= 0 && t >= ms;
+  const jx = charging ? spread(full ? 0.7 : kk * 0.6) : 0;
+  const jy = charging ? spread(full ? 0.7 : kk * 0.6) : 0;
+  let tipX: number;
+  let tipY: number;
+  if (swing && (look.move === 'thrust' || look.move === 'jab')) {
+    const d = lerp(2, -5, back) - 2 * kk;
+    w.blade.setPosition(h.x + c * d + jx, h.y + HAND + sn * d + jy).setRotation(aim + held.tilt).setDepth(entDepth(h.y + sn * 6));
+    tipX = h.x + c * (d + 14);
+    tipY = h.y + HAND + sn * (d + 14);
+  } else if (swing) {
+    // raised behind the start of its arc, and further back the longer it is held
+    const ang = aim - w.dir * (half * 0.92 + 0.35 * back + 0.45 * kk);
+    w.blade.setPosition(h.x + Math.cos(ang) * 3 + jx, h.y + HAND + Math.sin(ang) * 3 + jy).setRotation(ang + held.tilt).setDepth(entDepth(h.y + Math.sin(ang) * 6));
+    tipX = h.x + Math.cos(ang) * reach * 0.6;
+    tipY = h.y + HAND + Math.sin(ang) * reach * 0.6;
+  } else {
+    // a bow bends as it is drawn, and the arrow comes back with the string
+    const d = lerp(4, 3, back);
+    w.blade.setPosition(h.x + c * d + jx, h.y + HAND + sn * d + jy).setRotation(aim + held.tilt).setScale(held.scale * lerp(1, 0.8, back) * (1 - 0.12 * kk), held.scale * (1 + 0.06 * kk)).setDepth(entDepth(h.y + sn * 6));
+    const pull = d + 2 - 3 * back - 2 * kk;
+    w.arrow?.setPosition(h.x + c * pull + jx, h.y + HAND + sn * pull + jy).setRotation(aim).setDepth(entDepth(h.y + sn * 6) + 0.001);
+    tipX = h.x + c * (pull + 7);
+    tipY = h.y + HAND + sn * (pull + 7);
+  }
+  // the hero leans back from it
+  h.lx = -c * (0.8 + 1.4 * kk) * back;
+  h.ly = -sn * (0.8 + 1.4 * kk) * back;
+  const glint = full && Math.floor(s.time.now / 70) % 2 === 0;
+  for (const o of [w.blade, w.arrow]) {
+    if (!o) continue;
+    if (glint) o.setTintFill(0xffffff);
+    else o.clearTint();
+  }
+  if (w.ring) {
+    const pulse = full ? Math.sin(s.time.now / 60) : 0;
+    w.ring
+      .setVisible(charging)
+      .setPosition(h.x, h.y + HAND)
+      .setRadius(lerp(16, 7, kk) + pulse)
+      .setStrokeStyle(full ? 2 : 1, full ? 0xfff3a8 : 0xffffff, full ? 0.9 : 0.25 + 0.45 * kk);
+  }
+  if (!charging) return false;
+  const tints = 'move' in look ? (look.shed ?? look.sparks) : look.sparks;
+  w.shed -= dt;
+  if (w.shed <= 0 && !full) {
+    // motes drawn in toward the weapon, faster as it fills
+    w.shed = lerp(120, 45, kk);
+    const a = Math.random() * Math.PI * 2;
+    const r = 9 + Math.random() * 6;
+    s.fleck(tipX + Math.cos(a) * r, tipY + Math.sin(a) * r, pick(tints), { dx: -Math.cos(a) * r, dy: -Math.sin(a) * r, ms: 200, own });
+  }
+  if (!full || w.full) return false;
+  w.full = true;
+  // it is ready: a ring bursts from the weapon and sparks fly
+  const pop = s.add.circle(tipX, tipY, 9).setStrokeStyle(2, 0xfff3a8, 1).setDepth(DEPTH.fx).setScale(0.3);
+  if (own !== undefined) s.ownFx.set(pop, own);
+  s.tweens.add({ targets: pop, scale: 1.7, alpha: 0, duration: 260, ease: 'Quad.easeOut', onComplete: () => pop.destroy() });
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    s.fleck(tipX, tipY, i % 2 ? 0xfff3a8 : 0xffffff, { dx: Math.cos(a) * 11, dy: Math.sin(a) * 11, ms: 300, size: i % 3 ? 1 : 2, own });
+  }
+  return true;
+}
+
+/**
  * Draws a hero swinging the weapon in their hand, the way they aim: the weapon itself crossing its arc, the smear
  * it leaves, and the hero leaning into it. `sw` is the swing as the rules know it, for its reach and its width.
  */
-export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: number; tint?: number; look: SwingLook }, own?: number): void {
+export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: number; tint?: number; look: SwingLook; full?: boolean }, own?: number): void {
   const st = handOf(h);
   const now = s.time.now;
-  const dir = (st.dir = now - st.at < COMBO_MS ? -st.dir : 1);
+  // a blow that was wound up starts from the side it was raised on
+  const dir = (st.dir = st.next ?? (now - st.at < COMBO_MS ? -st.dir : 1));
+  st.next = null;
   st.at = now;
   const { look, range } = sw;
   const { held, move } = look;
@@ -173,13 +316,16 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     const { out, hold, back, lunge, reach } = THRUST;
     const total = out + hold + back;
     // the streak of the point, from where the spear's own length ends to the end of its reach
-    const streak = s.add.image(h.x, h.y, 'fx', F.Thrust).setRotation(aim).setScale(1.6, 1).setDepth(DEPTH.fx).setAlpha(0);
+    // a charged lunge reaches further, and its streak is as much longer and brighter
+    const long = Math.max(1, range / 36);
+    const streak = s.add.image(h.x, h.y, 'fx', F.Thrust).setRotation(aim).setScale(1.6 * long, sw.full ? 1.6 : 1).setDepth(DEPTH.fx).setAlpha(0);
     if (sw.tint) streak.setTint(sw.tint);
+    else if (sw.full) streak.setTint(0xfff3a8);
     play(s, h, total, [blade, streak], own, (t) => {
       const d = t < out ? lerp(-2, reach, Cubic.Out(t / out)) : t < out + hold ? reach : lerp(reach, 2, Quad.InOut((t - out - hold) / back));
       place(aim, d, Math.min(1, (total - t) / 70));
-      streak.setPosition(h.x + c * (range - 10.4), h.y + HAND + sn * (range - 10.4)).setAlpha(t < 20 ? 0 : Math.max(0, 1 - (t - 20) / 130));
-      leanIn(t, lunge);
+      streak.setPosition(h.x + c * (range - 10.4 * long), h.y + HAND + sn * (range - 10.4 * long)).setAlpha(t < 20 ? 0 : Math.max(0, 1 - (t - 20) / (sw.full ? 200 : 130)));
+      leanIn(t, sw.full ? lunge * 2 : lunge);
     }, THRUST.head);
     return;
   }
@@ -208,6 +354,7 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
   const narrow = sw.half >= Math.PI / 2 ? 1 : Math.min(1, Math.sin(sw.half) / Math.sin(SWEEP.half));
   const smear = s.add.image(h.x, h.y, 'swing', SW.Sweep0).setOrigin(SWEEP.cx / SHEETS.swing.w, SWEEP.cy / SHEETS.swing.h).setRotation(aim).setScale(size, size * narrow * dir).setDepth(DEPTH.fx).setVisible(false);
   if (sw.tint) smear.setTint(sw.tint);
+  else if (sw.full) smear.setTint(0xfff3a8);
   const ring = look.round ? s.add.circle(h.x, h.y + HAND, range, sw.tint ?? 0xffffff, 0.12).setStrokeStyle(2, sw.tint ?? 0xffffff, 0.9).setDepth(DEPTH.fx) : null;
   let shedAt = 12;
   let landed = false;
@@ -226,7 +373,7 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     // a blade that goes all the way round outruns one picture of an arc: the whole smear turns with it, trailing behind
     if (look.round) smear.setRotation(ang - dir * SWEEP.half);
     if (frame >= 0) smear.setFrame(frame).setAlpha(frame === SW.Sweep4 ? 0.5 : frame === SW.Sweep3 ? 0.75 : 1);
-    leanIn(t, lunge);
+    leanIn(t, sw.full ? lunge * 1.8 : lunge);
     for (; look.shed && shedAt <= t && shedAt < sweep; shedAt += 15) {
       const r = range * (0.5 + Math.random() * 0.45);
       s.fleck(h.x + Math.cos(ang) * r, h.y + HAND + Math.sin(ang) * r, pick(look.shed), { dx: Math.cos(ang) * 3 + spread(2), dy: Math.sin(ang) * 3 - 6 - Math.random() * 4, ms: 300 + Math.random() * 160, own });
@@ -238,13 +385,14 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
       const x = h.x + Math.cos(end) * (range - 5);
       const y = h.y + Math.sin(end) * (range - 5);
       const tint = s.dustOf(x, y) ?? 0xcdd6c0;
-      for (let i = 0; i < 3; i++) s.fleck(x + spread(3), y + 2, tint, { dx: spread(7), dy: -3 - Math.random() * 2, ms: 300 + Math.random() * 80, puff: 0.3, grow: 1.8, alpha: 0.65, own });
+      for (let i = 0; i < (sw.full ? 7 : 3); i++) s.fleck(x + spread(sw.full ? 6 : 3), y + 2, tint, { dx: spread(sw.full ? 14 : 7), dy: -3 - Math.random() * (sw.full ? 5 : 2), ms: 300 + Math.random() * 80, puff: sw.full ? 0.42 : 0.3, grow: 1.8, alpha: 0.65, own });
     }
   }, head);
 }
 
 /** Draws a hero loosing a shot: the bow or the pipe in their hand, kicking as it lets go, and a puff from a spell. */
 export function showShot(s: GameScene, h: Hero, look: ShotLook, own?: number): void {
+  handOf(h).next = null;
   const aim = h.aim;
   const c = Math.cos(aim);
   const sn = Math.sin(aim);

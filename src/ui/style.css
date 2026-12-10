@@ -245,6 +245,10 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .slot .key { position: absolute; left: 0; right: 0; bottom: -20px; text-align: center; font-size: 13px; color: var(--text); }
 .slot .none { color: var(--muted); }
 .cdmask { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(10, 8, 30, 0.72); pointer-events: none; }
+.charge { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(248, 203, 58, 0.38); border-top: 2px solid #fff3a8; pointer-events: none; }
+.charge[style*='height: 0%'] { border-top-width: 0; }
+.slot.full { outline-color: #fff3a8; box-shadow: 0 0 10px 2px rgba(255, 243, 168, 0.7); }
+.slot.full .charge { background: rgba(255, 243, 168, 0.5); }
 .hud-slots { bottom: 26px; }
 
 /* upgrade tree */
@@ -275,6 +279,7 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .toast { background: rgba(0, 0, 0, 0.82); border: 2px solid var(--line); padding: 3px 12px; font-size: 18px; text-align: center; transition: opacity 0.5s; }
 .toast.good { border-color: var(--good); color: var(--good); }
 .toast.bad { border-color: var(--bad); color: var(--bad); }
+.toast.tip { border-color: var(--gold); color: #fff3a8; }
 .toast.out { opacity: 0; }
 .toast { animation: toast-in 0.2s ease-out; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }

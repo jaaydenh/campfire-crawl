@@ -7,6 +7,19 @@ import type { ControlMode, GroundItem } from '../types';
 import type { Obj } from './world';
 
 type Img = Phaser.GameObjects.Image;
+type Arc = Phaser.GameObjects.Arc;
+
+/**
+ * A blow being drawn back before it is let go, or a charge being held: the slot and the item it is for, how long
+ * the button has been down (ms), and whether it still is. `full` is set once the charge has been seen to fill.
+ */
+export interface Wind {
+  slot: number;
+  id: string;
+  t: number;
+  held: boolean;
+  full: boolean;
+}
 
 export interface Hero {
   idx: number; // which of the run's heroes this is
@@ -18,6 +31,7 @@ export interface Hero {
   seq: number; // the number of the last of those frames played
   ctl: ControlMode | null; // the control style the other browser says its player uses
   shown: number; // slots whose swing that browser has already drawn for the frame being played, one bit a slot
+  shownAt: number[]; // by slot: the number of the last frame in which that browser said it had drawn the slot's blow itself
   credit: number; // ms of this hero's time the host will still play: it is earned as time passes here
   visible: Uint8Array; // the tiles this hero can see
   flow: Int16Array; // walking distance from every tile to this hero, for the monsters hunting them
@@ -56,6 +70,7 @@ export interface Hero {
   safeY: number;
   blocking: boolean;
   dash: { x0: number; y0: number; x1: number; y1: number; t: number; dur: number } | null;
+  wind: Wind | null; // the blow they are winding up or the charge they are holding
   moving: boolean;
   walkT: number;
   lx: number; // pixels their sprite leans away from where they stand, into a blow or back from a shot: for the eye only
@@ -132,6 +147,14 @@ export interface Mon {
   sy: number;
   aid: Mon | null; // a spell in the making: the ally a shaman is about to mend, or the bones a gravecaller is about to raise
   flashT: number;
+  stopT: number; // ms left held still by the blow that has just landed: the pause that gives a hit its weight
+  reelT: number; // ms left reeling from a blow: it leans the way the blow was going. For the eye only
+  reelX: number; // the way that blow was going
+  reelY: number;
+  dripT: number; // ms until a badly hurt one next drips
+  shedT: number; // ms until one that is burning or poisoned next sheds an ember or a bubble
+  flame: Img | null; // the flame that stands on it while it burns
+  glow: Arc | null; // and the firelight it throws on the ground
   face: number; // 1 right, -1 left
   dirX: number;
   dirY: number;
@@ -172,6 +195,8 @@ export interface Proj {
   web: boolean; // slows the hero
   poison: number; // ms of poison it leaves on what it hits
   spin: number; // radians per second
+  knock: number; // how hard it shoves what it hits
+  heavy: boolean; // loosed at full charge: it lands like a heavy blow, and staggers what it hits
   hit: Set<Mon>;
   spr: Img;
   /**

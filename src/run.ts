@@ -119,11 +119,13 @@ export const ARROW_MAX = 199; // most a bow can hold
 export const ARROW_DROP_CHANCE = 0.15; // per monster killed while a bow is equipped
 
 /** True when the hero has a bow in one of the three active slots. */
-export const bowEquipped = (rh: RunHero): boolean => rh.slots.some((s) => s?.id === 'bow');
+export const bowEquipped = (rh: RunHero): boolean => rh.slots.some((s) => !!s && isBow(s));
+/** True of a bow of any kind: something that is loosed with arrows. */
+export const isBow = (s: ItemStack): boolean => !!ITEMS[s.id]?.ammo;
 
 /** Adds arrows to the hero's bow (an equipped one first, then one in the pack). Returns how many fitted. */
 export function addArrows(rh: RunHero, count: number): number {
-  const bow = [...rh.slots, ...rh.pack].find((s) => s?.id === 'bow' && (s.charges ?? 0) < ARROW_MAX);
+  const bow = [...rh.slots, ...rh.pack].find((s) => !!s && isBow(s) && (s.charges ?? 0) < ARROW_MAX);
   if (!bow) return 0;
   const before = bow.charges ?? 0;
   bow.charges = Math.min(ARROW_MAX, before + count);

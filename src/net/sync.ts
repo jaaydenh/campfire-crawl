@@ -9,9 +9,9 @@ import Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { audio } from '../audio/audio';
 import { G, profileOf, run } from '../core';
-import { shedTrail } from '../game/arms';
+import { hitPause, shedTrail } from '../game/arms';
 import type { Hero, Mon } from '../game/ents';
-import { DEPTH, comeBack, scene, type OwnShot, type WorldEvent } from '../game/scene';
+import { DEPTH, comeBack, scene, windsUp, type OwnShot, type WorldEvent } from '../game/scene';
 import type { HeroCmd } from '../input';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type ControlMode } from '../types';
 
@@ -51,6 +51,7 @@ interface HeroSnap {
   spr: [number, boolean, number, number, number]; // frame, flipped, alpha, angle, tint
   shield: [boolean, number, number, number]; // shown, offset from the hero, rotation
   lean: [number, number]; // how far their sprite leans into a blow
+  wind: [number, number] | null; // the blow they are winding up: its slot, and how long the button has been down (ms)
 }
 
 export type SyncMsg =
@@ -161,6 +162,7 @@ function heroSnap(h: Hero): HeroSnap {
     spr: [Number(s.frame.name), s.flipX, r3(s.alpha), Math.round(s.angle), s.isTinted ? s.tintTopLeft : 0xffffff],
     shield: [h.shield.visible, r1(h.shield.x - h.x), r1(h.shield.y - h.y), r3(h.shield.rotation)],
     lean: [r1(h.lx), r1(h.ly)],
+    wind: h.wind ? [h.wind.slot, Math.round(h.wind.t)] : null,
   };
 }
 
@@ -178,6 +180,9 @@ function snapshot(): SyncMsg {
     const v = !m.dead && sees(m.x, m.y);
     shown.set(m.spr, v);
     if (m.mark) shown.set(m.mark, v);
+    // what burns is seen burning by whoever can see it
+    if (m.flame) shown.set(m.flame, v);
+    if (m.glow) shown.set(m.glow, v);
     if (!m.dead) bodies.set(m.spr, m.r);
   }
   for (const p of scene.projs) shown.set(p.spr, sees(p.x, p.y));
@@ -233,7 +238,7 @@ function snapshot(): SyncMsg {
       });
     } else if (o.type === 'Arc') {
       const c = o as Arc;
-      if (!c.visible || !near(c.x, c.y) || !sees(c.x, c.y)) continue; // a ring of effect, like the rest: only in the guest's sight
+      if (!(shown.get(c) ?? c.visible) || !near(c.x, c.y) || !sees(c.x, c.y)) continue; // a ring of effect, like the rest: only in the guest's sight
       put(id, {
         c: 1, x: r1(c.x), y: r1(c.y), rad: c.radius, fc: c.fillColor, fa: r3(c.fillAlpha), fi: Number(c.isFilled), sc: c.strokeColor, sa: r3(c.strokeAlpha),
         lw: c.lineWidth, st: Number(c.isStroked), sx: r3(c.scaleX), sy: r3(c.scaleY), a: r3(c.alpha), d: r3(c.depth),
@@ -366,6 +371,18 @@ let heldBefore = [false, false, false];
 let shots = new Map<string, OwnShot>();
 /** By slot: the frame in which this screen showed a swing of its own. Until the host has played that frame, its word on the slot's cooldown is out of date. */
 let swung = [0, 0, 0];
+/**
+ * The blow this screen's hero is winding up. 'mine': this screen began it when its player pressed, and will let it
+ * go itself. 'host': the host is winding it up and this screen only holds the weapon back until the host says it has
+ * been let go: the button was held through a cooldown, where the host is always first to know the slot is ready, or
+ * the hero uses facing controls, where the host aims the blow. `windQ` is the frame it began in, and `looseQ` the
+ * frame this screen last let one go: the host's word from before either frame is out of date.
+ */
+let windFrom: 'mine' | 'host' | null = null;
+let windQ = 0;
+let looseQ = 0;
+/** Every slot held: the controls a blow the host is winding up is drawn with here, so this screen never lets it go. */
+const ALL_HELD = { mx: 0, my: 0, cx: 0, cy: 0, slots: [true, true, true] as [boolean, boolean, boolean], interact: false };
 
 /** Guest: the link to the host is open. */
 export function startGuest(sendMsg: (m: SyncMsg) => void, runChanged: () => void): void {
@@ -374,6 +391,7 @@ export function startGuest(sendMsg: (m: SyncMsg) => void, runChanged: () => void
   pending = [];
   outbox = [];
   swung = [0, 0, 0];
+  windFrom = null;
   scene.net = { remote: () => false, event: () => {}, guestFrame, frame: () => {} };
 }
 
@@ -470,6 +488,7 @@ function playEvent(e: WorldEvent): void {
   }
   else if (e.k === 'toast') G.hooks.toast(e.msg, e.kind);
   else if (e.k === 'shake') scene.cameras.main.shake(e.ms, e.n);
+  else if (e.k === 'stop') scene.me && hitPause(scene, scene.me, e.ms);
   else if (e.k === 'flash') scene.cameras.main.flash(e.ms, e.r, e.g, e.b);
   else if (e.k === 'dialog') G.hooks.dialog(e.name, e.lines);
   else if (e.k === 'mood') audio.mood(e.mood);
@@ -553,6 +572,7 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
       h.slowT = hs.slow;
       h.stoneT = hs.stone;
       pending = pending.filter((c) => c.q > hs.q);
+      matchWind(h, hs, pending.reduce((ms, c) => ms + c.dt, 0));
       if (!h.dead) for (const c of pending) scene.stepHero(h, c.i, c.dt);
     } else {
       h.blocking = hs.block;
@@ -566,6 +586,35 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
   }
 }
 
+/**
+ * Guest: squares the blow this screen's hero is winding up with the host's word of it. `ahead` is how many ms of
+ * this screen's controls the host has yet to play.
+ */
+function matchWind(me: Hero, hs: HeroSnap, ahead: number): void {
+  const w = me.wind;
+  if (me.dead || !w) windFrom = null;
+  if (me.dead) {
+    if (w) scene.dropWind(me);
+    return;
+  }
+  if (w) {
+    // The host has played past the frame it began in and is winding nothing up. One of this screen's own never began
+    // there; one of the host's has been let go, and its swing is in this same message.
+    if (!hs.wind && hs.q > windQ + (windFrom === 'host' ? 2 : 3)) {
+      scene.dropWind(me);
+      windFrom = null;
+    } else if (hs.wind && windFrom === 'host') w.t = hs.wind[1] + ahead;
+    return;
+  }
+  // Nothing in hand here, and the host is winding one up that this screen did not begin
+  if (!hs.wind || hs.q <= looseQ + 3) return;
+  const id = scene.rh(me).slots[hs.wind[0]]?.id ?? 'fists';
+  if (!windsUp(id)) return;
+  me.wind = { slot: hs.wind[0], id, t: hs.wind[1] + ahead, held: true, full: false };
+  windFrom = 'host';
+  windQ = hs.q;
+}
+
 /** Guest: one frame. Reads this screen's controls, moves its own hero ahead of the host, and draws everything else where the host last put it. */
 function guestFrame(dt: number): void {
   const me = scene.me;
@@ -577,8 +626,9 @@ function guestFrame(dt: number): void {
   pending.push(cmd);
   if (pending.length > 240) pending.shift(); // the host has gone quiet: do not hoard
   outbox.push(cmd);
-  // a fresh press, or the interact key, goes to the host at once and does not wait for the next batch
-  const pressed = cmd.i.interact || cmd.i.slots.some((v, i) => v && !heldBefore[i]);
+  // a fresh press, the interact key, or a button let go goes to the host at once and does not wait for the next batch
+  const was = heldBefore;
+  const pressed = cmd.i.interact || cmd.i.slots.some((v, i) => v !== was[i]);
   heldBefore = [...cmd.i.slots];
   for (let i = 0; i < 3; i++) me.cd[i] = Math.max(0, me.cd[i] - dt);
   if (!me.dead) {
@@ -589,9 +639,16 @@ function guestFrame(dt: number): void {
     const step = scene.stepHero(me, cmd.i, dt);
     // A swing shows and sounds here the moment it is made. The frame tells the host which slots were shown, so the
     // host does not send that arc and that sound back; what the swing hit is still the host's to say.
-    if (!dashing) {
-      for (let i = 0; i < 3; i++) {
+    // A weapon that has to be wound up goes back in the hand the moment its button is freshly pressed, and is let go
+    // here when its time comes, as on the host. A button held through a cooldown is the host's to act on first.
+    if (!dashing && !me.wind) {
+      for (let i = 0; i < 3 && !me.wind; i++) {
         if (!cmd.i.slots[i]) continue;
+        if (!was[i] && scene.predictWind(me, i)) {
+          windFrom = 'mine';
+          windQ = cmd.q;
+          continue;
+        }
         const swing = scene.predictSwing(me, i);
         const shot = swing ? null : scene.predictShot(me, i);
         if (!swing && !shot) continue; // nothing this screen can show ahead of the host
@@ -600,6 +657,28 @@ function guestFrame(dt: number): void {
         swung[i] = cmd.q;
       }
     }
+    const held = me.wind;
+    if (held && windFrom === 'host') {
+      // the host's to let go: this screen only holds the weapon back until it hears that it has been
+      if (scene.stepWind(me, ALL_HELD, dt)) me.wind = held;
+    } else if (held) {
+      const done = scene.stepWind(me, cmd.i, dt);
+      if (done) {
+        looseQ = cmd.q;
+        const out = scene.predictLoose(me, done);
+        if (out) {
+          if (out !== true) shots.set(`${cmd.q}:${done.slot}`, out);
+          cmd.p = (cmd.p ?? 0) | (1 << done.slot);
+          swung[done.slot] = cmd.q;
+          windFrom = null;
+        } else {
+          // facing controls: the host aims the blow and shows it. The weapon stays back until it does
+          me.wind = done;
+          windFrom = 'host';
+        }
+      }
+    }
+    if (!me.wind) windFrom = null;
     if (step.mx || step.my || me.dash) me.walkT += dt;
   }
   sendT += dt;
@@ -680,6 +759,7 @@ export function receive(m: { t: string }): boolean {
     clearMirrors();
     pending = [];
     outbox = [];
+    windFrom = null;
     eyeTile = -1;
     scene.beginGuest(from64(msg.tiles), msg.heroes);
   } else if (msg.t === 'run') {
