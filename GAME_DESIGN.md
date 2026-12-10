@@ -131,7 +131,8 @@ they are my proposals and the first things to change if they feel wrong.
 
 A run is started as turns or as co-op at the camp, and stays that way. Co-op puts
 every hero of the party in the world at once. It takes a party of two to four
-heroes, one player for each, each on their own browser; everything above about turns still holds unless it is changed
+heroes. The host plays the first, and each other player plays one of the rest on their own browser; a hero can also
+wait without a player until one joins (see "Browsers" below). Everything above about turns still holds unless it is changed
 here. The numbers are first guesses and have not been tuned by play.
 
 **Falling and getting up**

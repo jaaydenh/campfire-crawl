@@ -990,6 +990,7 @@ function partyReadyScreen(onGo: ReadyGo): void {
         by === 'here' ? `W A S D · ${CONTROLS[mode].name.toLowerCase()} · slots on ${SLOT_KEYS[mode].join(', ')} · interact on E`
         : by === 'browser' ? 'on their own browser'
         : by === 'keys' ? `${G.role === 'guest' ? "On the host's keyboard: " : ''}${SECOND_KEYS.move} · slots on ${SECOND_KEYS.slots.join(' ')} · interact on ${SECOND_KEYS.interact}`
+        : G.role === 'solo' ? 'nobody plays them: stands still' // one keyboard: nobody else can join
         : 'nobody yet: stands still until their player joins';
       return `<div class="panel inset"><div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
         <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(rh.hp)}${rh.bonusHp ? ` <b class="bonus">+${Math.ceil(rh.bonusHp)}</b>` : ''} / ${st.maxHp}</span><br>
@@ -1228,7 +1229,7 @@ export function lobbyScreen(v: { code: string; open: boolean; seats: { name: str
     .map((x, i) => `<div class="row nowrap"><span class="grow">Player ${i + 1}: <b>${esc(x.name)}</b></span><span class="${x.here ? 'good' : 'muted'} small">${i === 0 ? 'you' : x.here ? 'joined' : 'waiting...'}</span></div>`)
     .join('');
   const keysNote = missing.length
-    ? `<p class="muted small">${one ? 'Without a second player, their hero' : `Without their players, ${esc(missing[0].name)}`} shares this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()}.${missing.length > 1 ? ` ${andList(missing.slice(1).map((x) => esc(x.name)))} ${missing.length > 2 ? 'stand' : 'stands'} still, and ${missing.length > 2 ? "don't" : "doesn't"} hold up the camp.` : ''} ${one ? 'They' : 'Anyone missing'} can still join later with the same code.</p>`
+    ? `<p class="muted small">${one ? 'Without a second player, their hero' : `Until ${missing.length === 1 ? 'their player joins' : 'their players join'}, ${esc(missing[0].name)}`} shares this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()}.${missing.length > 1 ? ` ${andList(missing.slice(1).map((x) => esc(x.name)))} ${missing.length > 2 ? 'stand' : 'stands'} still, and ${missing.length > 2 ? "don't" : "doesn't"} hold up the camp.` : ''} ${one ? 'They' : 'Anyone missing'} can still join later with the same code.</p>`
     : '';
   show(
     'lobby',
