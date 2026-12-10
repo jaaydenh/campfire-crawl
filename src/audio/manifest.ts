@@ -60,6 +60,7 @@ export type SfxName =
   | 'spikesDown' // and draw back
   | 'dart' // an arrow trap looses a dart
   | 'vent' // a gas vent starts to breathe out
+  | 'thunder' // a storm's thunder: pitched up for a strike close by, down for one far off
   | 'talk'; // somebody greets the hero with a murmur as a conversation opens: "hmm", "oh", "mm-hm"
 
 /**
@@ -95,6 +96,11 @@ export interface AudioApi {
   ambience(name: Ambience | null): void;
   /** How near a burning campfire is, 0 (out of earshot) to 1 (beside it): it crackles louder the closer it is. */
   fire(near: number): void;
+  /**
+   * How hard it is raining for the listener, 0 (dry, or too far under a roof to hear it) to 1. Heard from indoors it is
+   * dulled, as through a doorway.
+   */
+  rain(level: number, indoors: boolean): void;
   /** Sets the echo of the place the listener stands in. */
   room(name: Room): void;
   /** Volumes 0..1. */

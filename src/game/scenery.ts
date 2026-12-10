@@ -1,5 +1,6 @@
 // Mood, not rules: treetops and wall tops that stand over the tile behind them, grass spilling onto paths,
-// shadows under everyone's feet and beside every wall, firelight and fireflies. Nothing here is read by the simulation.
+// shadows under everyone's feet and beside every wall, firelight and fireflies, and the weather (in weather.ts).
+// Nothing here is read by the simulation.
 import Phaser from 'phaser';
 import { F, T } from '../art/manifest';
 import { PALETTE } from '../art/palette';
@@ -7,6 +8,7 @@ import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
 import { DEPTH, type GameScene } from './scene';
+import { WeatherLayer } from './weather';
 import type { Obj, World } from './world';
 
 type Img = Phaser.GameObjects.Image;
@@ -67,6 +69,8 @@ const LAWN = new Set<number>([T.Grass, T.Grass2, T.Grass3]);
 const BIRDS_MAX = 4;
 const BIRD_SCARE = 34; // pixels: a hero this near puts a bird up
 const BIRD_FLIGHT = 900; // ms from taking off to gone
+/** Rain this heavy (0 to 1) sends the birds off and keeps the fireflies in. */
+const RAINED_OFF = 0.15;
 
 interface Mote {
   img: Img;
@@ -97,8 +101,12 @@ export class Scenery {
   private birds: Bird[] = [];
   private emberT = 0;
   private still = false;
+  /** What the sky is doing over the open ground. */
+  readonly weather: WeatherLayer;
 
-  constructor(private scene: GameScene) {}
+  constructor(private scene: GameScene) {
+    this.weather = new WeatherLayer(scene);
+  }
 
   /** Textures that are painted rather than authored: soft shapes with no place on a sprite sheet. */
   static textures(scene: Phaser.Scene): void {
@@ -133,6 +141,7 @@ export class Scenery {
     glow('glow-hero', 52, 8, 0.22); // kept faint: it lies over the hero, and any stronger it washes the sprite out
     glow('glow-fire', 88, 12, 0.5);
     paint('mote', 3, 3, (x, y) => (x === 1 && y === 1 ? 1 : x === 1 || y === 1 ? 0.35 : 0), [255, 255, 255]);
+    WeatherLayer.textures(scene);
   }
 
   // ------------------------------------------------------------------ terrain
@@ -163,6 +172,7 @@ export class Scenery {
     for (const i of this.kept) this.canopy.getTileAt(i % world.w, Math.floor(i / world.w))?.setAlpha(CANOPY_FADE);
     this.heroLight = this.scene.add.image(0, 0, 'glow-hero').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb468).setDepth(lightDepth()).setVisible(false);
     this.scene.localOnly.add(this.heroLight);
+    this.weather.build(world);
   }
 
   /** Lays the scenery for one tile, from what the terrain is there and round it. */
@@ -265,6 +275,7 @@ export class Scenery {
       lit.push(l);
     }
 
+    this.weather.update(dt);
     if (!this.still) this.drift(dt, lit);
     this.flock(dt);
   }
@@ -284,10 +295,10 @@ export class Scenery {
         b.img.setFrame(Math.floor(b.t / 90) % 2 ? F.BirdFly1 : F.BirdFly0).setAlpha(Math.max(0, 1 - (b.t / BIRD_FLIGHT) ** 2)).setDepth(DEPTH.fx);
       } else {
         const hero = s.heroes.find((h) => !h.dead && Math.hypot(h.x - b.x, h.y - b.y) < BIRD_SCARE);
-        if (hero) {
+        if (hero || this.weather.rain > RAINED_OFF) {
           b.flying = true;
           b.t = 0;
-          b.face = hero.x > b.x ? -1 : 1; // away from whoever came
+          if (hero) b.face = hero.x > b.x ? -1 : 1; // away from whoever came; from the rain, whichever way it faced
         } else if ((b.next -= dt) <= 0) {
           // mostly it pecks; now and then it hops a little way along, if that is still grass
           b.next = 350 + Math.random() * 900;
@@ -310,7 +321,7 @@ export class Scenery {
     }
     // a new one comes down on grass the hero cannot see just now, on the screen or a little way off it, so it is
     // found already there and never seen to arrive
-    if (this.still || this.birds.length >= BIRDS_MAX || Math.random() > dt / 1500) return;
+    if (this.still || this.weather.rain > RAINED_OFF || this.birds.length >= BIRDS_MAX || Math.random() > dt / 1500) return;
     const x = cam.scrollX + (Math.random() * 1.3 - 0.15) * VIEW_W;
     const y = cam.scrollY + (Math.random() * 1.3 - 0.15) * VIEW_H;
     if (!w.inside(tx(x), tx(y)) || w.indoor(tx(x), tx(y)) || !LAWN.has(w.tile(tx(x), tx(y))) || w.visible[w.idx(tx(x), tx(y))]) return;
@@ -353,7 +364,7 @@ export class Scenery {
       s.localOnly.add(img);
       this.motes.push({ img, x, y, vx, vy, age: 0, life, seed: Math.random() * 100, ember });
     };
-    if (flies < 9 && Math.random() < dt / 420) {
+    if (flies < 9 && this.weather.rain <= RAINED_OFF && Math.random() < dt / 420) {
       const x = cam.scrollX + Math.random() * VIEW_W;
       const y = cam.scrollY + Math.random() * VIEW_H;
       if (w.inside(tx(x), tx(y)) && !w.indoor(tx(x), tx(y)) && GRASSY.has(w.tile(tx(x), tx(y)))) add(x, y, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4 - 1, 4500 + Math.random() * 4000, false);
@@ -374,6 +385,7 @@ export class Scenery {
     for (const l of this.lights) l.img.destroy();
     for (const m of this.motes) m.img.destroy();
     for (const b of this.birds) b.img.destroy();
+    this.weather.clear();
     this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();

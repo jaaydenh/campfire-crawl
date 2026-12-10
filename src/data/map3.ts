@@ -470,6 +470,7 @@ export function buildMap3(tier = 1): MapDef {
     indoor: b.indoorMask(),
     scale: { hp: 1.5, dmg: 1.67 },
     music: { outdoor: 'graveyard', indoor: 'crypt' },
+    weather: [{ kind: 'fog', weight: 5 }, { kind: 'storm', weight: 3 }, { kind: 'clear', weight: 2 }],
     water: b.water,
   };
 }

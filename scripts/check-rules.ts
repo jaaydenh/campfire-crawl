@@ -5,7 +5,7 @@ import { getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { MUSIC, variation } from '../src/audio/audio';
-import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, type MapDef } from '../src/world/mapdef';
+import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
 import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
@@ -1440,6 +1440,34 @@ for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${na
   for (let i = 1; i < picks.length; i++) assert.ok(picks[i] !== picks[i - 1] && (i < 2 || picks[i] !== picks[i - 2]), 'a greeting does not come round again at once');
   assert.equal(new Set(picks).size, 7, 'all seven greetings are used');
   assert.equal(variation('coin'), 0, 'a sound with one form has only that');
+}
+
+// weather: every map has its own, a run's is settled by its seed alone, and each of a map's weathers comes up about
+// as often as its weight says
+{
+  const expected: Record<string, Weather[]> = { map1: ['breeze', 'clear', 'shower'], map2: ['mist', 'drizzle', 'clear'], map3: ['fog', 'storm', 'clear'] };
+  for (const [id, kinds] of Object.entries(expected)) {
+    for (const tier of [1, 2, 3]) {
+      const def = getMap(id, tier);
+      assert.deepEqual(def.weather.map((w) => w.kind), kinds, `${id} has its weathers on tier ${tier}`);
+      assert.ok(def.weather.every((w) => w.weight > 0), `${id}'s weathers can all come up`);
+    }
+    const def = getMap(id, 1);
+    const total = def.weather.reduce((sum, w) => sum + w.weight, 0);
+    const seen = new Map<Weather, number>();
+    const runs = 4000;
+    for (let n = 0; n < runs; n++) {
+      const seed = Math.imul(n + 1, 2654435761) >>> 0;
+      const kind = weatherOf(def, seed);
+      assert.equal(weatherOf(def, seed), kind, 'the same run has the same weather every time it is asked');
+      assert.equal(weatherOf(getMap(id, 3), seed), kind, 'and on every tier');
+      seen.set(kind, (seen.get(kind) ?? 0) + 1);
+    }
+    for (const w of def.weather) assert.ok(Math.abs((seen.get(w.kind) ?? 0) / runs - w.weight / total) < 0.04, `${id}: ${w.kind} comes up about ${w.weight} times in ${total}`);
+    assert.equal(seen.size, def.weather.length, `${id} has no weather but its own`);
+    assert.ok(def.indoor.some((v) => v === 1) && def.indoor.some((v) => v === 0), `${id} has open sky for its weather and a roof to end it`);
+  }
+  assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
 }
 
 console.log('All rule checks passed');

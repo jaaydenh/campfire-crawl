@@ -1451,6 +1451,15 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     N(x, 'bandpass', 500 * x.k, 0, 0.3, 0.1, { f2: 1400, q: 0.8, a: 0.06, s: 0.4 });
   },
 
+  // --- the sky ---
+  // the crack, then the roll after it, tumbling lower
+  thunder: (x) => {
+    N(x, 'lowpass', 1800 * x.k, 0, 0.16, 0.5, { f2: 300, a: 0.004, s: 0.2 });
+    N(x, 'lowpass', 420 * x.k, 0.06, 1.1, 0.55, { f2: 110, a: 0.05, r: 0.4, s: 0.5 });
+    N(x, 'lowpass', 260 * x.k, 0.7, 1.5, 0.4, { f2: 70, a: 0.2, r: 0.7, s: 0.5 });
+    T(x, 'sine', 58 * x.k, 0.02, 1.3, 0.35, { f2: 34, a: 0.03, r: 0.5, s: 0.4 });
+  },
+
   // --- somebody greets the hero ---
   talk: (x) => TALK[x.pick % TALK.length](x),
 };
@@ -1511,6 +1520,17 @@ let amb: Amb | null = null;
 /** The campfire the listener is walking up to: how near the game last said it is, and its bed while it is in earshot. */
 let wantedFire = 0;
 let fire: Amb | null = null;
+/** The rain: how hard the game last said it falls for the listener, whether they are under a roof, and its bed while it is heard. */
+let wantedRain = 0;
+let rainIndoors = false;
+let rain: (Amb & { muffle: BiquadFilterNode }) | null = null;
+/** How loud the heaviest rain is. */
+const RAIN_MAX = 0.8;
+/** Rain this heavy (0 to 1) keeps the birds quiet. */
+const RAINED_OFF = 0.15;
+/** Where the rain's sound is cut off, Hz: in the open, and heard from under a roof. */
+const RAIN_OPEN = 14000;
+const RAIN_DULL = 620;
 
 const between = (a: number, b: number): number => a + Math.random() * (b - a);
 
@@ -1658,7 +1678,9 @@ function forestBed(e: Engine, dest: AudioNode): Amb {
   bed.loop(0.37, 'lowpass', 420, 0.4, 0.3, wind);
   bed.loop(0.93, 'highpass', 3600, 0.4, 0.014, wind);
   const gust = wander(wind.gain, 0.3, 1, () => between(1.5, 4), 0.9);
-  const birds = scatter(bed.now + 1.5, () => between(2.5, 9), (t) => birdsong(e, bed.gain, t));
+  const birds = scatter(bed.now + 1.5, () => between(2.5, 9), (t) => {
+    if (wantedRain <= RAINED_OFF) birdsong(e, bed.gain, t);
+  });
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (gust(now), birds(now)) };
 }
 
@@ -1719,6 +1741,27 @@ function templeBed(e: Engine, dest: AudioNode): Amb {
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
 }
 
+/**
+ * Rain: a steady wash of it on leaves and ground, and the patter of the nearer drops over that. It is silent until
+ * `setRain` raises it, and everything in it goes through one filter that dulls it for a listener under a roof.
+ */
+function rainBed(e: Engine, dest: AudioNode): Amb & { muffle: BiquadFilterNode } {
+  const bed = openBed(e, dest, 0);
+  const muffle = e.c.createBiquadFilter();
+  muffle.type = 'lowpass';
+  muffle.frequency.value = RAIN_OPEN;
+  muffle.Q.value = 0.3;
+  muffle.connect(bed.gain);
+  bed.loop(0.43, 'lowpass', 520, 0.4, 0.2, muffle);
+  bed.loop(0.79, 'bandpass', 1500, 0.5, 0.06, muffle);
+  bed.loop(1, 'highpass', 4400, 0.4, 0.022, muffle);
+  const patter = scatter(bed.now + 0.1, () => between(0.02, 0.12), (t) => {
+    const d = between(0.006, 0.014);
+    noise(e, muffle, t, { ft: 'bandpass', f: between(1800, 5200), q: 2, d, v: between(0.01, 0.035), a: 0.001, r: d * 0.5 });
+  });
+  return { gain: bed.gain, sources: bed.sources, muffle, tick: patter };
+}
+
 const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed, graveyard: graveyardBed, crypt: cryptBed };
 
 /** Fades a bed out and lets go of it. */
@@ -1747,6 +1790,19 @@ function setFire(e: Engine, near: number): void {
   } else {
     fire ??= campfireBed(e, e.sfx, 0);
     fire.gain.gain.setTargetAtTime(near * FIRE_MAX, e.c.currentTime, 0.2);
+  }
+  syncTimer();
+}
+
+/** Brings the rain in at this level, or takes it away at 0. */
+function setRain(e: Engine, level: number, indoors: boolean): void {
+  if (level <= 0) {
+    if (rain) stopBed(e, rain);
+    rain = null;
+  } else {
+    rain ??= rainBed(e, e.sfx);
+    rain.gain.gain.setTargetAtTime(level * RAIN_MAX, e.c.currentTime, 0.4);
+    rain.muffle.frequency.setTargetAtTime(indoors ? RAIN_DULL : RAIN_OPEN, e.c.currentTime, 0.3);
   }
   syncTimer();
 }
@@ -1937,10 +1993,11 @@ function tick(): void {
     for (const p of fading) schedule(e, p, now);
     amb?.tick(now);
     fire?.tick(now);
+    rain?.tick(now);
   } catch {
     // Audio must never take the game down.
   }
-  if (!current && fading.length === 0 && !amb && !fire) stopTimer();
+  if (!current && fading.length === 0 && !amb && !fire && !rain) stopTimer();
 }
 
 function stopTimer(): void {
@@ -1952,7 +2009,7 @@ function stopTimer(): void {
 
 /** Runs the scheduler only while something is playing and the page is visible. */
 function syncTimer(): void {
-  const needed = eng !== null && (current !== null || fading.length > 0 || amb !== null || fire !== null) && !isHidden();
+  const needed = eng !== null && (current !== null || fading.length > 0 || amb !== null || fire !== null || rain !== null) && !isHidden();
   if (needed && timer === null) {
     timer = setInterval(tick, TICK_MS);
     tick();
@@ -2014,6 +2071,7 @@ export const audio: AudioApi = {
       if (wanted) switchTo(eng, wanted);
       if (wantedAmb) switchAmbience(eng, wantedAmb);
       if (wantedFire > 0) setFire(eng, wantedFire);
+      if (wantedRain > 0) setRain(eng, wantedRain, rainIndoors);
     }
     resumeContext(eng);
   },
@@ -2098,6 +2156,20 @@ export const audio: AudioApi = {
     if (!eng) return;
     try {
       setFire(eng, level);
+    } catch {
+      // Audio must never take the game down.
+    }
+  },
+
+  rain(amount: number, indoors: boolean): void {
+    // in twentieths, like the fire: a shower coming on does not need a new level every frame
+    const level = Math.round(clamp01(amount, 0) * 20) / 20;
+    if (level === wantedRain && indoors === rainIndoors) return;
+    wantedRain = level;
+    rainIndoors = indoors;
+    if (!eng) return;
+    try {
+      setRain(eng, level, indoors);
     } catch {
       // Audio must never take the game down.
     }
