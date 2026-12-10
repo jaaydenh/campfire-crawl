@@ -41,6 +41,86 @@ const HEAL = { reach: 84, wind: 620, cd: 3000, under: 0.75 }; // a shaman mendin
 const RAISE = { reach: 92, wind: 700, cd: 3600 }; // a gravecaller standing fallen bones back up
 const PALE_DRAG = 0.6; // what the Pale Lantern's cold light does to a monster's walk
 
+const REEL_MS = 190; // how long a struck monster leans away from the blow
+const WOUNDED = 0.35; // below this share of its health a monster drips as it goes
+const EMBERS = [0xfff3a8, 0xf8cb3a, 0xec7a26, 0xcf3438];
+const VENOM = [0xc6e066, 0x86bf4e];
+
+/** What flies out of a monster when it is struck, and whether that leaves a mark on the ground. */
+interface Gore {
+  tints: number[];
+  wet: boolean;
+}
+const BLOOD: Gore = { tints: [0xcf3438, 0xcf3438, 0x7c1d2e], wet: true };
+const GOO: Gore = { tints: [0x86bf4e, 0x5a9a42, 0xc6e066], wet: true };
+const ICHOR: Gore = { tints: [0xc6e066, 0x5c8048], wet: true };
+const BILE: Gore = { tints: [0x70744f, 0x4d5942, 0x3c5c3e], wet: true };
+const WATER: Gore = { tints: [0x5fa9ec, 0x2e6876, 0xb0e8f6], wet: true };
+const BONE: Gore = { tints: [0xffffff, 0xe8e0c8, 0xb8ae94], wet: false };
+const MIST: Gore = { tints: [0xbfe8ff, 0x9fd0ff, 0xc3a8f0], wet: false };
+const SPARKS: Gore = { tints: [0xffffff, 0xb0e8f6, 0xfff3a8], wet: false };
+const WOOD: Gore = { tints: [0xb0804c, 0x6a4028, 0xdab274], wet: false };
+const STONE: Gore = { tints: [0xa3a6b8, 0x6e6c84], wet: false };
+/** By monster. Anything not listed bleeds. */
+const GORE: Record<string, Gore> = {
+  slime: GOO, brood: GOO, spider: ICHOR, nest: ICHOR, wisp: SPARKS, gravelight: SPARKS, drowned: BILE, ghoul: BILE, rotghoul: BILE,
+  skeleton: BONE, boneknight: BONE, caller: BONE, prelate: BONE, wraith: MIST, banshee: MIST, shade: MIST, sexton: MIST, priest: WATER,
+  den: WOOD, clutch: WOOD, coffin: WOOD, grave: STONE, urn: STONE,
+};
+const goreOf = (m: Mon): Gore => GORE[m.def.id] ?? BLOOD;
+const pick = (list: number[]): number => list[Math.floor(Math.random() * list.length)];
+const spread = (r: number): number => (Math.random() * 2 - 1) * r;
+
+/**
+ * True where an effect at a monster would be seen: by this screen's hero, or in co-op by the other browser's, who may
+ * be fighting a monster this screen's hero cannot see.
+ */
+const witnessed = (s: GameScene, m: Mon): boolean => m.spr.visible || !!s.netEye?.visible[s.world.idx(tx(m.x), tx(m.y))];
+
+/**
+ * What a blow knocks out of a monster: `n` drops thrown the way the blow was going (ux, uy). Blood, slime and the
+ * like mark the ground where they land; bone chips, mist and splinters do not.
+ */
+function spray(s: GameScene, m: Mon, ux: number, uy: number, n: number): void {
+  if (!witnessed(s, m) || (m.def.lurks && !m.alerted)) return;
+  const g = goreOf(m);
+  const a0 = Math.atan2(uy, ux);
+  for (let i = 0; i < n; i++) {
+    const a = a0 + spread(0.75);
+    const far = 6 + Math.random() * 13;
+    const dx = Math.cos(a) * far;
+    const dy = Math.sin(a) * far * 0.8;
+    const ms = 260 + Math.random() * 160;
+    const tint = pick(g.tints);
+    // it leaves the body at chest height and comes down to the ground
+    s.fleck(m.x, m.y - 5, tint, { dx, dy: dy + 5, rise: 4 + Math.random() * 4, ms, size: i % 3 === 0 ? 2 : 1 });
+    if (g.wet && i % 2 === 0) s.stain(m.x + dx, m.y + dy, tint, ms);
+  }
+}
+
+/**
+ * Holds a monster still for a moment under the blow that has just landed on it, before the knock carries it off.
+ * Bosses and generators are not held: nothing stuns them either.
+ */
+export function jolt(m: Mon, ms: number): void {
+  if (m.dead || m.boss || m.state === 'down' || m.def.ai === 'generator') return;
+  m.stopT = Math.max(m.stopT, ms);
+}
+
+/** Takes away the flame on a monster and the light under it. */
+function snuff(m: Mon): void {
+  m.flame?.destroy();
+  m.glow?.destroy();
+  m.flame = m.glow = null;
+}
+
+/** Everything a monster is drawn with, cleared away. */
+export function clearMon(m: Mon): void {
+  m.spr.destroy();
+  m.mark?.destroy();
+  snuff(m);
+}
+
 /** True for a monster that passes over pits and deep water. */
 const flies = (def: MonsterDef): boolean => def.ai === 'flyer' || def.ai === 'wisp';
 
@@ -106,7 +186,7 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
   const m: Mon = {
     spawnId, def, x, y, kx: 0, ky: 0, hp: def.hp, maxHp: def.hp, r: def.radius,
     state: 'idle', t: gen ? 1500 : 0, cd: 400 + Math.random() * 600, hitCd: 0,
-    alerted: false, target: null, burnBy: null, poisonBy: null, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, downT: 0, rose: false, bareT: 0, dragT: 0, sx: x, sy: y, aid: null, flashT: 0, face: 1, dirX: 1, dirY: 0,
+    alerted: false, target: null, burnBy: null, poisonBy: null, lostT: 0, slowT: 0, stunT: 0, chain: 0, burnT: 0, burnTick: 0, poisonT: 0, poisonTick: 0, downT: 0, rose: false, bareT: 0, dragT: 0, sx: x, sy: y, aid: null, flashT: 0, stopT: 0, reelT: 0, reelX: 0, reelY: 0, dripT: 0, shedT: 0, flame: null, glow: null, face: 1, dirX: 1, dirY: 0,
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,
     parent, children: 0, dead: false, boss: null, spr, mark: null,
     doze: Math.random() < (DOZERS[def.sheet] ?? 0), startle: 0, zT: Math.random() * 900,
@@ -301,6 +381,10 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
  */
 export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false): void {
   if (m.dead) return;
+  // the way the blow came, before anything too heavy to shove shrugs it off
+  const push = Math.hypot(kx, ky);
+  const ux = push > 0.5 ? kx / push : 0;
+  const uy = push > 0.5 ? ky / push : 0;
   if (m.state === 'down') {
     // the bones are broken before they can knit
     s.fx(F.Spark, m.x, m.y - 2, 150);
@@ -349,6 +433,13 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
   m.flashT = 90;
   m.kx += kx;
   m.ky += ky;
+  if (push > 0.5) {
+    // it reels the way the blow was going, and something flies out of it. What cannot be shoved shows the blow all the same
+    m.reelX = ux;
+    m.reelY = uy;
+    m.reelT = REEL_MS;
+    spray(s, m, ux, uy, Math.min(7, 2 + Math.round(dmg * 0.6)));
+  }
   alert(s, m);
   // the Chief and generators shrug stuns off, as they do knockback
   if (stun > 0 && !m.boss && m.def.ai !== 'generator' && !(m.def.ai === 'leaper' && m.state === 'attack')) {
@@ -378,7 +469,7 @@ function fall(s: GameScene, m: Mon): void {
   m.hp = 0;
   m.kx *= 0.4;
   m.ky *= 0.4;
-  m.stunT = m.poisonT = m.slowT = 0;
+  m.stunT = m.poisonT = m.slowT = m.stopT = m.reelT = 0;
   m.chain = 0;
   m.aid = null;
   m.mark?.destroy();
@@ -415,7 +506,8 @@ function updateDown(s: GameScene, m: Mon, dt: number): void {
   const soon = m.downT < 1000;
   const spr = m.spr;
   // its own size again: the blow that felled it had flattened it
-  spr.setFrame(2).setFlipX(m.face < 0).setScale(m.def.scale ?? 1).setDepth(DEPTH.ent + m.y / 100);
+  spr.setFrame(2).setFlipX(m.face < 0).setScale(m.def.scale ?? 1).setAngle(0).setDepth(DEPTH.ent + m.y / 100);
+  if (m.flame) snuff(m);
   spr.setPosition(Math.round(m.x) + (soon ? Math.round(Math.sin(s.clock / 28)) : 0), Math.round(m.y));
   if (m.flashT > 0) spr.setTintFill(0xffffff);
   else if (soon && Math.floor(s.clock / 90) % 2) spr.setTint(0xbfe8ff);
@@ -443,12 +535,20 @@ function kill(s: GameScene, m: Mon, by: Hero | null): void {
   m.dead = true;
   // Seen by either screen: this one, or in co-op the other browser's, whose hero may be fighting a monster this
   // screen's hero cannot see. Nothing bursts from one still lying under the water.
-  const seen = m.spr.visible || !!s.netEye?.visible[s.world.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE))];
-  if (seen && m.spr.texture.key !== 'fx') s.burst(m.spr, m.x, m.y - 2);
+  const seen = witnessed(s, m);
+  const burning = m.burnT > 0;
+  snuff(m);
+  // What dies of a blow is thrown the way the blow was going before it bursts; anything else bursts where it stands.
+  // What burned to death goes up in ash and embers. Bosses and generators are too heavy to throw.
+  const thrown = Math.hypot(m.kx, m.ky);
+  const flung = seen && m.spr.texture.key !== 'fx' && thrown > 60 && !m.boss && m.def.ai !== 'generator';
+  const look = { ash: burning, gore: goreOf(m) };
+  if (flung) s.fling(m.spr, m.kx / thrown, m.ky / thrown, Math.min(30, 6 + thrown * 0.09), Math.min(90, 30 + thrown * 0.2), look);
+  else if (seen && m.spr.texture.key !== 'fx') s.burst(m.spr, m.x, m.y - 2, look);
   m.spr.setVisible(false);
   m.mark?.destroy();
   m.mark = null;
-  s.fx(F.Poof0, m.x, m.y - 2, 350);
+  if (!flung) s.fx(F.Poof0, m.x, m.y - 2, 350);
   s.sfx('monsterDie');
   r.kills++;
   if (!G.save!.bestiary.includes(m.def.id)) G.save!.bestiary.push(m.def.id);
@@ -725,6 +825,54 @@ function wounded(s: GameScene, m: Mon): Mon | null {
   return best;
 }
 
+/**
+ * What a monster's state shows on it beyond its tint: a flame and firelight while it burns, with embers rising; bubbles
+ * of venom while it is poisoned; and drops falling from one that is badly hurt. None of it changes a rule.
+ */
+function dressStatus(s: GameScene, m: Mon, dt: number, lurking: boolean): void {
+  const spr = m.spr;
+  const seen = witnessed(s, m) && !lurking;
+  const size = (m.def.scale ?? 1) * (m.boss ? 1.6 : m.r / 5);
+  if (m.burnT > 0 && !lurking) {
+    const top = m.y - 6 * size;
+    m.flame ??= s.add.image(m.x, top, 'fx', F.Flame0).setOrigin(0.5, 0.75);
+    m.glow ??= s.add.circle(m.x, m.y, 11, 0xf8a13a, 0.16).setDepth(DEPTH.floor + 0.6);
+    const beat = Math.floor((s.clock + m.seed * 37) / 90);
+    // the last of it gutters
+    const low = m.burnT < 500 ? 0.55 + 0.45 * (m.burnT / 500) : 1;
+    m.flame
+      .setFrame(beat % 2 ? F.Flame1 : F.Flame0)
+      .setPosition(Math.round(spr.x), Math.round(top))
+      .setScale(size * low * 1.15, size * low * (1.15 + 0.12 * Math.sin(s.clock / 70 + m.seed)))
+      .setDepth(spr.depth + 0.001)
+      .setVisible(spr.visible);
+    m.glow.setPosition(m.x, m.y + 1).setRadius(11 * size).setScale(1, 0.55).setFillStyle(0xf8a13a, (0.13 + 0.05 * Math.sin(s.clock / 60 + m.seed)) * low).setVisible(spr.visible);
+  } else if (m.flame) snuff(m);
+  m.shedT -= dt;
+  if (m.shedT <= 0 && seen) {
+    if (m.burnT > 0) {
+      m.shedT = 110 + Math.random() * 60;
+      s.fleck(m.x + spread(4 * size), m.y - 5 * size - Math.random() * 5, pick(EMBERS), { dx: spread(4), dy: -9 - Math.random() * 7, ms: 380 + Math.random() * 200, size: Math.random() < 0.3 ? 2 : 1 });
+    } else if (m.poisonT > 0) {
+      m.shedT = 240 + Math.random() * 120;
+      s.fleck(m.x + spread(4 * size), m.y - 6 * size, pick(VENOM), { dx: spread(2), dy: -7 - Math.random() * 4, ms: 420 + Math.random() * 160, size: Math.random() < 0.4 ? 2 : 1, alpha: 0.9 });
+    }
+  }
+  // badly hurt, and it shows: drops fall from it, and mark the ground it crosses
+  m.dripT -= dt;
+  if (m.dripT <= 0 && m.hp < m.maxHp * WOUNDED && m.alerted && !m.boss && m.def.ai !== 'generator') {
+    m.dripT = 380 + Math.random() * 320;
+    if (!seen) return;
+    const g = goreOf(m);
+    const tint = pick(g.tints);
+    const x = m.x + spread(3);
+    if (g.wet) {
+      s.fleck(x, m.y - 6, tint, { dy: 6, ms: 260, size: 1 });
+      s.stain(x, m.y + spread(1.5), tint, 260);
+    } else s.fleck(x, m.y - 6, tint, { dx: spread(4), dy: g === MIST || g === SPARKS ? -6 : 6, ms: 340, alpha: 0.8 });
+  }
+}
+
 export function updateMonsters(s: GameScene, dt: number): void {
   const w = s.world;
   const sec = dt / 1000;
@@ -743,19 +891,35 @@ export function updateMonsters(s: GameScene, dt: number): void {
     m.hitCd -= dt;
     m.slowT -= dt;
     m.stunT -= dt;
-    m.flashT -= dt;
     m.bareT -= dt;
     m.dragT -= dt;
     m.startle -= dt;
+    if (m.stopT > 0) {
+      // Held under the blow that has just landed: white, flat and shaking, a little way along the blow. Its stun
+      // runs on meanwhile, and the knock carries it off when this lets go.
+      m.stopT -= dt;
+      const shake = Math.floor(s.clock / 28) % 2 ? 1 : -1;
+      m.spr.setPosition(Math.round(m.x + m.reelX * 2) - m.reelY * shake, Math.round(m.y + m.reelY * 2) + m.reelX * shake).setTintFill(0xffffff);
+      if (m.spr.texture.key === m.def.sheet) m.spr.setScale((m.def.scale ?? 1) * 1.22, (m.def.scale ?? 1) * 0.82);
+      continue;
+    }
+    m.flashT -= dt;
+    m.reelT -= dt;
     if (m.burnT > 0) {
-      // set alight by a burning blade: a little damage every tick until it burns out
-      m.burnT -= dt;
+      // set alight by a burning blade: a little damage every tick until it burns out. The tick comes before the fire
+      // runs down, so one that lands as the fire goes out still finds its monster burning: it dies in ash, and bones
+      // it fells stay down
       m.burnTick -= dt;
       if (m.burnTick <= 0) {
         m.burnTick = BURN_EVERY;
         damageMon(s, m, BURN_DMG * (m.burnBy?.stats.dmgMult ?? 1), 0, 0, 0, m.burnBy);
-        if (m.spr.visible) s.fx(F.Firebolt1, m.x + (Math.random() - 0.5) * 6, m.y - 8, 260);
+        s.sfxAt('sizzle', m.x, m.y);
         if (m.dead || isDown(m)) continue; // beaten, or bones laid out in a heap: the heap is drawn from the next frame
+      }
+      m.burnT -= dt;
+      if (m.burnT <= 0 && witnessed(s, m)) {
+        // it burns out in a breath of smoke
+        for (let i = 0; i < 3; i++) s.fleck(m.x + spread(4), m.y - 7, 0x45405a, { dx: spread(4), dy: -9 - Math.random() * 5, ms: 480 + Math.random() * 160, puff: 0.35, grow: 1.9, alpha: 0.6 });
       }
     }
     if (m.poisonT > 0) {
@@ -1163,6 +1327,15 @@ export function updateMonsters(s: GameScene, dt: number): void {
     else if (m.slowT > 0) spr.setTint(0x8fc8ff);
     else if (windup) spr.setTint(Math.floor(s.clock / 80) % 2 ? 0xff8a7a : 0xffffff);
     else spr.clearTint();
+    if (m.burnT > 0 && !lurking && m.flashT <= 0 && !stunned) spr.setTint(Math.floor(s.clock / 110) % 2 ? 0xffa860 : 0xffd08a); // firelight flickers on it
+    // it leans away from a blow and comes back
+    const reel = Math.max(0, m.reelT / REEL_MS);
+    if (reel > 0) {
+      spr.x += Math.round(m.reelX * 2 * reel);
+      spr.y += Math.round(m.reelY * 2 * reel);
+    }
+    if (!m.boss && ai !== 'generator' && !lurking) spr.setAngle((Math.abs(m.reelX) > 0.3 ? Math.sign(m.reelX) : m.face) * 13 * reel);
+    dressStatus(s, m, dt, lurking);
     m.mark?.setPosition(m.x, m.y - 15);
   }
 
@@ -1183,7 +1356,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     }
 
   if (s.mons.some((m) => m.dead)) {
-    for (const m of s.mons) if (m.dead) m.spr.destroy();
+    for (const m of s.mons) if (m.dead) clearMon(m);
     s.mons = s.mons.filter((m) => !m.dead);
   }
 }

@@ -45,7 +45,7 @@ export function initHud(root: HTMLElement): void {
     <div class="hud-tags" data-h="tags"></div>
     <div class="hud-prompt" data-h="prompt"></div>
     <div class="hud-slots">
-      ${[0, 1, 2].map((i) => `<div class="slot"><div data-h="s${i}"></div><div class="cdmask" data-h="cd${i}"></div><span class="key" data-h="k${i}"></span></div>`).join('')}
+      ${[0, 1, 2].map((i) => `<div class="slot"><div data-h="s${i}"></div><div class="cdmask" data-h="cd${i}"></div><div class="charge" data-h="ch${i}"></div><span class="key" data-h="k${i}"></span></div>`).join('')}
       <div class="slot passive"><div data-h="s3"></div><span class="key">Passive</span></div>
     </div>
     <button class="btn ghost iconbtn hud-music" data-h="music" tabindex="-1" title="Music on / off" aria-label="Music on / off"></button>`;
@@ -175,6 +175,10 @@ export function hudFrame(): void {
     set(`s${i}`, itemIco(def.id) + (s?.charges !== undefined ? `<b class="ch ${s.charges <= 0 ? 'zero' : ''}">${s.charges}</b>` : ''));
     const frac = h && h.cdMax[i] > 0 ? h.cd[i] / h.cdMax[i] : 0;
     style(`cd${i}`, 'height', `${(Math.max(0, Math.min(1, frac)) * 100).toFixed(0)}%`);
+    // a charge being held fills the slot from the bottom, and the slot glows once it is full
+    const charge = h ? scene.chargeOf(h, i) : 0;
+    style(`ch${i}`, 'height', `${(charge * 100).toFixed(0)}%`);
+    (el.querySelectorAll('.slot')[i] as HTMLElement).classList.toggle('full', charge >= 1);
     // the slot dips as its ability goes off
     if (frac > 0.9 && lastCd[i] <= 0) replay(el.querySelectorAll('.slot')[i] as HTMLElement, 'used');
     lastCd[i] = frac;

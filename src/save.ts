@@ -41,6 +41,12 @@ export function parseSave(text: string): SaveFile {
   // The sword that map 1's hidden grove used to unlock is now every hero's starter weapon, and the grove
   // holds the longsword instead: a save that found the old sword has the longsword unlocked.
   if (save.pool.includes('sword')) save.pool = [...new Set(save.pool.map((id) => (id === 'sword' ? 'longsword' : id)))];
+  // An item added to what every save starts with (the War Bow) reaches older saves too, and is offered for the next kit.
+  for (const id of STARTER_POOL) {
+    if (save.pool.includes(id)) continue;
+    save.pool.push(id);
+    (save.fresh ??= []).push(id);
+  }
   // Secrets used to hand out the item on their pedestal on every run; now it is a prize won once per save.
   // A save from before has won the prize of each secret it found, unless that item never reached its pool.
   for (const [mapId, k] of Object.entries(save.knowledge)) {

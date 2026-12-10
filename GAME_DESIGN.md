@@ -205,7 +205,9 @@ here. The numbers are first guesses and have not been tuned by play.
 - The host's game decides everything. The joined player's own hero moves and turns
   on their screen at once. With mouse controls a melee swing or a shot (bow, knives,
   firebolt, blowpipe) also shows, sounds and starts its cooldown there the moment it
-  is made. A shot flies on their screen and stops at a wall, at a monster as they
+  is made. A wind-up and a charge are theirs too: the weapon is drawn back, fills and is let
+  go on their own screen, and the host is told when the button goes down and when it comes up.
+  A shot flies on their screen and stops at a wall, at a monster as they
   see it, or when the host says the real one has ended. What was hit comes back from
   the host a moment later. Dashes, bombs and other abilities wait for the host, and
   so does every attack with facing controls, where the host's aim assist picks the
@@ -270,15 +272,56 @@ or from the pause menu, so players passing the keyboard never have to change it 
   waits rather than resets, and so does its attack cooldown. A wolf hit in the
   middle of a lunge is knocked out of it and goes straight to its recovery
   instead of finishing the lunge. The stun grows with the weapon's weight: fists
-  0.2 s, short sword and longsword 0.3 s, spear 0.4 s, club 0.8 s, cleaver 1.0
-  s. The club and cleaver stun for longer than their cooldowns, so repeated hits
-  never let a monster act. The Bandit Chief and monster generators cannot be
-  stunned.
+  0.2 s, short sword and longsword 0.3 s, spear 0.4 s, club 0.45 s, Gravedigger's
+  Spade 0.5 s, cleaver 0.65 s. Those are the stuns of an ordinary blow, and no
+  weapon can hold a monster still with them: each is shorter than that weapon's
+  wind-up and cooldown together, even with every cooldown upgrade bought, so a
+  monster struck again and again by one hero has a moment between blows (about
+  0.17 s for the club and spade, 0.22 s for the cleaver) in which it walks and its
+  attack comes on. A full charge stuns for longer than that (see Charged attacks),
+  but each one takes its 1.3 s hold first, so the next cannot land before the
+  stun is over. The Bandit Chief and monster generators cannot be stunned.
+- **Wind-up:** a heavy weapon is not let go the moment the button goes down. It is
+  drawn back first, for long enough to see and to be hit in: club 0.14 s,
+  Gravedigger's Spade 0.15 s, Chief's Cleaver 0.19 s. The spear (0.09 s) and the War
+  Bow (0.11 s) are drawn back too. That is the price of a long stun: the blow
+  lands late, its cooldown starts only when it lands, and a hero winding up walks
+  at 55% speed and cannot raise a shield. Every other weapon still lands the
+  moment its button is pressed.
+- **Charged attacks:** four weapons can be held on after the wind-up: the spear,
+  the Gravedigger's Spade, the Chief's Cleaver and the War Bow. A tap is the
+  ordinary blow. Held, the weapon stays back and the charge fills over 1.3 s,
+  counted from the press; it flashes and chimes when it is full, and the slot on
+  the HUD fills with it. Let go early and the blow only hits harder, up to x1.4
+  (x1.5 for the War Bow) just short of full. Let go at full and it is a different
+  blow:
+
+  | Weapon | Full charge |
+  |---|---|
+  | Spear | A lunge of 11.5 damage that reaches 60 px instead of 36, with twice the stun |
+  | Gravedigger's Spade | A ground slam of 11 damage and a 1.5 s stun; the ground shakes for 30 px round where it lands, for 60% of both, on whatever the swing itself missed |
+  | Chief's Cleaver | 14 damage all the way round the hero, with a 1.4 s stun |
+  | War Bow | One arrow, 10.5 damage, that flies faster, goes through every monster in its path, shoves them back and stuns them for 0.3 s |
+
+  A charge can be held for as long as the player likes. It is lost if the hero
+  falls or the weapon leaves its slot. Holding the button on these four no longer
+  repeats the attack: it charges it. The club has a wind-up and no charge, and
+  still repeats while held.
+- **Hints:** the first time a hero has a chargeable weapon in a slot, a gold-edged
+  note says how to use it, naming that hero's own button for the slot. Each hero
+  is told once per weapon, and it is kept in the save.
+- **Hit-stop:** a blow that lands holds for a moment, longer for a heavier weapon
+  (about 35 ms for fists, up to 120 ms for a full charge): the monster freezes white and
+  squashed, the hero's blade stops in its arc, and the knockback starts when the
+  hold ends. Bosses and generators flash but are never held. It is drawn per
+  monster and per hero, so nothing else in the world waits.
 - Limited-use items (bombs, scrolls, throwing knives) carry charges and are gone
   when spent.
-- The bow uses arrows: a new bow holds 120 (199 at most) and stays equipped when
+- A bow uses arrows: a new bow holds 120 (199 at most) and stays equipped when
   empty. While a bow is equipped, each monster killed has a 15% chance to drop a
-  pile of 10 arrows.
+  pile of 10 arrows. There are two: the plain Bow, and the War Bow (uncommon, 4
+  Prowess), whose arrow leaves the string a beat later and which can be drawn full (see
+  Charged attacks). Each keeps its own arrows, and a pile fills whichever is equipped.
 - Enemies are finite per section. Rarely, a **monster generator** keeps spawning
   until it is destroyed.
 - **Sleepers:** about half of all slimes, two wolves in five and every bat are found
@@ -292,14 +335,14 @@ or from the pause menu, so players passing the keyboard never have to change it 
 
 | Category | Examples |
 |---|---|
-| Offensive | Fists, short sword (every hero starts each run with one), club, longsword, spear, bow, throwing knives, fire bolt, frost nova, chain lightning, bombs |
+| Offensive | Fists, short sword (every hero starts each run with one), club, longsword, spear, bow, war bow, throwing knives, fire bolt, frost nova, chain lightning, bombs |
 | Defensive | Shield (block toward cursor), dash boots, blink, stone skin, armour (passive) |
 | Utility | Lantern and torch (light radius, passive), keys, magnet charm (pulls gold), reveal scroll |
 
 - Rarities: common, uncommon, rare, legendary. A
   rarer item is not the same item with bigger numbers: each step up adds a power
   and a better look.
-- Built so far are 39 items: 22 from map 1, 8 new ones found in the Drowned Mire and 9 found in
+- Built so far are 40 items: 23 from map 1, 8 new ones found in the Drowned Mire and 9 found in
   Hollow Graves (listed under "Map 2" and "Map 3" in section 6). Map 2's list has a ninth row, Fire
   Bolt: it is one of the 22, but until map 2 it could not be found anywhere. Four are found only on
   map 1's higher tiers:
@@ -314,8 +357,8 @@ or from the pause menu, so players passing the keyboard never have to change it 
 | Rarity | What it does | How it looks |
 |---|---|---|
 | Common | One plain action | A plain sprite |
-| Uncommon | One twist on that action: pierce, burst, knockback, a pull | An accent colour and its own swing or shot effect |
-| Rare | A second power: an effect on hit, a charged attack, or a bonus while a condition holds | An animated glint on the icon, a coloured trail, its own sound |
+| Uncommon | One twist on that action: pierce, burst, knockback, a pull, a charge held for a stronger blow | An accent colour and its own swing or shot effect |
+| Rare | A second power: an effect on hit, or a bonus while a condition holds | An animated glint on the icon, a coloured trail, its own sound |
 | Legendary | A named, one-of-a-kind item whose signature power changes how the hero plays | A unique silhouette, an animated icon, particles in the world, a fanfare when found |
 
 - Rarer gear turns up in ordinary chests and shops at a low rate, more often on
@@ -834,14 +877,27 @@ upgrades, so map 2 is close to impossible on a first run.
   the ground; the spear goes straight out; fists jab one after the other; a bow springs as it
   lets go, and a blowpipe puffs. A thrown knife, a thrown axe or a bolt of fire is in the air
   the moment the button is pressed, so nothing is drawn in the hand for those. The hero leans
-  into each blow and each throw, and rocks back from a bowshot. A blow still lands the moment
-  the button is pressed, so its picture starts with the blade already at the middle of its arc,
-  and everything after is follow-through. Sparks fly from whatever is struck, in the weapon's
+  into each blow and each throw, and rocks back from a bowshot. A light weapon's blow still lands
+  the moment the button is pressed, so its picture starts with the blade already at the middle of
+  its arc, and everything after is follow-through. A weapon with a wind-up (section 5) is seen
+  drawn back first: held behind the hero, or the bow bent with its arrow on the string. While a
+  charge fills it trembles, motes are drawn in to it and a ring closes on the hero, and at full
+  it flashes. A full-charge blow leaves a gold smear, more dust and a shake of the screen. Sparks fly from whatever is struck, in the weapon's
   own colours: pale steel, wood chips, embers from Emberbrand, motes of light from Dawnbreaker.
   Those two also shed their colours as they swing, and every shot a hero looses leaves a thin
   trail in the air. Heroes kick up dust on dry ground and leaves in long grass. A screen's
   panels ease in when it opens. The gold count jumps when gold is gained, the health bar jolts
   when health is lost, and an ability's slot dips when it is used.
+- **Hurt monsters:** a blow shows on what it lands on. The monster is held white for the
+  hit-stop, then reels back from the blow and tips over for a fifth of a second. It sheds
+  something in the direction it was struck, by its kind: blood from beasts and bandits, goo from
+  slimes, bone chips from skeletons, mist from shades, splinters and stone from things made of
+  them. Wet kinds leave a stain on the ground that fades after about six seconds. A monster
+  below 35% health drips as it moves and leaves a trail. Bleeding is for the eye only: it does
+  no damage. A monster killed by a hard enough blow is thrown: its body flies the way it was
+  hit, spinning, and bursts where it stops. A burning monster carries a flame over its head and
+  a glow on the ground, sheds embers and crackles at each tick; one that dies burning falls to
+  ash, and a puff of smoke rises when a fire goes out. A poisoned one gives off green bubbles.
 - **Weather:** the outdoor half of each map has weather, picked for the run from that map's own
   short list by the run's seed, so both screens of a co-op run have the same. It is mood only: no
   rule reads it, each screen draws its own, and it stops at the dungeon door.
@@ -878,6 +934,8 @@ upgrades, so map 2 is close to impossible on a first run.
   temples echo. Rain is heard as hard as it falls, and thunder follows each flash of lightning, sooner and
   sharper for a strike close by; both are dulled in a doorway, fainter with every step further in,
   and gone after seven tiles. Birdsong stops while it rains. Footfalls and the campfire are heard only on a hero's own screen.
+  A heavy weapon lands with a thud and a full charge with a slam; a heave is heard as a heavy
+  weapon is drawn back, and a chime when a charge is full.
   Traps are heard at work: spikes coming up and drawing back, a dart loosed, a gas vent breathing
   out. The spikes and the dart are a few hundredths of a second long, and the vent's puff about
   a third of a second. All are quiet, since they come round again and again, and are heard only

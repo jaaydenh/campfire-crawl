@@ -196,6 +196,11 @@ export enum F {
   Hand, // a skeletal hand bursting up out of the ground
   Soul, // a wisp of pale soul-light, rising
   Javelin, // a bone javelin (hero's), pointing right
+  // --- on something that is burning ---
+  Flame0, // a tongue of flame standing on a body
+  Flame1, // the same, leaning the other way
+  // --- in a hero's hand ---
+  WarBowHeld, // the War Bow, strung and empty, pointing right
   COUNT,
 }
 
@@ -271,6 +276,7 @@ export enum IC {
   Sickle, // Reaper's Sickle: a curved blade with a pale edge
   PaleLantern, // The Pale Lantern: a silver lantern burning with cold white light
   Scythe, // Harrow, the Sexton's scythe: a long black scythe with a moon-pale blade
+  WarBow, // War Bow: a tall recurved bow bound in red, with an arrow on the string
   COUNT,
 }
 
