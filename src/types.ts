@@ -37,6 +37,8 @@ export interface HeroProfile {
   rerolls?: { at: number; n: number };
   /** Control style of the player who owns this hero. Missing on older saves, which means 'mouse'. */
   controls?: ControlMode;
+  /** Items this hero's player has been told how to use: a weapon that can be charged explains itself once. Missing on older saves. */
+  hints?: string[];
 }
 
 export const controlsOf = (p: HeroProfile): ControlMode => (p.controls === 'facing' ? 'facing' : 'mouse');

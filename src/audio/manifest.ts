@@ -13,6 +13,11 @@ export type SfxName =
   | 'dash' // dash boots
   | 'block' // shield blocks a hit
   | 'hit' // hero hits a monster
+  | 'thud' // the same, with a heavy weapon: lower, with a crunch under it
+  | 'slam' // a fully charged blow lands
+  | 'heave' // a heavy weapon is drawn back before it is swung
+  | 'charged' // a held attack has reached its full charge
+  | 'sizzle' // something burning spits and crackles
   | 'monsterDie'
   | 'hurt' // hero takes damage
   | 'death' // hero dies
