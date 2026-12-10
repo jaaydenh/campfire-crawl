@@ -1614,6 +1614,7 @@ export class GameScene extends Phaser.Scene {
       // drawn back first: the blow comes when the wind-up is over, or when a held charge is let go
       this.assist(h, id);
       h.wind = { slot: i, id, t: 0, held: true, full: false };
+      h.blocking = false; // the shield comes down in the frame the weapon goes back, not the one after
       if (WINDS[id].heave) this.sfx('heave', undefined, h.remote ? h : undefined); // a guest's own screen makes the sound for its own hero
       return;
     }
@@ -1840,6 +1841,7 @@ export class GameScene extends Phaser.Scene {
     if (!WINDS[id] || h.dead || h.dash || h.wind || h.cd[i] > 0) return false;
     if (ITEMS[id].ammo && (stack?.charges ?? 0) <= 0) return false; // an empty bow only clicks
     h.wind = { slot: i, id, t: 0, held: true, full: false };
+    h.blocking = false;
     if (WINDS[id].heave) audio.sfx('heave');
     return true;
   }

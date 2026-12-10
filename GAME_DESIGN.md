@@ -273,12 +273,14 @@ or from the pause menu, so players passing the keyboard never have to change it 
   middle of a lunge is knocked out of it and goes straight to its recovery
   instead of finishing the lunge. The stun grows with the weapon's weight: fists
   0.2 s, short sword and longsword 0.3 s, spear 0.4 s, club 0.45 s, Gravedigger's
-  Spade 0.5 s, cleaver 0.65 s. No weapon can hold a monster still by itself: every
-  stun is shorter than that weapon's wind-up and cooldown together, even with
-  every cooldown upgrade bought, so a monster struck again and again by one hero
-  has a moment between blows (about 0.17 s for the club and spade, 0.22 s for the
-  cleaver) in which it walks and its attack comes on. The Bandit Chief and monster
-  generators cannot be stunned.
+  Spade 0.5 s, cleaver 0.65 s. Those are the stuns of an ordinary blow, and no
+  weapon can hold a monster still with them: each is shorter than that weapon's
+  wind-up and cooldown together, even with every cooldown upgrade bought, so a
+  monster struck again and again by one hero has a moment between blows (about
+  0.17 s for the club and spade, 0.22 s for the cleaver) in which it walks and its
+  attack comes on. A full charge stuns for longer than that (see Charged attacks),
+  but each one takes its 1.3 s hold first, so the next cannot land before the
+  stun is over. The Bandit Chief and monster generators cannot be stunned.
 - **Wind-up:** a heavy weapon is not let go the moment the button goes down. It is
   drawn back first, for long enough to see and to be hit in: club 0.14 s,
   Gravedigger's Spade 0.15 s, Chief's Cleaver 0.19 s. The spear (0.09 s) and the War
@@ -355,8 +357,8 @@ or from the pause menu, so players passing the keyboard never have to change it 
 | Rarity | What it does | How it looks |
 |---|---|---|
 | Common | One plain action | A plain sprite |
-| Uncommon | One twist on that action: pierce, burst, knockback, a pull | An accent colour and its own swing or shot effect |
-| Rare | A second power: an effect on hit, a charged attack, or a bonus while a condition holds | An animated glint on the icon, a coloured trail, its own sound |
+| Uncommon | One twist on that action: pierce, burst, knockback, a pull, a charge held for a stronger blow | An accent colour and its own swing or shot effect |
+| Rare | A second power: an effect on hit, or a bonus while a condition holds | An animated glint on the icon, a coloured trail, its own sound |
 | Legendary | A named, one-of-a-kind item whose signature power changes how the hero plays | A unique silhouette, an animated icon, particles in the world, a fanfare when found |
 
 - Rarer gear turns up in ordinary chests and shops at a low rate, more often on

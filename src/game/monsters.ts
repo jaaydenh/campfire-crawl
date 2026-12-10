@@ -906,8 +906,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
     m.flashT -= dt;
     m.reelT -= dt;
     if (m.burnT > 0) {
-      // set alight by a burning blade: a little damage every tick until it burns out
-      m.burnT -= dt;
+      // set alight by a burning blade: a little damage every tick until it burns out. The tick comes before the fire
+      // runs down, so one that lands as the fire goes out still finds its monster burning: it dies in ash, and bones
+      // it fells stay down
       m.burnTick -= dt;
       if (m.burnTick <= 0) {
         m.burnTick = BURN_EVERY;
@@ -915,6 +916,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
         s.sfxAt('sizzle', m.x, m.y);
         if (m.dead || isDown(m)) continue; // beaten, or bones laid out in a heap: the heap is drawn from the next frame
       }
+      m.burnT -= dt;
       if (m.burnT <= 0 && witnessed(s, m)) {
         // it burns out in a breath of smoke
         for (let i = 0; i < 3; i++) s.fleck(m.x + spread(4), m.y - 7, 0x45405a, { dx: spread(4), dy: -9 - Math.random() * 5, ms: 480 + Math.random() * 160, puff: 0.35, grow: 1.9, alpha: 0.6 });
