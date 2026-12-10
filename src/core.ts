@@ -32,3 +32,6 @@ export const run = (): RunState => G.save!.run!;
 export const seatOf = (): number => (G.role === 'solo' ? run().active : G.seat);
 export const activeHero = (): RunHero => run().heroes[seatOf()];
 export const profileOf = (rh: RunHero) => G.save!.heroes[rh.profile];
+
+/** Names in a sentence: "Ann", "Ann and Bo", "Ann, Bo and Cy". */
+export const andList = (names: string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
