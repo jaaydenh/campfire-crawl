@@ -13,6 +13,8 @@ import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim'
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
+import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
+import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
 
@@ -1471,6 +1473,48 @@ for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${na
     assert.ok(def.indoor.some((v) => v === 1) && def.indoor.some((v) => v === 0), `${id} has open sky for its weather and a roof to end it`);
   }
   assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
+}
+
+// story pieces (design document, section 13): the music box gives the next unheard piece at a campfire, once a run,
+// and one that is not heard out is still waiting
+{
+  const s = newSave();
+  s.heroes.push({ name: 'Ada', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  assert.deepEqual(s.story, { heard: [] }, 'a new save has heard nothing');
+  const first = PIECES.find((p) => p.map === 'map1')!;
+  assert.ok(first && first.layer === 1, 'map 1 has a piece on its first layer');
+  assert.equal(new Set(PIECES.map((p) => p.id)).size, PIECES.length, 'every piece has its own id');
+  for (const p of PIECES) {
+    assert.ok(p.lines.length >= 1 && p.lines.length <= 4 && p.lines.every((l) => l.length <= 70), `${p.id} is short enough to read aloud`);
+    assert.ok(!/trauma|psyche|subconscious|childhood|memory|mind|soul/i.test(p.lines.join(' ')), `${p.id} does not say what anything means`);
+    const t = audio.vision(p.phrase);
+    assert.ok(t.notes.length >= p.lines.length && t.notes.every((at, i) => at > 0 && at < t.end && (i === 0 || at > t.notes[i - 1])), `${p.id} has a phrase with a note for each line`);
+  }
+  const r = createRun(s, [0], 'map1', 1);
+  assert.equal(STORY_FROM, 2);
+  assert.equal(duePiece(s, r, 1), null, 'the first campfire of a run is left as it was');
+  assert.equal(duePiece(s, r, 2), first, 'the second brings the first piece');
+  assert.equal(duePiece(s, r, 3), first, 'a piece not heard out is still waiting at the next campfire');
+  assert.equal(duePiece(s, createRun(s, [0], 'map2', 1), 2), null, 'a map has only its own pieces');
+  hearPiece(s, r, first);
+  hearPiece(s, r, first);
+  assert.deepEqual(s.story!.heard, [first.id], 'the save keeps a piece once');
+  assert.equal(duePiece(s, r, 3), null, 'a piece is never given twice');
+  // a second piece, were there one, would wait for the next run
+  PIECES.push({ id: 'test:next', map: 'map1', layer: 1, phrase: 0, lines: ['x'] }, { id: 'test:deep', map: 'map1', layer: 2, phrase: 0, lines: ['x'] });
+  assert.equal(duePiece(s, r, 4), null, 'one piece to a run');
+  const again = createRun(s, [0], 'map1', 1);
+  assert.equal(duePiece(s, again, 2)!.id, 'test:next', 'the next run brings the next piece');
+  hearPiece(s, again, PIECES.find((p) => p.id === 'test:next')!);
+  assert.equal(duePiece(s, createRun(s, [0], 'map1', 1), 2), null, 'a deeper layer is not told on a shallower tier');
+  assert.equal(duePiece(s, { ...createRun(s, [0], 'map1', 1), tier: 2 }, 2)!.id, 'test:deep', 'and is on its own');
+  PIECES.length -= 2;
+  // a save from before the story has heard nothing, and the first piece is waiting for it
+  const old = JSON.parse(JSON.stringify(newSave()));
+  delete old.story;
+  const loaded = parseSave(JSON.stringify(old));
+  loaded.heroes.push({ name: 'Bo', color: 1, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  assert.equal(duePiece(loaded, createRun(loaded, [0], 'map1', 1), 2), first, 'an older save hears the story from its start');
 }
 
 console.log('All rule checks passed');

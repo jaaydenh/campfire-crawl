@@ -10,6 +10,8 @@ four tier-only items, four monster variants and two added boss attacks (2026-11-
 Map 2, the Drowned Mire, was built on 2026-11-27 on all three tiers: see "Map 2" in section 6.
 Co-op for two players on two browsers was built on 2026-11-30: see "Co-op" in section 3.
 Map 3, Hollow Graves, was built on 2026-12-06 on all three tiers: see "Map 3" in section 6.
+The story's direction was set on 2026-12-10: see section 13. One story piece is built, at a campfire
+on map 1, to try out how a piece is told. The rest of section 13 is not built.
 
 A top-down, pixel-art, classic-fantasy dungeon crawler for 1-4 players who take
 turns at one keyboard and mouse. Two players can instead play at the same time, each
@@ -50,6 +52,7 @@ they are my proposals and the first things to change if they feel wrong.
 | Saving | 3 save files, autosave at every checkpoint and at the hub, export/import to a file |
 | Endgame | Tier 3 of every map, and completing the item collection |
 | Art / audio | Original 16x16 pixel art authored in code; synthesised music and effects. A map's music plays its quiet parts while nothing is wrong, adds bass and drums while a monster near the hero has noticed the party, and becomes a music box beside a burning campfire |
+| Story | Classic fantasy on the surface. Underneath, each map is an area of the psyche and each tier a layer of it, told in small pieces over many runs and never explained (section 13). One piece is built, as a trial |
 | Platform | Browser, TypeScript |
 | First delivery | Hub + all of map 1, with every core system working |
 
@@ -853,7 +856,7 @@ upgrades, so map 2 is close to impossible on a first run.
 ## 9. Saving
 
 - Three save files in browser storage. Each holds up to 4 named heroes, the
-  item pool, map knowledge, unlocks, and any run in progress.
+  item pool, map knowledge, unlocks, the story pieces heard, and any run in progress.
 - Autosave at every checkpoint and at the hub. Closing the browser mid-section
   resumes from the last checkpoint with the same player's turn.
 - Export a save to a file and import it again, for backup or another computer.
@@ -974,9 +977,126 @@ and the pedestal stands empty on later runs. The three difficulty tiers are
 built on map 1 too, with the second pinned item, the tier 3 extra offer, each
 higher tier's own secrets, and four tier-only items.
 
-## 13. Still open
+## 13. Story
 
-- Story and tone beyond "classic fantasy": how much text, who the dark lord is.
+Direction set 2026-12-10, and it is a beginning. What the rules mean is decided. How it is told
+is proposed: everything marked **(default)**. One piece is built as a trial (see "Built so far" at
+the end of this section); nothing else here is.
+
+**The theme.** Understanding ourselves is the biggest mystery in our lives. On the surface the
+game is classic fantasy and stays that way. Underneath, the maps are an inner world, and playing
+them again and again is how it comes to be understood. The player is never told this. They are
+handed small pieces over many runs and fit them together themselves, like a puzzle that unfolds
+slowly, and the last piece is their own life.
+
+**What the rules mean.** The rules came first and the story is what explains them. No rule
+changes for the story's sake.
+
+| What the player sees | What it is |
+|---|---|
+| Monsters come back in an unfinished section | Childhood traumas. They always return, and have to be fought back over and over |
+| A fallen hero's life waits where they fell until another hero reaches it | We start life helpless, and nobody survives without the help of others |
+| The same map again on a higher tier | Each map is one area of the human psyche and soul. Each tier is a layer of it, peeled like an onion |
+| The music box beside a campfire | The subconscious self |
+| The bosses | Not decided. This waits until all eight maps are built |
+
+A tier is a layer. There are three today and there may be more later, five for example, so the
+story is written per map and per layer and never assumes three.
+
+**How it stays hidden.** The feeling of the game must not break suddenly, so:
+
+- Nothing explains. A piece of the story is an image, a sound or a few words, and what it means
+  is left to the player. No line says what a monster, a map or the music box is.
+- For as long as it can, everything reads two ways, and the fantasy reading comes first.
+- What is shown is small and common, not particular and terrible: the kind of thing most
+  childhoods hold (being left behind, the dark, a voice through a wall, a hand let go), never one
+  specific harm. The gap is where the player puts their own life. **(default)**
+- Each layer is a little less disguised than the one above it **(default)**:
+
+  | Layer | What the player comes to notice |
+  |---|---|
+  | 1 | Things that do not belong. It is fantasy, with odd details: a tune the hero seems to know |
+  | 2 | The same things turn up in every map. There is a pattern |
+  | 3 | The pieces are one life, and they come from early in it |
+  | Deeper, if added | The world is inside, not outside, and whose it is |
+
+  The last turn, toward the player's own life, waits for the end, with the bosses.
+
+**How it is told (default).**
+
+- **Pieces.** Each map and layer has a short list of story pieces, in order. A piece is a few
+  lines at most with one image or sound: short enough to read aloud to four people at one
+  keyboard. Pieces belong to the save file, like map knowledge. In co-op both screens show a
+  piece and the host's save keeps it.
+- **From the music box, at the campfire.** A campfire is on the main path, it is safe, and it is
+  when the whole party is looking. When a piece is due, the music box plays a phrase that is not
+  in the map's tune, and the piece is shown. The next unheard piece is always the one given, the
+  shallower layers first, so nothing can be missed: a piece not yet heard is still waiting.
+- **Pace.** At most one piece at a campfire per run, and one more the first time a layer's boss
+  falls. A run that fails gives one at the hub, so losing moves the story on as well.
+- **Echoes.** Places in a map that wake when the story reaches them. An echo is heard before it
+  is seen: the map's music thins and a phrase of the hidden theme grows as a hero comes near.
+  They are off the main path and can be missed. A missed one stays awake on later runs, and
+  after two runs without a visit it is marked on the full map.
+- **The bestiary.** A monster's entry gains a line on each layer where it is first beaten. The
+  first line is a field guide's. Deeper lines read more and more like somebody remembering.
+  This is where the monsters' meaning is told, never in the fight itself.
+- **Carvings.** Every map has carvings in a script nobody can read, from the first run. Pieces
+  teach its signs a few at a time, so a room walked through twenty times gives up new words.
+- **Rescue.** Winning back a fallen hero's life plays one short phrase of the hidden theme, the
+  same every time. The player hears it dozens of times before learning what tune it is from.
+- **The journal.** At the hub, every piece heard so far, in order, with the missing ones shown
+  as gaps. A piece is never played twice unasked.
+
+**The hidden theme (default).** The music box has a tune of its own, about eight phrases long.
+
+- It is in the game from the first run: bits of it are quiet counter-melodies in the map and
+  boss tracks, so that when it is finally heard whole the player has known it all along.
+- Each piece heard at a campfire adds its phrase to what the music box plays after the map's
+  tune. The box knows the tune before the hero does, and how much of it the box plays is how far
+  the story has come, heard instead of read.
+- Every phrase ends unresolved. The resolution waits for the end.
+- While a piece plays, bass and drums fall away, a low drone comes in, and the phrase is played
+  on the struck-bar voice with the long stone echo, the lines appearing in time with its notes.
+  With reduced motion the lines appear whole.
+
+**Built so far (2026-12-10).** One piece, to try the telling before anything is written in
+earnest. Its words and its phrase are first drafts.
+
+- Map 1 has one piece on its first layer. It is told at the first campfire a run reaches from
+  the second on, so a run's first camp is as it always was **(default)**. The save keeps the
+  pieces it has heard, and a save from before the story has heard none.
+- The piece has a screen of its own before the camp opens: the dark, the fire with the party
+  round it, and the lines coming up one at a time, each on a note. Nothing can be pressed until
+  the phrase is over, about 13 seconds, so a piece is not skipped by a key already on its way
+  down. Then "Make camp" opens the camp as usual.
+- The map's music sinks away, a low drone comes up, and the music box plays the hidden theme's
+  first phrase through a long echo of its own. The phrase is ten notes in E minor and stops on
+  the fourth, unresolved. The music comes back after it.
+- A piece counts as heard when "Make camp" is pressed. Closing the game in the middle of one
+  leaves it for the next campfire.
+- In co-op both screens show the piece and hear the phrase, and the host makes camp for both.
+- `?story` in the address plays map 1's piece at every campfire, heard or not, for looking at it.
+- Not built: more than one piece, a piece after a boss or a failed run, echoes, the bestiary's
+  lines, carvings, the rescue phrase, the journal, the theme inside the map and boss tracks,
+  and the music box adding phrases to the map's tune.
+
+## 14. Still open
+
+- Story: which area of the psyche each map is. First guesses for the three that are built
+  **(default)**: the Whispering Woods and its bandits are fear and what is taken from us, the
+  Drowned Mire is what has been pushed under, Hollow Graves is loss.
+- Story: who the heroes are. Rescue says nobody survives without others, yet up to four heroes
+  walk one inner world, and solo a player runs back to their own body. Are they separate
+  people, or parts of one self?
+- Story: what the campfire, the shared meal, the pool of lives, the merchant and the dark lord
+  are. What the bosses are waits until all eight maps are built, and so does the ending: what
+  the last piece is and how the game turns to the player.
+- Story: how the layers' table stretches if a map gets five tiers, how many pieces a layer
+  holds, and the pace. The one piece that is built has draft words and a draft phrase.
+- Story: nobody has listened to the built piece's phrase, its drone or its echo, and the piece
+  has not been tried in co-op. Whether 13 seconds with nothing to press is right is open, and so
+  is whether the piece should be a screen of its own or play over the camp screen.
 - Exact numbers: HP, damage, prices, upgrade costs. These will be tuned by
   playing the vertical slice.
 - Prowess: the name, the starting amount, what earns it and each item's price.

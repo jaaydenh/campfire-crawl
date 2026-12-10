@@ -6,6 +6,7 @@ import { G, activeHero, profileOf, run, seatOf } from '../core';
 import { ITEMS, ITEM_LIST, RARITY_NAMES, STARTER_WEAPON, type ItemDef } from '../data/items';
 import { MAPS, getMap } from '../data/maps';
 import { BOSS_LINES, MONSTERS } from '../data/monsters';
+import type { StoryPiece } from '../data/story';
 import type { MapDef } from '../world/mapdef';
 import { TIERS, TIER_COUNT, tierDef } from '../data/tiers';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../data/upgrades';
@@ -1182,6 +1183,43 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
   );
   redrawOpen = redraw;
   tendFire(campAgain);
+}
+
+/** Counts the story pieces shown, so a timer left over from one does nothing to the next. */
+let storyShown = 0;
+
+/**
+ * A story piece at a campfire, before the camp opens: the party round the fire, and a few lines that come up one by
+ * one as the music box plays its phrase. Nothing can be pressed until the phrase is over, so a piece is not skipped
+ * by a key that was already on its way down. `onDone` is null on a guest's screen: the host goes on for the party.
+ */
+export function storyScreen(piece: StoryPiece, onDone: (() => void) | null): void {
+  const r = run();
+  const s = G.save!;
+  const { notes, end } = audio.vision(piece.phrase);
+  // the lines are spread over the phrase, each coming up on a note
+  const at = (i: number): number => notes[Math.floor((i * notes.length) / piece.lines.length)] ?? 0;
+  show(
+    'story',
+    `<div class="screen story">
+      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color))}
+      <div class="storylines">${piece.lines.map((line, i) => `<p style="--at:${at(i).toFixed(2)}s">${esc(line)}</p>`).join('')}</div>
+      <div class="storyfoot"></div>
+    </div>`,
+    {
+      go: () => {
+        closeScreen();
+        onDone?.();
+      },
+    },
+  );
+  tendFire(false);
+  const shown = ++storyShown;
+  setTimeout(() => {
+    const foot = modal.querySelector('.storyfoot');
+    if (!foot || current !== 'story' || shown !== storyShown) return;
+    foot.innerHTML = onDone ? '<button class="btn" data-act="go" data-default>Make camp</button>' : '<p class="muted small">Waiting for the host to make camp.</p>';
+  }, end * 1000);
 }
 
 export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void): void {

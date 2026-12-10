@@ -19,6 +19,7 @@ export function newSave(): SaveFile {
     bestiary: [],
     mapsUnlocked: 1,
     runsPlayed: 0,
+    story: { heard: [] },
     run: null,
     settings: { music: 0.35, sfx: 0.6, musicOn: true },
   };

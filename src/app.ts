@@ -3,6 +3,7 @@ import { audio } from './audio/audio';
 import { G, profileOf, run } from './core';
 import { getMap } from './data/maps';
 import { BOSS_LINES } from './data/monsters';
+import { PIECES, duePiece, hearPiece } from './data/story';
 import { tierDef } from './data/tiers';
 import { scene } from './game/scene';
 import { advanceTurn, attemptLost, buyUpgrade, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, pinsOf, rerollCount, rerollKit, trimKit } from './run';
@@ -123,11 +124,24 @@ export function wireHooks(): void {
     const arrived = r.active;
     if (!coop) advanceTurn(r);
     saveNow();
-    screen({ t: 'screen', s: 'camp', index, arrived });
-    ui.campScreen(index, arrived, () => {
-      saveNow();
-      nextTurn();
-    });
+    const camp = (): void => {
+      screen({ t: 'screen', s: 'camp', index, arrived });
+      ui.campScreen(index, arrived, () => {
+        saveNow();
+        nextTurn();
+      });
+    };
+    // The music box may have a piece of the story for the party first. It is kept only once it has been heard out:
+    // closing the game in the middle of one leaves it to be told at the next campfire.
+    const piece = duePiece(G.save!, r, index);
+    if (piece) {
+      screen({ t: 'screen', s: 'story', piece: piece.id });
+      ui.storyScreen(piece, () => {
+        hearPiece(G.save!, r, piece);
+        saveNow();
+        camp();
+      });
+    } else camp();
     if (coop && down.length) {
       const cost = lost ? ` Nobody reached them: ${lost} ${lost === 1 ? 'life is' : 'lives are'} lost.` : '';
       ui.toast(`${down.join(' and ')} ${down.length === 1 ? 'gets' : 'get'} up at the fire.${cost}`, lost ? 'bad' : 'info');
@@ -174,11 +188,12 @@ export function wireHooks(): void {
 // browsers on the same screen between attempts.
 
 /** Both browsers must speak the same version of the messages below and in `net/sync`. Raise it when they change. */
-const NET_VERSION = 1;
+const NET_VERSION = 2;
 const GUEST_SEAT = 1;
 
 type ScreenMsg =
   | { t: 'screen'; s: 'ready' }
+  | { t: 'screen'; s: 'story'; piece: string }
   | { t: 'screen'; s: 'camp'; index: number; arrived: number }
   | { t: 'screen'; s: 'lost'; lost: number }
   | { t: 'screen'; s: 'summary'; sum: RunSummary; mapId: string; tier: number };
@@ -526,7 +541,10 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
         send({ t: 'ready' });
         return 'Waiting for the host...';
       });
-    else if (f.s === 'camp') ui.campScreen(f.index, f.arrived, null);
+    else if (f.s === 'story') {
+      const piece = PIECES.find((p) => p.id === f.piece);
+      if (piece) ui.storyScreen(piece, null);
+    } else if (f.s === 'camp') ui.campScreen(f.index, f.arrived, null);
     else if (f.s === 'lost') ui.lostScreen(f.lost, null);
     else showSummary(f.sum, getMap(f.mapId, f.tier));
   } else if (f.t === 'pause') takePause(f);
