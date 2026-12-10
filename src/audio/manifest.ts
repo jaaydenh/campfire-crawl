@@ -65,6 +65,7 @@ export type SfxName =
   | 'spikesDown' // and draw back
   | 'dart' // an arrow trap looses a dart
   | 'vent' // a gas vent starts to breathe out
+  | 'thunder' // a storm's thunder: pitched up for a strike close by, down for one far off
   | 'talk'; // somebody greets the hero with a murmur as a conversation opens: "hmm", "oh", "mm-hm"
 
 /**
@@ -80,6 +81,12 @@ export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'grave
  * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark, a cold wind and an owl).
  */
 export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
+
+/**
+ * Rain this heavy (0 to 1) sends the birds off: they stop singing, the ones on the grass fly, and the fireflies are
+ * gone by the time it is reached. One number, so what is heard and what is seen change together.
+ */
+export const RAINED_OFF = 0.15;
 
 /** How a place answers a sound: open air gives a short, faint tail, stone walls a long one. */
 export type Room = 'open' | 'stone';
@@ -100,6 +107,11 @@ export interface AudioApi {
   ambience(name: Ambience | null): void;
   /** How near a burning campfire is, 0 (out of earshot) to 1 (beside it): it crackles louder the closer it is. */
   fire(near: number): void;
+  /**
+   * How hard it is raining for the listener, 0 (dry, or too far under a roof to hear it) to 1. Heard from indoors it is
+   * dulled, as through a doorway.
+   */
+  rain(level: number, indoors: boolean): void;
   /** Sets the echo of the place the listener stands in. */
   room(name: Room): void;
   /** Volumes 0..1. */

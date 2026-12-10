@@ -2,7 +2,7 @@
 // A map's layout comes from a fixed seed, so it is identical on every run.
 import { O, T } from '../art/manifest';
 import type { MusicTrack } from '../audio/manifest';
-import { Rng } from '../rng';
+import { Rng, seeded } from '../rng';
 
 export type ObjType =
   | 'campfire'
@@ -109,12 +109,35 @@ export interface MapDef {
   /** How much tougher this map's monsters are than the monster table says, before the tier's own multipliers. */
   scale: { hp: number; dmg: number };
   music: { outdoor: MusicTrack; indoor: MusicTrack };
+  /** The weathers a run on this map may have over its outdoor half, and how likely each is. See `weatherOf`. */
+  weather: { kind: Weather; weight: number }[];
   /**
    * Water channels, by name. At high water a channel's `flood` tiles are deep water and its `float` tiles are
    * rafts to walk on; at low water the flood tiles are wet floor and the rafts lie at the bottom of their shafts.
    * Every channel starts each turn at high water unless `low` is set.
    */
   water: Record<string, WaterChannel>;
+}
+
+/**
+ * What the sky is doing over the outdoor half of a map. It is mood and nothing else: no rule reads it, each screen
+ * draws its own, and under a roof there is none.
+ *
+ * - `clear`: nothing in the air.
+ * - `breeze`: leaves carried across on gusts.
+ * - `shower`: rain that comes over, passes and comes back.
+ * - `mist`: low mist, thickest over water.
+ * - `drizzle`: thin, steady rain through a little mist.
+ * - `fog`: banks of fog drifting over everything, and a few dead leaves.
+ * - `storm`: driving rain, leaves torn along, lightning and thunder.
+ */
+export type Weather = 'clear' | 'breeze' | 'shower' | 'mist' | 'drizzle' | 'fog' | 'storm';
+
+/** The weather of one run on a map. It depends only on the map and the run's seed, so both screens of a co-op run agree. */
+export function weatherOf(def: Pick<MapDef, 'weather'>, seed: number): Weather {
+  let roll = seeded(seed, 'weather').next() * def.weather.reduce((sum, w) => sum + w.weight, 0);
+  for (const w of def.weather) if ((roll -= w.weight) < 0) return w.kind;
+  return 'clear';
 }
 
 export interface WaterChannel {

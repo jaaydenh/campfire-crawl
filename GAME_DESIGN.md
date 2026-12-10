@@ -898,9 +898,28 @@ upgrades, so map 2 is close to impossible on a first run.
   hit, spinning, and bursts where it stops. A burning monster carries a flame over its head and
   a glow on the ground, sheds embers and crackles at each tick; one that dies burning falls to
   ash, and a puff of smoke rises when a fire goes out. A poisoned one gives off green bubbles.
+- **Weather:** the outdoor half of each map has weather, picked for the run from that map's own
+  short list by the run's seed, so both screens of a co-op run have the same. It is mood only: no
+  rule reads it, each screen draws its own, and it stops at the dungeon door.
+
+  | Map | Weather, and how often **(default)** |
+  |---|---|
+  | 1. Whispering Woods | A breeze with leaves blown across on gusts (5 runs in 10), clear (3), a rain shower that passes and comes back (2) |
+  | 2. The Drowned Mire | Low mist, thickest over the water (5), thin steady rain through a little mist (3), clear (2) |
+  | 3. Hollow Graves | Banks of fog and a few dead leaves (5), a storm: driving rain, leaves, lightning and thunder (3), clear (2) |
+
+  Rain darkens the open ground a little and leaves a fleck of spray where each drop lands; it makes
+  no rings on water, which would hide the ripples over the drowned. Mist and fog are grey, never
+  the green of a gas vent's cloud, and lie on the ground under everyone's feet, so a hero or a
+  monster standing in mist is as plain to see as one out of it. The dark of the rain is an even
+  tint, drawn under the red circles that warn of a blow. Lightning lights only ground the hero already
+  sees: all weather is drawn under the fog of war. Birds fly off and fireflies stay away while it
+  rains. `?weather=storm` (or any other weather's name) in the address forces one, for looking at it.
 - **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
   hold still, the campfire on the camp screen is a still picture, and the scenery stops its
-  idle movement: firelight is steady and no fireflies or sparks drift. Movement that answers
+  idle movement: firelight is steady and no fireflies or sparks drift. Weather keeps its tint and
+  its sound and loses everything that moves or flashes: no falling rain, leaves, drifting mist or
+  lightning. Movement that answers
   something happening in the world is drawn the same either way. That covers everything under
   Feel that happens in the dungeon, a hero's swings, smears, sparks, lean and shot trails
   included, and the screen shakes.
@@ -912,7 +931,9 @@ upgrades, so map 2 is close to impossible on a first run.
   Menus, pickups and jingles are played on a soft struck-bar voice, and coins picked up in quick succession climb a scale.
   Each place has its own air under the music (wind and birdsong, cave drips, frogs and crickets, running water, a cold wind and an owl),
   a campfire crackles louder as a hero walks up to it, footfalls change with the ground, and caves and
-  temples echo. Footfalls and the campfire are heard only on a hero's own screen.
+  temples echo. Rain is heard as hard as it falls, and thunder follows each flash of lightning, sooner and
+  sharper for a strike close by; both are dulled in a doorway, fainter with every step further in,
+  and gone after seven tiles. Birdsong stops while it rains. Footfalls and the campfire are heard only on a hero's own screen.
   A heavy weapon lands with a thud and a full charge with a slam; a heave is heard as a heavy
   weapon is drawn back, and a chime when a charge is full.
   Traps are heard at work: spikes coming up and drawing back, a dart loosed, a gas vent breathing
@@ -983,6 +1004,10 @@ higher tier's own secrets, and four tier-only items.
   times, the Sexton. It has a third more monsters than map 2; that may be too many.
 - Map 3's lamps: whether a puzzle's lamps should stay lit across turns once solved (they do), and
   whether shades are fun or only a chore for a hero with no light of their own.
+- Weather: nobody has listened to the rain or the thunder, and every number is a first guess: how
+  often each weather comes, how thick the mist and how dark the rain. It is the same for a whole
+  run; whether it should change between sections is open. So is whether any weather should ever
+  touch a rule (rain shortening a burn, mist shortening sight).
 - Co-op numbers: monster and boss health for two, heart drops, and both bosses have
   not been tuned by play. Neither has the last-life rule or the campfire rule.
 - Co-op: how the joined player's attacks feel over a real connection. Swings and

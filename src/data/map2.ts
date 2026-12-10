@@ -458,6 +458,7 @@ export function buildMap2(tier = 1): MapDef {
     indoor: b.indoorMask(),
     scale: { hp: 1.22, dmg: 1.29 },
     music: { outdoor: 'swamp', indoor: 'temple' },
+    weather: [{ kind: 'mist', weight: 5 }, { kind: 'drizzle', weight: 3 }, { kind: 'clear', weight: 2 }],
     water: b.water,
   };
 }
