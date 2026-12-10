@@ -4,7 +4,7 @@
 // Everything is a safe no-op until unlock() succeeds, and wherever `window` or
 // `AudioContext` does not exist (this module is also imported by Node scripts).
 
-import type { Ambience, AudioApi, MusicTrack, Room, SfxName } from './manifest';
+import { RAINED_OFF, type Ambience, type AudioApi, type MusicTrack, type Room, type SfxName } from './manifest';
 
 // ---------------------------------------------------------------------------
 // Note data
@@ -1526,8 +1526,6 @@ let rainIndoors = false;
 let rain: (Amb & { muffle: BiquadFilterNode }) | null = null;
 /** How loud the heaviest rain is. */
 const RAIN_MAX = 0.8;
-/** Rain this heavy (0 to 1) keeps the birds quiet. */
-const RAINED_OFF = 0.15;
 /** Where the rain's sound is cut off, Hz: in the open, and heard from under a roof. */
 const RAIN_OPEN = 14000;
 const RAIN_DULL = 620;

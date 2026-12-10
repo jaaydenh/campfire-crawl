@@ -77,6 +77,12 @@ export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'grave
  */
 export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
 
+/**
+ * Rain this heavy (0 to 1) sends the birds off: they stop singing, the ones on the grass fly, and the fireflies are
+ * gone by the time it is reached. One number, so what is heard and what is seen change together.
+ */
+export const RAINED_OFF = 0.15;
+
 /** How a place answers a sound: open air gives a short, faint tail, stone walls a long one. */
 export type Room = 'open' | 'stone';
 

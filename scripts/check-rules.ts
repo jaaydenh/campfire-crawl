@@ -1445,12 +1445,15 @@ for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${na
 // weather: every map has its own, a run's is settled by its seed alone, and each of a map's weathers comes up about
 // as often as its weight says
 {
-  const expected: Record<string, Weather[]> = { map1: ['breeze', 'clear', 'shower'], map2: ['mist', 'drizzle', 'clear'], map3: ['fog', 'storm', 'clear'] };
-  for (const [id, kinds] of Object.entries(expected)) {
+  const expected: Record<string, [Weather, number][]> = {
+    map1: [['breeze', 5], ['clear', 3], ['shower', 2]],
+    map2: [['mist', 5], ['drizzle', 3], ['clear', 2]],
+    map3: [['fog', 5], ['storm', 3], ['clear', 2]],
+  };
+  for (const [id, table] of Object.entries(expected)) {
     for (const tier of [1, 2, 3]) {
-      const def = getMap(id, tier);
-      assert.deepEqual(def.weather.map((w) => w.kind), kinds, `${id} has its weathers on tier ${tier}`);
-      assert.ok(def.weather.every((w) => w.weight > 0), `${id}'s weathers can all come up`);
+      // the design document gives these as runs in ten: a change here is a change there
+      assert.deepEqual(getMap(id, tier).weather.map((w) => [w.kind, w.weight]), table, `${id} has its weathers, as often as the design says, on tier ${tier}`);
     }
     const def = getMap(id, 1);
     const total = def.weather.reduce((sum, w) => sum + w.weight, 0);

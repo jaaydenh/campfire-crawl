@@ -3,6 +3,7 @@
 // Nothing here is read by the simulation.
 import Phaser from 'phaser';
 import { F, T } from '../art/manifest';
+import { RAINED_OFF } from '../audio/manifest';
 import { PALETTE } from '../art/palette';
 import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
@@ -69,8 +70,6 @@ const LAWN = new Set<number>([T.Grass, T.Grass2, T.Grass3]);
 const BIRDS_MAX = 4;
 const BIRD_SCARE = 34; // pixels: a hero this near puts a bird up
 const BIRD_FLIGHT = 900; // ms from taking off to gone
-/** Rain this heavy (0 to 1) sends the birds off and keeps the fireflies in. */
-const RAINED_OFF = 0.15;
 
 interface Mote {
   img: Img;
@@ -340,6 +339,8 @@ export class Scenery {
     const cam = s.cameras.main;
     const sec = dt / 1000;
     let flies = 0;
+    // fireflies dim as rain comes on and are gone by the time the birds leave; they come back as it clears
+    const dry = Math.max(0, 1 - this.weather.rain / RAINED_OFF);
     for (const m of this.motes) {
       m.age += dt;
       if (m.ember) {
@@ -352,7 +353,7 @@ export class Scenery {
       }
       const k = m.age / m.life;
       const glow = m.ember ? 1 - k : Math.sin(Math.PI * k) * (0.55 + 0.45 * Math.sin(m.age / 260 + m.seed));
-      m.img.setPosition(Math.round(m.x), Math.round(m.y)).setAlpha(Math.max(0, glow));
+      m.img.setPosition(Math.round(m.x), Math.round(m.y)).setAlpha(Math.max(0, glow) * (m.ember ? 1 : dry));
       if (!m.ember) m.img.setVisible(!w.indoor(tx(m.x), tx(m.y)));
     }
     if (this.motes.some((m) => m.age >= m.life)) {
