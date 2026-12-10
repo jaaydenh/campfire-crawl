@@ -772,6 +772,7 @@ export class GameScene extends Phaser.Scene {
       h.keys = h.idx === keys;
       if (!h.remote && !h.keys) h.input = idleInput(h.x, h.y);
     }
+    this.loseIfNobodyStands();
   }
 
   /** The hero on this keyboard's second keys, or -1 for none. See `keysHero`. */
@@ -789,6 +790,23 @@ export class GameScene extends Phaser.Scene {
     const free = (i: number) => i >= 0 && i < r.heroes.length && i !== mine && !this.net?.remote(i);
     if (!free(this.keysSeat)) this.keysSeat = r.heroes.findIndex((_, i) => free(i));
     return this.keysSeat;
+  }
+
+  /**
+   * Co-op, on the host: loses the attempt when no hero anybody plays is still standing. A hero nobody plays cannot
+   * carry on for the party, so they do not count. Checked when a hero goes down, and again whenever who plays whom
+   * changes: a guest leaving can leave a hero standing that nobody can move, with everyone who could move down.
+   * Returns true when the attempt is lost.
+   */
+  private loseIfNobodyStands(): boolean {
+    if (!this.loaded || this.ending || G.role === 'guest' || !this.heroes.length || !isCoop(run())) return false;
+    if (this.heroes.some((x) => !x.dead && this.played(x))) return false;
+    this.ending = true;
+    this.time.delayedCall(1100, () => {
+      this.paused = true;
+      G.hooks.onAttemptLost();
+    });
+    return true;
   }
 
   /** True when somebody plays this hero: on this screen, on this keyboard's second keys, or from another browser. */
@@ -1644,18 +1662,10 @@ export class GameScene extends Phaser.Scene {
     h.spr.clearTint();
     h.lantern?.destroy();
     h.lantern = null;
-    // Nobody left standing loses the attempt. A hero nobody plays yet cannot carry on for the party, so they do not count.
-    const lost = heroDown(r, h.idx, h.x, h.y) || !this.heroes.some((x) => !x.dead && this.played(x));
+    heroDown(r, h.idx, h.x, h.y);
     this.placeFallen();
     this.fogVersion++; // puts the marker on the minimap
-    if (lost) {
-      this.ending = true;
-      this.time.delayedCall(1100, () => {
-        this.paused = true;
-        G.hooks.onAttemptLost();
-      });
-      return;
-    }
+    if (this.loseIfNobodyStands()) return;
     const waits = fallenOf(r).find((f) => f.hero === h.idx)?.life !== false;
     this.toast(`${profileOf(this.rh(h)).name} is down. Reach them to get them up${waits ? ' and win the life back' : ''}.`, 'bad');
     // Making camp without them is a choice, not an accident: anyone already at the fire has to step away and come back.
