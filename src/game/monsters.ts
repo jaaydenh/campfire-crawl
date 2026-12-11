@@ -75,7 +75,7 @@ const spread = (r: number): number => (Math.random() * 2 - 1) * r;
  * True where an effect at a monster would be seen: by this screen's hero, or in co-op by the other browser's, who may
  * be fighting a monster this screen's hero cannot see.
  */
-const witnessed = (s: GameScene, m: Mon): boolean => m.spr.visible || !!s.netEye?.visible[s.world.idx(tx(m.x), tx(m.y))];
+const witnessed = (s: GameScene, m: Mon): boolean => m.spr.visible || s.guestSees(s.world.idx(tx(m.x), tx(m.y)));
 
 /**
  * What a blow knocks out of a monster: `n` drops thrown the way the blow was going (ux, uy). Blood, slime and the
@@ -164,7 +164,7 @@ function idleLook(s: GameScene, m: Mon, spr: Mon['spr'], frame: number, dt: numb
     m.zT -= dt;
     // only where a screen can see it: this one, or in co-op the other browser's, which is sent what its hero sees
     const tile = s.world.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE));
-    if (m.zT <= 0 && (spr.visible || !!s.netEye?.visible[tile])) {
+    if (m.zT <= 0 && (spr.visible || s.guestSees(tile))) {
       m.zT = 900 + Math.random() * 500;
       const z = s.add.image(m.x + 5, m.y - 9, 'fx', F.Zzz).setDepth(DEPTH.fx).setAlpha(0);
       s.fxHome.set(z, { x: m.x, y: m.y }); // it drifts up into the tile above, but it is the sleeper's

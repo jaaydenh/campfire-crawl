@@ -9,12 +9,13 @@ map 1 with their unlocks and rewards, each higher tier's own secrets, the legend
 four tier-only items, four monster variants and two added boss attacks (2026-11-26).
 Map 2, the Drowned Mire, was built on 2026-11-27 on all three tiers: see "Map 2" in section 6.
 Co-op for two players on two browsers was built on 2026-11-30: see "Co-op" in section 3.
+Co-op for three and four players, each on their own browser, was built on 2026-12-10: see "Co-op" in section 3.
 Map 3, Hollow Graves, was built on 2026-12-06 on all three tiers: see "Map 3" in section 6.
 The story's direction was set on 2026-12-10: see section 13. One story piece is built, at a campfire
 on map 1, to try out how a piece is told. The rest of section 13 is not built.
 
 A top-down, pixel-art, classic-fantasy dungeon crawler for 1-4 players who take
-turns at one keyboard and mouse. Two players can instead play at the same time, each
+turns at one keyboard and mouse. Two to four players can instead play at the same time, each
 in their own browser. Real-time dexterity combat, hand-designed maps
 split into checkpointed sections, and roguelite meta-progression between runs.
 
@@ -27,7 +28,7 @@ they are my proposals and the first things to change if they feel wrong.
 
 | Area | Decision |
 |---|---|
-| Players | 1-4, hot-seat: pass the keyboard and mouse between turns. Or co-op: two players in the world at once, each on their own browser |
+| Players | 1-4, hot-seat: pass the keyboard and mouse between turns. Or co-op: two to four players in the world at once, each on their own browser |
 | Turn model | Each player has their own hero; the party advances through one shared map |
 | Movement / aim | WASD in 8 directions. Each hero picks a control style: abilities fire toward the mouse cursor, or the way the hero faces with aim assist |
 | Slots | 3 active slots + 1 passive slot; every hero starts a run with a short sword; empty active slots punch with fists |
@@ -132,8 +133,9 @@ they are my proposals and the first things to change if they feel wrong.
 ### Co-op
 
 A run is started as turns or as co-op at the camp, and stays that way. Co-op puts
-every hero of the party in the world at once. It takes a party of exactly two
-heroes and is built for two players, each on their own browser; everything above about turns still holds unless it is changed
+every hero of the party in the world at once. It takes a party of two to four
+heroes. The host plays the first, and each other player plays one of the rest on their own browser; a hero can also
+wait without a player until one joins (see "Browsers" below). Everything above about turns still holds unless it is changed
 here. The numbers are first guesses and have not been tuned by play.
 
 **Falling and getting up**
@@ -164,8 +166,8 @@ here. The numbers are first guesses and have not been tuned by play.
   choice and never an accident.
 - A hero still down when the camp opens gets up at the fire at half health, and the
   life that waited with them is lost.
-- Both players use the camp screen at once: trading, gifts and the merchant. The
-  host breaks camp for the party. Before every attempt both players say they are
+- Every player uses the camp screen at once: trading, gifts and the merchant. The
+  host breaks camp for the party. Before every attempt every player says they are
   ready.
 
 **What resets, and when**
@@ -178,14 +180,15 @@ here. The numbers are first guesses and have not been tuned by play.
 
 - The inventory, the map and talking to someone do not stop the world. The hero of
   the player with a menu open stands still. Gear can be changed only while no
-  alerted monster is near that hero, as in turns. The pause menu pauses for both
-  players and says who paused.
+  alerted monster is near that hero, as in turns. The pause menu pauses for every
+  player and says who paused. Any player can resume for everyone.
 - A monster goes for the hero who woke it and turns on whoever hits it. When its
   target is down or far away it turns to the nearest hero still standing. Bursts
   and landings hurt every hero they reach, and a monster's body hurts any hero it
   runs into. Swings, thrusts and shots are aimed at its target.
-- Monsters have 1.5 times the health for two heroes, and bosses 1.6 times. What a
-  monster heals a friend for grows by the same share. Damage does not change.
+- Monsters have 1.5 times the health for two heroes, and bosses 1.6 times; 2 and 2.2
+  times for three heroes; 2.5 and 2.8 times for four. What a monster heals a friend
+  for grows by the same share. Damage does not change.
 - Loot is finder keeps: a pickup flies to the nearest hero close enough to draw it
   in, and a chest's item goes to whoever opened it. Keys stay on the party's ring.
 - A hero standing on a plate holds its gate for their partner, and a gate does not
@@ -193,18 +196,25 @@ here. The numbers are first guesses and have not been tuned by play.
 - The boss hall seals behind the first hero in. A partner left outside is brought in
   beside them; one who is down is set a few steps away inside, so they still have
   to be reached.
-- Each player sees the other's name and health over their head, an arrow at the
-  edge of the screen when they are out of view, and their dot on the minimap. When a
-  player's hero is down, their screen follows their partner.
+- Each player sees every other hero's name and health over their head, an arrow at
+  the edge of the screen when they are out of view, and their dot on the minimap. When a
+  player's hero is down, their screen follows the first hero of the party still standing.
 
-**Two browsers**
+**Browsers**
 
 - One player hosts. The run is in the host's save, and everything it earns is kept
-  there. The host gets a five-character code; the other player chooses "Join a
-  co-op game" on the title screen and types it.
-- The joined player plays the party's second hero. While the host's room waits they
-  set that hero up at the host's camp themselves: starter kit, pinned items,
-  upgrades and controls. The host's game checks and pays for each change.
+  there. The host gets a five-character code; each other player chooses "Join a
+  co-op game" on the title screen and types it. The room lists the party and who has
+  joined.
+- The host plays the party's first hero, and each player who joins plays the next
+  hero nobody is playing, in the order they arrive. **(default)** While the host's
+  room waits they set that hero up at the host's camp themselves: starter kit, pinned
+  items, upgrades and controls. The host's game checks and pays for each change.
+- The host can start without everyone. **(default)** The first hero left without a
+  player shares the host's keyboard on the arrow keys. Any further hero without a
+  player stands still where they set out until their player joins: monsters can still
+  hurt them, they get nobody up and make no camp, the camp does not wait for them,
+  and with everyone else down the attempt is lost.
 - The host's game decides everything. The joined player's own hero moves and turns
   on their screen at once. With mouse controls a melee swing or a shot (bow, knives,
   firebolt, blowpipe) also shows, sounds and starts its cooldown there the moment it
@@ -215,11 +225,15 @@ here. The numbers are first guesses and have not been tuned by play.
   the host a moment later. Dashes, bombs and other abilities wait for the host, and
   so does every attack with facing controls, where the host's aim assist picks the
   direction.
-- If the joined player drops out, the host is told, their hero goes to the host's
-  arrow keys, and they can join again with the same code, in the middle of an
-  attempt if need be. If the host leaves, the joined player returns to the title
-  screen and the run waits in the host's save at its last campfire.
-- If either player's window is hidden, the game pauses for both.
+- If a joined player drops out, the host is told, their hero goes to the host's
+  arrow keys (or stands still, if another hero already has them), and they can join
+  again with the same code, in the middle of an attempt if need be. Coming back from
+  the same browser tab, they get their own hero back if nobody has taken it. A hero on
+  the arrow keys keeps them while nobody else plays them, so the keys never move to a
+  different hero because someone else left. If the host
+  leaves, every joined player returns to the title screen and the run waits in the
+  host's save at its last campfire.
+- If any player's window is hidden, the game pauses for everyone.
 
 ### Bosses
 
@@ -860,8 +874,8 @@ upgrades, so map 2 is close to impossible on a first run.
 - Autosave at every checkpoint and at the hub. Closing the browser mid-section
   resumes from the last checkpoint with the same player's turn.
 - Export a save to a file and import it again, for backup or another computer.
-- In co-op across two browsers the run lives in the host's save. Nothing is stored
-  in the joined player's browser.
+- In co-op across browsers the run lives in the host's save. Nothing is stored
+  in a joined player's browser.
 
 ## 10. Presentation
 
@@ -928,7 +942,7 @@ upgrades, so map 2 is close to impossible on a first run.
   included, and the screen shakes.
 - **HUD:** HP (comeback health as a gold strip), the 3 active slots with cooldown
   sweeps, the passive slot, gold, party lives and any life waiting for rescue,
-  whose turn it is, a small minimap. In co-op, a name and health bar over the other
+  whose turn it is, a small minimap. In co-op, a name and health bar over every other
   hero, or at the screen's edge with an arrow when they are out of view.
 - **Audio:** sound effects and looping chiptune tracks synthesised in the browser.
   Menus, pickups and jingles are played on a soft struck-bar voice, and coins picked up in quick succession climb a scale.
@@ -951,8 +965,10 @@ upgrades, so map 2 is close to impossible on a first run.
 - TypeScript, built with Vite, on the Phaser 2D engine **(default)**.
 - Maps authored as data files so that maps 2-8 are content, not new code.
 - No server of our own; everything runs and saves locally in the browser.
-- Co-op links two browsers directly (WebRTC). A free public service (PeerJS's
-  broker) introduces them by the room code; after that they talk to each other.
+- Co-op links each guest's browser directly to the host's (WebRTC). A free public
+  service (PeerJS's broker) introduces them by the room code; after that they talk to
+  each other. The host sends each guest their own picture of the world, so its upload
+  grows with every guest.
   There is no relay, so two networks that cannot reach each other directly cannot
   play together, and on one machine or one home network the browser needs the
   system's permission to use the local network.
@@ -1026,7 +1042,7 @@ story is written per map and per layer and never assumes three.
 
 - **Pieces.** Each map and layer has a short list of story pieces, in order. A piece is a few
   lines at most with one image or sound: short enough to read aloud to four people at one
-  keyboard. Pieces belong to the save file, like map knowledge. In co-op both screens show a
+  keyboard. Pieces belong to the save file, like map knowledge. In co-op every screen shows a
   piece and the host's save keeps it.
 - **From the music box, at the campfire.** A campfire is on the main path, it is safe, and it is
   when the whole party is looking. When a piece is due, the music box plays a phrase that is not
@@ -1076,8 +1092,8 @@ earnest. Its words and its phrase are first drafts.
   the fourth, unresolved. The music comes back a rest after the last note has rung out.
 - A piece counts as heard when "Make camp" is pressed. Closing the game in the middle of one
   leaves it for the next campfire.
-- In co-op both screens show the piece and hear the phrase, each on its own clock, and the host
-  makes camp for both. The host cannot make camp until the guest's phrase is over as well, so a
+- In co-op every screen shows the piece and hears the phrase, each on its own clock, and the host
+  makes camp for all. The host cannot make camp until every guest's phrase is over as well, so a
   guest whose page was hidden is not cut off half way. A guest who leaves is not waited for.
   One who joins in the middle hears the piece from its start, and the host waits for that too,
   even if "Make camp" was already showing.
@@ -1100,7 +1116,7 @@ earnest. Its words and its phrase are first drafts.
 - Story: how the layers' table stretches if a map gets five tiers, how many pieces a layer
   holds, and the pace. The one piece that is built has draft words and a draft phrase.
 - Story: nobody has listened to the built piece's phrase, its drone or its echo. In co-op it has
-  been tried only with two tabs of one browser. Whether 15 seconds with nothing to press is right is open, and so
+  been tried only with two tabs of one browser, never with three or four players. Whether 15 seconds with nothing to press is right is open, and so
   is whether the piece should be a screen of its own or play over the camp screen.
 - Exact numbers: HP, damage, prices, upgrade costs. These will be tuned by
   playing the vertical slice.
@@ -1140,8 +1156,12 @@ earnest. Its words and its phrase are first drafts.
   bombs and facing-control attacks wait entirely. Next steps if it is not enough:
   judging a hit by where the monsters were when the player clicked, and starting
   dashes at once.
-- Co-op for three and four players. A co-op run takes exactly two heroes: the room
-  takes one guest, and there are controls for two.
+- Co-op for three and four players has been checked with four tabs of one browser (joining,
+  a fifth player turned away, kit choices, ready, pause and resume from any player, dropping
+  out and coming back), not played over real connections or through a fight. Open: the health numbers for three and four, whether the
+  host's upload holds up with three guests, whether guests should pick their own hero in
+  the room rather than taking the next one, and whether a hero nobody plays should be
+  safe from monsters instead of standing in harm's way.
 - Co-op: whether a relay is needed for networks that cannot connect directly.
 - Old saves: Quartermaster levels already bought change meaning, from a kit
   discount to a re-roll discount. Nothing is refunded as built; decide whether

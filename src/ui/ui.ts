@@ -2,7 +2,7 @@
 import { IC } from '../art/manifest';
 import { audio } from '../audio/audio';
 import * as app from '../app';
-import { G, activeHero, profileOf, run, seatOf } from '../core';
+import { G, activeHero, andList, profileOf, run, seatOf } from '../core';
 import { ITEMS, ITEM_LIST, RARITY_NAMES, STARTER_WEAPON, type ItemDef } from '../data/items';
 import { MAPS, getMap } from '../data/maps';
 import { BOSS_LINES, MONSTERS } from '../data/monsters';
@@ -278,8 +278,9 @@ let selTier = 0;
 /** The map chosen for the next run. Empty: not chosen yet, so the camp suggests one. */
 let selMap = '';
 /**
- * How the next run is played. 'online' is co-op with the second player on their own browser. 'coop' is co-op on this
- * keyboard alone, where the second hero has no screen of their own: a debug aid, offered only with `?coop` in the address.
+ * How the next run is played. 'online' is co-op with every other player on their own browser. 'coop' is co-op on this
+ * keyboard alone, where the second hero has no screen of their own and any after it stand still: a debug aid, offered
+ * only with `?coop` in the address.
  */
 type HubMode = RunMode | 'online';
 const COOP_DEBUG = new URLSearchParams(location.search).has('coop');
@@ -393,12 +394,13 @@ export function hubScreen(): void {
       <div class="row"><button class="btn" data-act="resume" data-default>Resume</button><button class="btn ghost danger" data-act="abandon">Abandon</button></div></div>`;
   } else {
     const lives = party.length * LIVES_PER_HERO + party.reduce((n, i) => n + (s.heroes[i].upgrades.wind ?? 0), 0);
-    // co-op is for exactly two heroes: there are controls, and a seat on another browser, for two
-    if (party.length !== 2 || (selMode === 'coop' && !COOP_DEBUG)) selMode = 'turns';
+    // co-op takes two heroes or more: each player after the first on a browser of their own
+    if (party.length < 2 || (selMode === 'coop' && !COOP_DEBUG)) selMode = 'turns';
     const coop = selMode !== 'turns';
-    const few = party.length !== 2 ? 'disabled' : '';
+    const few = party.length < 2 ? 'disabled' : '';
+    const browsers = party.length < 2 ? 'own browsers' : `${party.length} browsers`;
     const modeBtn = (m: HubMode, name: string, note: string, title: string) => `<button class="pick ${selMode === m ? 'on' : ''}" data-act="mode" data-m="${m}" ${m === 'turns' ? '' : few} title="${title}"><span>${name}</span><span class="cost">${note}</span></button>`;
-    const modeBtns = `<div class="tiers">${modeBtn('turns', 'Turns', 'one screen', 'One hero in the world at a time, passing the controls')}${modeBtn('online', 'Co-op', 'two browsers', 'Every hero in the world at once, the second player on their own browser. Needs exactly two heroes in the party')}${COOP_DEBUG ? modeBtn('coop', 'Co-op', 'one keyboard · debug', `Every hero in the world at once on this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()} for the second`) : ''}</div>`;
+    const modeBtns = `<div class="tiers">${modeBtn('turns', 'Turns', 'one screen', 'One hero in the world at a time, passing the controls')}${modeBtn('online', 'Co-op', browsers, 'Every hero in the world at once, each player on their own browser. Needs two to four heroes in the party')}${COOP_DEBUG ? modeBtn('coop', 'Co-op', 'one keyboard · debug', `Every hero in the world at once on this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()} for the second. Any more stand still`) : ''}</div>`;
     const def = getMap(HUB_MAP, selTier);
     const t = tierDef(selTier);
     const tierBtns = TIERS.map((x) => {
@@ -427,7 +429,7 @@ export function hubScreen(): void {
       <p class="muted small">${esc(t.blurb)} A clear pays ${t.clearBonus} renown each.</p>
       <p class="small">${toWin.length ? `To win: ${toWin.join(' · ')}` : '<span class="muted">Nothing new is left to win on this tier.</span>'}</p>
       ${modeBtns}
-      <p class="muted small">${party.length ? `${party.length} ${party.length === 1 ? 'player' : 'players'}: ${party.map((i) => esc(s.heroes[i].name)).join(coop ? ' and ' : ', then ')}${coop ? ', together' : ''} · ${lives} shared lives` : 'Choose at least one hero to play.'}</p>
+      <p class="muted small">${party.length ? `${party.length} ${party.length === 1 ? 'player' : 'players'}: ${coop ? andList(party.map((i) => esc(s.heroes[i].name))) : party.map((i) => esc(s.heroes[i].name)).join(', then ')}${coop ? ', together' : ''} · ${lives} shared lives` : 'Choose at least one hero to play.'}</p>
       <button class="btn big" data-act="start" ${party.length ? '' : 'disabled'} data-default>Start run</button></div>`;
   }
 
@@ -519,22 +521,22 @@ export function hubScreen(): void {
         hubScreen();
       },
       start: () => {
-        if (selMode !== 'turns' && party.length !== 2) return toast('Co-op needs exactly two heroes in the party.', 'bad');
+        if (selMode !== 'turns' && party.length < 2) return toast('Co-op needs at least two heroes in the party.', 'bad');
         const go = () => app.startRun([...party], HUB_MAP, selTier, selMode === 'turns' ? 'turns' : 'coop');
-        if (selMode === 'online') return app.hostLobby(go, false, party[1]);
+        if (selMode === 'online') return app.hostLobby(go, false, [...party]);
         closeScreen();
         go();
       },
       resume: () => {
-        // Co-op takes a party of exactly two. A co-op run saved with any other party, from before that was the
-        // rule, carries on in turns: at a campfire the two kinds of run are stored the same way.
-        if (isCoop(s.run!) && s.run!.heroes.length !== 2) {
+        // Co-op takes a party of two or more. A co-op run saved with a party of one carries on in turns: at a
+        // campfire the two kinds of run are stored the same way.
+        if (isCoop(s.run!) && s.run!.heroes.length < 2) {
           delete s.run!.mode;
           app.saveNow();
-          toast('Co-op takes a party of two. This run carries on in turns.', 'info');
+          toast('Co-op takes a party of two or more. This run carries on in turns.', 'info');
         }
-        // a co-op run is offered to a second browser again; the host can also carry on without one
-        if (isCoop(s.run!)) return app.hostLobby(app.resumeRun, true, s.run!.heroes[1]?.profile ?? -1);
+        // a co-op run is offered to the other browsers again; the host can also carry on without them
+        if (isCoop(s.run!)) return app.hostLobby(app.resumeRun, true, s.run!.heroes.map((rh) => rh.profile));
         closeScreen();
         app.resumeRun();
       },
@@ -879,7 +881,7 @@ function musicButton(el: HTMLElement): void {
   el.blur(); // so Space and Enter keep going to the screen's main button
 }
 
-/** `by`: the name of the other player, when it was they who paused. */
+/** `by`: the name of another player, when it was they who paused. */
 export function pauseScreen(by?: string): void {
   const v = G.save!.settings;
   const rh = activeHero();
@@ -933,7 +935,7 @@ export function remoteResume(): void {
   fromRemote = false;
 }
 
-/** Opens the pause menu because the other player paused. */
+/** Opens the pause menu because another player paused. */
 export function remotePause(by: string): void {
   if (current === 'pause' || current === 'herosettings' || !scene.loaded) return;
   // a screen that does not pause the world (the pack, the map) gives way to the pause
@@ -983,9 +985,14 @@ function partyReadyScreen(onGo: ReadyGo): void {
       const p = profileOf(rh);
       const st = heroStats(G.save!, rh);
       const mode = controlsOf(p);
-      // until each player has their own browser, everyone but the first hero shares this keyboard
-      // everyone but this screen's hero is on another browser, or failing that shares this keyboard
-      const keys = i === seatOf() ? `W A S D · ${CONTROLS[mode].name.toLowerCase()} · slots on ${SLOT_KEYS[mode].join(', ')} · interact on E` : app.partnerHere(i) ? 'on their own browser' : `${SECOND_KEYS.move} · slots on ${SECOND_KEYS.slots.join(' ')} · interact on ${SECOND_KEYS.interact}`;
+      // everyone but this screen's hero is on another browser, or failing that one of them shares the host's keyboard
+      const by = app.playedBy(i);
+      const keys =
+        by === 'here' ? `W A S D · ${CONTROLS[mode].name.toLowerCase()} · slots on ${SLOT_KEYS[mode].join(', ')} · interact on E`
+        : by === 'browser' ? 'on their own browser'
+        : by === 'keys' ? `${G.role === 'guest' ? "On the host's keyboard: " : ''}${SECOND_KEYS.move} · slots on ${SECOND_KEYS.slots.join(' ')} · interact on ${SECOND_KEYS.interact}`
+        : G.role === 'solo' ? 'nobody plays them: stands still' // one keyboard: nobody else can join
+        : 'nobody yet: stands still until their player joins';
       return `<div class="panel inset"><div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
         <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(rh.hp)}${rh.bonusHp ? ` <b class="bonus">+${Math.ceil(rh.bonusHp)}</b>` : ''} / ${st.maxHp}</span><br>
         <span class="muted small">${keys}</span></div><div class="row nowrap">${loadoutIcons(rh)}</div></div></div>`;
@@ -1266,19 +1273,31 @@ export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void):
   );
 }
 
-// ---------------------------------------------------------------- co-op across two browsers
+// ---------------------------------------------------------------- co-op across browsers
 
-/** The host's waiting room: the code to give out, and whether the other player has arrived. */
-export function lobbyScreen(v: { code: string; open: boolean; partner: boolean; note: string; resume: boolean; start: () => void; cancel: () => void }): void {
+/**
+ * The host's waiting room: the code to give out, and who has arrived. `seats` is the party in order: the host's own
+ * hero first, then one for each other player, who takes the first seat nobody has.
+ */
+export function lobbyScreen(v: { code: string; open: boolean; seats: { name: string; here: boolean }[]; note: string; resume: boolean; start: () => void; cancel: () => void }): void {
   const go = v.resume ? 'Resume' : 'Start';
+  const others = v.seats.slice(1);
+  const missing = others.filter((x) => !x.here);
+  const one = others.length === 1;
+  const list = v.seats
+    .map((x, i) => `<div class="row nowrap"><span class="grow">Player ${i + 1}: <b>${esc(x.name)}</b></span><span class="${x.here ? 'good' : 'muted'} small">${i === 0 ? 'you' : x.here ? 'joined' : 'waiting...'}</span></div>`)
+    .join('');
+  const keysNote = missing.length
+    ? `<p class="muted small">${one ? 'Without a second player, their hero' : `Until ${missing.length === 1 ? 'their player joins' : 'their players join'}, ${esc(missing[0].name)}`} shares this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()}.${missing.length > 1 ? ` ${andList(missing.slice(1).map((x) => esc(x.name)))} ${missing.length > 2 ? 'stand' : 'stands'} still, and ${missing.length > 2 ? "don't" : "doesn't"} hold up the camp.` : ''} ${one ? 'They' : 'Anyone missing'} can still join later with the same code.</p>`
+    : '';
   show(
     'lobby',
     `<div class="screen dim"><div class="panel ready"><h2>Co-op room</h2>
-      ${v.open ? `<p class="muted">Give this code to the other player. They choose "Join a co-op game" on the title screen.</p><h1 style="letter-spacing:.3em">${esc(v.code)}</h1>` : '<p class="muted">Opening a room...</p>'}
-      ${v.open ? `<p class="${v.partner ? 'good' : 'muted'}">${v.partner ? 'The other player has joined.' : 'Waiting for the other player to join...'}</p>` : ''}
+      ${v.open ? `<p class="muted">Give this code to ${one ? 'the other player' : 'the other players'}. They choose "Join a co-op game" on the title screen.</p><h1 style="letter-spacing:.3em">${esc(v.code)}</h1>` : '<p class="muted">Opening a room...</p>'}
+      ${v.open ? `<div class="panel inset">${list}</div>` : ''}
       ${v.note ? `<p class="bad small">${esc(v.note)}</p>` : ''}
-      <div class="row center"><button class="btn big" data-act="start" data-default>${v.partner ? go : `${go} without them`}</button><button class="btn ghost" data-act="cancel">Cancel</button></div>
-      ${v.partner ? '' : `<p class="muted small">Without a second player, their hero shares this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()}. They can still join later with the same code.</p>`}
+      <div class="row center"><button class="btn big" data-act="start" data-default>${missing.length ? `${go} without ${missing.length === others.length && one ? 'them' : missing.length === 1 ? esc(missing[0].name) : 'them'}` : go}</button><button class="btn ghost" data-act="cancel">Cancel</button></div>
+      ${keysNote}
     </div></div>`,
     { start: v.start, cancel: v.cancel },
   );
@@ -1317,7 +1336,7 @@ export function joinScreen(v: { state: 'ask' | 'trying' | 'in'; code: string; no
   });
 }
 
-/** One line over everything, for news about the other player. */
+/** One line over everything, for news about the other players. */
 export function notice(msg: string, onOk: () => void): void {
   show('notice', `<div class="screen dim"><div class="panel narrow"><p>${esc(msg)}</p><button class="btn" data-act="ok" data-default>OK</button></div></div>`, { ok: onOk });
 }

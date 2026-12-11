@@ -1,7 +1,7 @@
-// Co-op across two browsers: what the host tells the guest about the world, and how the guest shows it.
+// Co-op across browsers: what the host tells each guest about the world, and how a guest shows it.
 //
-// The host runs the whole game. About twenty times a second it sends a snapshot: where every hero is, every
-// sprite near the guest's hero that has changed since the last one, and whatever happened in between (sounds,
+// The host runs the whole game. About twenty times a second it sends each guest a snapshot: where every hero is, every
+// sprite near that guest's hero that has changed since the last one sent to them, and whatever happened in between (sounds,
 // toasts, tiles that changed). The guest runs no monsters and decides no hits. It draws the host's sprites,
 // keeps its own fog and camera, and moves its own hero at once from its own controls, then corrects to the
 // host's answer: it takes the host's position and plays again the frames the host had not yet played.
@@ -81,15 +81,25 @@ const entDepth = (y: number) => DEPTH.ent + y / 100;
 
 // ---------------------------------------------------------------- host
 
-let ids = new WeakMap<object, number>();
+/** Host: one guest's browser, how to reach it, and what it has been told so far. */
+interface Guest {
+  /** The hero of the run this guest plays. */
+  seat: number;
+  send: (m: SyncMsg) => void;
+  /** What this guest has been told of each sprite. */
+  sent: Map<number, Rec>;
+  objSent: string[];
+  runSent: string;
+  /** What has happened in the world since this guest's last snapshot, of what their screen has to hear or see. */
+  events: WorldEvent[];
+}
+
+/** Every sprite's number, the same for every guest. Only what each guest has been told of it differs. */
+const ids = new WeakMap<object, number>();
 let nextId = 1;
-/** What the guest has been told of each sprite. */
-let sent = new Map<number, Rec>();
-let objSent: string[] = [];
-let runSent = '';
-let events: WorldEvent[] = [];
+/** The guests in the world, by seat. */
+const guests = new Map<number, Guest>();
 let snapT = 0;
-let guestSeat = 1;
 
 function bytes64(a: Uint8Array): string {
   let s = '';
@@ -104,44 +114,69 @@ function from64(s: string): Uint8Array {
   return a;
 }
 
-/** Host: the guest's link is open. From here on the world is reported to it. */
-export function startHost(seat: number, sendMsg: (m: SyncMsg) => void): void {
-  guestSeat = seat;
-  send = sendMsg;
-  resetHost();
+/** Host: a guest's link is open, and they play the hero in this seat. From here on the world is reported to them. */
+export function hostGuest(seat: number, sendMsg: (m: SyncMsg) => void): void {
+  guests.set(seat, { seat, send: sendMsg, sent: new Map(), objSent: [], runSent: '', events: [] });
   scene.net = {
-    remote: (idx) => idx === guestSeat,
-    event: (e) => events.push(e),
+    remote: (idx) => guests.has(idx),
+    // Each guest is sent what every screen gets, and what is for their own hero's screen alone.
+    event: (e) => {
+      for (const g of guests.values()) if (!('seat' in e) || e.seat === undefined || e.seat === g.seat) g.events.push(e);
+    },
     guestFrame: () => {},
     frame: hostFrame,
   };
+  // a browser that has just joined numbers its frames from the start again
+  const h = scene.heroes.find((x) => x.idx === seat);
+  if (h) {
+    h.cmds = [];
+    h.seq = 0;
+  }
+  scene.seatHeroes();
 }
 
-function resetHost(): void {
-  ids = new WeakMap();
-  nextId = 1;
-  sent = new Map();
-  objSent = [];
-  events = [];
+/** Host: the guest in this seat has gone. Their hero goes to this keyboard's second set of keys if nobody has them. */
+export function dropGuest(seat: number): void {
+  if (!guests.delete(seat)) return;
+  if (!guests.size) scene.net = null;
+  scene.seatHeroes();
 }
 
-/** Host: an attempt has begun, or the guest has just arrived in the middle of one. Sends the world as it stands. */
-export function sendBegin(): void {
+/** Host: every guest has gone. */
+export function stopHost(): void {
+  guests.clear();
+  scene.net = null;
+  scene.seatHeroes();
+}
+
+/**
+ * Host: an attempt has begun, or one guest, named by `seat`, has just arrived in the middle of one. Sends the world
+ * as it stands, to that guest or to all of them.
+ */
+export function sendBegin(seat?: number): void {
   if (!scene.loaded || !scene.heroes.length) return;
-  resetHost();
-  scene.guestBegan();
-  runSent = '';
-  syncRun();
-  send({ t: 'begin', tiles: bytes64(scene.world.tiles), heroes: scene.heroes.map((h) => ({ x: h.x, y: h.y })) });
+  const begin: SyncMsg = { t: 'begin', tiles: bytes64(scene.world.tiles), heroes: scene.heroes.map((h) => ({ x: h.x, y: h.y })) };
+  const j = runJson();
+  for (const g of guests.values()) {
+    if (seat !== undefined && g.seat !== seat) continue;
+    g.sent = new Map();
+    g.objSent = [];
+    g.events = [];
+    g.runSent = '';
+    scene.guestBegan(g.seat);
+    syncRun(g, j);
+    g.send(begin);
+  }
 }
 
-/** Host: sends the run (health, gold, packs, lives, flags) whenever it has changed. The guest keeps its own explored map. */
-export function syncRun(): void {
-  if (!G.save?.run) return;
-  const j = JSON.stringify({ ...run(), explored: '' });
-  if (j === runSent) return;
-  runSent = j;
-  send({ t: 'run', j });
+/** The run (health, gold, packs, lives, flags) as it is sent. Each guest keeps its own explored map. */
+const runJson = (): string => (G.save?.run ? JSON.stringify({ ...run(), explored: '' }) : '');
+
+/** Host: sends a guest the run whenever it has changed. */
+function syncRun(g: Guest, j: string): void {
+  if (!j || j === g.runSent) return;
+  g.runSent = j;
+  g.send({ t: 'run', j });
 }
 
 function hostFrame(delta: number): void {
@@ -150,8 +185,13 @@ function hostFrame(delta: number): void {
   if (snapT < SNAP_MS && !scene.netUrgent) return;
   scene.netUrgent = false;
   snapT = 0;
-  syncRun();
-  if (scene.loaded && scene.heroes.length) send(snapshot());
+  if (!guests.size) return;
+  const j = runJson();
+  const heroes = scene.loaded && scene.heroes.length ? scene.heroes.map(heroSnap) : null;
+  for (const g of guests.values()) {
+    syncRun(g, j);
+    if (heroes) g.send(snapshot(g, heroes));
+  }
 }
 
 function heroSnap(h: Hero): HeroSnap {
@@ -166,10 +206,10 @@ function heroSnap(h: Hero): HeroSnap {
   };
 }
 
-function snapshot(): SyncMsg {
+function snapshot(g: Guest, heroes: HeroSnap[]): SyncMsg {
   const w = scene.world;
-  const guest = scene.heroes.find((h) => h.idx === guestSeat);
-  const eye = scene.netEye ?? guest ?? scene.heroes[0];
+  const eye = scene.netEyes.get(g.seat) ?? scene.heroes.find((h) => h.idx === g.seat) ?? scene.heroes[0];
+  const { sent } = g;
   const sees = (x: number, y: number) => !!eye.visible[w.idx(Math.floor(x / TILE), Math.floor(y / TILE))];
 
   // A monster shows on this screen while this screen's hero can see its tile, and so does a shot in flight.
@@ -207,11 +247,12 @@ function snapshot(): SyncMsg {
     if (diff) d.push(diff);
   };
   const near = (x: number, y: number) => Math.abs(x - eye.x) <= RANGE_X && Math.abs(y - eye.y) <= RANGE_Y;
-  const buffer = (g: Gfx) => g.commandBuffer.map((v) => (typeof v === 'boolean' ? Number(v) : r3(v as number))).join(',');
+  const buffer = (gfx: Gfx) => gfx.commandBuffer.map((v) => (typeof v === 'boolean' ? Number(v) : r3(v as number))).join(',');
 
-  put(TELE_ID, { g: 1, cb: buffer(scene.teleNet) });
+  const tele = scene.teleNets.get(g.seat);
+  put(TELE_ID, { g: 1, cb: tele ? buffer(tele) : '' });
   for (const o of scene.children.list) {
-    if (scene.localOnly.has(o) || scene.ownFx.get(o) === guestSeat) continue;
+    if (scene.localOnly.has(o) || scene.ownFx.get(o) === g.seat) continue;
     let id = ids.get(o);
     if (!id) ids.set(o, (id = nextId++));
     if (o.type === 'Image') {
@@ -244,12 +285,12 @@ function snapshot(): SyncMsg {
         lw: c.lineWidth, st: Number(c.isStroked), sx: r3(c.scaleX), sy: r3(c.scaleY), a: r3(c.alpha), d: r3(c.depth),
       });
     } else if (o.type === 'Graphics') {
-      const g = o as Gfx;
+      const gfx = o as Gfx;
       // A drawn line has no place of its own, so a bolt carries its two ends. Like any effect it is sent only
       // where the guest's hero can see: under the thin fog of explored ground it would give away what made it.
-      const ends = g.data?.get('ends') as number[] | undefined;
-      if (!g.visible || (ends && !sees(ends[0], ends[1]) && !sees(ends[2], ends[3]))) continue;
-      put(id, { g: 1, cb: buffer(g), a: r3(g.alpha), d: r3(g.depth) });
+      const ends = gfx.data?.get('ends') as number[] | undefined;
+      if (!gfx.visible || (ends && !sees(ends[0], ends[1]) && !sees(ends[2], ends[3]))) continue;
+      put(id, { g: 1, cb: buffer(gfx), a: r3(gfx.alpha), d: r3(gfx.depth) });
     }
   }
   const gone: number[] = [];
@@ -263,23 +304,23 @@ function snapshot(): SyncMsg {
   w.objs.forEach((ob, i) => {
     const bits = Number(ob.open) | (Number(ob.lit) << 1) | (Number(ob.on) << 2) | (Number(ob.pressed) << 3) | (Number(ob.up) << 4) | (Number(ob.exists) << 5);
     const sig = `${ob.x},${ob.y},${bits},${ob.item ?? ''}`;
-    if (objSent[i] === sig) return;
-    objSent[i] = sig;
+    if (g.objSent[i] === sig) return;
+    g.objSent[i] = sig;
     o.push([i, ob.x, ob.y, bits, ob.item ?? null]);
   });
 
   const b = scene.boss;
-  const ev = events;
-  events = [];
+  const ev = g.events;
+  g.events = [];
   return {
-    t: 'snap', clock: Math.round(scene.clock), h: scene.heroes.map(heroSnap), d, gone, o, ev, lock: w.bossLocked, timers: w.timers,
+    t: 'snap', clock: Math.round(scene.clock), h: heroes, d, gone, o, ev, lock: w.bossLocked, timers: w.timers,
     boss: b && !b.dead ? [b.def.name, b.hp, b.maxHp, b.boss?.phase ?? 0] : null,
   };
 }
 
 /**
  * A frame of controls as it came off the wire, made safe to play, or null if it is not one. Nothing a guest sends
- * is trusted to have the right shape: a frame the world cannot play would stop the host's game for both players.
+ * is trusted to have the right shape: a frame the world cannot play would stop the host's game for every player.
  */
 function cleanCmd(c: unknown): HeroCmd | null {
   const o = c as Partial<HeroCmd> | null;
@@ -295,9 +336,9 @@ function cleanCmd(c: unknown): HeroCmd | null {
   };
 }
 
-/** Host: frames of controls from the guest. Each is played once, in order, by the world's own loop. */
-function takeInput(msg: { m: ControlMode; c: HeroCmd[] }): void {
-  const h = scene.heroes.find((x) => x.remote && x.idx === guestSeat);
+/** Host: frames of controls from the guest in this seat. Each is played once, in order, by the world's own loop. */
+function takeInput(seat: number, msg: { m: ControlMode; c: HeroCmd[] }): void {
+  const h = scene.heroes.find((x) => x.remote && x.idx === seat);
   if (!h || !msg || !Array.isArray(msg.c) || !msg.c.length || msg.c.length > 240) return;
   if (msg.m !== 'mouse' && msg.m !== 'facing') return;
   // One frame that cannot be played and the whole batch is refused. So is one whose number does not follow on:
@@ -323,20 +364,6 @@ function takeInput(msg: { m: ControlMode; c: HeroCmd[] }): void {
     h.cmds = [];
     h.seq = Math.max(h.seq, m.c[m.c.length - 1].q);
   } else h.cmds.push(...m.c);
-}
-
-/** Host: the guest has gone. Their hero falls to this keyboard's second set of keys. */
-export function stopHost(): void {
-  for (const h of scene.heroes) {
-    if (!h.remote) continue;
-    h.remote = false;
-    h.keys = true;
-    h.cmds = [];
-    h.ctl = null;
-  }
-  scene.net = null;
-  scene.netEye = null;
-  send = () => {};
 }
 
 // ---------------------------------------------------------------- guest
@@ -762,11 +789,11 @@ function guestFrame(dt: number): void {
 
 // ---------------------------------------------------------------- both
 
-/** Takes a message about the world. Returns false for one that is not about the world. */
-export function receive(m: { t: string }): boolean {
+/** Takes a message about the world, on the host from the guest in `seat`. Returns false for one that is not about the world. */
+export function receive(m: { t: string }, seat?: number): boolean {
   const msg = m as SyncMsg;
   if (msg.t === 'in') {
-    if (G.role === 'host') takeInput(msg);
+    if (G.role === 'host' && seat !== undefined) takeInput(seat, msg);
   } else if (G.role !== 'guest') return msg.t === 'snap' || msg.t === 'begin' || msg.t === 'run';
   else if (msg.t === 'snap') applySnap(msg);
   else if (msg.t === 'begin') {
