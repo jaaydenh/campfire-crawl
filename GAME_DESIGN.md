@@ -1079,6 +1079,8 @@ earnest. Its words and its phrase are first drafts.
 - In co-op both screens show the piece and hear the phrase, each on its own clock, and the host
   makes camp for both. The host cannot make camp until the guest's phrase is over as well, so a
   guest whose page was hidden is not cut off half way. A guest who leaves is not waited for.
+  One who joins in the middle hears the piece from its start, and the host waits for that too,
+  even if "Make camp" was already showing.
 - `?story` in the address plays map 1's piece at every campfire, heard or not, for looking at it.
 - Not built: more than one piece, a piece after a boss or a failed run, echoes, the bestiary's
   lines, carvings, the rescue phrase, the journal, the theme inside the map and boss tracks,

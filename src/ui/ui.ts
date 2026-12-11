@@ -1195,8 +1195,9 @@ const STORY_TICK = 100;
  * one as the music box plays its phrase. Nothing can be pressed until the last note has rung out, so a piece is not
  * skipped by a key that was already on its way down. The lines and the button go by the phrase's own clock: a page
  * that is hidden half way through picks up where the sound does. `onDone` is null on a guest's screen: the host goes
- * on for the party. `over` is called once, when this screen's phrase has rung out. `hold` is asked after that, for as
- * long as it gives a reason to wait: across two browsers each has its own phrase, and neither goes on without the other.
+ * on for the party. `over` is called once, when this screen's phrase has rung out. `hold` is asked from then on, for
+ * as long as the screen is up, and whenever the button is pressed: while it gives a reason to wait, the reason stands
+ * where the button would. Across two browsers each has its own phrase, and one who joins late starts theirs late.
  */
 export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts: { over?: () => void; hold?: () => string | null } = {}): void {
   const r = run();
@@ -1213,6 +1214,7 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
     </div>`,
     {
       go: () => {
+        if (opts.hold?.()) return; // the reason to wait may be newer than the button
         closeScreen();
         onDone?.();
       },
@@ -1223,7 +1225,7 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
   const lines = [...modal.querySelectorAll('.storylines p')];
   const foot = modal.querySelector('.storyfoot') as HTMLElement;
   let told = false;
-  let waiting = '';
+  let footer = '';
   const timer = setInterval(() => {
     if (current !== 'story' || shown !== storyShown || !foot.isConnected) return clearInterval(timer);
     const t = vision.now();
@@ -1234,13 +1236,10 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
       opts.over?.();
     }
     const why = opts.hold?.() ?? '';
-    if (why) {
-      if (why !== waiting) foot.innerHTML = `<p class="muted small">${esc(why)}</p>`;
-      waiting = why;
-      return;
-    }
-    clearInterval(timer);
-    foot.innerHTML = onDone ? '<button class="btn" data-act="go" data-default>Make camp</button>' : '<p class="muted small">Waiting for the host to make camp.</p>';
+    const want = why ? `<p class="muted small">${esc(why)}</p>` : onDone ? '<button class="btn" data-act="go" data-default>Make camp</button>' : '<p class="muted small">Waiting for the host to make camp.</p>';
+    if (want !== footer) foot.innerHTML = footer = want;
+    // with nothing that could ask for a wait, the footer is settled; otherwise it is looked at for as long as the screen is up
+    if (!opts.hold) clearInterval(timer);
   }, STORY_TICK);
 }
 
