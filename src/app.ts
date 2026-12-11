@@ -135,12 +135,19 @@ export function wireHooks(): void {
     // closing the game in the middle of one leaves it to be told at the next campfire.
     const piece = duePiece(G.save!, r, index);
     if (piece) {
+      S.heard = '';
       screen({ t: 'screen', s: 'story', piece: piece.id });
-      ui.storyScreen(piece, () => {
-        hearPiece(G.save!, r, piece);
-        saveNow();
-        camp();
-      });
+      ui.storyScreen(
+        piece,
+        () => {
+          hearPiece(G.save!, r, piece);
+          saveNow();
+          camp();
+        },
+        // The other browser plays the phrase on a clock of its own, which stops while its page is hidden. Making camp
+        // sends it the camp screen, so the host waits until the guest's phrase is over too, or the guest has gone.
+        { hold: () => (G.role === 'host' && S.link && S.heard !== piece.id ? `Waiting for ${partnerName()} to hear it out.` : null) },
+      );
     } else camp();
     if (coop && down.length) {
       const cost = lost ? ` Nobody reached them: ${lost} ${lost === 1 ? 'life is' : 'lives are'} lost.` : '';
@@ -206,6 +213,7 @@ type FlowMsg =
   | { t: 'start'; save: SaveFile; seat: number }
   | ScreenMsg
   | { t: 'ready' }
+  | { t: 'heard'; piece: string }
   | { t: 'act'; act: ui.Act }
   | { t: 'pause'; on: boolean; by: string }
   | { t: 'controls'; m: ControlMode }
@@ -219,6 +227,8 @@ const S = {
   ready: [false, false],
   /** Host: the screen both browsers are on between attempts, to show a guest who joins in the middle of it. */
   screen: null as ScreenMsg | null,
+  /** Host: the story piece the guest's browser has played to its end, by id. */
+  heard: '',
   /** Host: redraws the waiting room, while it is up. */
   lobby: null as (() => void) | null,
   /** Host: the room this session opened, as a token. A room from an earlier try at hosting is not this one, and counts for nothing. */
@@ -368,6 +378,7 @@ function welcomeLate(): void {
   }
   ui.toast(`${partnerName()} has joined.`, 'good');
   S.ready[1] = false;
+  S.heard = ''; // a story piece on screen starts from its beginning for them
   ui.runChanged();
   if (S.screen) send(S.screen);
   else sync.sendBegin();
@@ -397,6 +408,8 @@ function hostMessage(m: FlowMsg | sync.SyncMsg): void {
     if (S.screen?.s !== 'ready') return;
     if (!S.ready[0]) ui.toast(`${partnerName()} is ready.`, 'info');
     else if (!tryBegin()) ui.closeScreen();
+  } else if (f.t === 'heard') {
+    if (S.screen?.s === 'story' && f.piece === S.screen.piece) S.heard = f.piece;
   } else if (f.t === 'profile') takeProfile(f.idx, f.p);
   else if (f.t === 'act') {
     // A guest's menus can change the run in two places only: out in the world, where it is their own hero's gear,
@@ -543,7 +556,7 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
       });
     else if (f.s === 'story') {
       const piece = PIECES.find((p) => p.id === f.piece);
-      if (piece) ui.storyScreen(piece, null);
+      if (piece) ui.storyScreen(piece, null, { over: () => send({ t: 'heard', piece: piece.id }) });
     } else if (f.s === 'camp') ui.campScreen(f.index, f.arrived, null);
     else if (f.s === 'lost') ui.lostScreen(f.lost, null);
     else showSummary(f.sum, getMap(f.mapId, f.tier));

@@ -1195,9 +1195,10 @@ const STORY_TICK = 100;
  * one as the music box plays its phrase. Nothing can be pressed until the last note has rung out, so a piece is not
  * skipped by a key that was already on its way down. The lines and the button go by the phrase's own clock: a page
  * that is hidden half way through picks up where the sound does. `onDone` is null on a guest's screen: the host goes
- * on for the party.
+ * on for the party. `over` is called once, when this screen's phrase has rung out. `hold` is asked after that, for as
+ * long as it gives a reason to wait: across two browsers each has its own phrase, and neither goes on without the other.
  */
-export function storyScreen(piece: StoryPiece, onDone: (() => void) | null): void {
+export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts: { over?: () => void; hold?: () => string | null } = {}): void {
   const r = run();
   const s = G.save!;
   const vision = audio.vision(piece.phrase);
@@ -1221,11 +1222,23 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null): voi
   const shown = ++storyShown;
   const lines = [...modal.querySelectorAll('.storylines p')];
   const foot = modal.querySelector('.storyfoot') as HTMLElement;
+  let told = false;
+  let waiting = '';
   const timer = setInterval(() => {
     if (current !== 'story' || shown !== storyShown || !foot.isConnected) return clearInterval(timer);
     const t = vision.now();
     lines.forEach((p, i) => p.classList.toggle('up', t >= at(i)));
     if (t < vision.end) return;
+    if (!told) {
+      told = true;
+      opts.over?.();
+    }
+    const why = opts.hold?.() ?? '';
+    if (why) {
+      if (why !== waiting) foot.innerHTML = `<p class="muted small">${esc(why)}</p>`;
+      waiting = why;
+      return;
+    }
     clearInterval(timer);
     foot.innerHTML = onDone ? '<button class="btn" data-act="go" data-default>Make camp</button>' : '<p class="muted small">Waiting for the host to make camp.</p>';
   }, STORY_TICK);

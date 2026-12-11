@@ -1076,7 +1076,9 @@ earnest. Its words and its phrase are first drafts.
   the fourth, unresolved. The music comes back a rest after the last note has rung out.
 - A piece counts as heard when "Make camp" is pressed. Closing the game in the middle of one
   leaves it for the next campfire.
-- In co-op both screens show the piece and hear the phrase, and the host makes camp for both.
+- In co-op both screens show the piece and hear the phrase, each on its own clock, and the host
+  makes camp for both. The host cannot make camp until the guest's phrase is over as well, so a
+  guest whose page was hidden is not cut off half way. A guest who leaves is not waited for.
 - `?story` in the address plays map 1's piece at every campfire, heard or not, for looking at it.
 - Not built: more than one piece, a piece after a boss or a failed run, echoes, the bestiary's
   lines, carvings, the rescue phrase, the journal, the theme inside the map and boss tracks,
@@ -1095,8 +1097,8 @@ earnest. Its words and its phrase are first drafts.
   the last piece is and how the game turns to the player.
 - Story: how the layers' table stretches if a map gets five tiers, how many pieces a layer
   holds, and the pace. The one piece that is built has draft words and a draft phrase.
-- Story: nobody has listened to the built piece's phrase, its drone or its echo, and the piece
-  has not been tried in co-op. Whether 15 seconds with nothing to press is right is open, and so
+- Story: nobody has listened to the built piece's phrase, its drone or its echo. In co-op it has
+  been tried only with two tabs of one browser. Whether 15 seconds with nothing to press is right is open, and so
   is whether the piece should be a screen of its own or play over the camp screen.
 - Exact numbers: HP, damage, prices, upgrade costs. These will be tuned by
   playing the vertical slice.
