@@ -1116,7 +1116,7 @@ earnest. Its words and its phrase are first drafts.
 - Story: how the layers' table stretches if a map gets five tiers, how many pieces a layer
   holds, and the pace. The one piece that is built has draft words and a draft phrase.
 - Story: nobody has listened to the built piece's phrase, its drone or its echo. In co-op it has
-  been tried only with two tabs of one browser, never with three or four players. Whether 15 seconds with nothing to press is right is open, and so
+  been tried only with linked tabs of one browser, for two players and for three, never across separate browsers. Whether 15 seconds with nothing to press is right is open, and so
   is whether the piece should be a screen of its own or play over the camp screen.
 - Exact numbers: HP, damage, prices, upgrade costs. These will be tuned by
   playing the vertical slice.
