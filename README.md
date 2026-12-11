@@ -1,7 +1,7 @@
 # Campfire Crawl
 
 A top-down, pixel-art dungeon crawler for 1-4 players who pass one keyboard and
-mouse between turns. See [GAME_DESIGN.md](GAME_DESIGN.md) for the full design.
+mouse between turns, or play together in co-op, each on their own browser. See [GAME_DESIGN.md](GAME_DESIGN.md) for the full design.
 
 Built so far: the hub, map 1 (Whispering Woods into the Bandit Cave), map 2 (the Drowned Mire into the
 Sunken Temple) and map 3 (Hollow Graves, a graveyard into the crypt under it), each on three difficulty

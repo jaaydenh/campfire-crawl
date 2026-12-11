@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { F, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
 import type { Mood, SfxName } from '../audio/manifest';
-import { G, profileOf, run, seatOf } from '../core';
+import { G, andList, profileOf, run, seatOf } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
@@ -287,7 +287,7 @@ export type WorldEvent =
   | { k: 'dialog'; seat: number; name: string; lines: string[] }
   | { k: 'mood'; mood: Mood; seat: number };
 
-/** What the scene asks of the network code when co-op runs across two browsers. Null in one browser. */
+/** What the scene asks of the network code when co-op runs across browsers. Null in one browser, and on a host with no guest. */
 export interface NetHooks {
   /** True when this hero of the run is played from another browser. */
   remote(idx: number): boolean;
@@ -315,7 +315,7 @@ export class GameScene extends Phaser.Scene {
   eye: Hero | null = null;
   /** A menu is open over a world that has not paused (co-op): this screen's hero stands still until it closes. */
   holdInput = false;
-  /** Set while co-op runs across two browsers. */
+  /** Set while co-op runs across browsers. */
   net: NetHooks | null = null;
   /** The world did not run last frame: it was paused, or between attempts. */
   private stopped = true;
@@ -333,8 +333,8 @@ export class GameScene extends Phaser.Scene {
   mons: Mon[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
-  /** Sounds made at places this frame: for each, how loud the nearest is on this screen and on the guest's. */
-  private heard = new Map<SfxName, [number, number]>();
+  /** Sounds made at places this frame: for each, how loud the nearest is on this screen, and on each guest's by seat. */
+  private heard = new Map<SfxName, { mine: number; theirs: Map<number, number> }>();
   /** Where each hero last kicked up dust on this screen. */
   private trod = new WeakMap<Hero, { x: number; y: number }>();
   bombs: Bomb[] = [];
@@ -352,10 +352,10 @@ export class GameScene extends Phaser.Scene {
   /** The furthest campfire that has been lit on this screen, which may be one ahead of the run's own count. */
   private litAhead = 0;
   tele!: Phaser.GameObjects.Graphics;
-  /** Host: the same warning shapes as a guest should see them, drawn here only to be sent. */
-  teleNet!: Phaser.GameObjects.Graphics;
-  /** Host: the hero a guest's screen follows, or null with no guest. */
-  netEye: Hero | null = null;
+  /** Host: the warning shapes as each guest should see them, by the guest's seat, drawn here only to be sent. */
+  teleNets = new Map<number, Phaser.GameObjects.Graphics>();
+  /** Host: the hero each guest's screen follows, by the guest's seat. */
+  netEyes = new Map<number, Hero>();
   /** Poison clouds hanging in the air: from gas vents and from bloat toads. */
   clouds: { x: number; y: number; r: number; t: number; puff: number }[] = [];
   /** Whirlpools the hero has opened with the Drowned Crown. */
@@ -376,8 +376,8 @@ export class GameScene extends Phaser.Scene {
   /** Things this screen draws for itself. A host does not send them to a guest, who draws its own. */
   localOnly = new WeakSet<object>();
   private fogData: ImageData | null = null;
-  /** The mood of the music on this screen and on the other browser's, and how long each one's fight has left to linger. */
-  private moods = { mine: { mood: 'calm' as Mood, fight: 0 }, theirs: { mood: 'calm' as Mood, fight: 0 } };
+  /** The mood of the music on this screen and on each guest's, by seat, and how long each one's fight has left to linger. */
+  private moods = { mine: { mood: 'calm' as Mood, fight: 0 }, theirs: new Map<number, { mood: Mood; fight: number }>() };
   private objSpr = new Map<Obj, Img>();
   private itemSpr = new Map<Obj, Img>();
   private groundSpr = new Map<GroundItem, Img>();
@@ -416,8 +416,7 @@ export class GameScene extends Phaser.Scene {
     this.scenery = new Scenery(this);
     this.tele = this.add.graphics().setDepth(DEPTH.fx - 1);
     this.aimMark = this.add.graphics().setDepth(DEPTH.fx - 1);
-    this.teleNet = this.add.graphics().setVisible(false);
-    this.localOnly.add(this.tele).add(this.aimMark).add(this.teleNet);
+    this.localOnly.add(this.tele).add(this.aimMark);
     this.cameras.main.setRoundPixels(true);
     this.events.emit('ready');
   }
@@ -464,6 +463,7 @@ export class GameScene extends Phaser.Scene {
 
   unloadRun(): void {
     this.clearActors();
+    this.keysSeat = -1;
     audio.ambience(null);
     audio.fire(0);
     audio.room('open');
@@ -501,6 +501,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.heroes = [];
     this.me = this.eye = null;
+    this.netEyes.clear();
+    this.teleNets.forEach((g) => g.clear());
     for (const m of this.mons) clearMon(m);
     for (const st of this.stains) st.destroy();
     this.stains = [];
@@ -556,15 +558,13 @@ export class GameScene extends Phaser.Scene {
     const seat = seatOf();
     const me = (this.me = this.addHero(seat, center(cp.x), center(cp.y)));
     if (coop) {
-      // The rest of the party is played from another browser, or failing that shares this keyboard (see `readSecondInput`).
       for (let i = 0; i < r.heroes.length; i++) {
         if (i === seat) continue;
         const spot = this.spotNear(me.x, me.y);
-        const h = this.addHero(i, spot.x, spot.y);
-        if (this.net?.remote(i)) h.remote = true;
-        else h.keys = true;
+        this.addHero(i, spot.x, spot.y);
       }
       this.heroes.sort((a, b) => a.idx - b.idx);
+      this.seatHeroes();
     }
     spawnMonsters(this);
     this.placeFallen();
@@ -695,28 +695,28 @@ export class GameScene extends Phaser.Scene {
       const mood = this.moodFor(this.eye, mine, dt);
       if (mood !== mine.mood) audio.mood((mine.mood = mood));
     }
-    const theirs = this.moods.theirs;
-    const guest = this.heroes.find((h) => h.remote);
-    if (this.netEye && guest) {
-      const mood = this.moodFor(this.netEye, theirs, dt);
-      if (mood !== theirs.mood) this.net?.event({ k: 'mood', mood: (theirs.mood = mood), seat: guest.idx });
+    for (const [seat, eye] of this.netEyes) {
+      let theirs = this.moods.theirs.get(seat);
+      if (!theirs) this.moods.theirs.set(seat, (theirs = { mood: 'calm', fight: 0 }));
+      const mood = this.moodFor(eye, theirs, dt);
+      if (mood !== theirs.mood) this.net?.event({ k: 'mood', mood: (theirs.mood = mood), seat });
     }
   }
 
   /**
-   * The guest's screen is starting afresh, with its music in the quiet mood: at the start of an attempt, or because
+   * A guest's screen is starting afresh, with its music in the quiet mood: at the start of an attempt, or because
    * the guest has just come back in the middle of one. Whatever mood was last sent no longer holds there, so the
    * next frame sends the true one again if it is anything else.
    */
-  guestBegan(): void {
-    this.moods.theirs.mood = 'calm';
+  guestBegan(seat: number): void {
+    const theirs = this.moods.theirs.get(seat);
+    if (theirs) theirs.mood = 'calm';
   }
 
-  /** Puts the music back in its quiet mood on both screens: a turn or an attempt is starting, or the world is going away. */
+  /** Puts the music back in its quiet mood on every screen: a turn or an attempt is starting, or the world is going away. */
   private calmMoods(): void {
-    const guest = this.heroes.find((h) => h.remote);
-    if (guest && this.moods.theirs.mood !== 'calm') this.net?.event({ k: 'mood', mood: 'calm', seat: guest.idx });
-    this.moods = { mine: { mood: 'calm', fight: 0 }, theirs: { mood: 'calm', fight: 0 } };
+    for (const [seat, theirs] of this.moods.theirs) if (theirs.mood !== 'calm' && this.net?.remote(seat)) this.net.event({ k: 'mood', mood: 'calm', seat });
+    this.moods = { mine: { mood: 'calm', fight: 0 }, theirs: new Map() };
     audio.mood('calm');
   }
 
@@ -754,6 +754,66 @@ export class GameScene extends Phaser.Scene {
     return run().heroes[h.idx];
   }
 
+  /**
+   * Co-op: says who plays each hero but this screen's own. A guest plays theirs from another browser. The first hero
+   * left over shares this keyboard on its second set of keys (see `readSecondInput`), and any after that wait, standing
+   * still, for their player to join.
+   */
+  seatHeroes(): void {
+    const keys = this.keysHero();
+    for (const h of this.heroes) {
+      if (h === this.me) continue;
+      const remote = !!this.net?.remote(h.idx);
+      if (h.remote && !remote) {
+        h.cmds = [];
+        h.ctl = null;
+      }
+      h.remote = remote;
+      h.keys = h.idx === keys;
+      if (!h.remote && !h.keys) h.input = idleInput(h.x, h.y);
+    }
+    this.loseIfNobodyStands();
+  }
+
+  /** The hero on this keyboard's second keys, or -1 for none. See `keysHero`. */
+  private keysSeat = -1;
+
+  /**
+   * Co-op: which hero of the run this keyboard's second set of keys plays, or -1 when every hero but this screen's has
+   * a player. The hero who has them keeps them while nobody else plays them, so another player leaving never moves
+   * the keys to a different hero under the player using them.
+   */
+  keysHero(): number {
+    const r = G.save?.run;
+    if (!r) return -1;
+    const mine = this.me?.idx ?? seatOf();
+    const free = (i: number) => i >= 0 && i < r.heroes.length && i !== mine && !this.net?.remote(i);
+    if (!free(this.keysSeat)) this.keysSeat = r.heroes.findIndex((_, i) => free(i));
+    return this.keysSeat;
+  }
+
+  /**
+   * Co-op, on the host: loses the attempt when no hero anybody plays is still standing. A hero nobody plays cannot
+   * carry on for the party, so they do not count. Checked when a hero goes down, and again whenever who plays whom
+   * changes: a guest leaving can leave a hero standing that nobody can move, with everyone who could move down.
+   * Returns true when the attempt is lost.
+   */
+  private loseIfNobodyStands(): boolean {
+    if (!this.loaded || this.ending || G.role === 'guest' || !this.heroes.length || !isCoop(run())) return false;
+    if (this.heroes.some((x) => !x.dead && this.played(x))) return false;
+    this.ending = true;
+    this.time.delayedCall(1100, () => {
+      this.paused = true;
+      G.hooks.onAttemptLost();
+    });
+    return true;
+  }
+
+  /** True when somebody plays this hero: on this screen, on this keyboard's second keys, or from another browser. */
+  played(h: Hero): boolean {
+    return h === this.me || h.keys || h.remote;
+  }
+
   /** True when a living hero stands on a tile. */
   private heroOn(txx: number, tyy: number): boolean {
     return this.heroes.some((h) => !h.dead && tx(h.x) === txx && tx(h.y) === tyy);
@@ -772,6 +832,7 @@ export class GameScene extends Phaser.Scene {
   /** One frame of a hero's controls. */
   readInput(h: Hero): HeroInput {
     if (h.keys) return readSecondInput(h.x, h.y);
+    if (h !== this.me) return idleInput(h.x, h.y); // nobody plays this hero yet
     if (this.holdInput) return idleInput(h.input.cx, h.input.cy);
     const cam = this.cameras.main;
     return readHeroInput(controlsOf(profileOf(this.rh(h))), cam.scrollX, cam.scrollY, this.heroes.some((o) => o.keys) ? 'wasd' : 'both');
@@ -817,16 +878,41 @@ export class GameScene extends Phaser.Scene {
       this.updatePickups(dt);
       this.updateObjects(dt);
       this.updateVision(false);
-      const guest = this.heroes.find((h) => h.remote);
-      this.netEye = guest ? (guest.dead ? (this.heroes.find((h) => !h.dead) ?? guest) : guest) : null;
+      this.followGuests();
       drawTelegraphs(this);
-      if (this.netEye) drawTelegraphs(this, this.teleNet, this.netEye.visible);
-      else this.teleNet.clear();
+      for (const [seat, eye] of this.netEyes) drawTelegraphs(this, this.teleNets.get(seat)!, eye.visible);
       this.updateHazards(dt);
       this.setMoods(dt);
       this.drawAimMark();
       this.scenery.update(dt);
     }
+  }
+
+  /**
+   * Host: finds the hero each guest's screen follows: their own, or while they are down, the first hero still
+   * standing, as the guest's own screen does (see `watch`). Each guest has their own warning shapes drawn for them.
+   */
+  private followGuests(): void {
+    this.netEyes.clear();
+    const standing = this.heroes.find((h) => !h.dead);
+    for (const h of this.heroes) if (h.remote) this.netEyes.set(h.idx, h.dead ? (standing ?? h) : h);
+    for (const [seat, g] of this.teleNets) {
+      if (this.netEyes.has(seat)) continue;
+      g.destroy();
+      this.teleNets.delete(seat);
+    }
+    for (const seat of this.netEyes.keys()) {
+      if (this.teleNets.has(seat)) continue;
+      const g = this.add.graphics().setVisible(false);
+      this.localOnly.add(g);
+      this.teleNets.set(seat, g);
+    }
+  }
+
+  /** Host: true when some guest's screen sees this tile. */
+  guestSees(i: number): boolean {
+    for (const eye of this.netEyes.values()) if (eye.visible[i]) return true;
+    return false;
   }
 
   /**
@@ -1068,6 +1154,8 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.updateLantern(h, dt);
+    // a hero nobody plays yet only stands there: they make no camp and get nobody up
+    if (!this.played(h)) return;
     const fire = this.nextFire();
     if (fire) {
       const d = Math.hypot(center(fire.x) - h.x, center(fire.y) - h.y);
@@ -1400,11 +1488,12 @@ export class GameScene extends Phaser.Scene {
   private reachCheckpoint(o: Obj): void {
     if (this.ending) return;
     if (isCoop(run())) {
-      const away = this.heroes.filter((x) => !x.dead && (x.campHold || Math.hypot(center(o.x) - x.x, center(o.y) - x.y) >= CAMP_GATHER));
+      // a hero nobody plays yet does not hold up the camp: they get up at the fire with everyone else
+      const away = this.heroes.filter((x) => !x.dead && this.played(x) && (x.campHold || Math.hypot(center(o.x) - x.x, center(o.y) - x.y) >= CAMP_GATHER));
       if (away.length) {
         if (this.clock - this.waitTold > 6000) {
           this.waitTold = this.clock;
-          this.toast(`The fire waits for ${away.map((x) => profileOf(this.rh(x)).name).join(' and ')}.`, 'info');
+          this.toast(`The fire waits for ${andList(away.map((x) => profileOf(this.rh(x)).name))}.`, 'info');
         }
         return;
       }
@@ -1573,17 +1662,10 @@ export class GameScene extends Phaser.Scene {
     h.spr.clearTint();
     h.lantern?.destroy();
     h.lantern = null;
-    const lost = heroDown(r, h.idx, h.x, h.y);
+    heroDown(r, h.idx, h.x, h.y);
     this.placeFallen();
     this.fogVersion++; // puts the marker on the minimap
-    if (lost) {
-      this.ending = true;
-      this.time.delayedCall(1100, () => {
-        this.paused = true;
-        G.hooks.onAttemptLost();
-      });
-      return;
-    }
+    if (this.loseIfNobodyStands()) return;
     const waits = fallenOf(r).find((f) => f.hero === h.idx)?.life !== false;
     this.toast(`${profileOf(this.rh(h)).name} is down. Reach them to get them up${waits ? ' and win the life back' : ''}.`, 'bad');
     // Making camp without them is a choice, not an accident: anyone already at the fire has to step away and come back.
@@ -2046,9 +2128,9 @@ export class GameScene extends Phaser.Scene {
       if (p.fire) p.spr.setFrame(Math.floor(this.clock / 90) % 2 ? F.Firebolt1 : F.Firebolt0);
       const seen = !!this.world.visible[this.world.idx(tx(p.x), tx(p.y))];
       p.spr.setVisible(seen);
-      // What it leaves in the air is made where either screen's hero can see it. A guest whose own screen fired this
+      // What it leaves in the air is made where any screen's hero can see it. A guest whose own screen fired this
       // shot draws its own trail behind its own copy, so this one's is not sent to them.
-      if (p.look?.trail) shedTrail(this, p, p.look.trail, dt, seen || !!this.netEye?.visible[this.world.idx(tx(p.x), tx(p.y))], p.tag?.seat);
+      if (p.look?.trail) shedTrail(this, p, p.look.trail, dt, seen || this.guestSees(this.world.idx(tx(p.x), tx(p.y))), p.tag?.seat);
       let gone = p.life <= 0 || caught;
       const ptx = tx(p.x);
       const pty = tx(p.y);
@@ -2785,10 +2867,12 @@ export class GameScene extends Phaser.Scene {
   /** Runs and draws what lingers in the world: poison clouds, and whirlpools of either side. */
   private updateHazards(dt: number): void {
     const w = this.world;
-    // what is drawn at a point goes on this screen if its hero sees the tile, and on a guest's if theirs does
+    // what is drawn at a point goes on this screen if its hero sees the tile, and on each guest's if theirs does
     const pens = (x: number, y: number): Phaser.GameObjects.Graphics[] => {
       const i = w.idx(tx(x), tx(y));
-      return [...(w.visible[i] ? [this.tele] : []), ...(this.netEye?.visible[i] ? [this.teleNet] : [])];
+      const out = w.visible[i] ? [this.tele] : [];
+      for (const [seat, eye] of this.netEyes) if (eye.visible[i]) out.push(this.teleNets.get(seat)!);
+      return out;
     };
     // soul light: the pool round every burning lamp, and round a hero who carries some
     const soul = (x: number, y: number, r: number, k: number) => {
@@ -2992,21 +3076,25 @@ export class GameScene extends Phaser.Scene {
    */
   sfxAt(name: SfxName, x: number, y: number): void {
     const vol = (h: Hero | null): number => (h ? Math.max(0, Math.min(1, (TRAP_EARSHOT - Math.hypot(h.x - x, h.y - y)) / (TRAP_EARSHOT - TRAP_CLOSE))) : 0);
-    // The guest's listener is found afresh: the one kept for drawing is set later in the frame, and is not there
+    let was = this.heard.get(name);
+    if (!was) this.heard.set(name, (was = { mine: 0, theirs: new Map() }));
+    was.mine = Math.max(was.mine, vol(this.eye));
+    // Each guest's listener is found afresh: the ones kept for drawing are set later in the frame, and are not there
     // yet on the first frame of an attempt.
-    const guest = this.heroes.find((h) => h.remote);
-    const theirs = guest ? (guest.dead ? (this.heroes.find((h) => !h.dead) ?? guest) : guest) : null;
-    const was = this.heard.get(name) ?? [0, 0];
-    this.heard.set(name, [Math.max(was[0], vol(this.eye)), Math.max(was[1], vol(theirs))]);
+    const standing = this.heroes.find((h) => !h.dead);
+    for (const h of this.heroes) {
+      if (!h.remote) continue;
+      const v = vol(h.dead ? (standing ?? h) : h);
+      if (v > (was.theirs.get(h.idx) ?? 0)) was.theirs.set(h.idx, v);
+    }
   }
 
-  /** Plays this frame's sounds from places on this screen, and sends the guest's to the guest. */
+  /** Plays this frame's sounds from places on this screen, and sends each guest theirs. */
   private playHeard(): void {
     if (!this.heard.size) return;
-    const guest = this.heroes.find((h) => h.remote);
-    for (const [name, [mine, theirs]] of this.heard) {
+    for (const [name, { mine, theirs }] of this.heard) {
       if (mine > 0) audio.sfx(name, { vol: mine });
-      if (guest && theirs > 0) this.net?.event({ k: 'sfx', name, seat: guest.idx, v: Math.round(theirs * 100) / 100 });
+      for (const [seat, v] of theirs) if (v > 0) this.net?.event({ k: 'sfx', name, seat, v: Math.round(v * 100) / 100 });
     }
     this.heard.clear();
   }
