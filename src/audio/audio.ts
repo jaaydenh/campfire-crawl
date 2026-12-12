@@ -4,7 +4,7 @@
 // Everything is a safe no-op until unlock() succeeds, and wherever `window` or
 // `AudioContext` does not exist (this module is also imported by Node scripts).
 
-import { RAINED_OFF, type Ambience, type AudioApi, type MusicTrack, type Room, type SfxName } from './manifest';
+import { RAINED_OFF, type Ambience, type AudioApi, type MusicTrack, type Room, type SfxName, type VisionTimes } from './manifest';
 
 // ---------------------------------------------------------------------------
 // Note data
@@ -753,6 +753,8 @@ interface Engine {
   waves: Partial<Record<Wave, PeriodicWave>>;
   /** How much of each room's echo is heard. Only the room the listener stands in is turned up. */
   rooms: Record<Room, GainNode>;
+  /** The way in to a long, dark echo that belongs to no room: the music box's story phrases are played through it. */
+  hall: GainNode;
 }
 
 const TICK_MS = 30;
@@ -765,6 +767,8 @@ const ROOMS: Record<Room, { secs: number; dark: number; wet: number }> = {
   open: { secs: 0.9, dark: 0.5, wet: 0.3 },
   stone: { secs: 2.6, dark: 0.25, wet: 0.9 },
 };
+/** The echo the music box's story phrases are played through: longer than any room's. */
+const HALL = { secs: 3.6, dark: 0.3, wet: 0.7 };
 /** How much of the music goes to the echo, beside the sound effects. */
 const MUSIC_SEND = 0.5;
 const ROOM_FADE = 0.5;
@@ -879,6 +883,20 @@ function createEngine(): Engine | null {
     };
     const rooms = { open: room('open'), stone: room('stone') };
 
+    // The hall comes back through the music, so it is as loud as the music is set and silent when the music is off.
+    const hall = c.createGain();
+    try {
+      const conv = c.createConvolver();
+      conv.buffer = impulse(c, HALL.secs, HALL.dark);
+      const wet = c.createGain();
+      wet.gain.value = HALL.wet;
+      hall.connect(conv);
+      conv.connect(wet);
+      wet.connect(music);
+    } catch {
+      // No hall: the phrase still plays, dry.
+    }
+
     const noise = c.createBuffer(1, Math.floor(c.sampleRate * 2), c.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -892,7 +910,7 @@ function createEngine(): Engine | null {
       // Plain square oscillators are used instead.
     }
 
-    return { c, music, sfx, noise, waves, rooms };
+    return { c, music, sfx, noise, waves, rooms, hall };
   } catch {
     return null;
   }
@@ -1922,6 +1940,71 @@ function boxNote(e: Engine, dest: AudioNode, t: number, f: number, d: number): v
   tone(e, dest, t, { w: 'sine', f: f * 4, d: Math.min(d, 0.18), v: BOX_VOL * 0.12, a: 0.002, s: 0 });
 }
 
+// ---------------------------------------------------------------------------
+// The hidden theme
+// ---------------------------------------------------------------------------
+
+/**
+ * The music box's own tune, a phrase to each story piece (design document, section 13). It is in E minor and slow,
+ * like something sung to a child. No phrase comes to rest: this one stops on the fourth, waiting. Only the first is
+ * written.
+ */
+const THEME = ['B4:4 E5:4 D5:2 B4:2 A4:4 B4:2 G4:2 E4:4 G4:4 A4:8'];
+/** Seconds to a length unit of the theme. */
+const THEME_UNIT = 0.3;
+/** Seconds of the music sinking away before the first note, and of quiet after the last before it comes back. */
+const VISION_LEAD = 2.6;
+const VISION_REST = 1.6;
+/** Each note of a phrase rings this long past its place, over the ones that follow. */
+const VISION_RING = 1.5;
+
+/** When each note of a phrase starts, and when the last has rung out, in seconds from the start of the piece. */
+function visionSpan(n: number): Pick<VisionTimes, 'notes' | 'end'> {
+  const { events, steps } = parseNotes(THEME[n] ?? THEME[0]);
+  return { notes: events.map((ev) => VISION_LEAD + ev.step * THEME_UNIT), end: VISION_LEAD + steps * THEME_UNIT + VISION_RING };
+}
+
+/**
+ * A clock for a phrase that cannot be heard. Like the audio clock it stands in for, it stops while the page is
+ * hidden. It counts a quarter of a second at most between one asking and the next, so it has to be asked often.
+ */
+function stopwatch(): () => number {
+  let secs = 0;
+  let last = Date.now();
+  return () => {
+    const stamp = Date.now();
+    if (!isHidden()) secs += Math.min(0.25, Math.max(0, (stamp - last) / 1000));
+    last = stamp;
+    return secs;
+  };
+}
+
+function playVision(e: Engine, n: number): void {
+  const now = e.c.currentTime;
+  const { end } = visionSpan(n);
+  // whatever is playing sinks away under the phrase and comes back once its last note has rung out and a rest has passed
+  if (current) {
+    const g = current.gain.gain;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(0, now, 0.5);
+    g.setTargetAtTime(1, now + end + VISION_REST, 0.9);
+  }
+  // a low drone on the tune's home note and its fifth: it is there before the first note and outlasts the last
+  const droneAt = now + 0.8;
+  const droneFor = end + VISION_REST - 0.8;
+  tone(e, e.music, droneAt, { w: 'sine', f: noteHz('E2'), d: droneFor, v: 0.14, a: 2.2, r: 3, s: 1 });
+  tone(e, e.music, droneAt, { w: 'tri', f: noteHz('E3'), d: droneFor, v: 0.035, a: 2.6, r: 3, s: 1, vib: [0.35, 0.6] });
+  tone(e, e.music, droneAt, { w: 'sine', f: noteHz('B3'), d: droneFor, v: 0.03, a: 3, r: 3, s: 1 });
+  // the phrase, on the music box, heard as it is and through the hall. Nothing here is timed by the wall clock:
+  // the page may be hidden half way through, and the audio clock stops until it is back
+  const bus = e.c.createGain();
+  bus.connect(e.music);
+  bus.connect(e.hall);
+  for (const ev of parseNotes(THEME[n] ?? THEME[0]).events) {
+    for (const m of ev.midis) boxNote(e, bus, now + VISION_LEAD + ev.step * THEME_UNIT, hz(m) * 2, ev.len * THEME_UNIT + VISION_RING);
+  }
+}
+
 function fadeOutCurrent(e: Engine): void {
   const p = current;
   if (!p) return;
@@ -2196,6 +2279,22 @@ export const audio: AudioApi = {
     } catch {
       // Audio must never take the game down.
     }
+  },
+
+  vision(phrase: number): VisionTimes {
+    const span = visionSpan(phrase);
+    const e = eng;
+    // a context that is not running would play the phrase late, after the words have gone by
+    if (e && e.c.state === 'running') {
+      try {
+        const t0 = e.c.currentTime;
+        playVision(e, phrase);
+        return { ...span, now: () => e.c.currentTime - t0 };
+      } catch {
+        // Audio must never take the game down.
+      }
+    }
+    return { ...span, now: stopwatch() };
   },
 
   room(name: Room): void {

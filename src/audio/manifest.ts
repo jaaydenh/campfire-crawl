@@ -91,6 +91,20 @@ export const RAINED_OFF = 0.15;
 /** How a place answers a sound: open air gives a short, faint tail, stone walls a long one. */
 export type Room = 'open' | 'stone';
 
+/**
+ * When a story piece's phrase is heard, in seconds from the start of the piece: each note's start, so the words can
+ * keep time with them, and when the last note has rung out.
+ */
+export interface VisionTimes {
+  notes: number[];
+  end: number;
+  /**
+   * How far into the piece the phrase is, in seconds. It is the phrase's own clock, not the wall's: it stops while
+   * the page is hidden, as the sound does. Ask it several times a second.
+   */
+  now(): number;
+}
+
 export interface AudioApi {
   /** Create/resume the AudioContext. Safe to call repeatedly; must be called from a user gesture at least once. */
   unlock(): void;
@@ -112,6 +126,12 @@ export interface AudioApi {
    * dulled, as through a doorway.
    */
   rain(level: number, indoors: boolean): void;
+  /**
+   * The music box plays a phrase of the hidden theme, by number: whatever music is on sinks away, a low drone comes
+   * up under a long echo, the phrase is played, and the music comes back after it. The times and the clock are
+   * given even when nothing can be heard.
+   */
+  vision(phrase: number): VisionTimes;
   /** Sets the echo of the place the listener stands in. */
   room(name: Room): void;
   /** Volumes 0..1. */

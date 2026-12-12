@@ -133,6 +133,8 @@ export interface SaveFile {
   bestiary: string[];
   mapsUnlocked: number; // highest map number available (1-based)
   runsPlayed: number;
+  /** The story pieces this save has heard, by id. Missing on older saves, which have heard none. */
+  story?: { heard: string[] };
   run: RunState | null;
   settings: { music: number; sfx: number; musicOn: boolean };
 }
