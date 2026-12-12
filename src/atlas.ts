@@ -109,7 +109,7 @@ export const PLACES: Place[] = [
 export const placeOf = (id: string): Place | undefined => PLACES.find((p) => p.id === id);
 
 /** The roads on the sheet. `bend` bows each to one side so that no two run along each other. */
-const ROADS: { from: string; to: string; bend: number }[] = [
+export const ROADS: { from: string; to: string; bend: number }[] = [
   { from: CAMP, to: 'map1', bend: -8 },
   { from: 'map1', to: 'map2', bend: 14 },
   { from: 'map2', to: 'map3', bend: 12 },
@@ -148,10 +148,10 @@ const SHOWN: Record<PlaceState, Shown> = { camp: 3, play: 3, unbuilt: 3, found: 
 export function atlasOf(save: SaveFile): { art: AtlasArt; key: string } {
   const states = PLACES.map((p) => placeState(save, p.id));
   const index = (id: string): number => PLACES.findIndex((p) => p.id === id);
-  // a road to a hidden place is not on the sheet until the party has heard of the place
+  // a road to a hidden place is not on the sheet until the party has heard of the place, and stays dotted until they find it
   const routes = ROADS.filter((r) => states[index(r.to)] !== 'hidden').map((r) => {
     const map = MAPS.find((m) => m.id === r.from);
-    return { from: index(r.from), to: index(r.to), bend: r.bend, walked: r.from === CAMP ? save.runsPlayed > 0 : !!map && !placeOf(r.to)?.hidden && cleared(save, r.from) };
+    return { from: index(r.from), to: index(r.to), bend: r.bend, walked: r.from === CAMP ? save.runsPlayed > 0 : !!map && states[index(r.to)] !== 'rumour' && cleared(save, r.from) };
   });
   const art: AtlasArt = { spots: PLACES.map((p, i) => ({ x: p.x, y: p.y, biome: p.biome, landmark: p.landmark, reach: p.reach, land: p.land, shown: SHOWN[states[i]] })), routes };
   return { art, key: states.join() + '|' + routes.map((r) => `${r.to}${r.walked ? 'w' : ''}`).join() };

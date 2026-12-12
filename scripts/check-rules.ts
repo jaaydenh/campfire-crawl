@@ -1505,8 +1505,12 @@ for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${na
   assert.equal(placeState(s, 'cove'), 'rumour');
   knowledgeOf(s, 'map1').secrets = [...secrets[0].slice(1), ...secrets[1].filter((id) => !secrets[0].includes(id)).slice(1)];
   assert.equal(placeState(s, 'cove'), 'rumour');
+  const road = (to: string) => atlasOf(s).art.routes.find((r) => PLACES[r.to].id === to);
+  assert.equal(road('cove')?.walked, false, 'the road to a rumour is dotted');
   knowledgeOf(s, 'map1').secrets = [...secrets[1]];
   assert.equal(placeState(s, 'cove'), 'found', 'every secret of the Woods on one tier finds the cove');
+  assert.equal(road('cove')?.walked, true, 'the road to a found place is inked like any other');
+  assert.equal(road('bell'), undefined, 'there is no road to a place nobody has heard of');
   // the bell and the barrow each want a clear on a higher tier
   s.mapsUnlocked = 4;
   for (const id of ['map2', 'map3']) Object.assign(knowledgeOf(s, id), { clears: 1, tierClears: [1, 0, 0] });
@@ -1528,7 +1532,7 @@ for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${na
   assert.equal(first.data.length, SHEET_W * SHEET_H * 4);
   assert.equal(at(first, 'map1'), at(later, 'map1'), 'a place already known is drawn the same');
   for (const id of ['map3', 'map4', 'cove', 'bell', 'barrow']) assert.notEqual(at(first, id), at(later, id), `${id} is drawn once the save knows it`);
-  for (const id of ['map6', 'map7', 'map8']) assert.equal(at(first, id), at(later, id), `${id} is still bare paper`);
+  for (const id of ['map6', 'map7', 'map8']) assert.equal(at(first, id), at(later, id), `${id} is not drawn yet`);
   assert.equal(first.data[3], 0, 'the sheet has a ragged edge: its very corner is not paper');
 }
 

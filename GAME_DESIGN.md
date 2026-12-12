@@ -419,13 +419,15 @@ table and fills the window. The party's next map is chosen by clicking its place
   it is about two windows wide and two high. A button turns the map back to the chosen place.
 - **What is drawn** is what the save has earned. A map that is open is drawn in full with its
   country round it, and so is the road to it: red where the party has cleared the map it leaves
-  from, dotted where they have not. The next map along is a faint sketch marked `???`.
+  from, dotted where they have not. The road to a hidden place stays dotted until the place is
+  found. The next map along is a faint sketch marked `???`.
   Everything past that is bare paper with a few ink clouds, and a sea serpent in water nobody has
   charted. A cleared map shows a red diamond for each tier cleared.
 - **Hidden places** are not on the sheet at all until the save has heard of them. Each then
   appears as a question mark with a rumour that says how it is found, and a road leading off
   toward it. Once found it is drawn and named. None of the three has a map yet: a found place
-  reads "uncharted". Each is announced once, when the camp is next opened.
+  reads "uncharted". Each newly heard rumour and each newly found place is announced once, when
+  the camp is next opened.
 
   | Hidden place | Where | Heard of once | Found once |
   |---|---|---|---|

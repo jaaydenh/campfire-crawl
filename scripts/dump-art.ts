@@ -23,7 +23,7 @@ import { PALETTE_HEX } from '../src/art/palette';
 import { getMap } from '../src/data/maps';
 import { dressTile } from '../src/world/dress';
 import { paintAtlas, type Shown } from '../src/art/worldmap';
-import { PLACES, atlasOf } from '../src/atlas';
+import { PLACES, ROADS, atlasOf } from '../src/atlas';
 import { newSave } from '../src/save';
 
 // ---------------------------------------------------------------- minimal PNG encoder
@@ -154,7 +154,12 @@ mkdirSync(outDir, { recursive: true });
       save.runsPlayed = 5;
     }
     const { art } = atlasOf(save);
-    if (shown) art.spots.forEach((s, i) => (s.shown = shown[i]));
+    if (shown) {
+      // every place, so every road too: a new save's own list leaves out the roads to places it has not heard of
+      const index = (id: string): number => PLACES.findIndex((p) => p.id === id);
+      art.spots.forEach((s, i) => (s.shown = shown[i]));
+      art.routes = ROADS.map((r) => ({ from: index(r.from), to: index(r.to), bend: r.bend, walked: true }));
+    }
     const img = paintAtlas(art);
     const s = new Surface(img.width, img.height, [38, 26, 18, 255]);
     for (let i = 0; i < img.width * img.height; i++) if (img.data[i * 4 + 3]) s.data.set(img.data.subarray(i * 4, i * 4 + 4), i * 4);

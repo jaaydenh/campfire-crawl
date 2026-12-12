@@ -139,6 +139,8 @@ function build(): HTMLElement {
   });
   el.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    // a press let go outside the map, before the sheet took the pointer, never sends its pointerup here
+    if (!e.buttons) return void (drag = null);
     const k = stageScale();
     const dx = (e.clientX - drag.x) / k;
     const dy = (e.clientY - drag.y) / k;
@@ -160,7 +162,11 @@ function build(): HTMLElement {
     el.classList.remove('drag');
   };
   el.addEventListener('pointerup', drop);
-  el.addEventListener('pointercancel', drop);
+  // no click follows a drag the browser called off, so there is none to swallow
+  el.addEventListener('pointercancel', (e) => {
+    drop(e);
+    swallow = false;
+  });
   el.addEventListener(
     'click',
     (e) => {
