@@ -1,7 +1,7 @@
 // Headless checks of the run rules and puzzle logic. Run with: npx tsx scripts/check-rules.ts
 import assert from 'node:assert/strict';
 import { T } from '../src/art/manifest';
-import { getMap } from '../src/data/maps';
+import { MAPS, getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { MUSIC, variation } from '../src/audio/audio';
@@ -13,6 +13,8 @@ import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim'
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
+import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
+import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
 
@@ -1471,6 +1473,61 @@ for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${na
     assert.ok(def.indoor.some((v) => v === 1) && def.indoor.some((v) => v === 0), `${id} has open sky for its weather and a roof to end it`);
   }
   assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
+}
+
+// the camp's world map: what a save knows of each place, and what is painted for it
+{
+  assert.ok(PLACES.length - 1 >= 10, 'the sheet has room for at least ten areas besides the camp');
+  assert.equal(new Set(PLACES.map((p) => p.id)).size, PLACES.length, 'every place has its own id');
+  for (const m of MAPS) assert.ok(placeOf(m.id), `${m.name} has a place on the sheet`);
+  for (const p of PLACES) {
+    assert.ok(p.x > 30 && p.x < SHEET_W - 30 && p.y > 30 && p.y < SHEET_H - 30, `${p.id} stands inside the border`);
+    for (const q of PLACES) assert.ok(p === q || Math.hypot(p.x - q.x, p.y - q.y) > 60, `${p.id} and ${q.id} do not crowd each other`);
+  }
+  const s = newSave();
+  const states = () => Object.fromEntries(PLACES.map((p) => [p.id, placeState(s, p.id)]));
+  assert.deepEqual(states(), { camp: 'camp', map1: 'play', map2: 'next', map3: 'hidden', map4: 'hidden', map5: 'hidden', map6: 'hidden', map7: 'hidden', map8: 'hidden', cove: 'hidden', bell: 'hidden', barrow: 'hidden' }, 'a new save knows the first map, and the next as a sketch');
+  const fresh = atlasOf(s);
+
+  // clearing a map opens the next one along, and starts a rumour
+  s.mapsUnlocked = 2;
+  knowledgeOf(s, 'map1').clears = 1;
+  knowledgeOf(s, 'map1').tierClears = [1, 0, 0];
+  assert.equal(placeState(s, 'map2'), 'play');
+  assert.equal(placeState(s, 'map3'), 'next');
+  assert.equal(placeState(s, 'cove'), 'rumour', 'the cove is heard of once the Woods are cleared');
+  assert.notEqual(atlasOf(s).key, fresh.key, 'and the sheet is painted again');
+  // the cove is found with every secret of one tier: not some of them, and not a mix of tiers
+  const secrets = [1, 2, 3].map((t) => getMap('map1', t).secrets.map((x) => x.id));
+  knowledgeOf(s, 'map1').secrets = secrets[0].slice(1);
+  assert.equal(placeState(s, 'cove'), 'rumour');
+  knowledgeOf(s, 'map1').secrets = [...secrets[0].slice(1), ...secrets[1].filter((id) => !secrets[0].includes(id)).slice(1)];
+  assert.equal(placeState(s, 'cove'), 'rumour');
+  knowledgeOf(s, 'map1').secrets = [...secrets[1]];
+  assert.equal(placeState(s, 'cove'), 'found', 'every secret of the Woods on one tier finds the cove');
+  // the bell and the barrow each want a clear on a higher tier
+  s.mapsUnlocked = 4;
+  for (const id of ['map2', 'map3']) Object.assign(knowledgeOf(s, id), { clears: 1, tierClears: [1, 0, 0] });
+  assert.deepEqual([placeState(s, 'bell'), placeState(s, 'barrow')], ['rumour', 'rumour']);
+  knowledgeOf(s, 'map2').tierClears = [1, 1, 0];
+  knowledgeOf(s, 'map3').tierClears = [1, 1, 0];
+  assert.deepEqual([placeState(s, 'bell'), placeState(s, 'barrow')], ['found', 'rumour'], 'Veteran finds the bell, and is not enough for the barrow');
+  knowledgeOf(s, 'map3').tierClears = [1, 1, 1];
+  assert.equal(placeState(s, 'barrow'), 'found');
+  assert.deepEqual([placeState(s, 'map4'), placeState(s, 'map5'), placeState(s, 'map6')], ['unbuilt', 'next', 'hidden'], 'an open map with nothing built is shown, and says so');
+
+  // the painting: a full sheet, with ink only where the save has been
+  const at = (img: { data: Uint8ClampedArray }, id: string) => {
+    const p = placeOf(id)!;
+    return [...img.data.subarray((p.y * SHEET_W + p.x) * 4, (p.y * SHEET_W + p.x) * 4 + 4)].join();
+  };
+  const first = paintAtlas(fresh.art);
+  const later = paintAtlas(atlasOf(s).art);
+  assert.equal(first.data.length, SHEET_W * SHEET_H * 4);
+  assert.equal(at(first, 'map1'), at(later, 'map1'), 'a place already known is drawn the same');
+  for (const id of ['map3', 'map4', 'cove', 'bell', 'barrow']) assert.notEqual(at(first, id), at(later, id), `${id} is drawn once the save knows it`);
+  for (const id of ['map6', 'map7', 'map8']) assert.equal(at(first, id), at(later, id), `${id} is still bare paper`);
+  assert.equal(first.data[3], 0, 'the sheet has a ragged edge: its very corner is not paper');
 }
 
 console.log('All rule checks passed');

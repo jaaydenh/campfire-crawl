@@ -10,6 +10,8 @@
 //                          as the game dresses it (no objects or monsters)
 //   contact_<sheet>.png    frames wrapped onto rows, shown over grass and cave floor (map 3's monsters: sod and crypt paving)
 //   contact_graves.png     map 3's objects, effects, icons and NPCs, over sod and crypt paving
+//   atlas_<save>.png       the camp's world map (2x) as three saves know it: a new one, one three maps in, and
+//                          one with every place on the sheet. `npx tsx scripts/dump-art.ts atlas` writes only these
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -20,6 +22,9 @@ import { F, IC, O, SHEETS, T, sheetCols, type SheetKey, type SheetPixels } from 
 import { PALETTE_HEX } from '../src/art/palette';
 import { getMap } from '../src/data/maps';
 import { dressTile } from '../src/world/dress';
+import { paintAtlas, type Shown } from '../src/art/worldmap';
+import { PLACES, atlasOf } from '../src/atlas';
+import { newSave } from '../src/save';
 
 // ---------------------------------------------------------------- minimal PNG encoder
 
@@ -138,6 +143,28 @@ function rng(seed: number): () => number {
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), 'out');
 mkdirSync(outDir, { recursive: true });
+
+// 0. the world map, as three saves know it
+{
+  const dump = (name: string, shown?: Shown[]): void => {
+    const save = newSave();
+    if (name === 'mid') {
+      save.mapsUnlocked = 4;
+      for (const id of ['map1', 'map2', 'map3']) save.knowledge[id] = { secrets: [], prizes: [], shortcuts: [], bestCheckpoint: 0, clears: 1, tierClears: [1, id === 'map2' ? 1 : 0, 0] };
+      save.runsPlayed = 5;
+    }
+    const { art } = atlasOf(save);
+    if (shown) art.spots.forEach((s, i) => (s.shown = shown[i]));
+    const img = paintAtlas(art);
+    const s = new Surface(img.width, img.height, [38, 26, 18, 255]);
+    for (let i = 0; i < img.width * img.height; i++) if (img.data[i * 4 + 3]) s.data.set(img.data.subarray(i * 4, i * 4 + 4), i * 4);
+    s.save(join(outDir, `atlas_${name}.png`), 2);
+  };
+  dump('new');
+  dump('mid');
+  dump('all', PLACES.map(() => 3));
+  if (process.argv.includes('atlas')) process.exit(0);
+}
 
 const art = buildArtPixels();
 const keys = Object.keys(SHEETS) as SheetKey[];

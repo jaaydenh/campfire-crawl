@@ -132,6 +132,8 @@ export interface SaveFile {
   knowledge: Record<string, MapKnowledge>;
   bestiary: string[];
   mapsUnlocked: number; // highest map number available (1-based)
+  /** Hidden places on the camp's map that the save has already been told about, as 'place:state': each is announced once. */
+  charted?: string[];
   runsPlayed: number;
   run: RunState | null;
   settings: { music: number; sfx: number; musicOn: boolean };
