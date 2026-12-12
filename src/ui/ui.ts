@@ -17,6 +17,9 @@ import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, write
 import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
+import { paintAtlas } from '../art/worldmap';
+import { CAMP, PLACES, atlasOf, placeOf, placeState } from '../atlas';
+import { type MapMark, centreWorldMap, mountWorldMap, panWorldMap, zoomWorldMap } from './worldmap';
 import { CODE_LENGTH, tidyCode } from '../net/transport';
 import { applyVolumes, musicIcon, musicToggle, soundHushed, toggleMusic } from './sound';
 
@@ -105,6 +108,7 @@ function onKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement | null;
   if (t && t.tagName === 'INPUT') return;
   if (current) {
+    if (current === 'hub' && hubKey(e)) return e.preventDefault();
     if (e.code === 'Enter' || e.code === 'Space' || (current === 'dialog' && e.code === 'KeyE')) {
       const def = modal.querySelector('[data-default]') as HTMLElement | null;
       if (def) {
@@ -174,7 +178,7 @@ let litFire: { host: HTMLElement; screen: string } | null = null;
  * the fire it had, moved into the new drawing, so the flames do not start over each time something on it changes.
  */
 function tendFire(again: boolean): void {
-  const spot = modal.querySelector('.campscene .campfire') as HTMLElement | null;
+  const spot = modal.querySelector('.campscene .campfire, .hubstrip .campfire') as HTMLElement | null;
   if (!spot) return;
   if (again && litFire?.screen === current && litFire.host.firstChild) {
     spot.replaceWith(litFire.host);
@@ -273,10 +277,18 @@ function confirmBox(msg: string, yes: string, onYes: () => void, onNo: () => voi
 let party: number[] = [];
 let selHero = 0;
 let addingHero = false;
+/** True while the selected hero's setup window is open over the camp. */
+let setupOpen = false;
 /** The difficulty tier chosen for the next run. 0: not chosen yet, so the camp suggests one. */
 let selTier = 0;
 /** The map chosen for the next run. Empty: not chosen yet, so the camp suggests one. */
 let selMap = '';
+/** The place on the world map the camp is looking at. It need not be one the party can set out for. */
+let selArea = '';
+/** The window that lay over the camp when it was last drawn: 'add', 'setup' or none. */
+let hubWindow = '';
+/** The save and how far it had come when the camp was last drawn. When that changes, the map turns to where the party is headed. */
+let campKey = '';
 /**
  * How the next run is played. 'online' is co-op with every other player on their own browser. 'coop' is co-op on this
  * keyboard alone, where the second hero has no screen of their own and any after it stand still: a debug aid, offered
@@ -285,6 +297,22 @@ let selMap = '';
 type HubMode = RunMode | 'online';
 const COOP_DEBUG = new URLSearchParams(location.search).has('coop');
 let selMode: HubMode = 'turns';
+
+/** Keys at the camp: the arrows or W A S D scroll the map, + and - zoom it, and Escape closes a window lying over it. */
+function hubKey(e: KeyboardEvent): boolean {
+  if (setupOpen || addingHero) {
+    if (e.code !== 'Escape') return false;
+    setupOpen = addingHero = false;
+    hubScreen();
+    return true;
+  }
+  const way: Record<string, [number, number]> = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
+  if (way[e.code]) panWorldMap(way[e.code][0] * 0.12, way[e.code][1] * 0.12);
+  else if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomWorldMap(1);
+  else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomWorldMap(-1);
+  else return false;
+  return true;
+}
 
 export function hubScreen(): void {
   const s = G.save!;
@@ -309,35 +337,86 @@ export function hubScreen(): void {
   if (!openTiers.some((t) => t.tier === selTier)) selTier = ([...openTiers].reverse().find((t) => !tierClears(s, HUB_MAP, t.tier)) ?? openTiers[openTiers.length - 1]).tier;
   s.heroes.forEach((_, i) => trimKit(s, i)); // last run's choices are not on offer any more
   const p = s.heroes[selHero];
+  if (!p) setupOpen = false;
+  const fresh = s.fresh ?? [];
 
-  const heroCards = s.heroes
-    .map((h, i) => {
-      const order = party.indexOf(i);
-      return `<div class="herocard ${i === selHero ? 'sel' : ''}" ${guest ? '' : `data-act="sel" data-i="${i}"`}>
-        ${heroIco(h.color)}
-        <div class="grow"><b style="color:${HERO_COLORS[h.color]}">${esc(h.name)}</b><br><span class="nobr"><span class="gold">${ico(IC.Renown, 'sm')}${h.renown}</span> <span class="prow">${ico(IC.Prowess, 'sm')}${prowess(h)}</span></span></div>
-        ${guest ? (i === mine ? '<span class="good small">yours</span>' : '') : s.run ? '' : `<button class="btn tiny ${order >= 0 ? '' : 'ghost'}" data-act="party" data-i="${i}">${order >= 0 ? `Player ${order + 1}` : 'Sitting out'}</button>`}
-      </div>`;
-    })
-    .join('');
+  // The map turns to where the party is headed when the camp is come back to with something changed: another
+  // save, a run begun or ended, a new map opened.
+  const key = `${s.created}:${s.runsPlayed}:${s.run?.mapId ?? ''}:${s.mapsUnlocked}`;
+  const turned = key !== campKey;
+  campKey = key;
+  if (turned) setupOpen = addingHero = false; // a window left open before a run is not still open after it
+  if (turned || selArea === CAMP || placeState(s, selArea) === 'hidden') selArea = s.run?.mapId ?? HUB_MAP;
 
-  const addForm = addingHero
-    ? `<div class="panel inset"><input id="heroname" maxlength="10" placeholder="Hero name" autocomplete="off">
-        <div class="row">${HERO_COLORS.map((_, c) => `<button class="colorpick" data-act="create" data-c="${c}">${heroIco(c)}</button>`).join('')}</div>
-        <p class="muted small">Type a name, then pick a colour.</p></div>`
-    : s.heroes.length < MAX_HEROES && !guest
-      ? `<button class="btn ghost wide" data-act="add">+ Add a hero</button>`
-      : '';
+  // a hidden place the save has just earned is announced once, and its mark is inked in as the map is shown
+  const news: string[] = [];
+  if (!guest) {
+    for (const pl of PLACES) {
+      const st = placeState(s, pl.id);
+      if (!pl.hidden || st === 'hidden') continue;
+      const tag = `${pl.id}:${st}`;
+      if (s.charted?.includes(tag)) continue;
+      (s.charted ??= []).push(tag);
+      news.push(pl.id);
+      toast(st === 'found' ? `A hidden place is marked on the map: ${pl.hidden.name}.` : 'A rumour is marked on the map.', 'good');
+    }
+    if (news.length) app.saveNow();
+  }
 
-  let detail = '<p class="muted">Add a hero to begin. Each player gets their own.</p>';
-  if (p) {
+  // ---- the heroes, sat round the fire along the bottom of the screen
+  const card = (i: number, side: string): string => {
+    const h = s.heroes[i];
+    const order = party.indexOf(i);
+    const out = s.run ? !s.run.heroes.some((rh) => rh.profile === i) : order < 0;
+    // the starter kit chosen for the next run, or what the hero is carrying on the run in progress
+    const rh = s.run?.heroes.find((x) => x.profile === i);
+    const held = rh ? [...rh.slots, rh.passive].map((st) => st?.id) : h.kit;
+    const kit = Array.from({ length: 4 }, (_, k) => {
+      const d = ITEMS[held[k] ?? ''];
+      return `<span class="kitcell ${k === 3 ? 'passive' : ''}" ${d ? `title="${esc(d.name)}"` : ''}>${d ? itemIco(d.id, 'sm') : ''}</span>`;
+    }).join('');
+    const tag = guest
+      ? i === mine ? '<span class="good small">yours</span>' : '<span></span>'
+      : s.run
+        ? out ? '<span></span>' : '<span class="good small">on the run</span>'
+        : `<button class="btn tiny ${order >= 0 ? '' : 'ghost'}" data-act="party" data-i="${i}" title="Who plays the next run, and in what order">${order >= 0 ? `Player ${order + 1}` : 'Sitting out'}</button>`;
+    const own = !guest || i === mine;
+    const isNew = own && !s.run && kitOffer(s, i).some((id) => fresh.includes(id));
+    return `<div class="herocard ${out ? 'out' : ''} ${setupOpen && i === selHero ? 'sel' : ''}">
+      <span class="seat ${side}" style="--n:${i}">${heroIco(h.color)}</span>
+      <div class="who"><b style="color:${HERO_COLORS[h.color]}">${esc(h.name)}</b><span class="nobr small"><span class="gold">${ico(IC.Renown, 'sm')}${h.renown}</span> <span class="prow">${ico(IC.Prowess, 'sm')}${prowess(h)}</span></span></div>
+      ${tag}
+      <div class="kitrow"><span class="muted small">${rh ? 'Gear' : 'Kit'}</span>${kit}<span class="grow"></span>${own ? `<button class="btn tiny pick-up" data-act="setup" data-i="${i}" title="Starter kit, upgrades and controls">Set up${isNew ? '<span class="new">new</span>' : ''}</button>` : ''}</div>
+    </div>`;
+  };
+  const half = Math.ceil(s.heroes.length / 2);
+  const strip = `<div class="hubstrip">
+    ${s.heroes.length ? '' : '<p class="muted">Add a hero to begin. Each player gets their own.</p>'}
+    ${s.heroes.slice(0, half).map((_, i) => card(i, 'l')).join('')}
+    <div class="campfire"></div>
+    ${s.heroes.slice(half).map((_, i) => card(half + i, 'r')).join('')}
+    ${s.heroes.length < MAX_HEROES && !guest ? `<button class="btn ghost addhero" data-act="add" ${s.heroes.length ? '' : 'data-default'}>+ Add a hero</button>` : ''}
+  </div>`;
+
+  // ---- a window over the camp: naming a new hero, or the selected hero's full setup
+  let windowHtml = '';
+  // it eases in when it opens, and stays put while it only redraws itself
+  const opened = addingHero ? 'add' : setupOpen && p ? 'setup' : '';
+  const pop = opened && (opened !== hubWindow || current !== 'hub') ? 'pop' : '';
+  hubWindow = opened;
+  if (addingHero) {
+    windowHtml = `<div class="screen dim over"><div class="panel narrow ${pop}"><h3>A new hero</h3>
+      <input id="heroname" maxlength="10" placeholder="Hero name" autocomplete="off">
+      <div class="row">${HERO_COLORS.map((_, c) => `<button class="colorpick" data-act="create" data-c="${c}">${heroIco(c)}</button>`).join('')}</div>
+      <p class="muted small">Type a name, then pick a colour.</p>
+      <button class="btn ghost" data-act="canceladd">Cancel</button></div></div>`;
+  } else if (setupOpen && p) {
     const levels = UPGRADES.reduce((n, u) => n + (p.upgrades[u.id] ?? 0), 0);
     const levelsMax = UPGRADES.reduce((n, u) => n + u.costs.length, 0);
     const ready = UPGRADES.filter((u) => !upgradeLock(p, u.id) && (upgradeCost(p, u.id) ?? Infinity) <= p.renown).length;
     const kc = kitCost(p);
     const pw = prowess(p);
     const activeFull = p.kit.slice(0, 3).every(Boolean);
-    const fresh = s.fresh ?? [];
     const pick = (id: string): string => {
       const d = ITEMS[id];
       const chosen = p.kit.includes(id);
@@ -359,39 +438,51 @@ export function hubScreen(): void {
     const block = rerollBlock(s, selHero);
     const rp = rerollPrice(s, selHero);
     const rerollWhy = block === 'cost' ? 'Not enough renown' : block === 'same' ? 'Everything unlocked is already on offer' : block === 'running' ? 'A run is in progress' : 'Draw a new offer. The price doubles each time and starts again after the run.';
-    detail = `<h3 style="color:${HERO_COLORS[p.color]}">${esc(p.name)} <span class="muted small">${ico(IC.Renown, 'sm')}${p.renown} renown to spend · <span class="prow">${ico(IC.Prowess, 'sm')}${pw} Prowess</span></span></h3>
+    // a guest sets up their own hero only
+    const tabs = guest ? '' : s.heroes.map((h, i) => `<button class="btn tiny ${i === selHero ? '' : 'ghost'}" data-act="sel" data-i="${i}">${esc(h.name)}</button>`).join('');
+    windowHtml = `<div class="screen dim over"><div class="panel setup ${pop}">
+      <div class="row nowrap setuphead">${heroIco(p.color)}<h3 class="grow" style="color:${HERO_COLORS[p.color]}">${esc(p.name)} <span class="muted small">${ico(IC.Renown, 'sm')}${p.renown} renown to spend · <span class="prow">${ico(IC.Prowess, 'sm')}${pw} Prowess</span></span></h3>${tabs}<button class="btn" data-act="done" data-default>Done</button></div>
+      <div class="row"><button class="btn" data-act="upgrades">Open upgrade tree</button><span class="muted small">Permanent upgrades: ${levels} of ${levelsMax} levels bought · ${ready ? `${ready} within reach right now` : 'nothing affordable yet'}</span></div>
       <div class="row"><button class="btn ghost tiny" data-act="settings">Hero settings</button><span class="muted small">Controls: ${CONTROLS[controlsOf(p)].name}</span></div>
-      <h4>Permanent upgrades <span class="muted small">${levels} of ${levelsMax} levels bought</span></h4>
-      <div class="row"><button class="btn" data-act="upgrades">Open upgrade tree</button><span class="muted small">${ready ? `${ready} within reach right now` : 'nothing affordable yet'}</span></div>
       <h4>Starter kit <span class="muted small">${s.run ? 'for the next run: finish or abandon this one first' : `<span class="prow">${ico(IC.Prowess, 'sm')}${kc} of ${pw} Prowess used</span>`}</span>
         <button class="btn tiny ghost" data-act="reroll" ${block ? 'disabled' : ''} title="${rerollWhy}">Re-roll offer · ${rp ? `${ico(IC.Renown, 'sm')}${rp}` : 'free'}</button></h4>
       <div class="picker">${offers}</div>
       <p class="muted small">${ico(ITEMS[STARTER_WEAPON].icon, 'sm')}Every hero also sets out with a ${esc(ITEMS[STARTER_WEAPON].name)}, free. Prowess is full again every run. It grows by one for each first: a map's halfway campfire, a clear on each tier, and a clear without falling.</p>
       <div id="desc" class="desc"></div>
-      ${s.run || guest ? '' : `<button class="btn ghost tiny danger" data-act="retire">Retire this hero</button>`}`;
+      ${s.run || guest ? '' : `<div class="row right"><button class="btn ghost tiny danger" data-act="retire">Retire this hero</button></div>`}</div></div>`;
   }
+  // Space and Enter go to the window while one is open, and to the camp's own main button otherwise
+  const main = windowHtml ? '' : 'data-default';
 
+  // ---- the place the map is turned to, and what the party can do about it
   const k = s.knowledge;
-  const maps = MAPS.map((m) => {
-    const open = m.number <= s.mapsUnlocked;
-    const built = !!m.build;
-    const kn = k[m.id];
-    const sub = !open ? 'locked' : !built ? 'not built yet' : kn?.clears ? `cleared ×${kn.clears}` : 'open';
-    const pick = open && built && !s.run;
-    return `<div class="maprow ${open && built ? 'open' : 'locked'} ${pick && m.id === HUB_MAP ? 'sel' : ''}" ${pick ? `data-act="map" data-id="${m.id}"` : ''} title="${!open ? 'Clear the map before it' : esc(m.blurb)}"><b>${m.number}. ${open ? esc(m.name) : '???'}</b><span class="muted small">${sub}</span></div>`;
-  }).join('');
+  const state = placeState(s, selArea);
+  const here = placeOf(selArea)!;
+  const info = MAPS.find((m) => m.id === selArea);
+  let about: string;
+  if (state === 'play' || state === 'unbuilt') {
+    about = `<b>Map ${info!.number}: ${esc(info!.name)}</b><p class="muted small">${esc(info!.blurb)}${k[selArea]?.clears ? ` · cleared ×${k[selArea].clears}` : ''}</p>${state === 'unbuilt' ? '<p class="small">The way here is open, but this map is not built yet.</p>' : ''}`;
+  } else if (state === 'next') {
+    about = `<b>Map ${info!.number}: ???</b><p class="small">Nobody at the camp has been this far. Clear ${esc(MAPS.find((m) => m.number === info!.number - 1)!.name)} to open the way.</p>`;
+  } else if (state === 'rumour') {
+    about = `<b>A rumour</b><p class="small">${esc(here.hidden!.rumour)}</p>`;
+  } else {
+    about = `<b>${esc(here.hidden!.name)}</b> <span class="good small">found</span><p class="muted small">${esc(here.hidden!.blurb)}</p><p class="small">Nobody has charted it yet: this place has no map so far.</p>`;
+  }
 
   let runBox: string;
   if (guest) {
     runBox = `<div class="panel inset"><b class="good">In the host's room</b>
       <p class="muted small">This is the host's camp. Set up ${esc(p.name)}: ${s.run ? 'a run is already under way, so the starter kit is fixed, but upgrades and controls are yours to change' : 'the starter kit, pinned items, upgrades and controls are yours to choose'}. What you choose is kept in the host's save.</p>
       <p class="muted small">The run begins when the host starts it.</p>
-      <button class="btn ghost" data-act="leave">Leave the room</button></div>`;
+      <div class="row"><button class="btn" data-act="setup" data-i="${mine}" ${main}>Set up ${esc(p.name)}</button><button class="btn ghost" data-act="leave">Leave the room</button></div></div>`;
   } else if (s.run) {
     const r = s.run;
     const def = getMap(r.mapId, r.tier);
     runBox = `<div class="panel inset"><b class="good">Run in progress</b><p class="muted small">${esc(def.name)} · ${tierDef(r.tier).name} · ${esc(def.sectionNames[r.checkpoint])} · ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left${riskNote(livesAtRisk(r), ' (', ')')} · ${isCoop(r) ? 'co-op' : `next up: ${esc(s.heroes[r.heroes[r.active].profile].name)}`}</p>
-      <div class="row"><button class="btn" data-act="resume" data-default>Resume</button><button class="btn ghost danger" data-act="abandon">Abandon</button></div></div>`;
+      <div class="row"><button class="btn" data-act="resume" ${main}>Resume</button><button class="btn ghost danger" data-act="abandon">Abandon</button></div></div>`;
+  } else if (state !== 'play') {
+    runBox = `<p class="muted small">The party can set out for any place with a name and a map.</p><button class="btn ghost" data-act="place" data-id="${HUB_MAP}">Back to ${esc(MAPS.find((m) => m.id === HUB_MAP)!.name)}</button>`;
   } else {
     const lives = party.length * LIVES_PER_HERO + party.reduce((n, i) => n + (s.heroes[i].upgrades.wind ?? 0), 0);
     // co-op takes two heroes or more: each player after the first on a browser of their own
@@ -400,14 +491,14 @@ export function hubScreen(): void {
     const few = party.length < 2 ? 'disabled' : '';
     const browsers = party.length < 2 ? 'own browsers' : `${party.length} browsers`;
     const modeBtn = (m: HubMode, name: string, note: string, title: string) => `<button class="pick ${selMode === m ? 'on' : ''}" data-act="mode" data-m="${m}" ${m === 'turns' ? '' : few} title="${title}"><span>${name}</span><span class="cost">${note}</span></button>`;
-    const modeBtns = `<div class="tiers">${modeBtn('turns', 'Turns', 'one screen', 'One hero in the world at a time, passing the controls')}${modeBtn('online', 'Co-op', browsers, 'Every hero in the world at once, each player on their own browser. Needs two to four heroes in the party')}${COOP_DEBUG ? modeBtn('coop', 'Co-op', 'one keyboard · debug', `Every hero in the world at once on this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()} for the second. Any more stand still`) : ''}</div>`;
+    const modeBtns = `<div class="tiers modes">${modeBtn('turns', 'Turns', 'one screen', 'One hero in the world at a time, passing the controls')}${modeBtn('online', 'Co-op', browsers, 'Every hero in the world at once, each player on their own browser. Needs two to four heroes in the party')}${COOP_DEBUG ? modeBtn('coop', 'Co-op', 'one keyboard · debug', `Every hero in the world at once on this keyboard: ${SECOND_KEYS.move.toLowerCase()}, ${SECOND_KEYS.slots.join(' ')} and ${SECOND_KEYS.interact.toLowerCase()} for the second. Any more stand still`) : ''}</div>`;
     const def = getMap(HUB_MAP, selTier);
     const t = tierDef(selTier);
     const tierBtns = TIERS.map((x) => {
       const open = tierUnlocked(s, HUB_MAP, x.tier);
       const n = tierClears(s, HUB_MAP, x.tier);
       const note = !open ? 'locked' : n ? `cleared${n > 1 ? ` ×${n}` : ''}` : 'not cleared';
-      return `<button class="pick ${x.tier === selTier ? 'on' : ''}" data-act="tier" data-i="${x.tier}" ${open ? '' : 'disabled'} title="${open ? esc(x.blurb) : `Clear ${TIERS[x.tier - 2].name} to open this tier`}"><span>${x.tier}. ${x.name}</span><span class="cost">${note}</span></button>`;
+      return `<button class="pick ${x.tier === selTier ? 'on' : ''}" data-act="tier" data-i="${x.tier}" ${open ? '' : 'disabled'} title="${open ? esc(x.blurb) : `Clear ${TIERS[x.tier - 2].name} to open this tier`}"><span>${x.name}</span><span class="cost">${note}</span></button>`;
     }).join('');
     // what a run on this tier can still win, for this party and for the save
     const toWin: string[] = [];
@@ -423,40 +514,91 @@ export function hubScreen(): void {
     if (selTier === 3 && !everCleared(s, 3)) toWin.push('a wider kit offer');
     const kn = k[HUB_MAP];
     const mine = (ids?: string[]) => def.secrets.filter((x) => ids?.includes(x.id)).length; // each tier has its own secrets
-    const found = `secrets ${mine(kn?.secrets)}/${def.secrets.length} · prizes ${mine(kn?.prizes)}/${def.objects.filter((o) => o.type === 'pedestal' && o.secret).length}`;
-    runBox = `<div class="panel inset runbox"><b>Map ${def.number}: ${esc(def.name)}</b> <span class="muted small">${found}</span>
-      <div class="tiers">${tierBtns}</div>
+    runBox = `<div class="tiers">${tierBtns}</div>
       <p class="muted small">${esc(t.blurb)} A clear pays ${t.clearBonus} renown each.</p>
+      <p class="muted small">On this tier: secrets ${mine(kn?.secrets)}/${def.secrets.length} · prizes ${mine(kn?.prizes)}/${def.objects.filter((o) => o.type === 'pedestal' && o.secret).length}</p>
       <p class="small">${toWin.length ? `To win: ${toWin.join(' · ')}` : '<span class="muted">Nothing new is left to win on this tier.</span>'}</p>
       ${modeBtns}
-      <p class="muted small">${party.length ? `${party.length} ${party.length === 1 ? 'player' : 'players'}: ${coop ? andList(party.map((i) => esc(s.heroes[i].name))) : party.map((i) => esc(s.heroes[i].name)).join(', then ')}${coop ? ', together' : ''} · ${lives} shared lives` : 'Choose at least one hero to play.'}</p>
-      <button class="btn big" data-act="start" ${party.length ? '' : 'disabled'} data-default>Start run</button></div>`;
+      <div class="go"><p class="muted small">${party.length ? `${party.length} ${party.length === 1 ? 'player' : 'players'}: ${coop ? andList(party.map((i) => esc(s.heroes[i].name))) : party.map((i) => esc(s.heroes[i].name)).join(', then ')}${coop ? ', together' : ''} · ${lives} shared lives` : 'Choose at least one hero to play.'}</p>
+      <button class="btn big wide" data-act="start" ${party.length ? '' : 'disabled'} ${s.heroes.length ? main : ''}>Start run</button></div>`;
   }
 
-  const scrolled = current === 'hub' ? (modal.querySelector('.detail')?.scrollTop ?? 0) : 0;
+  // ---- what lies on the sheet: a name under every place the save knows, and the party's pieces where they are headed
+  const going = s.run?.mapId ?? (guest ? '' : HUB_MAP);
+  const pieces = (s.run ? s.run.heroes.map((rh) => rh.profile) : party).slice(0, MAX_HEROES);
+  const marks: MapMark[] = [
+    { x: 150, y: 46, cls: 'lettering big', html: 'The Known Lands' },
+    { x: 574, y: 452, cls: 'lettering', html: 'here be monsters' },
+  ];
+  for (const pl of PLACES) {
+    const st = placeState(s, pl.id);
+    if (st === 'hidden') continue;
+    const map = MAPS.find((m) => m.id === pl.id);
+    let name = map?.name ?? pl.hidden?.name ?? 'The Camp';
+    let sub = '';
+    if (st === 'play') sub = `<span class="wm-pips" title="Tiers cleared">${TIERS.map((t) => `<i class="${tierClears(s, pl.id, t.tier) ? 'on' : ''}"></i>`).join('')}</span>`;
+    else if (st === 'unbuilt') sub = '<span>not built yet</span>';
+    else if (st === 'found') sub = '<span>uncharted</span>';
+    else if (st === 'next') name = '???';
+    else if (st === 'rumour') name = 'A rumour';
+    marks.push({
+      x: pl.x,
+      y: pl.y,
+      cls: `place ${st} ${pl.id === selArea ? 'sel' : ''} ${news.includes(pl.id) ? 'fresh' : ''}`,
+      html: `<span class="wm-ring"></span>${pl.id === going && pieces.length ? `<span class="wm-party">${pieces.map((i) => heroIco(s.heroes[i].color)).join('')}</span>` : ''}<span class="wm-label"><b>${esc(name)}</b>${sub}</span>`,
+      act: st === 'camp' ? undefined : { name: 'place', id: pl.id },
+    });
+  }
+  const atlas = atlasOf(s);
+
+  const keep = (sel: string): number => (current === 'hub' ? (modal.querySelector(sel)?.scrollTop ?? 0) : 0);
+  const scrolled = [keep('.setup'), keep('.hubside')];
   const hubAgain = current === 'hub' && !modal.hidden;
-  // whoever is on the run in progress sits by the fire, or whoever is chosen for the next one; with nobody chosen, everyone does
-  const sitting = s.run ? s.run.heroes.map((rh) => rh.profile) : party.length ? party : s.heroes.map((_, i) => i);
-  const byFire = sitting.slice(0, 4).map((i) => s.heroes[i].color);
   show(
     'hub',
     `<div class="screen hub">
-      <div class="hubhead"><h2>The Camp</h2><span class="muted">${guest ? "The host's save" : `Save ${G.slot + 1}`}</span><span class="grow"></span>
+      <div class="wmhost"></div>
+      <div class="hubhead"><h2>The Camp</h2><span class="muted">${guest ? "The host's save" : `Save ${G.slot + 1}`}</span><span class="muted small hint">Drag the map to look around · scroll to zoom</span><span class="grow"></span>
         <button class="btn ghost tiny" data-act="bestiary">Bestiary (${s.bestiary.length})</button>${guest ? '' : '<button class="btn ghost tiny" data-act="title">Save &amp; exit to title</button>'}${musicToggle()}</div>
-      <div class="hubcols">
-        <div class="panel col heroes"><h3>Heroes</h3>${heroCards}${addForm}<span class="grow"></span>${fireScene(byFire)}</div>
-        <div class="panel col detail">${detail}</div>
-        <div class="panel col maps">${guest ? '' : `<h3>Maps</h3><div class="maplist">${maps}</div>`}${runBox}</div>
-      </div>
+      <div class="wmtools"><button class="btn ghost" data-act="zoomin" title="Zoom in (+)" aria-label="Zoom in">+</button><button class="btn ghost" data-act="zoomout" title="Zoom out (-)" aria-label="Zoom out">&minus;</button><button class="btn ghost" data-act="centre" title="Back to the chosen place" aria-label="Back to the chosen place"><i class="aim"></i></button></div>
+      <div class="panel col hubside">${about}${runBox}</div>
+      ${strip}
+      ${windowHtml}
     </div>`,
     {
       leave: () => app.leaveGame(),
+      place: (el) => {
+        const id = el.dataset.id!;
+        if (id === selArea) return centreWorldMap(placeOf(id)!.x, placeOf(id)!.y);
+        selArea = id;
+        // with no run in progress, turning to a place the party can play chooses it for the next run
+        if (!s.run && !guest && placeState(s, id) === 'play' && id !== selMap) {
+          selMap = id;
+          selTier = 0;
+        }
+        audio.sfx('ui');
+        hubScreen();
+        // chosen from the panel, not on the map: the place may be out of sight
+        if (!el.closest('.wm')) centreWorldMap(placeOf(id)!.x, placeOf(id)!.y);
+      },
+      zoomin: (el) => (zoomWorldMap(1), el.blur()),
+      zoomout: (el) => (zoomWorldMap(-1), el.blur()),
+      centre: (el) => (centreWorldMap(here.x, here.y), el.blur()),
+      setup: (el) => {
+        selHero = Number(el.dataset.i);
+        setupOpen = true;
+        audio.sfx('ui');
+        hubScreen();
+      },
+      done: () => {
+        setupOpen = false;
+        hubScreen();
+      },
       sel: (el) => {
         selHero = Number(el.dataset.i);
         hubScreen();
       },
-      party: (el, ev) => {
-        ev.stopPropagation();
+      party: (el) => {
         const i = Number(el.dataset.i);
         if (party.includes(i)) party = party.filter((x) => x !== i);
         else party.push(i);
@@ -464,8 +606,12 @@ export function hubScreen(): void {
       },
       add: () => {
         addingHero = true;
+        setupOpen = false;
         hubScreen();
-        (modal.querySelector('#heroname') as HTMLInputElement)?.focus();
+      },
+      canceladd: () => {
+        addingHero = false;
+        hubScreen();
       },
       create: (el) => {
         const name = (modal.querySelector('#heroname') as HTMLInputElement).value.trim();
@@ -481,6 +627,7 @@ export function hubScreen(): void {
         confirmBox(`Retire ${p.name}? Their renown and upgrades are lost for good.`, 'Retire', () => {
           s.heroes.splice(selHero, 1);
           party = [];
+          setupOpen = false;
           app.saveNow();
           hubScreen();
         }, hubScreen),
@@ -501,13 +648,6 @@ export function hubScreen(): void {
         if (res === 'none') return;
         audio.sfx(res === 'added' ? 'buy' : 'ui');
         app.saveNow();
-        hubScreen();
-      },
-      map: (el) => {
-        if (el.dataset.id === selMap) return;
-        selMap = el.dataset.id!;
-        selTier = 0;
-        audio.sfx('ui');
         hubScreen();
       },
       tier: (el) => {
@@ -550,9 +690,30 @@ export function hubScreen(): void {
       },
     },
   );
-  // every click redraws the screen: keep the hero panel where the player had scrolled it
-  const panel = modal.querySelector('.detail');
-  if (panel) panel.scrollTop = scrolled;
+  // every click redraws the screen: keep the windows where the player had scrolled them
+  for (const [i, sel] of ['.setup', '.hubside'].entries()) {
+    const box = modal.querySelector(sel);
+    if (box) box.scrollTop = scrolled[i];
+  }
+  // the map keeps clear of what lies over it: the place's panel on the right, the heroes along the bottom
+  const side = modal.querySelector('.hubside') as HTMLElement;
+  const foot = modal.querySelector('.hubstrip') as HTMLElement;
+  mountWorldMap(modal.querySelector('.wmhost') as HTMLElement, {
+    key: atlas.key,
+    paint: () => paintAtlas(atlas.art),
+    marks,
+    pad: { top: 50, right: side.offsetWidth + 24, bottom: foot.offsetHeight, left: 0 },
+    focus: turned ? { x: here.x, y: here.y } : null,
+  });
+  const name = modal.querySelector('#heroname') as HTMLInputElement | null;
+  if (name) {
+    name.focus();
+    name.addEventListener('keydown', (e) => {
+      if (e.code !== 'Escape') return;
+      addingHero = false;
+      hubScreen();
+    });
+  }
   tendFire(hubAgain);
 }
 

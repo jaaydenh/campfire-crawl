@@ -5,7 +5,9 @@ mouse between turns, or play together in co-op, each on their own browser. See [
 
 Built so far: the hub, map 1 (Whispering Woods into the Bandit Cave), map 2 (the Drowned Mire into the
 Sunken Temple) and map 3 (Hollow Graves, a graveyard into the crypt under it), each on three difficulty
-tiers. Clearing a map opens the next; pick the map and tier at the camp.
+tiers. Clearing a map opens the next; pick the map on the camp's world map (drag to scroll, wheel to
+zoom), then its tier. Places past the next map are hidden until the party gets there, and a few are
+hidden until they are earned.
 
 ## Run it
 

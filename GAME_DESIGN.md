@@ -62,8 +62,8 @@ they are my proposals and the first things to change if they feel wrong.
 ## 2. Game loop
 
 1. **Hub.** Pick a save file, choose which heroes (1-4) join, spend renown on
-   permanent upgrades, choose an unlocked map and tier, and pick each hero's
-   starter kit with their Prowess.
+   permanent upgrades, choose an unlocked map on the world map and its tier, and
+   pick each hero's starter kit with their Prowess.
 2. **Run.** The party plays that map section by section, one hero at a time.
 3. **Camp** at each checkpoint: autosave, everyone rests up to at least half
    health, trade items, visit the merchant if one is there, then hand the
@@ -402,6 +402,57 @@ Eight maps, each starting outdoors and ending inside its dungeon.
 
 64 sections in total; section counts are **(default)** within your 6-10 range.
 Each section targets 3-5 minutes; boss sections run longer.
+
+### The world map
+
+At the camp the maps are not a list: they are places on one parchment sheet that lies on the
+table and fills the window. The party's next map is chosen by clicking its place.
+
+- **The sheet** is pixel art made in code, like the rest: 768 by 480 game pixels, with a coast,
+  rivers, a different kind of country round each place (trees, reeds, graves, peaks, dunes, snow,
+  crags, ruins), a drawing of the place itself, the roads between places, a compass rose and a
+  border. One corner is torn away.
+- **Moving it:** drag to scroll in any direction, or use the arrow keys or W A S D. The mouse
+  wheel zooms about the cursor, as do + and -, and there are buttons for both. The zoom rests on
+  steps that put each sheet pixel on a whole number of screen pixels, from half the game's pixel
+  size to twice it. Zoomed right out, most of the sheet is in view; at the game's own pixel size
+  it is about two windows wide and two high. A button turns the map back to the chosen place.
+- **What is drawn** is what the save has earned. A map that is open is drawn in full with its
+  country round it, and so is the road to it: red where the party has cleared the map it leaves
+  from, dotted where they have not. The road to a hidden place stays dotted until the place is
+  found. The next map along is a faint sketch marked `???`.
+  Everything past that is bare paper with a few ink clouds, and a sea serpent in water nobody has
+  charted. A cleared map shows a red diamond for each tier cleared.
+- **Hidden places** are not on the sheet at all until the save has heard of them. Each then
+  appears as a question mark with a rumour that says how it is found, and a road leading off
+  toward it. Once found it is drawn and named. None of the three has a map yet: a found place
+  reads "uncharted". Each newly heard rumour and each newly found place is announced once, when
+  the camp is next opened.
+
+  | Hidden place | Where | Heard of once | Found once |
+  |---|---|---|---|
+  | Smugglers' Cove | The coast north-west of the Woods | Whispering Woods is cleared | Every secret of Whispering Woods has been found on any one tier |
+  | The Sunken Bell | A rock in the sea south of the Mire | The Drowned Mire is cleared | The Drowned Mire is cleared on Veteran |
+  | The Nameless Barrow | The moor north-west of Stormwatch Pass | Hollow Graves is cleared | Hollow Graves is cleared on Legend |
+
+- **Room for more:** the sheet holds twelve places now (the camp, the eight maps and the three
+  hidden ones) and has empty sea to the north-west and the east, and whatever lay on the torn-off
+  corner.
+
+### The camp screen
+
+The camp fills the whole window, with the world map under everything else.
+
+- **The chosen place** has a panel at the right: what it is, its tiers, what a run there can
+  still win, turns or co-op, and the button that starts the run. For a place that cannot be
+  played it says why: not built yet, the map before it not cleared, a rumour, or uncharted.
+- **The heroes** sit round the fire in a strip along the bottom. Each card shows the hero's
+  renown and Prowess, the starter kit chosen for the next run (or, during a run, what they are
+  carrying), whether they are playing, and a **Set up** button.
+- **Set up** opens a window over the map with everything that used to fill the middle of the
+  screen: the starter kit and its re-roll, pinned items, the upgrade tree, hero settings and
+  retiring the hero. Adding a hero opens a small window the same way.
+- The party's heroes stand on the map at the place they are headed for.
 
 ### Difficulty tiers
 
@@ -1163,6 +1214,10 @@ earnest. Its words and its phrase are first drafts.
   the room rather than taking the next one, and whether a hero nobody plays should be
   safe from monsters instead of standing in harm's way.
 - Co-op: whether a relay is needed for networks that cannot connect directly.
+- The world map: the land's name ("The Known Lands" is a stand-in), where maps 4 to 8 really
+  lie and what their country looks like, what the three hidden places hold once they have maps,
+  and whether their conditions are the right ones. Nobody has yet earned one by playing. It has
+  been tried with a mouse only: no touch pinch to zoom.
 - Old saves: Quartermaster levels already bought change meaning, from a kit
   discount to a re-roll discount. Nothing is refunded as built; decide whether
   it should be.
