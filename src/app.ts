@@ -3,6 +3,7 @@ import { audio } from './audio/audio';
 import { G, andList, profileOf, run, seatOf } from './core';
 import { getMap } from './data/maps';
 import { BOSS_LINES } from './data/monsters';
+import { PIECES, duePiece, hearPiece } from './data/story';
 import { tierDef } from './data/tiers';
 import { scene } from './game/scene';
 import { advanceTurn, attemptLost, buyUpgrade, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, pinsOf, rerollCount, rerollKit, trimKit } from './run';
@@ -124,11 +125,31 @@ export function wireHooks(): void {
     const arrived = r.active;
     if (!coop) advanceTurn(r);
     saveNow();
-    screen({ t: 'screen', s: 'camp', index, arrived });
-    ui.campScreen(index, arrived, () => {
-      saveNow();
-      nextTurn();
-    });
+    const camp = (): void => {
+      screen({ t: 'screen', s: 'camp', index, arrived });
+      ui.campScreen(index, arrived, () => {
+        saveNow();
+        nextTurn();
+      });
+    };
+    // The music box may have a piece of the story for the party first. It is kept only once it has been heard out:
+    // closing the game in the middle of one leaves it to be told at the next campfire.
+    const piece = duePiece(G.save!, r, index);
+    if (piece) {
+      S.heard.clear();
+      screen({ t: 'screen', s: 'story', piece: piece.id });
+      ui.storyScreen(
+        piece,
+        () => {
+          hearPiece(G.save!, r, piece);
+          saveNow();
+          camp();
+        },
+        // Every browser plays the phrase on a clock of its own, which stops while its page is hidden. Making camp
+        // sends them all the camp screen, so the host waits until each guest's phrase is over too, or that guest has gone.
+        { hold: () => storyWait() },
+      );
+    } else camp();
     if (coop && down.length) {
       const cost = lost ? ` Nobody reached them: ${lost} ${lost === 1 ? 'life is' : 'lives are'} lost.` : '';
       ui.toast(`${andList(down)} ${down.length === 1 ? 'gets' : 'get'} up at the fire.${cost}`, lost ? 'bad' : 'info');
@@ -175,10 +196,11 @@ export function wireHooks(): void {
 // travels in `net/sync`; this part is the room, and keeping every browser on the same screen between attempts.
 
 /** Every browser must speak the same version of the messages below and in `net/sync`. Raise it when they change. */
-const NET_VERSION = 2;
+const NET_VERSION = 3;
 
 type ScreenMsg =
   | { t: 'screen'; s: 'ready' }
+  | { t: 'screen'; s: 'story'; piece: string }
   | { t: 'screen'; s: 'camp'; index: number; arrived: number }
   | { t: 'screen'; s: 'lost'; lost: number }
   | { t: 'screen'; s: 'summary'; sum: RunSummary; mapId: string; tier: number };
@@ -192,6 +214,7 @@ type FlowMsg =
   | { t: 'seats'; on: number[]; keys: number }
   | ScreenMsg
   | { t: 'ready' }
+  | { t: 'heard'; piece: string }
   | { t: 'act'; act: ui.Act }
   | { t: 'pause'; on: boolean; by: string }
   | { t: 'controls'; m: ControlMode }
@@ -208,6 +231,8 @@ const S = {
   ready: [] as boolean[],
   /** Host: the screen every browser is on between attempts, to show a guest who joins in the middle of it. */
   screen: null as ScreenMsg | null,
+  /** Host: the seats whose browsers have played the story piece on screen to its end. */
+  heard: new Set<number>(),
   /** Host: redraws the waiting room, while it is up. */
   lobby: null as (() => void) | null,
   /** Host: the room this session opened, as a token. A room from an earlier try at hosting is not this one, and counts for nothing. */
@@ -227,6 +252,12 @@ const send = (m: FlowMsg | sync.SyncMsg): void => {
   if (S.link) S.link.send(m);
   else for (const t of S.guests.values()) t.send(m);
 };
+
+/** Host: why a story piece cannot be left yet: the guests whose browsers are still playing it. Null when there are none. */
+function storyWait(): string | null {
+  const waiting = [...S.guests.keys()].filter((seat) => !S.heard.has(seat)).sort((a, b) => a - b);
+  return G.role === 'host' && waiting.length ? `Waiting for ${andList(waiting.map(seatName))} to hear it out.` : null;
+}
 
 /** Host: puts every guest on the same screen, and remembers it for a guest who arrives late. */
 function screen(m: ScreenMsg): void {
@@ -402,6 +433,7 @@ function welcomeLate(seat: number, t: Transport): void {
   startGuest(seat, t);
   ui.toast(`${seatName(seat)} has joined.`, 'good');
   S.ready[seat] = false;
+  S.heard.delete(seat); // a story piece on screen starts from its beginning for them
   ui.runChanged();
   if (S.screen) t.send(S.screen);
   else sync.sendBegin(seat);
@@ -411,6 +443,7 @@ function welcomeLate(seat: number, t: Transport): void {
 function guestLeft(seat: number, t: Transport): void {
   if (S.guests.get(seat) !== t) return;
   S.guests.delete(seat);
+  S.heard.delete(seat);
   const name = seatName(seat);
   sync.dropGuest(seat);
   seatsChanged();
@@ -432,6 +465,8 @@ function hostMessage(seat: number, m: FlowMsg | sync.SyncMsg): void {
     if (S.screen?.s !== 'ready') return;
     if (!S.ready[0]) ui.toast(`${seatName(seat)} is ready.`, 'info');
     else if (!tryBegin()) ui.closeScreen();
+  } else if (f.t === 'heard') {
+    if (S.screen?.s === 'story' && f.piece === S.screen.piece) S.heard.add(seat);
   } else if (f.t === 'profile') takeProfile(seat, f.idx, f.p);
   else if (f.t === 'act') {
     // A guest's menus can change the run in two places only: out in the world, where it is their own hero's gear,
@@ -606,7 +641,10 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
         send({ t: 'ready' });
         return 'Waiting for the others...';
       });
-    else if (f.s === 'camp') ui.campScreen(f.index, f.arrived, null);
+    else if (f.s === 'story') {
+      const piece = PIECES.find((p) => p.id === f.piece);
+      if (piece) ui.storyScreen(piece, null, { over: () => send({ t: 'heard', piece: piece.id }) });
+    } else if (f.s === 'camp') ui.campScreen(f.index, f.arrived, null);
     else if (f.s === 'lost') ui.lostScreen(f.lost, null);
     else showSummary(f.sum, getMap(f.mapId, f.tier));
   } else if (f.t === 'pause') takePause(f);

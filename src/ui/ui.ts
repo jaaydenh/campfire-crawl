@@ -6,6 +6,7 @@ import { G, activeHero, andList, profileOf, run, seatOf } from '../core';
 import { ITEMS, ITEM_LIST, RARITY_NAMES, STARTER_WEAPON, type ItemDef } from '../data/items';
 import { MAPS, getMap } from '../data/maps';
 import { BOSS_LINES, MONSTERS } from '../data/monsters';
+import type { StoryPiece } from '../data/story';
 import type { MapDef } from '../world/mapdef';
 import { TIERS, TIER_COUNT, tierDef } from '../data/tiers';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../data/upgrades';
@@ -1350,6 +1351,64 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
   );
   redrawOpen = redraw;
   tendFire(campAgain);
+}
+
+/** Counts the story pieces shown, so a timer left over from one does nothing to the next. */
+let storyShown = 0;
+/** How often a story piece looks at its phrase's clock, in milliseconds. */
+const STORY_TICK = 100;
+
+/**
+ * A story piece at a campfire, before the camp opens: the party round the fire, and a few lines that come up one by
+ * one as the music box plays its phrase. Nothing can be pressed until the last note has rung out, so a piece is not
+ * skipped by a key that was already on its way down. The lines and the button go by the phrase's own clock: a page
+ * that is hidden half way through picks up where the sound does. `onDone` is null on a guest's screen: the host goes
+ * on for the party. `over` is called once, when this screen's phrase has rung out. `hold` is asked from then on, for
+ * as long as the screen is up, and whenever the button is pressed: while it gives a reason to wait, the reason stands
+ * where the button would. Across two browsers each has its own phrase, and one who joins late starts theirs late.
+ */
+export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts: { over?: () => void; hold?: () => string | null } = {}): void {
+  const r = run();
+  const s = G.save!;
+  const vision = audio.vision(piece.phrase);
+  // the lines are spread over the phrase, each coming up on a note
+  const at = (i: number): number => vision.notes[Math.floor((i * vision.notes.length) / piece.lines.length)] ?? 0;
+  show(
+    'story',
+    `<div class="screen story">
+      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color))}
+      <div class="storylines">${piece.lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div>
+      <div class="storyfoot"></div>
+    </div>`,
+    {
+      go: () => {
+        if (opts.hold?.()) return; // the reason to wait may be newer than the button
+        closeScreen();
+        onDone?.();
+      },
+    },
+  );
+  tendFire(false);
+  const shown = ++storyShown;
+  const lines = [...modal.querySelectorAll('.storylines p')];
+  const foot = modal.querySelector('.storyfoot') as HTMLElement;
+  let told = false;
+  let footer = '';
+  const timer = setInterval(() => {
+    if (current !== 'story' || shown !== storyShown || !foot.isConnected) return clearInterval(timer);
+    const t = vision.now();
+    lines.forEach((p, i) => p.classList.toggle('up', t >= at(i)));
+    if (t < vision.end) return;
+    if (!told) {
+      told = true;
+      opts.over?.();
+    }
+    const why = opts.hold?.() ?? '';
+    const want = why ? `<p class="muted small">${esc(why)}</p>` : onDone ? '<button class="btn" data-act="go" data-default>Make camp</button>' : '<p class="muted small">Waiting for the host to make camp.</p>';
+    if (want !== footer) foot.innerHTML = footer = want;
+    // with nothing that could ask for a wait, the footer is settled; otherwise it is looked at for as long as the screen is up
+    if (!opts.hold) clearInterval(timer);
+  }, STORY_TICK);
 }
 
 export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void): void {
