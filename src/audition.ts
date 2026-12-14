@@ -20,8 +20,7 @@ function apply(): void {
   audio.room(state.room);
   audio.mood(state.mood);
   audio.music(state.track);
-  const air = state.air && state.track && state.track !== 'hub' && state.track !== 'boss' ? (state.track as Ambience) : null;
-  audio.ambience(air);
+  audio.ambience(state.air && state.track && hasAir(state.track) ? (state.track as Ambience) : null);
   draw();
 }
 
@@ -29,23 +28,38 @@ function group(title: string, buttons: string): string {
   return `<h2>${title}</h2><div class="row">${buttons}</div>`;
 }
 
-function button(act: string, value: string, label: string, on: boolean, disabled = false): string {
-  return `<button data-act="${act}" data-value="${value}" aria-pressed="${on}"${disabled ? ' disabled' : ''}>${label}</button>`;
+/** A button of a group. `on`: whether it is the one chosen; null for a button that does something and chooses nothing. */
+function button(act: string, value: string, label: string, on: boolean | null, disabled = false): string {
+  return `<button data-act="${act}" data-value="${value}"${on === null ? '' : ` aria-pressed="${on}"`}${disabled ? ' disabled' : ''}>${label}</button>`;
 }
 
+/** The camp and a boss have no air of their own. */
+const hasAir = (track: MusicTrack | null): boolean => track !== 'hub' && track !== 'boss';
+
 function draw(): void {
-  const hasNew = state.track !== null && SCAPES[state.track] !== undefined;
+  // only a place that is picked and has no new version is held to its old loop
+  const noNew = state.track !== null && SCAPES[state.track] === undefined;
+  const old = state.old || noNew;
+  const air = state.air && hasAir(state.track);
+  // the page is drawn afresh, so whichever button the keyboard was on is found again afterwards
+  const held = document.activeElement instanceof HTMLButtonElement && app.contains(document.activeElement) ? document.activeElement.dataset : null;
   app.innerHTML =
-    group('Place', TRACKS.map((t) => button('track', t, `${t}${SCAPES[t] ? '<small>new</small>' : ''}`, state.track === t)).join('') + button('track', '', 'Stop', false, state.track === null)) +
-    group('Version', button('old', '', 'New', !state.old && hasNew, !hasNew) + button('old', '1', 'Old loop', state.old || !hasNew)) +
+    group('Place', TRACKS.map((t) => button('track', t, `${t}${SCAPES[t] ? '<small>new</small>' : ''}`, state.track === t)).join('') + button('track', '', 'Stop', null, state.track === null)) +
+    group('Version', button('old', '', 'New', !old, noNew) + button('old', '1', 'Old loop', old)) +
     group('Mood', MOODS.map(([m, label]) => button('mood', m, label, state.mood === m)).join('')) +
     group('Echo', ROOMS.map(([r, label]) => button('room', r, label, state.room === r)).join('')) +
-    group('Air of the place', button('air', '', 'Off', !state.air) + button('air', '1', 'Wind, birds, water', state.air)) +
+    group('Air of the place', button('air', '', 'Off', !air, !hasAir(state.track)) + button('air', '1', 'Wind, birds, water', air, !hasAir(state.track))) +
     `<h2>Volume</h2><div class="row"><input type="range" min="0" max="1" step="0.01" value="${state.volume}" aria-label="Music volume" /></div>`;
+  if (held) {
+    const again = [...app.querySelectorAll<HTMLButtonElement>('button[data-act]')].find((b) => b.dataset.act === held.act && b.dataset.value === held.value);
+    // a button that has just gone dead cannot take the keyboard: the first live one of its group does
+    const live = again?.disabled ? [...app.querySelectorAll<HTMLButtonElement>(`button[data-act="${held.act}"]`)].find((b) => !b.disabled) : again;
+    live?.focus();
+  }
   nowEl.textContent =
     state.track === null
       ? 'Nothing is playing. Pick a place.'
-      : `Playing ${state.track}, ${hasNew && !state.old ? 'new version' : 'old loop'}. Only the hub and the boss ignore the mood.`;
+      : `Playing ${state.track}, ${old ? 'old loop' : 'new version'}. The hub is always calm and the boss is always a fight, whatever mood is picked.`;
 }
 
 app.addEventListener('click', (ev) => {
@@ -78,7 +92,7 @@ app.addEventListener('input', (ev) => {
   audio.setVolumes(state.volume, 0.6);
 });
 
-// for measuring a piece from the console: renderMusic('forest', 'calm', 120) gives two minutes of it as a buffer
+// for measuring a piece from the console: await renderMusic('forest', 'calm', 120) gives two minutes of it as a buffer
 (window as unknown as { renderMusic: typeof renderMusic }).renderMusic = renderMusic;
 
 draw();

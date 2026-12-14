@@ -625,8 +625,11 @@ export function conduct(rig: Rig, sc: Scape, outs: ScapeOuts, t0: number, arrivi
     if (at === 0) return;
     // what marks the new chord: a bell a long way off, or the piano's left hand setting down its lowest note
     if (chance(sc.anchor.chance)) {
-      if (sc.anchor.with === 'toll') later(t + rnd(0, 0.03), (x) => toll(rig, tolls, x, col.deep[0] + 12, rnd(0.7, 1), rnd(-0.3, 0.3)));
-      else {
+      if (sc.anchor.with === 'toll') {
+        // the note is this chord's, settled now: by the time the bell is struck the conductor may be chords further on
+        const note = col.deep[0] + 12;
+        later(t + rnd(0, 0.03), (x) => toll(rig, tolls, x, note, rnd(0.7, 1), rnd(-0.3, 0.3)));
+      } else {
         const vel = mood === 'fight' ? 0.7 : 0.42;
         strike('keys', t + rnd(0, 0.03), col.deep[0] + 12, vel, 2);
         if (chance(0.45)) strike('keys', t + u * 2 + rnd(0, 0.03), col.deep[1] + 12, vel * 0.8, 2);

@@ -21,8 +21,9 @@ Then open http://localhost:5183.
 On `localhost` the game starts with music and sound off on every load, so testing stays quiet.
 To hear it, open http://localhost:5183/?sound, or press a music button in the game.
 
-http://localhost:5183/music.html plays any place's music on its own, in each of its moods, with its old loop beside
-its new version where it has one. Adding `?oldmusic` to the game's address plays the old loops in the game itself.
+http://localhost:5183/music.html plays any place's music on its own, its old loop or its new version, in each of its
+moods. The hub is always calm and the boss is always a fight, whichever mood is picked there. Adding `?oldmusic` to
+the game's address plays the old loops in the game itself.
 
 ## Controls
 
