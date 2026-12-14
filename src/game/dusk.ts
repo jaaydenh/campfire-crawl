@@ -93,11 +93,12 @@ export class Dusk {
   /** Sets up the hour of a freshly loaded map. A map in daylight gets nothing. */
   build(world: World): void {
     this.clear();
-    const grade: Grade = FORCED === 'off' ? 'day' : FORCED === 'dusk' || FORCED === 'night' ? FORCED : world.def.grade ?? 'day';
+    const forced = FORCED === 'dusk' || FORCED === 'night' ? FORCED : null;
+    const grade: Grade = FORCED === 'off' ? 'day' : forced ?? world.def.grade ?? 'day';
     if (grade === 'day') return;
     this.hour = HOURS[grade];
-    // the map's own colour for its own hour; an hour forced on it for a look gets that hour's colour
-    const ambient = grade === world.def.grade ? (world.def.ambient ?? this.hour.ambient) : this.hour.ambient;
+    // the map's own colour for its own hour; an hour forced for a look, even the map's own, gets that hour's colour
+    const ambient = forced ? this.hour.ambient : (world.def.ambient ?? this.hour.ambient);
     const s = this.scene;
 
     // One texel a tile, opaque where the sky is open: stretched over the map and blended, the hour falls on the

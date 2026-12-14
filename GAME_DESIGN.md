@@ -984,9 +984,10 @@ upgrades, so map 2 is close to impossible on a first run.
   sees: all weather is drawn under the fog of war. Birds fly off and fireflies stay away while it
   rains. `?weather=storm` (or any other weather's name) in the address forces one, for looking at it.
 - **Time of day:** each map is played at an hour of its own, laid over its outdoor half only.
-  Away from any light the open ground takes the map's colour; around every lit campfire,
-  brazier and lamp, and around the hero, warm light opens up again in dithered bands, so what
-  stands in it keeps its own colours. The glow in the air over the fires is softened to match.
+  Away from any light the open ground takes the map's colour; around every lit campfire and
+  brazier, and around the hero, warm light opens up again in dithered bands, and around every
+  lit lamp a cool blue one, so what stands in it keeps its own colours. The glow in the air over
+  the fires is softened to match.
   Like the weather it is mood only, and it stops at the dungeon door.
 
   | Map | Hour | Colour away from the light |
@@ -995,8 +996,9 @@ upgrades, so map 2 is close to impossible on a first run.
   | 2. The Drowned Mire | Dusk | Murky green: the light sinking into the bog |
   | 3. Hollow Graves | Night | Cold blue-grey: moonlight on the stones |
 
-  `?grade=off`, `?grade=dusk` or `?grade=night` in the address gives every map that hour, for
-  looking at it.
+  `?grade=dusk` or `?grade=night` in the address forces that hour on every map, in the hour's
+  own colour rather than the map's, for looking at it; `?grade=off` turns the hour off and
+  leaves every map in daylight.
 - **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
   hold still, the campfire on the camp screen is a still picture, and the scenery stops its
   idle movement: firelight is steady and no fireflies or sparks drift. Weather keeps its tint and
