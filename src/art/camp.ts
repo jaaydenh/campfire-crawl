@@ -1,0 +1,596 @@
+// The camp scene's own art: the party sat round the fire, drawn at about twice the detail of the 16x16 sprites they
+// are in the world, and what stands round them. Pure data, like the rest of the art.
+//
+// A hero is put together from layers: a body for the way they sit, a head for the way they are turned, and a face
+// painted onto the head. The face is its own layer so an expression can be swapped without redrawing anybody.
+
+import { type Img, artWarnings, blank, get, line, outline, over, rng, set } from './draw';
+import { PALETTE } from './palette';
+
+// ---------------------------------------------------------------- parts
+
+/** Keys a drawing leaves open, and what a hero's look fills them with. */
+type Look = Record<string, string>;
+
+/**
+ * A drawing from a template: one row per line. Keys of `look` are swapped for its palette keys first, so one
+ * drawing serves every hero. Rows may be of any one width.
+ */
+function part(name: string, src: string, look: Look = {}): Img {
+  const rows = src
+    .split('\n')
+    .map((r) => r.trim())
+    .filter((r) => r.length > 0);
+  const w = rows[0].length;
+  const img = blank(w, rows.length);
+  rows.forEach((row, y) => {
+    if (row.length !== w) artWarnings.push(`${name}: row ${y} has ${row.length} chars, expected ${w}: "${row}"`);
+    for (let x = 0; x < w; x++) {
+      const c = look[row[x]] ?? row[x] ?? '.';
+      if (!(c in PALETTE)) artWarnings.push(`${name}: unknown palette key "${c}" at ${x},${y}`);
+      else img.px[y * w + x] = c;
+    }
+  });
+  return img;
+}
+
+function ellipse(img: Img, cx: number, cy: number, rx: number, ry: number, c: string): void {
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+    for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+      const dx = (x - cx) / rx;
+      const dy = (y - cy) / ry;
+      if (dx * dx + dy * dy <= 1) set(img, x, y, c);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- heroes
+// Open keys: # % + hair (main, shade, light) · T t E tunic (main, shade, light) · = belt · & * legs (main, shade)
+
+/** One look for each hero sheet, in the same order: four tunics, then the heroine. */
+const LOOKS: Look[] = [
+  { T: 'u', t: 'n', E: 'U' }, // blue
+  { T: 'R', t: 'r', E: 'o' }, // red
+  { T: 'H', t: 'G', E: 'y' }, // green
+  { T: 'O', t: 'a', E: 'Y' }, // gold
+].map((tunic) => ({ '#': 'B', '%': 'b', '+': 'D', '=': 'B', '&': 'B', '*': 'b', ...tunic }));
+LOOKS.push({ '#': 'P', '%': 'p', '+': 'k', T: 'k', t: 'm', E: 'q', '=': 'P', '&': 'k', '*': 'm' }); // the heroine
+/** Looks whose hair falls past the shoulders. */
+const LONG_HAIR = [4];
+
+export type CampView = 'front' | 'quarter';
+/** What a face is showing. Only one for now: each new one is a new entry in FACES, and nothing else changes. */
+export type Face = 'neutral';
+
+const HEAD_FRONT = `
+....########....
+..############..
+.##+++#########.
+.#++###########.
+##+#############
+################
+###%ssssssss%###
+##%ssssssssss%##
+##ssssssssssss##
+#%ssssssssssss%#
+.SssssssssssssS.
+.SssssssssssssS.
+..SssssssssssS..
+...SSssssssSS...
+`;
+
+/** Turned to the right, and a little toward us: the far eye is narrower and the hair covers the back of the head. */
+const HEAD_QUARTER = `
+....########....
+..############..
+.##+++#########.
+.#++###########.
+##+#############
+################
+####%ssssssss%##
+###%ssssssssssss
+###sssssssssssss
+##%sssssssssssss
+.##Ssssssssssss.
+.#%SsssssssssS..
+..%%SSsssssss...
+....SSSssssS....
+`;
+
+/** Sat facing us, hands on the knees. */
+const BODY_FRONT = `
+....EETTTTTTTTtt....
+...EETTTTTTTTTTtt...
+..EETtTTTTTTTTtTtt..
+..ETTtTTTTTTTTtTTt..
+..TTTt===OO===tTTt..
+..TTtTTTTTTTTTTtTt..
+..ss&&&&&**&&&&&ss..
+...&&&&&*..*&&&&&...
+...*&&&*....*&&&*...
+...bBBBb....bBBBb...
+...bbbbb....bbbbb...
+`;
+
+/** Sat turned to the right, hands held out to the fire. */
+const BODY_QUARTER = `
+....ETTTTTTTTtt.....
+...ETTTTTTTTTTtt....
+..ETTTtTTTTTTTTt....
+..TTTTtTTTEEEEETss..
+..TTTt===O=tttttss..
+..TTtTTTTTTTTt......
+...&&&&&&&&&&&&&&...
+...*&&&&&&&&&&&&&...
+....***b...*&&&&*...
+.......bBb.bBBBBb...
+.......bbbbbbbbbbb..
+`;
+
+/** Long hair, falling in front of the shoulders. Drawn over the head and body. */
+const LONG_FRONT = `
+.#................#.
+.#................#.
+.#................#.
+.#................#.
+.#................#.
+.##..............##.
+.##..............##.
+.###............###.
+.#%#............#%#.
+.#%#............#%#.
+.#%..............%#.
+.#%..............%#.
+..%..............%..
+`;
+const LONG_QUARTER = `
+.#..................
+.##.................
+.##.................
+.####...............
+.##%#...............
+.##%#...............
+.#%%................
+.#%%................
+..%%................
+..%.................
+`;
+
+/** Where the head sits on the body's grid, and the first row the long hair is drawn on. */
+const HEAD_X = 2;
+const HEAD_H = 14;
+const LONG_Y = { front: 5, quarter: 9 };
+
+type Mark = readonly [x: number, y: number, rows: readonly string[]];
+/** A face: what is painted onto each head, in the head's own pixels. `shut` is the same eyes in a blink. */
+interface FaceDef {
+  front: { eyes: Mark[]; shut: Mark[]; rest: Mark[] };
+  quarter: { eyes: Mark[]; shut: Mark[]; rest: Mark[] };
+}
+const FACES: Record<Face, FaceDef> = {
+  neutral: {
+    front: {
+      eyes: [
+        [4, 8, ['w0', '00', '00']],
+        [10, 8, ['w0', '00', '00']],
+      ],
+      shut: [
+        [4, 10, ['00']],
+        [10, 10, ['00']],
+      ],
+      rest: [[7, 12, ['SS']]],
+    },
+    quarter: {
+      eyes: [
+        [6, 8, ['w0', '00', '00']],
+        [12, 8, ['0', '0', '0']],
+      ],
+      shut: [
+        [6, 10, ['00']],
+        [12, 10, ['0']],
+      ],
+      rest: [[9, 12, ['SS']]],
+    },
+  },
+};
+
+function stamp(img: Img, marks: readonly Mark[], dx: number, dy: number): void {
+  for (const [x, y, rows] of marks) rows.forEach((row, j) => [...row].forEach((c, i) => c !== '.' && set(img, dx + x + i, dy + y + j, c)));
+}
+
+/** A hero's sheet index as a look: anything past the last look wears the first. */
+const lookOf = (index: number): Look => LOOKS[index] ?? LOOKS[0];
+
+/** The figure before its outline, on the body's 20-wide grid. */
+function figure(index: number, view: CampView, face: Face, blink: boolean): Img {
+  const look = lookOf(index);
+  const head = part(`CampHead ${view}`, view === 'front' ? HEAD_FRONT : HEAD_QUARTER, look);
+  const body = part(`CampBody ${view}`, view === 'front' ? BODY_FRONT : BODY_QUARTER, look);
+  let img = blank(body.w, HEAD_H + body.h);
+  img = over(img, body, 0, HEAD_H);
+  img = over(img, head, HEAD_X, 0);
+  if (LONG_HAIR.includes(index)) img = over(img, part(`CampHair ${view}`, view === 'front' ? LONG_FRONT : LONG_QUARTER, look), 0, LONG_Y[view]);
+  const f = FACES[face][view];
+  stamp(img, blink ? f.shut : f.eyes, HEAD_X, 0);
+  stamp(img, f.rest, HEAD_X, 0);
+  return img;
+}
+
+/**
+ * A hero sat at the fire, outlined. 'front' faces us; 'quarter' is turned to the right, toward a fire on that side
+ * (mirror it for the other side of the fire). `blink` shuts the eyes.
+ */
+export function campHero(index: number, view: CampView, face: Face = 'neutral', blink = false): Img {
+  const fig = figure(index, view, face, blink);
+  return outline(over(blank(fig.w + 2, fig.h + 2), fig, 1, 1));
+}
+
+/** A hero's head and shoulders from the front, outlined: the picture on their nameplate. */
+export function campPortrait(index: number, face: Face = 'neutral'): Img {
+  const fig = figure(index, 'front', face, false);
+  const h = HEAD_H + 4;
+  const img = blank(fig.w + 2, h + 1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < fig.w; x++) set(img, x + 1, y + 1, get(fig, x, y));
+  const out = outline(img);
+  // the picture is cut off at the chest: no outline along the cut
+  return out;
+}
+
+// ---------------------------------------------------------------- seats
+
+/** A log lying across, to sit on: sawn at the left end, bark along it, its top catching the light. */
+export function seatLog(w = 30): Img {
+  const img = blank(w, 9);
+  const bark = ['D', 'd', 'd', 'B', 'B', 'b', 'b'];
+  for (let x = 1; x < w - 1; x++) {
+    const end = x === 1 || x === w - 2;
+    for (let y = end ? 2 : 1; y <= (end ? 6 : 7); y++) set(img, x, y, bark[y - 1]);
+    if (x % 7 === 4) {
+      set(img, x, 3, 'e');
+      set(img, x + 1, 4, 'b');
+    }
+    if (x % 11 === 8) set(img, x, 2, 'D');
+  }
+  // the sawn end: pale wood with a ring in it
+  for (let y = 2; y <= 6; y++) {
+    set(img, 1, y, 'd');
+    set(img, 2, y, 'D');
+    set(img, 3, y, y === 2 || y === 6 ? 'd' : 'D');
+    set(img, 4, y, 'e');
+  }
+  set(img, 2, 4, 'd');
+  return outline(img);
+}
+
+const STUMP = `
+..DDDDDDDD..
+.DDddddddDD.
+DDdDDDDDDdDD
+DDdDDddDDdDD
+eDDddddddDDb
+BeDDDDDDDDbb
+BBeBBBBbBbbb
+BBeBBeBbBbbb
+.BeBBBBbBbb.
+`;
+/** A sawn round of trunk, to sit on. */
+export const seatStump = (): Img => outline(part('Stump', STUMP));
+
+// ---------------------------------------------------------------- the hearth
+
+/** How big the camp's hearth is against the small fire of the menus. */
+export const HEARTH = 1.35;
+const LOG_LEN = Math.round(20 * HEARTH);
+/** The crossed logs' picture: its size, and how far above its bottom row the logs cross. */
+export const LOGS = { w: LOG_LEN + 12, h: Math.floor(LOG_LEN / 3) + 8, cross: Math.floor(LOG_LEN / 6) + 4 };
+
+/** Two logs crossed in a low X, charred where the fire sits on them. LOGS.w wide and LOGS.h high, standing on its bottom row. */
+export function hearthLogs(): Img {
+  const one = (rising: boolean): Img => {
+    const img = blank(LOGS.w, LOGS.h);
+    for (let i = 0; i < LOG_LEN; i++) {
+      const x = rising ? 6 + i : LOGS.w - 7 - i;
+      const y = LOGS.h - 7 - Math.floor(i / 3);
+      const burnt = Math.abs(i - (LOG_LEN - 1) / 2) < LOG_LEN * 0.16;
+      const sawn = i === LOG_LEN - 1;
+      set(img, x, y, sawn ? 'D' : burnt ? 'B' : 'd');
+      set(img, x, y + 1, sawn ? 'D' : burnt ? 'b' : 'e');
+      set(img, x, y + 2, sawn ? 'd' : burnt ? 'b' : 'B');
+      set(img, x, y + 3, burnt ? '1' : 'b');
+    }
+    return outline(img);
+  };
+  return over(one(false), one(true));
+}
+
+const STONES = [
+  ['.443.', '44332', '43322'],
+  ['.44.', '4432', '3322'],
+  ['.443.', '44432', '.3322'],
+  ['44.', '432', '322'],
+];
+
+/** How far the ring of stones reaches from the middle of the fire, across and toward us. */
+export const RING = { rx: 25, ry: 8, w: 62, h: 26 };
+
+/**
+ * The ring of stones round the fire, seen from above and in front, in two pictures of RING.w by RING.h: the stones
+ * behind the fire, with the bed of ash inside the ring, and the stones in front of it. The middle of the ring is
+ * the middle of each picture.
+ */
+export function hearthRing(): { back: Img; front: Img } {
+  const cx = RING.w / 2;
+  const cy = RING.h / 2;
+  let back = blank(RING.w, RING.h);
+  const rand = rng(77);
+  // the bed: ash and char, flecked
+  for (let y = 0; y < RING.h; y++) {
+    for (let x = 0; x < RING.w; x++) {
+      const dx = (x - cx + 0.5) / (RING.rx - 2);
+      const dy = (y - cy + 0.5) / (RING.ry - 1);
+      if (dx * dx + dy * dy < 1) set(back, x, y, rand() < 0.14 ? '2' : rand() < 0.2 ? 'b' : '1');
+    }
+  }
+  let front = blank(RING.w, RING.h);
+  const n = 15;
+  const stones: { x: number; y: number; img: Img }[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2;
+    const rows = STONES[i % STONES.length];
+    const img = outline(over(blank(rows[0].length + 2, rows.length + 2), part('Stone', rows.join('\n')), 1, 1));
+    stones.push({ x: Math.round(cx + Math.cos(a) * RING.rx - img.w / 2), y: Math.round(cy + Math.sin(a) * RING.ry - img.h / 2), img });
+  }
+  // from the back of the ring to the front, so each stone overlaps the one behind it
+  stones.sort((p, q) => p.y - q.y);
+  for (const s of stones) {
+    if (s.y + s.img.h / 2 < cy + 1) back = over(back, s.img, s.x, s.y);
+    else front = over(front, s.img, s.x, s.y);
+  }
+  return { back, front };
+}
+
+const POT = `
+....11111111....
+...1........1...
+..1..........1..
+.33333333333333.
+3dOeddOddeOdded3
+.43333333333332.
+.32222222222221.
+.32222222222221.
+.32222222222221.
+..322222222211..
+...2222222211...
+`;
+/** A cook pot on its bail, full of stew. */
+export const cookPot = (): Img => outline(over(blank(18, 13), part('CookPot', POT), 1, 1));
+
+// ---------------------------------------------------------------- the party's packs
+
+const PACK = `
+...nnuUUUUUUun....
+..nuUUuuuuuuUun...
+..nuuuuuuuuuuun...
+...nnnnnnnnnnn....
+..dDDDDDDDDDDDd...
+.dDddddddddddDDd..
+.dddddddddddddddB.
+.ddddd4OO4dddddBB.
+.dBdddd44dddddBBB.
+.dBddddddddddBBBB.
+.dBBddddddddBBBBB.
+.dBBBddddddBBBBBb.
+.BBBBBBBBBBBBBBbb.
+.BBBBBBBBBBBBBbbb.
+..bbbbbbbbbbbbbb..
+`;
+/** The party's packs in a heap: a pack with a bedroll on it, a shield and a sword leant against it, a sack. */
+export function packPile(): Img {
+  let img = blank(44, 26);
+  // the sword, behind everything: point up, leaning
+  const sword = blank(12, 22);
+  line(sword, 8, 1, 4, 15, '5');
+  line(sword, 9, 2, 5, 15, '4');
+  line(sword, 1, 14, 8, 17, 'O');
+  line(sword, 3, 17, 2, 20, 'B');
+  img = over(img, outline(sword), 29, 0);
+  const shield = blank(16, 16);
+  ellipse(shield, 7.5, 7.5, 6.5, 6.5, '3');
+  ellipse(shield, 7.5, 7.5, 5, 5, 'd');
+  ellipse(shield, 6.5, 6.5, 3.2, 3.2, 'D');
+  line(shield, 3, 8, 12, 8, 'R');
+  line(shield, 3, 7, 12, 7, 'R');
+  ellipse(shield, 7.5, 7.5, 1.6, 1.6, '4');
+  img = over(img, outline(shield), 26, 9);
+  img = over(img, outline(over(blank(20, 17), part('Pack', PACK), 1, 1)), 9, 8);
+  const sack = blank(14, 12);
+  ellipse(sack, 6.5, 7, 5.5, 4, 'D');
+  ellipse(sack, 7.5, 8, 4.5, 3, 'd');
+  ellipse(sack, 5.5, 6, 3, 2, 'D');
+  set(sack, 6, 2, 'D');
+  set(sack, 7, 2, 'd');
+  set(sack, 6, 3, 'e');
+  set(sack, 7, 3, 'e');
+  img = over(img, outline(sack), 0, 14);
+  return img;
+}
+
+const LANTERN = `
+..1..
+.111.
+1YYY1
+1YwY1
+1OYO1
+.111.
+`;
+/** The merchant's lantern, lit. */
+export const campLantern = (): Img => outline(over(blank(7, 8), part('CampLantern', LANTERN), 1, 1));
+
+// ---------------------------------------------------------------- the merchant and his camel
+
+const MERCHANT = `
+.....PPPPPPPP.....
+...PPPPPPPPPPPP...
+..PPkkPPPPPPPPPp..
+..PkkPPPOOPPPPPp..
+.PPPPPPOROPPPPPPp.
+.PPPPPPPOOPPPPPPp.
+.OOOOOOOOOOOOOOaa.
+..SssssssssssssS..
+..Sssw0ssssw0ssS..
+..Sss00ssss00ssS..
+..SsssssSSsssssS..
+...sbbbbbbbbbbs...
+...SbbbbrrbbbbS...
+....bbbbbbbbbb....
+...PPbbbbbbbbPP...
+..PPPPPbbbbPPPPp..
+.PPPPPPOOOOPPPPPp.
+.PPpPPPOOOOPPPpPp.
+.PPpPPPPOOPPPPpPp.
+.sspPPPPOOPPPPpss.
+..pPPPPPOOPPPPPp..
+..PPPPPPOOPPPPPp..
+..PPPPPPOOPPPPPp..
+..PPPPPPOOPPPPPp..
+.PPPPPPPOOPPPPPPp.
+.PPPPPPPOOPPPPPPp.
+.PPPPPPPOOPPPPPPp.
+.pppppppaappppppp.
+...bbb......bbb...
+`;
+/** The merchant, stood facing us: turban, beard and a long robe with a gold stripe. */
+export const campMerchant = (): Img => outline(over(blank(20, 31), part('CampMerchant', MERCHANT), 1, 1));
+
+/** The merchant's camel, lying down and facing left, with a blanket over its hump and his goods tied on. */
+export function campCamel(): Img {
+  const img = blank(50, 34);
+  const hide = (x: number, y: number): boolean => 'dDe'.includes(get(img, x, y));
+  // tail, behind the body
+  line(img, 44, 17, 46, 24, 'e');
+  set(img, 46, 25, 'b');
+  set(img, 47, 25, 'b');
+  // body, hump, neck and head
+  ellipse(img, 29, 21, 15, 7, 'd');
+  ellipse(img, 30, 13, 8, 6, 'd');
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    ellipse(img, 15 - 6 * t + 2.5 * Math.sin(t * Math.PI), 20 - 12 * t, 3.2 - t, 3, 'd');
+  }
+  ellipse(img, 8, 6, 4, 3, 'd');
+  ellipse(img, 4.5, 7.5, 3, 2.2, 'd');
+  // folded legs
+  ellipse(img, 19, 28, 5, 2.4, 'd');
+  ellipse(img, 39, 28, 6, 2.4, 'd');
+  // light from above, shade underneath
+  const src = { ...img, px: img.px.slice() };
+  for (let y = 0; y < img.h; y++) {
+    for (let x = 0; x < img.w; x++) {
+      if (get(src, x, y) !== 'd') continue;
+      if (get(src, x, y - 1) === '.' || get(src, x, y - 2) === '.') set(img, x, y, 'D');
+      else if (get(src, x, y + 1) === '.' || get(src, x, y + 2) === '.' || y > 24) set(img, x, y, 'e');
+    }
+  }
+  // the line of the folded legs against the belly
+  line(img, 15, 26, 23, 26, 'e');
+  line(img, 34, 26, 44, 26, 'e');
+  // face: ear, eye, nostril, mouth
+  set(img, 11, 3, 'e');
+  set(img, 12, 3, 'e');
+  set(img, 11, 4, 'd');
+  set(img, 7, 5, '0');
+  set(img, 7, 6, '0');
+  set(img, 2, 7, 'b');
+  line(img, 2, 9, 5, 9, 'e');
+  // the blanket over the hump
+  for (let y = 5; y <= 20; y++) {
+    for (let x = 23; x <= 37; x++) {
+      if (!hide(x, y)) continue;
+      const edge = x === 23 || x === 37;
+      set(img, x, y, y >= 19 ? 'O' : edge ? 'r' : x === 26 || x === 34 ? 'O' : (x + y) % 6 === 0 ? 'o' : 'R');
+    }
+  }
+  for (let x = 24; x <= 36; x += 2) if (hide(x, 21)) set(img, x, 21, 'O');
+  // goods tied on top: a rolled carpet and a bundle
+  for (let x = 25; x <= 35; x++) {
+    set(img, x, 5, x % 4 === 1 ? 'k' : 'P');
+    set(img, x, 6, x % 4 === 1 ? 'm' : 'p');
+  }
+  set(img, 24, 5, 'k');
+  set(img, 24, 6, 'P');
+  ellipse(img, 38, 12, 3, 3, 'B');
+  set(img, 37, 10, 'd');
+  set(img, 38, 10, 'd');
+  line(img, 36, 14, 40, 14, 'b');
+  return outline(img);
+}
+
+// ---------------------------------------------------------------- what stands round the clearing
+
+/** The colours of a trunk from its lit edge to its dark one, and of what hangs on it. */
+export interface Bark {
+  ramp: [string, string, string, string];
+  moss?: string;
+}
+export const BARK: Record<'forest' | 'swamp' | 'graveyard', Bark> = {
+  forest: { ramp: ['e', 'B', 'b', '0'] },
+  swamp: { ramp: ['L', 'M', 'N', '0'], moss: 'X' },
+  graveyard: { ramp: ['3', '2', '1', '0'] },
+};
+
+/**
+ * A big trunk, cut off by the top of the picture: `w` wide and `h` high, flaring into roots at the foot. Close to,
+ * a tree is mostly trunk; its leaves are out of sight overhead.
+ */
+export function bigTrunk(w: number, h: number, bark: Bark, seed: number): Img {
+  const img = blank(w + 8, h);
+  const rand = rng(seed);
+  const [lit, mid, dark] = bark.ramp;
+  for (let y = 0; y < h; y++) {
+    // the roots: the foot of the trunk widens over its last few rows
+    const flare = Math.max(0, 5 - (h - 1 - y));
+    const grow = Math.round((flare * flare) / 7);
+    const x0 = 4 - grow;
+    const x1 = 4 + w - 1 + grow;
+    for (let x = x0; x <= x1; x++) {
+      const t = (x - x0) / Math.max(1, x1 - x0);
+      set(img, x, y, t < 0.22 ? dark : t > 0.8 ? dark : t > 0.55 ? mid : t < 0.36 ? mid : lit);
+    }
+  }
+  // furrows in the bark
+  for (let i = 0; i < (w * h) / 26; i++) {
+    const x = 5 + Math.floor(rand() * (w - 2));
+    const y = Math.floor(rand() * (h - 8));
+    const len = 3 + Math.floor(rand() * 6);
+    for (let k = 0; k < len; k++) if (get(img, x, y + k) !== '.') set(img, x, y + k, dark);
+  }
+  if (bark.moss) {
+    for (let i = 0; i < w; i++) {
+      const x = 4 + Math.floor(rand() * w);
+      const y = Math.floor(rand() * (h * 0.6));
+      const len = 2 + Math.floor(rand() * 5);
+      for (let k = 0; k < len; k++) if (get(img, x, y + k) !== '.') set(img, x, y + k, bark.moss);
+    }
+  }
+  return img;
+}
+
+/** Iron railings with spear points, `w` wide: a graveyard's edge. */
+export function railings(w: number): Img {
+  const img = blank(w, 26);
+  for (let x = 0; x < w; x++) {
+    set(img, x, 9, '2');
+    set(img, x, 10, '1');
+    set(img, x, 21, '2');
+    set(img, x, 22, '1');
+    if (x % 6 === 3) {
+      for (let y = 3; y < 26; y++) set(img, x, y, '2');
+      for (let y = 3; y < 26; y++) set(img, x + 1, y, '1');
+      set(img, x, 2, '3');
+      set(img, x, 1, '3');
+      set(img, x - 1, 3, '2');
+      set(img, x + 2, 3, '1');
+    }
+  }
+  return img;
+}

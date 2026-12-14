@@ -10,6 +10,8 @@
 //                          as the game dresses it (no objects or monsters)
 //   contact_<sheet>.png    frames wrapped onto rows, shown over grass and cave floor (map 3's monsters: sod and crypt paving)
 //   contact_graves.png     map 3's objects, effects, icons and NPCs, over sod and crypt paving
+//   camp_<place>.png       the camp scene at a campfire (4x), one for each kind of place, with a party of four and the merchant
+//   camp_heroes.png        every hero as the camp draws them (4x): from the front and turned to the fire, eyes open and shut, and their portrait
 //   atlas_<save>.png       the camp's world map (2x) as three saves know it: a new one, one three maps in, and
 //                          one with every place on the sheet. `npx tsx scripts/dump-art.ts atlas` writes only these
 
@@ -19,12 +21,16 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { artWarnings, buildArtPixels } from '../src/art/art';
 import { F, IC, O, SHEETS, T, sheetCols, type SheetKey, type SheetPixels } from '../src/art/manifest';
-import { PALETTE_HEX } from '../src/art/palette';
+import { PALETTE, PALETTE_HEX } from '../src/art/palette';
 import { getMap } from '../src/data/maps';
 import { dressTile } from '../src/world/dress';
 import { paintAtlas, type Shown } from '../src/art/worldmap';
 import { PLACES, ROADS, atlasOf } from '../src/atlas';
 import { newSave } from '../src/save';
+import { type CampView, campHero, campPortrait } from '../src/art/camp';
+import type { Img } from '../src/art/draw';
+import { CAMP_H, CAMP_W, CampPainter, type Biome } from '../src/ui/campscene';
+import { bonfire, fireGlow, warmFire } from '../src/ui/flame';
 
 // ---------------------------------------------------------------- minimal PNG encoder
 
@@ -519,6 +525,35 @@ for (const key of keys) {
   const from = (key: SheetKey, first: number, end: number): Array<[SheetKey, number]> => Array.from({ length: end - first }, (_, i): [SheetKey, number] => [key, first + i]);
   const cells = [...from('objects', O.LampOff, O.COUNT), ...from('fx', F.Bone, F.COUNT), ...from('icons', IC.Candle, IC.COUNT), ...from('npc', 4, 6)];
   contact('contact_graves.png', cells, 16, 16, [T.Sod, T.CryptFloor], 8, 8);
+}
+
+// 5b. the camp scene, in every kind of place. Building it also checks the camp's own art, which is on no sheet.
+{
+  warmFire(bonfire);
+  for (const biome of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt'] as Biome[]) {
+    const px = new CampPainter({ biome, heroes: [0, 4, 2, 1], merchant: true, props: true }).paint({ glow: fireGlow(bonfire), time: bonfire.time });
+    const s = new Surface(CAMP_W, CAMP_H);
+    s.data.set(new Uint8Array(px.buffer));
+    s.save(join(outDir, `camp_${biome}.png`), 4);
+  }
+  // every hero the scene does not seat above, and what it never shows in one still: eyes shut, and the nameplate's portrait.
+  // A column a hero: from the front, the same blinking, turned to the fire, the same blinking, and their portrait.
+  const HEROES = 5;
+  const CELL = 30;
+  const sheet = new Surface(HEROES * CELL, 5 * CELL, [38, 30, 26, 255]);
+  const put = (img: Img, col: number, row: number): void => {
+    for (let y = 0; y < img.h; y++) {
+      for (let x = 0; x < img.w; x++) {
+        const key = img.px[y * img.w + x];
+        if (key !== '.') sheet.data.set(PALETTE[key], ((row * CELL + 1 + y) * sheet.width + col * CELL + 4 + x) * 4);
+      }
+    }
+  };
+  for (let h = 0; h < HEROES; h++) {
+    (['front', 'quarter'] as CampView[]).forEach((view, v) => [false, true].forEach((blink, b) => put(campHero(h, view, 'neutral', blink), h, v * 2 + b)));
+    put(campPortrait(h), h, 4);
+  }
+  sheet.save(join(outDir, 'camp_heroes.png'), 4);
 }
 
 // 6. report

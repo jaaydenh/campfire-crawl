@@ -6,7 +6,7 @@
 // additive glows in scenery.ts still go on top, as the bloom in the air.
 import Phaser from 'phaser';
 import { TILE, VIEW_H, VIEW_W } from '../types';
-import type { Grade } from '../world/mapdef';
+import type { Grade, MapDef } from '../world/mapdef';
 import { DEPTH, type GameScene } from './scene';
 import type { World } from './world';
 
@@ -52,6 +52,13 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** A debug aid: `?grade=off`, `?grade=dusk` or `?grade=night` in the address gives every map that hour. */
 const FORCED = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('grade');
 
+const FORCED_HOUR = FORCED === 'dusk' || FORCED === 'night' ? FORCED : null;
+
+/** The hour a map is played at this time: its own, or the one forced on every map with `?grade=`. */
+export function gradeOf(def: Pick<MapDef, 'grade'>): Grade {
+  return FORCED === 'off' ? 'day' : FORCED_HOUR ?? def.grade ?? 'day';
+}
+
 export class Dusk {
   private hour: Hour | null = null;
   private map: Phaser.GameObjects.RenderTexture | null = null;
@@ -93,12 +100,11 @@ export class Dusk {
   /** Sets up the hour of a freshly loaded map. A map in daylight gets nothing. */
   build(world: World): void {
     this.clear();
-    const forced = FORCED === 'dusk' || FORCED === 'night' ? FORCED : null;
-    const grade: Grade = FORCED === 'off' ? 'day' : forced ?? world.def.grade ?? 'day';
+    const grade = gradeOf(world.def);
     if (grade === 'day') return;
     this.hour = HOURS[grade];
     // the map's own colour for its own hour; an hour forced for a look, even the map's own, gets that hour's colour
-    const ambient = forced ? this.hour.ambient : (world.def.ambient ?? this.hour.ambient);
+    const ambient = FORCED_HOUR ? this.hour.ambient : (world.def.ambient ?? this.hour.ambient);
     const s = this.scene;
 
     // One texel a tile, opaque where the sky is open: stretched over the map and blended, the hour falls on the

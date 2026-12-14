@@ -1,5 +1,6 @@
 // Mood, not rules: treetops and wall tops that stand over the tile behind them, grass spilling onto paths,
-// shadows under everyone's feet and beside every wall, firelight and fireflies, and the weather (in weather.ts).
+// shadows under everyone's feet and beside every wall, firelight and fireflies, the weather (in weather.ts) and the
+// boughs nearest the eye (in foreground.ts).
 // Nothing here is read by the simulation.
 import Phaser from 'phaser';
 import { F, T } from '../art/manifest';
@@ -8,6 +9,7 @@ import { PALETTE } from '../art/palette';
 import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
+import { Foreground } from './foreground';
 import { DEPTH, type GameScene } from './scene';
 import { Dusk, POOLS, type Pool } from './dusk';
 import { WeatherLayer } from './weather';
@@ -105,10 +107,13 @@ export class Scenery {
   readonly weather: WeatherLayer;
   /** The hour of the day over the open ground. */
   private dusk: Dusk;
+  /** The boughs that hang over the edges of the view, nearer than everything else. */
+  private foreground: Foreground;
 
   constructor(private scene: GameScene) {
     this.weather = new WeatherLayer(scene);
     this.dusk = new Dusk(scene);
+    this.foreground = new Foreground(scene);
   }
 
   /** Textures that are painted rather than authored: soft shapes with no place on a sprite sheet. */
@@ -178,6 +183,7 @@ export class Scenery {
     this.scene.localOnly.add(this.heroLight);
     this.weather.build(world);
     this.dusk.build(world);
+    this.foreground.build(world);
     this.firelight();
   }
 
@@ -268,6 +274,7 @@ export class Scenery {
     const lit = this.firelight();
 
     this.weather.update(dt);
+    this.foreground.update(dt);
     if (!this.still) this.drift(dt, lit);
     this.flock(dt);
   }
@@ -409,6 +416,7 @@ export class Scenery {
     for (const b of this.birds) b.img.destroy();
     this.weather.clear();
     this.dusk.clear();
+    this.foreground.clear();
     this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();

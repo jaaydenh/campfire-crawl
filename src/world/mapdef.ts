@@ -130,9 +130,9 @@ export interface MapDef {
  * What the sky is doing over the outdoor half of a map. It is mood and nothing else: no rule reads it, each screen
  * draws its own, and under a roof there is none.
  *
- * - `clear`: nothing in the air.
- * - `breeze`: leaves carried across on gusts.
- * - `shower`: rain that comes over, passes and comes back.
+ * - `clear`: nothing in the air. The shadows of a few clouds cross the ground.
+ * - `breeze`: leaves carried across on gusts, and cloud shadows with them.
+ * - `shower`: rain that comes over, passes and comes back, with cloud shadows between.
  * - `mist`: low mist, thickest over water.
  * - `drizzle`: thin, steady rain through a little mist.
  * - `fog`: banks of fog drifting over everything, and a few dead leaves.

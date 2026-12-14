@@ -454,6 +454,39 @@ The camp fills the whole window, with the world map under everything else.
   retiring the hero. Adding a hero opens a small window the same way.
 - The party's heroes stand on the map at the place they are headed for.
 
+### The campfire screen
+
+The screen of a campfire reached in a run is the fire itself, with the party round it.
+
+- **The scene** fills the screen: the fire in a ring of stones, seen from above and in front
+  like the rest of the world, and the heroes sat in a horseshoe round the far side of it so
+  every face can be seen. Two sit behind the fire facing us and one at each side, turned
+  to it; a smaller party sits in the middle of the arc. They are drawn for this screen at
+  about twice the detail of their sprites in the world, and each face is its own layer, so
+  an expression can be given to one without redrawing them.
+- **The fire is the only light.** The ground falls away into the dark, each hero is bright on
+  the side turned to the flames, and everything throws its shadow away from them. What
+  stands round the clearing is the place the campfire is in: tree trunks in the woods, the
+  swamp and the graveyard, a wall in the cave, the temple and the crypt.
+- **Each hero has a plate** beside them: their face, name, health, gold, renown this run, and
+  the four things they have in hand (three active, one passive). The pack is not on it.
+- **What can be done here is in the scene**, and on a bar along the bottom: the party's packs
+  open a window to trade in, the merchant and his camel (at a campfire that has one, by his
+  own lantern at the edge of the firelight) open his stock, the cook pot at the fire's edge
+  is the shared meal, and the bar has Break camp. The thing under the pointer is ringed in gold.
+- **The two windows** open over the scene, which stays lit behind them, and shut with
+  Close, Escape or a click on the dark round them.
+  - *The party's packs* has every hero side by side: face, name, health, gold, the four
+    spaces in hand and the pack. An item is dragged from any space to any other, on the
+    same hero or another, or clicked and then its new space clicked. The spaces it can go
+    to are marked as soon as it is picked up; dropping it on another item swaps the two.
+    The pack in the world (`Tab` or `I`) moves items the same two ways.
+  - *The merchant* has his stock down one side, each thing with its price, and down the
+    other side who is buying: a row for each hero with the gold they carry, and under it that
+    hero's own spaces, so what was just bought can be put in hand without leaving the
+    window. What the buyer cannot pay for is greyed.
+- A story piece at a campfire is told over the same scene, with nothing to press in it.
+
 ### Difficulty tiers
 
 Every map has three tiers, chosen with the map at the hub: Tier 1 Adventurer,
@@ -988,22 +1021,42 @@ upgrades, so map 2 is close to impossible on a first run.
   brazier, and around the hero, warm light opens up again in dithered bands, and around every
   lit lamp a cool blue one, so what stands in it keeps its own colours. The glow in the air over
   the fires is softened to match.
-  Like the weather it is mood only, and it stops at the dungeon door.
+  Like the weather it is mood only, and it stops at the dungeon door. A map at dusk or by night
+  has no cloud shadows, whatever its weather: they would cross ground lit by the fires.
 
   | Map | Hour | Colour away from the light |
   |---|---|---|
-  | 1. Whispering Woods | Dusk | Violet: the last light through the leaves |
+  | 1. Whispering Woods | Day | None: it is played in daylight, under the cloud shadows (see Depth) |
   | 2. The Drowned Mire | Dusk | Murky green: the light sinking into the bog |
   | 3. Hollow Graves | Night | Cold blue-grey: moonlight on the stones |
 
   `?grade=dusk` or `?grade=night` in the address forces that hour on every map, in the hour's
   own colour rather than the map's, for looking at it; `?grade=off` turns the hour off and
   leaves every map in daylight.
+- **Depth:** the view is from straight above, with no sky and no horizon, so depth comes from three
+  layers that move apart from the ground. All are mood only: no rule reads them, each screen draws
+  its own, and none is sent to a guest.
+  - *Cloud shadows* cross the open ground on the days with a sky to see, on a map played in
+    daylight (see Time of day): clear, a breeze, and a shower between its rains (they are lost in the grey as the rain comes over). They go the way the
+    wind blows, 5 to 13 pixels a second **(default)**, darken what they cross by about a fifth,
+    treetops and heroes alike, and stop at the dungeon door. Under mist, fog, drizzle or a storm the
+    light is flat and there are none. They need the WebGL renderer: a browser that falls back to
+    the canvas renderer draws none, and loses nothing else.
+  - *Boughs* hang over the edges of the view: the crowns of the tallest trees, nearer the eye than
+    anything else, drawn as dark shapes. One tree in three **(default)** that the party has seen
+    holds one out. A bough crosses the screen 1.15 times as fast as the ground **(default)**, which
+    is what makes the ground look further off. It is whole at the very edge of the view and gone 40
+    pixels in, so nothing in the foreground comes between the player and the fight; one with a hero
+    or a monster under it thins as a treetop does. Boughs are drawn over the fog of war, but only
+    for trees already seen, so they show nothing of the map the party has not found. They clear
+    while the hero is under a roof.
+  - *Ground mist* (see Weather) lies under everyone's feet and drifts on the wind.
 - **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
-  hold still, the campfire on the camp screen is a still picture, and the scenery stops its
+  hold still, the campfire on the camp screen is a still picture (the scene round a run's campfire too: nobody blinks or breathes), and the scenery stops its
   idle movement: firelight is steady and no fireflies or sparks drift. Weather keeps its tint and
   its sound and loses everything that moves or flashes: no falling rain, leaves, drifting mist or
-  lightning. Movement that answers
+  lightning. Cloud shadows lie where they are, and the boughs at the edges of the view move with
+  the ground, no faster. Movement that answers
   something happening in the world is drawn the same either way. That covers everything under
   Feel that happens in the dungeon, a hero's swings, smears, sparks, lean and shot trails
   included, and the screen shakes.
@@ -1212,6 +1265,11 @@ earnest. Its words and its phrase are first drafts.
   times, the Sexton. It has a third more monsters than map 2; that may be too many.
 - Map 3's lamps: whether a puzzle's lamps should stay lit across turns once solved (they do), and
   whether shades are fun or only a chore for a hero with no light of their own.
+- Depth: the cloud shadows and the boughs have been looked at in a browser and not played with.
+  Open: how dark and how fast the shadows should be, how many trees should hold a bough out, and
+  whether the boughs show enough, since most of the edge of the view is in the dark of the fog of
+  war. On a guest's screen a bough thins for a monster and a treetop does not yet. The guest's
+  screen has not been looked at.
 - Weather: nobody has listened to the rain or the thunder, and every number is a first guess: how
   often each weather comes, how thick the mist and how dark the rain. It is the same for a whole
   run; whether it should change between sections is open. So is whether any weather should ever
