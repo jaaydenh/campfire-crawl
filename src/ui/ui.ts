@@ -17,6 +17,7 @@ import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, write
 import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
+import { CAMP_SCALE, type Biome, type CampScene, type CampSetup, type CampSpot, type Seat, biomeAt, merchantUrl, mountCampScene, planCamp, portraitUrl } from './campscene';
 import { paintAtlas } from '../art/worldmap';
 import { CAMP, PLACES, atlasOf, placeOf, placeState } from '../atlas';
 import { type MapMark, centreWorldMap, mountWorldMap, panWorldMap, zoomWorldMap } from './worldmap';
@@ -59,8 +60,26 @@ export function initUi(root: HTMLElement): void {
     const t = (ev.target as HTMLElement).closest('[data-item]') as HTMLElement | null;
     const box = modal.querySelector('#desc');
     if (t && box) box.innerHTML = describe(t.dataset.item!, t.dataset.charges);
+    // a thing in the camp scene, or a button that stands for it, is ringed while the pointer is on it
+    const hot = (ev.target as HTMLElement).closest('[data-hot]') as HTMLButtonElement | null;
+    if (litScene && current === litScene.screen) litScene.scene.hot = hot && !hot.disabled ? (hot.dataset.hot as CampSpot) : null;
   });
   window.addEventListener('keydown', onKey);
+  // an item can be dragged from one space to another as well as clicked there
+  modal.addEventListener('pointerdown', dragStart);
+  window.addEventListener('pointermove', dragMove);
+  window.addEventListener('pointerup', dragEnd);
+  window.addEventListener('pointercancel', dragStop);
+  // the click that ends a drag is not a press on whatever lies under both ends of it
+  modal.addEventListener(
+    'click',
+    (ev) => {
+      if (!dragClick) return;
+      dragClick = false;
+      ev.stopPropagation();
+    },
+    true,
+  );
 }
 
 function show(name: string, html: string, h: Record<string, Handler>, cls = ''): void {
@@ -72,6 +91,7 @@ function show(name: string, html: string, h: Record<string, Handler>, cls = ''):
   modal.className = fresh ? `${cls} enter`.trim() : cls;
   modal.innerHTML = html;
   modal.hidden = false;
+  if (drag?.ghost) markDrops(drag.from); // a screen that redraws itself under a drag still shows where the item can go
 }
 
 /** Set while a screen is opened or closed because the other browser said so: there is nothing to tell it back. */
@@ -123,6 +143,9 @@ function onKey(e: KeyboardEvent): void {
         e.preventDefault();
         def.click();
       }
+    } else if (e.code === 'Escape' && current === 'camp' && campWin) {
+      e.preventDefault();
+      shutCampWin();
     } else if (e.code === 'Escape' || (current === 'inventory' && (e.code === 'Tab' || e.code === 'KeyI')) || (current === 'map' && e.code === 'KeyM')) {
       if (['inventory', 'map', 'pause', 'bestiary', 'upgrades', 'pin', 'herosettings'].includes(current)) {
         e.preventDefault();
@@ -168,29 +191,15 @@ function describe(id: string, charges?: string): string {
 
 const heroIco = (color: number, cls = '') => `<i class="heroico ${cls}" style="--hero:var(--hero${color})"></i>`;
 
-/**
- * A campfire with heroes sat round it on logs, half to each side and turned to face it. `fed` floats a heart over
- * each of them: they have just eaten.
- */
-function fireScene(colors: number[], fed = false, heal?: { healed: number[]; lag: number }): string {
-  const half = Math.ceil(colors.length / 2);
-  // the health a hero got back from resting floats up over their head, one hero after another
-  const healed = (n: number): string =>
-    heal?.healed[n] ? `<b class="healmark" style="animation-delay:${HEAL_DELAY + n * HEAL_STAGGER - heal.lag}ms">+${heal.healed[n]}${ico(IC.HeartUI, 'sm')}</b>` : '';
-  const seat = (color: number, n: number, side: string): string =>
-    `<span class="seatwrap"><span class="seat ${side}" style="--n:${n}">${heroIco(color)}${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}</span>${healed(n)}</span>`;
-  return `<div class="campscene"><span class="seats">${colors.slice(0, half).map((c, i) => seat(c, i, 'l')).join('')}</span><div class="campfire"></div><span class="seats">${colors.slice(half).map((c, i) => seat(c, half + i, 'r')).join('')}</span></div>`;
-}
-
-/** The fire burning in a scene, and the screen it was lit on. */
+/** The fire burning on the hub, and the screen it was lit on. */
 let litFire: { host: HTMLElement; screen: string } | null = null;
 
 /**
- * Lights the fire in the scene that has just been drawn. `again` is true when the screen only redrew itself: it keeps
+ * Lights the fire on the screen that has just been drawn. `again` is true when the screen only redrew itself: it keeps
  * the fire it had, moved into the new drawing, so the flames do not start over each time something on it changes.
  */
 function tendFire(again: boolean): void {
-  const spot = modal.querySelector('.campscene .campfire, .hubstrip .campfire') as HTMLElement | null;
+  const spot = modal.querySelector('.hubstrip .campfire') as HTMLElement | null;
   if (!spot) return;
   if (again && litFire?.screen === current && litFire.host.firstChild) {
     spot.replaceWith(litFire.host);
@@ -199,6 +208,39 @@ function tendFire(again: boolean): void {
   litFire = { host: spot, screen: current };
   mountCampfire(spot);
 }
+
+// ---------------------------------------------------------------- the camp scene
+
+/** The scene burning on a camp or story screen, and the screen it was lit on. */
+let litScene: { scene: CampScene; screen: string } | null = null;
+
+/** The kind of place a campfire of the run's map stands in. */
+function campBiome(index: number): Biome {
+  const def = getMap(run().mapId, run().tier);
+  const at = def.objects.find((o) => o.type === 'campfire' && o.index === index) ?? def.checkpoints[index] ?? { x: 0, y: 0 };
+  return biomeAt(def, at.x, at.y);
+}
+
+/** Where the scene goes in a screen's drawing. tendScene puts the picture into it. */
+const SCENE_SLOT = '<div class="campstage"></div>';
+
+/**
+ * Lights the scene in the screen that has just been drawn. `again` is true when the screen only redrew itself: it
+ * keeps the scene it had, moved into the new drawing, so the fire does not start over each time something changes.
+ */
+function tendScene(again: boolean, setup: CampSetup, fed: boolean): void {
+  const spot = modal.querySelector('.campstage') as HTMLElement | null;
+  if (!spot) return;
+  if (again && litScene?.screen === current && litScene.scene.host.firstChild) {
+    spot.replaceWith(litScene.scene.host);
+    litScene.scene.set(setup);
+  } else litScene = { scene: mountCampScene(spot, setup, () => audio.sfx('pop')), screen: current };
+  litScene.scene.fed = fed;
+  litScene.scene.hot = null;
+}
+
+/** A place in the scene, in the stage's pixels. */
+const at = (x: number, y: number): string => `left:${x * CAMP_SCALE}px;top:${y * CAMP_SCALE}px`;
 
 // ---------------------------------------------------------------- title and save files
 
@@ -960,11 +1002,15 @@ export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boole
 /** Asks for an act: done here, or by the host when this browser is a guest. Returns false when it was refused here. */
 const act = (m: Act): boolean => app.act(m);
 
+const same = (a: Loc, b: Loc): boolean => a.h === b.h && a.where === b.where && a.i === b.i;
+const locOf = (el: HTMLElement): Loc => ({ h: Number(el.dataset.h), where: el.dataset.w as Loc['where'], i: Number(el.dataset.i) });
+
 function invGrid(h: number, locked: boolean): string {
   const rh = run().heroes[h];
   const cell = (l: Loc, st: ItemStack | null, label: string) => {
-    const isSel = sel && sel.h === l.h && sel.where === l.where && sel.i === l.i;
-    return `<button class="cell ${isSel ? 'sel' : ''}" data-act="cell" data-h="${l.h}" data-w="${l.where}" data-i="${l.i}" ${locked ? 'disabled' : ''} ${st ? `data-item="${st.id}" data-charges="${st.charges ?? ''}"` : ''}>
+    // with an item picked up, every space it could go to is marked
+    const mark = !sel ? '' : same(sel, l) ? 'sel' : canMove(sel, l) ? 'ok' : '';
+    return `<button class="cell ${mark}" data-act="cell" data-h="${l.h}" data-w="${l.where}" data-i="${l.i}" ${locked ? 'disabled' : ''} ${st ? `data-item="${st.id}" data-charges="${st.charges ?? ''}"` : ''}>
       ${st ? itemIco(st.id) + (st.charges !== undefined ? `<b class="ch">${st.charges}</b>` : '') : `<span class="empty">${label}</span>`}</button>`;
   };
   const keys = SLOT_KEYS[controlsOf(profileOf(rh))];
@@ -974,21 +1020,98 @@ function invGrid(h: number, locked: boolean): string {
     <div class="row pack">${rh.pack.map((st, i) => cell({ h, where: 'pack', i }, st, '')).join('')}</div></div>`;
 }
 
+/** Moves an item to another space, swapping with whatever is there, and says so if it does not fit. */
+function moveItem(from: Loc, to: Loc): void {
+  if (canMove(from, to) && act({ a: 'move', from, to })) audio.sfx('pickup');
+  else {
+    audio.sfx('deny');
+    toast('That does not fit there: active items go in the three action slots, passive items in the passive slot.', 'bad');
+  }
+}
+
 function clickCell(el: HTMLElement, redraw: () => void): void {
-  const l: Loc = { h: Number(el.dataset.h), where: el.dataset.w as Loc['where'], i: Number(el.dataset.i) };
+  const l = locOf(el);
   if (!sel) {
     if (getAt(l)) sel = l;
-  } else if (sel.h === l.h && sel.where === l.where && sel.i === l.i) {
+  } else if (same(sel, l)) {
     sel = null;
   } else {
-    if (canMove(sel, l) && act({ a: 'move', from: sel, to: l })) audio.sfx('pickup');
-    else {
-      audio.sfx('deny');
-      toast('That does not fit there: active items go in the three action slots, passive items in the passive slot.', 'bad');
-    }
+    moveItem(sel, l);
     sel = null;
   }
   redraw();
+}
+
+// ---------------------------------------------------------------- dragging an item
+
+/** How far the pointer moves with the button down before a press becomes a drag, in screen pixels. */
+const DRAG_SLOP = 6;
+/** The item being dragged: where it came from, where the press began, and its picture under the pointer once it has moved. */
+let drag: { from: Loc; id: number; x: number; y: number; ghost: HTMLElement | null } | null = null;
+/** True from the end of a drag until the click the browser makes of it: that click, and no later one, is swallowed. */
+let dragClick = false;
+/** The browser sends that click straight after the release, if it sends one at all: a click later than this is the player's own. */
+const DRAG_CLICK_MS = 50;
+
+/** Out in the world an item may only be moved while no monster is after the hero; a camp is always safe. */
+const mayMove = (): boolean => current !== 'inventory' || scene.isSafe();
+
+function dragStart(ev: PointerEvent): void {
+  const cell = (ev.target as HTMLElement).closest('.cell[data-item]') as HTMLButtonElement | null;
+  if (ev.button !== 0 || !cell || cell.disabled || !handlers.cell || drag) return;
+  drag = { from: locOf(cell), id: ev.pointerId, x: ev.clientX, y: ev.clientY, ghost: null };
+}
+
+/** Marks the space an item is being dragged from, and every space it could be dropped on. */
+function markDrops(from: Loc): void {
+  for (const cell of modal.querySelectorAll<HTMLButtonElement>('.cell')) {
+    const l = locOf(cell);
+    cell.classList.remove('sel', 'ok');
+    if (same(from, l)) cell.classList.add('lift');
+    else if (!cell.disabled && canMove(from, l)) cell.classList.add('ok');
+  }
+}
+
+function dragMove(ev: PointerEvent): void {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const ui = modal.parentElement!;
+  if (!drag.ghost) {
+    const item = getAt(drag.from);
+    if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) < DRAG_SLOP) return;
+    if (!item || modal.hidden || !mayMove()) return dragStop();
+    // the picture rides in the layer the menus are in, so it outlives a screen that redraws itself
+    drag.ghost = document.createElement('div');
+    drag.ghost.className = 'dragghost';
+    drag.ghost.innerHTML = itemIco(item.id);
+    ui.append(drag.ghost);
+    sel = null;
+    markDrops(drag.from);
+  }
+  // the stage is scaled to the window: the pointer's place in the stage's own pixels
+  const box = ui.getBoundingClientRect();
+  const k = box.width / ui.offsetWidth || 1;
+  drag.ghost.style.left = `${(ev.clientX - box.left) / k}px`;
+  drag.ghost.style.top = `${(ev.clientY - box.top) / k}px`;
+}
+
+function dragEnd(ev: PointerEvent): void {
+  if (!drag || ev.pointerId !== drag.id) return;
+  const { from, ghost } = drag;
+  dragStop();
+  if (!ghost) return; // the press never moved: it is a click, and the click does what clicks do
+  dragClick = true;
+  setTimeout(() => (dragClick = false), DRAG_CLICK_MS);
+  const cell = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest('.cell') as HTMLButtonElement | null;
+  if (cell && !cell.disabled && modal.contains(cell) && getAt(from) && mayMove()) {
+    const to = locOf(cell);
+    if (!same(from, to)) moveItem(from, to);
+  }
+  redrawOpen?.();
+}
+
+function dragStop(): void {
+  drag?.ghost?.remove();
+  drag = null;
 }
 
 export function inventoryScreen(): void {
@@ -1001,7 +1124,7 @@ export function inventoryScreen(): void {
     'inventory',
     `<div class="screen dim"><div class="panel mid">
       <h3>${esc(profileOf(rh).name)}'s pack</h3>
-      ${safe ? '<p class="muted small">Click an item, then click where it should go.</p>' : '<p class="bad">Enemies are close. You can look, but you cannot change your gear until it is safe.</p>'}
+      ${safe ? '<p class="muted small">Drag an item to where it should go, or click it and then the space.</p>' : '<p class="bad">Enemies are close. You can look, but you cannot change your gear until it is safe.</p>'}
       ${invGrid(seatOf(), !safe)}
       <div id="desc" class="desc">${selItem ? describe(selItem.id, String(selItem.charges ?? '')) : ''}</div>
       <p class="muted small">Max HP ${st.maxHp} · Damage x${st.dmgMult.toFixed(2)} · Light ${st.light} · Gold x${st.goldMult.toFixed(2)}${rh.charmHp || rh.charmDmg ? ` · Charms: ${rh.charmHp} vigor, ${rh.charmDmg} might` : ''}</p>
@@ -1265,6 +1388,20 @@ export function lostScreen(lost: number, onNext: (() => void) | null): void {
 }
 
 let shopBuyer = 0;
+/** The window open over the camp: the party's packs, to trade from, or the merchant's stock. */
+let campWin: 'trade' | 'shop' | null = null;
+/** The window the camp last drew: one that is only redrawn, as an item moves in it, does not settle into place again. */
+let campWinUp: 'trade' | 'shop' | null = null;
+
+/** The campfire the camp on screen, or the last one that was, is at. */
+let campIndex = -1;
+
+/** Shuts the window over the camp, and lets go of an item picked up in it. */
+function shutCampWin(redraw = true): void {
+  campWin = null;
+  sel = null;
+  if (redraw) redrawOpen?.();
+}
 
 /**
  * What resting at a campfire gave the party: each hero's health back, and the renown each earned there (`gain`), out
@@ -1321,7 +1458,12 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   const def = getMap(r.mapId, r.tier);
   const merchant = def.objects.some((o) => o.type === 'campfire' && o.index === index && o.merchant);
   if (shopBuyer >= r.heroes.length) shopBuyer = 0;
+  const last = index === def.checkpoints.length - 1;
   const redraw = () => campScreen(index, onLeave);
+  // A camp newly put up has no window open: a guest's last camp was shut for them by the host, with a window still up.
+  const campAgain = current === 'camp' && !modal.hidden && campIndex === index;
+  if (!campAgain && campWin) shutCampWin(false);
+  campIndex = index;
   if (rest) resting = { rest, at: performance.now() };
   const lag = resting ? performance.now() - resting.at : Infinity;
   const fx = resting && lag < REST_MS ? resting : null;
@@ -1331,56 +1473,112 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
     return `<span class="campstat" title="Renown ${esc(s.heroes[r.heroes[h].profile].name)} has earned this run">${ico(IC.Renown, 'sm')}<b data-renown="${h}">${n}</b>${gain}</span>`;
   };
-  const heroPanels = r.heroes
+  const setup: CampSetup = { biome: campBiome(index), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), merchant, props: true };
+  const plan = planCamp(setup);
+  const fed = mealShared(r, index);
+  if (campWin === 'shop' && !merchant) campWin = null;
+
+  // each hero's plate, hung beside them in the scene: who they are and what they carry into the next fight
+  const gear = (st: ItemStack | null, label: string): string =>
+    st ? `<span class="np-item" data-item="${st.id}" data-charges="${st.charges ?? ''}">${itemIco(st.id, 'sm')}</span>` : `<span class="np-item none" title="${label}"></span>`;
+  const plates = r.heroes
     .map((rh, h) => {
       const p = s.heroes[rh.profile];
       const st = heroStats(s, rh);
-      return `<div class="panel inset camphero ${merchant && shopBuyer === h ? 'buyer' : ''}">
-        <div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? ' <span class="good small">up next</span>' : ''}<br>
-          <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold} &nbsp;${renown(h)}</span></div>${merchant && shopBuyer === h ? '<span class="small gold">Shopping</span>' : ''}</div>
-        ${invGrid(h, false)}</div>`;
+      const hp = Math.ceil(Math.min(rh.hp, st.maxHp));
+      const seat = plan.seats[h];
+      return `<button class="nameplate ${seat.plate.grow}" style="${at(seat.plate.x, seat.plate.y)}" data-act="win" data-win="trade" title="Open the party's packs">
+        <i class="np-face" style="background-image:url(${portraitUrl(p.color)})"></i>
+        <span class="np-who"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? '<span class="good small">up next</span>' : ''}</span>
+        <span class="np-hp" title="Health"><span class="np-bar"><i style="width:${Math.round((hp / st.maxHp) * 100)}%"></i></span>${hp}/${st.maxHp}</span>
+        <span class="np-stats"><span class="campstat" title="Gold">${ico(IC.GoldUI, 'sm')}${rh.gold}</span>${renown(h)}</span>
+        <span class="np-gear">${rh.slots.map((x) => gear(x, 'Empty hand')).join('')}<i class="np-gap"></i>${gear(rh.passive, 'No passive item')}</span>
+      </button>`;
     })
     .join('');
-  let shop = '';
-  if (merchant) {
+  // what the rest and the meal gave each hero rises over their head
+  const marks = plan.seats
+    .map((seat: Seat, n) => {
+      const healed = fx?.rest.healed[n] ? `<b class="healmark" style="animation-delay:${HEAL_DELAY + n * HEAL_STAGGER - lag}ms">+${fx.rest.healed[n]}${ico(IC.HeartUI, 'sm')}</b>` : '';
+      return healed || fed ? `<span class="seatmark" style="${at(seat.x, seat.top)};--n:${n}">${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}${healed}</span>` : '';
+    })
+    .join('');
+  // the things in the scene that can be pressed: each is also a button on the bar
+  const mealTitle = `Once at each campfire: every hero gets ${MEAL_HP} health back`;
+  const hot = (spot: CampSpot, act: string, label: string, attrs = ''): string => {
+    const box = plan.spots[spot];
+    return box ? `<button class="camphot" data-act="${act}" data-hot="${spot}" ${attrs} style="${at(box.x, box.y)};width:${box.w * CAMP_SCALE}px;height:${box.h * CAMP_SCALE}px"><span>${label}</span></button>` : '';
+  };
+  const spots = `${hot('packs', 'win', 'Trade', 'data-win="trade"')}${hot('merchant', 'win', 'Shop', 'data-win="shop"')}${hot('pot', 'meal', fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`, fed ? 'disabled' : `title="${mealTitle}"`)}`;
+
+  // who a column or a panel in a window belongs to: their face, name, health and gold
+  const who = (h: number): string => {
+    const rh = r.heroes[h];
+    const p = s.heroes[rh.profile];
+    const st = heroStats(s, rh);
+    return `<div class="win-who"><i class="np-face" style="background-image:url(${portraitUrl(p.color)})"></i><div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
+      <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div></div>`;
+  };
+  let win = '';
+  if (campWin === 'trade') {
+    // everyone's gear side by side: an item goes from any space to any other
+    win = `<div class="tradecols">${r.heroes.map((_, h) => `<div class="panel inset tradecol">${who(h)}${invGrid(h, false)}</div>`).join('')}</div>
+      <p class="muted small">Drag an item to any space on any hero, or click it and then the space. Dropping it on another item swaps them.</p>`;
+  } else if (campWin === 'shop') {
     const buyer = r.heroes[shopBuyer];
     const stock = shopStock(r, s, index);
-    // who is buying: a choice of the party's heroes, each with the gold they carry
-    const who =
-      r.heroes.length > 1
-        ? `<label class="shopas"><span class="muted small">Shop as</span><span class="pickwrap"><select data-act="buyer">${r.heroes
-            .map((rh, h) => `<option value="${h}" ${h === shopBuyer ? 'selected' : ''}>${esc(s.heroes[rh.profile].name)} (${rh.gold} gold)</option>`)
-            .join('')}</select></span></label>`
-        : `<span class="muted small">${esc(s.heroes[buyer.profile].name)} (${buyer.gold} gold)</span>`;
-    shop = `<div class="panel inset shop"><div class="shophead"><h4>Merchant</h4>${who}</div>${stock
+    // who is buying: one of the party's heroes, each with the gold they carry
+    const buyers = r.heroes
+      .map((rh, h) => {
+        const p = s.heroes[rh.profile];
+        return `<button class="pick buyer ${h === shopBuyer ? 'on' : ''}" data-act="buyer" data-h="${h}" title="Shop as ${esc(p.name)}"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b><span class="cost">${ico(IC.GoldUI, 'sm')}${rh.gold}</span></button>`;
+      })
+      .join('');
+    const wares = stock
       .map((e) => {
         const d = e.item ? ITEMS[e.item.id] : null;
-        const label = d ? `<span class="r${d.rarity}">${esc(d.name)}</span>` : e.kind === 'heal' ? 'Bandages: heal 10 HP' : e.kind === 'charmHp' ? 'Vigor charm: +4 max HP this run' : 'Might charm: +10% damage this run';
+        const name = d ? `<span class="r${d.rarity}">${esc(d.name)}</span>` : e.kind === 'heal' ? 'Bandages' : e.kind === 'charmHp' ? 'Vigor charm' : 'Might charm';
+        const note = d ? `${RARITY_NAMES[d.rarity]} · ${d.slot === 'passive' ? 'passive' : 'active'}` : e.kind === 'heal' ? 'Heal 10 HP' : e.kind === 'charmHp' ? '+4 max HP this run' : '+10% damage this run';
         const icon = d ? d.icon : e.kind === 'heal' ? IC.Heal : e.kind === 'charmHp' ? IC.CharmHp : IC.CharmDmg;
-        return `<button class="pick" data-act="shop" data-key="${e.key}" ${d ? `data-item="${d.id}"` : ''} ${shopPrice(s, buyer, e) > buyer.gold ? 'disabled' : ''}>${ico(icon, 'sm')}${label}<span class="cost">${ico(IC.GoldUI, 'sm')}${shopPrice(s, buyer, e)}</span></button>`;
+        const price = shopPrice(s, buyer, e);
+        return `<button class="pick ware" data-act="shop" data-key="${e.key}" ${d ? `data-item="${d.id}"` : ''} ${price > buyer.gold ? 'disabled' : ''}>${ico(icon)}<span class="grow">${name}<br><span class="muted small">${note}</span></span><span class="cost">${ico(IC.GoldUI, 'sm')}${price}</span></button>`;
       })
-      .join('')}</div>`;
+      .join('');
+    win = `<div class="shopcols"><div class="shop"><div class="shopkeep"><i style="background-image:url(${merchantUrl()})"></i><span class="muted small">${stock.length > 3 ? 'Have a look. Gold only, and no haggling. Well, a little.' : 'That is all I have left, friend.'}</span></div>${wares}</div>
+      <div class="col shopside"><div class="buyers"><span class="muted small">Buying for</span>${buyers}</div><div class="panel inset tradecol">${who(shopBuyer)}${invGrid(shopBuyer, false)}</div></div></div>`;
   }
-  const last = index === def.checkpoints.length - 1;
-  const fed = mealShared(r, index);
-  const campAgain = current === 'camp' && !modal.hidden;
+  // the one box an item under the pointer is described in: the open window's, or the bar's
+  const desc = (hint: string): string => `<div id="desc" class="desc">${hint}</div>`;
+  const next = last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`;
   show(
     'camp',
     `<div class="screen camp">
+      <div class="campview">${SCENE_SLOT}${spots}${marks}${plates}</div>
       <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
         <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
-      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color), fed, fx ? { healed: fx.rest.healed, lag } : undefined)}
-      <div class="campcols"><div class="col grow campleft"><div class="campheroes">${heroPanels}</div><div id="desc" class="desc"></div></div>${shop ? `<div class="col shopcol">${shop}</div>` : ''}</div>
-      <div class="row"><span class="muted small grow">Trade by clicking an item, then a space on any hero. ${last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`}</span>
-        <span class="campbtns"><button class="btn ghost big" data-act="meal" ${fed ? 'disabled' : ''} title="Once at each campfire: every hero gets ${MEAL_HP} health back">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
-        <button class="btn big" data-act="leave" ${onLeave ? 'data-default' : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></span></div>
+      <div class="campbar">${win ? `<div class="desc"><span class="muted">${next}</span></div>` : desc(`<span class="muted">${next}</span>`)}
+        <button class="btn ghost" data-act="win" data-win="trade" data-hot="packs">Trade</button>
+        ${merchant ? '<button class="btn ghost" data-act="win" data-win="shop" data-hot="merchant">Shop</button>' : ''}
+        <button class="btn ghost" data-act="meal" data-hot="pot" ${fed ? 'disabled' : ''} title="${mealTitle}">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
+        <button class="btn big" data-act="leave" ${onLeave ? (win ? '' : 'data-default') : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div>
+      ${win ? `<div class="screen dim over campwin" data-act="shut"><div class="panel ${campAgain && campWinUp === campWin ? '' : 'pop'} campwinbox ${campWin}"><div class="row nowrap"><h3 class="grow">${campWin === 'shop' ? 'Merchant' : "The party's packs"}</h3><button class="btn ghost tiny" data-act="shut" data-default>Close</button></div>${win}${desc('')}</div></div>` : ''}
     </div>`,
     {
       cell: (el) => clickCell(el, redraw),
       music: musicButton,
+      win: (el) => {
+        campWin = el.dataset.win as typeof campWin;
+        redraw();
+      },
+      shut: (el, ev) => {
+        // the dark round the window shuts it; a press inside the window is not a press on the dark
+        if (el.classList.contains('campwin') && ev.target !== el) return;
+        shutCampWin();
+      },
       buyer: (el) => {
-        shopBuyer = Number((el as HTMLSelectElement).value);
+        shopBuyer = Number(el.dataset.h);
+        sel = null;
         redraw();
       },
       meal: () => {
@@ -1403,13 +1601,15 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
       leave: () => {
         if (!onLeave) return;
         sel = null;
+        campWin = null;
         closeScreen();
         onLeave();
       },
     },
   );
   redrawOpen = redraw;
-  tendFire(campAgain);
+  campWinUp = campWin;
+  tendScene(campAgain, setup, fed);
   if (rest && resting) countRenown(resting);
 }
 
@@ -1436,7 +1636,7 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
   show(
     'story',
     `<div class="screen story">
-      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color))}
+      <div class="campview">${SCENE_SLOT}</div>
       <div class="storylines">${piece.lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div>
       <div class="storyfoot"></div>
     </div>`,
@@ -1448,7 +1648,7 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
       },
     },
   );
-  tendFire(false);
+  tendScene(false, { biome: campBiome(r.checkpoint), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), merchant: false, props: false }, false);
   const shown = ++storyShown;
   const lines = [...modal.querySelectorAll('.storylines p')];
   const foot = modal.querySelector('.storyfoot') as HTMLElement;
