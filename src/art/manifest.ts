@@ -2,7 +2,7 @@
 // Every sheet holds equally sized frames in enum order: a horizontal strip, or rows of `cols` frames for a
 // sheet too long for one strip (see SHEETS).
 
-/** Terrain tiles (sheet 'tiles', 16x16). The numeric value is the frame index. */
+/** Terrain tiles (sheet 'tiles', 16x16). The numeric value is the frame index. The sheet goes on past them: see SWAYING and RIPPLING. */
 export enum T {
   Void = 0, // solid black, outside the map
   Grass, // plain grass
@@ -63,7 +63,36 @@ export enum T {
   CryptWallFace, // front face of a crypt wall, with burial niches, drawn where floor lies directly below (solid, blocks sight)
   CryptCracked, // crypt wall face with obvious cracks, can be bombed (solid, blocks sight)
   CryptRubble, // paving strewn with rubble where a cracked wall was blown open
+  // --- standing water, only to look at: walked through like the ground it lies on ---
+  Puddle, // rainwater standing on the graveyard's sod
+  Pool, // a seep lying on the floor of a cave or a crypt
   COUNT,
+}
+
+/**
+ * Ground that the wind moves. Each has two more frames after the terrain in sheet 'tiles': what grows there leaning
+ * to the left, then to the right.
+ */
+export const SWAYING = [T.Grass2, T.Grass3, T.Bush, T.Mud3, T.Reeds, T.Sod3] as const;
+/**
+ * Water. Each is the first frame of a loop of RIPPLE_FRAMES, and the rest come after the leaning ground in sheet
+ * 'tiles': the same water with its glints slid along.
+ */
+export const RIPPLING = [T.Water, T.Bog, T.Bog2, T.Murk, T.Sinking, T.Flood, T.Raft, T.Puddle, T.Pool] as const;
+export const RIPPLE_FRAMES = 4;
+const SWAY_AT = T.COUNT;
+const RIPPLE_AT = SWAY_AT + SWAYING.length * 2;
+/** How many frames sheet 'tiles' holds: the terrain, then the frames that make some of it move. */
+export const TILE_FRAMES = RIPPLE_AT + RIPPLING.length * (RIPPLE_FRAMES - 1);
+/** The frame for a tile of ground leaning one way (`lean` below zero is left, above is right), or the tile itself if it never leans. */
+export function swayTile(t: number, lean: number): number {
+  const i = (SWAYING as readonly number[]).indexOf(t);
+  return i < 0 || !lean ? t : SWAY_AT + i * 2 + (lean > 0 ? 1 : 0);
+}
+/** The frame for a tile of water at one moment of its loop, or the tile itself if it is not water. */
+export function rippleTile(t: number, frame: number): number {
+  const i = (RIPPLING as readonly number[]).indexOf(t);
+  return i < 0 || !frame ? t : RIPPLE_AT + i * (RIPPLE_FRAMES - 1) + frame - 1;
 }
 
 /** World objects (sheet 'objects', 16x16). */
@@ -304,7 +333,7 @@ export const FRINGE_SHAPES: number[] = (() => {
 })();
 
 /** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones) and what it reaches over. */
-export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt'] as const;
+export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt', 'sodPuddle', 'rockPool', 'slabPool'] as const;
 export type FringeKind = (typeof FRINGES)[number];
 
 /**
@@ -340,8 +369,19 @@ export enum D {
   CryptFaceW,
   CryptFaceE,
   CryptFaceWE,
+  // What hangs down a wall's face under a roof, and stirs in the draught: hanging still, then blown to the left, then to the right.
+  Roots, // tree roots come through the rock of a cave
+  RootsL,
+  RootsR,
+  Web, // a cobweb across the corner of a crypt wall
+  WebL,
+  WebR,
   Fringe, // first of the fringes
 }
+/** The frame for something that hangs (D.Roots or D.Web) blown `lean` way: below zero to the left, above to the right. */
+export const hangFrame = (hanging: number, lean: number): number => hanging + (lean < 0 ? 1 : lean > 0 ? 2 : 0);
+/** Which hanging a detail frame shows, however it is blown, or -1 if it is something else. */
+export const hangingOf = (frame: number): number => (frame >= D.Roots && frame < D.Fringe ? frame - ((frame - D.Roots) % 3) : -1);
 export const D_COUNT = D.Fringe + FRINGES.length * FRINGE_SHAPES.length;
 /** The frame for one kind of fringe in one shape (a value fringeShape returned, not zero). */
 export const fringeFrame = (kind: FringeKind, shape: number): number => D.Fringe + FRINGES.indexOf(kind) * FRINGE_SHAPES.length + FRINGE_SHAPES.indexOf(shape);
@@ -370,7 +410,22 @@ export enum C {
   CryptLipW,
   CryptLipE,
   CryptLipWE,
-  COUNT,
+  Sway, // first of the treetops leaning in the wind
+}
+/** The treetops the wind moves, in sheet order. A dead tree and a bare one stand stiff. */
+export const SWAY_TOPS = [C.Leaf, C.Leaf2, C.Pine, C.Mire, C.Yew] as const;
+/** Each has four more frames, from C.Sway on: leaning left a little and a lot, then right a little and a lot. */
+export const C_COUNT = C.Sway + SWAY_TOPS.length * 4;
+/** The frame for a treetop (one of the first seven of C) leaning `lean` pixels at its crown: -2 to 2, below zero to the left. */
+export function swayTop(top: number, lean: number): number {
+  const i = (SWAY_TOPS as readonly number[]).indexOf(top);
+  return i < 0 || !lean ? top : C.Sway + i * 4 + (lean > 0 ? 2 : 0) + Math.min(2, Math.abs(lean)) - 1;
+}
+/** Which treetop a canopy frame shows, however it leans, or -1 if it is not a treetop. */
+export function treetopOf(frame: number): number {
+  if (frame < 0) return -1;
+  if (frame < C.CaveLip) return frame;
+  return frame >= C.Sway && frame < C_COUNT ? SWAY_TOPS[Math.floor((frame - C.Sway) / 4)] : -1;
 }
 /** How many pixels of a tree stand over the tile behind it. */
 export const CANOPY_RISE = 10;
@@ -391,6 +446,26 @@ export enum SH {
   COUNT,
 }
 
+/**
+ * What stands at the water's edge, whole and with nothing behind it (sheet 'mirror', 16 wide and MIRROR_H tall), each
+ * standing on the bottom row of its frame: the scene draws them upside down on the water. The trees come first, in
+ * the order of their treetops in C.
+ */
+export enum M {
+  Leaf = 0,
+  Leaf2,
+  Pine,
+  Mire,
+  Dead,
+  Yew,
+  Bare,
+  Reeds,
+  Bush,
+  Rock,
+  COUNT,
+}
+export const MIRROR_H = 16 + CANOPY_RISE;
+
 export interface SheetDef {
   w: number;
   h: number;
@@ -403,9 +478,10 @@ export interface SheetDef {
  * many frames; the others are a single strip.
  */
 export const SHEETS = {
-  tiles: { w: 16, h: 16, frames: T.COUNT },
+  tiles: { w: 16, h: 16, frames: TILE_FRAMES },
   detail: { w: 16, h: 16, frames: D_COUNT, cols: 64 },
-  canopy: { w: 16, h: 16, frames: C.COUNT },
+  canopy: { w: 16, h: 16, frames: C_COUNT },
+  mirror: { w: 16, h: MIRROR_H, frames: M.COUNT },
   shade: { w: 16, h: 16, frames: SH.COUNT },
   objects: { w: 16, h: 16, frames: O.COUNT },
   fx: { w: 16, h: 16, frames: F.COUNT },

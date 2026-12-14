@@ -135,6 +135,73 @@ export function shift(img: Img, dx: number, dy: number): Img {
   return out;
 }
 
+/**
+ * Leans a picture: each row slides `by(y)` pixels sideways. A row that already reaches the edge it slides toward
+ * keeps its last pixel there, so the rim of a treetop as wide as its tile is never pushed off the picture.
+ */
+export function lean(img: Img, by: (y: number) => number): Img {
+  const out = clone(img);
+  for (let y = 0; y < img.h; y++) {
+    const d = Math.round(by(y));
+    const step = Math.sign(d);
+    const edge = step > 0 ? img.w - 1 : 0;
+    for (let n = 0; n < Math.abs(d); n++) {
+      const row = out.px.slice(y * img.w, (y + 1) * img.w);
+      for (let x = 0; x < img.w; x++) {
+        const from = x - step;
+        out.px[y * img.w + x] = x === edge && row[edge] !== '.' ? row[edge] : from < 0 || from >= img.w ? '.' : row[from];
+      }
+    }
+  }
+  return out;
+}
+
+/** Slides each row of a seamless pattern `by(y)` pixels along, round onto itself. */
+export function slide(img: Img, by: (y: number) => number): Img {
+  const out = clone(img);
+  for (let y = 0; y < img.h; y++) {
+    const d = Math.round(by(y));
+    for (let x = 0; x < img.w; x++) out.px[y * img.w + x] = img.px[y * img.w + ((((x - d) % img.w) + img.w) % img.w)];
+  }
+  return out;
+}
+
+/**
+ * One moment of a water's loop of four: every row of glints slides out and back, no two rows quite together, and
+ * frame 0 is the water as it was drawn. `reach` is how many pixels a glint travels.
+ */
+export function ripple(water: Img, frame: number, reach: 1 | 2 = 1): Img {
+  const path = reach > 1 ? [0, 1, 2, 1] : [0, 1, 1, 0];
+  return slide(water, (y) => {
+    const phase = (y * 3 + (y >> 2)) & 3;
+    return (path[(frame + phase) & 3] - path[phase]) * (y & 2 ? -1 : 1);
+  });
+}
+
+/** Water lying on a floor: dark, with a few slow glints. `keys` are the water, a glint, a brighter one and a dark patch. */
+export function stillWater(seed: number, [water, glint, bright, dark]: [string, string, string, string]): Img {
+  const img = blank(16, 16, water);
+  const r = rng(seed);
+  for (let i = 0; i < 6; i++) {
+    const x = Math.floor(r() * 16);
+    const y = Math.floor(r() * 16);
+    setWrap(img, x, y, glint);
+    setWrap(img, x + 1, y, glint);
+    if (i % 2 === 0) setWrap(img, x + 2, y, glint);
+    if (i % 3 === 0) setWrap(img, x + 3, y, bright);
+    if (i % 2 === 1) setWrap(img, x + 1, y + 3, dark);
+    if (i % 2 === 1) setWrap(img, x + 2, y + 3, dark);
+  }
+  return img;
+}
+
+/** The picture on a taller sheet of nothing, moved down until it stands on the bottom row. */
+export function stand(img: Img, h: number): Img {
+  let last = img.h - 1;
+  while (last > 0 && img.px.slice(last * img.w, (last + 1) * img.w).every((c) => c === '.')) last--;
+  return over(blank(img.w, h), img, 0, h - 1 - last);
+}
+
 /** Composite `top` over `base` (transparent pixels of `top` leave `base` alone). */
 export function over(base: Img, top: Img, dx = 0, dy = 0): Img {
   const out = clone(base);

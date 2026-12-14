@@ -155,7 +155,7 @@ for (const [biome, tiles] of [
   ['cave', [T.CaveFloor, T.CaveFloor2, T.CaveFloor3, T.CaveWall, T.CaveWallFace, T.Cracked, T.Rubble, T.Pit, T.PitEdge]],
   ['swamp', [T.Mud, T.Mud2, T.Mud3, T.MireTree, T.MireTree2, T.Reeds, T.Bog, T.Bog2, T.Murk, T.Sinking]],
   ['temple', [T.TempleFloor, T.TempleFloor2, T.TempleFloor3, T.TempleWall, T.TempleWallFace, T.TempleCracked, T.TempleRubble, T.Flood, T.Drained, T.Raft, T.Crumble]],
-  ['graveyard', [T.Sod, T.Sod2, T.Sod3, T.YewTree, T.BareTree, T.Fence]],
+  ['graveyard', [T.Sod, T.Sod2, T.Sod3, T.YewTree, T.BareTree, T.Fence, T.Puddle]],
   ['crypt', [T.CryptFloor, T.CryptFloor2, T.CryptFloor3, T.CryptWall, T.CryptWallFace, T.CryptCracked, T.CryptRubble]],
 ] as [Biome, T[]][]) {
   for (const t of tiles) TILE_BIOME.set(t, biome);

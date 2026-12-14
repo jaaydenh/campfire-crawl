@@ -11,6 +11,17 @@ const H = 100;
 
 const zone = (x: number, y: number): Zone => (y >= 66 || (x >= 74 && y >= 56) || (x >= 88 && y >= 46) ? 'cave' : 'forest');
 
+/** Where water lies on the floor of the cave: centre and reach, in tiles. The one among the braziers shows the flame of the one behind it. */
+const CAVE_POOLS: [number, number, number, number][] = [
+  [117, 51.5, 2.2, 1.3],
+  [98, 62, 2, 1.3],
+  [121.5, 64, 3, 1.6],
+  [80.5, 68, 1.8, 1.3],
+  [34, 78.5, 1.6, 1.2],
+  [56, 82, 2.2, 1.2],
+  [83, 81, 2.4, 1.4],
+];
+
 export function buildMap1(tier = 1): MapDef {
   const b = new MapBuilder(W, H, zone, 20261124);
   const t1 = tier === 1;
@@ -305,6 +316,9 @@ export function buildMap1(tier = 1): MapDef {
   if (tier === 2) veteranSecrets(b);
   if (tier === 3) legendSecrets(b);
   markedTree(b, MARKED_TREE[tier - 1]); // last, so nothing a tier already had is renumbered
+
+  // Seeps on the cave floor, to look at. Laid when all else is placed: they take only bare floor.
+  for (const [x, y, rx, ry] of CAVE_POOLS) b.pool(x, y, rx, ry);
 
   b.finalize();
   return {

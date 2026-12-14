@@ -46,7 +46,7 @@ const SKIES: Record<Weather, Sky> = {
 };
 
 /** Water and mire: where a wet mist lies thickest. */
-const WET = new Set<number>([T.Water, T.Bog, T.Bog2, T.Murk, T.Sinking]);
+const WET = new Set<number>([T.Water, T.Bog, T.Bog2, T.Murk, T.Sinking, T.Puddle]);
 
 /** How much of a wet mist gathers over dry ground, beside what gathers over water. */
 const DRY_MIST = 0.4;
@@ -66,6 +66,11 @@ const FLASH_TINT = 0xcfe0ff;
 const FLASH: [ms: number, alpha: number][] = [[0, 0.3], [60, 0.06], [140, 0.24], [220, 0.16], [520, 0]];
 /** How many tiles into a doorway the rain and the thunder are still heard. */
 const EARSHOT = 7;
+
+/** The air is never quite still: on a clear day, and in mist and fog, this much wind (pixels a second) still stirs the trees. */
+const LIGHT_AIR = 14;
+/** The waves the wind comes over the map in: how long each is, in pixels, how much faster than the first the second runs, and how far each leans across the wind. */
+const WAVES = [{ len: 150, pace: 1, slant: 0.3, part: 0.65 }, { len: 86, pace: 1.7, slant: -0.5, part: 0.35 }];
 
 /** A debug aid: `?weather=storm` in the address gives every run that weather. */
 const FORCED = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('weather');
@@ -121,7 +126,14 @@ export class WeatherLayer {
   private world: World | null = null;
   private still = false;
   /** Which way the wind blows: 1 to the right, -1 to the left. */
-  private dir = 1;
+  dir = 1;
+  /**
+   * How hard the wind is blowing right now, for whatever it bends: about 1 at the top of a breeze's gust and half as
+   * much again in a storm, a fifth of that on a clear day, and nothing for a player who asked for less motion.
+   */
+  force = 0;
+  /** How far along the wind's waves have run, in pixels. */
+  private ran = 0;
   /** Where this run's gusts and showers are in their cycles when it starts. */
   private phase = 0;
   private haze: Img | null = null;
@@ -240,6 +252,9 @@ export class WeatherLayer {
     const t = s.clock;
     // the wind comes in gusts, and the leaves and the rain go with them
     const gust = this.still ? 0.5 : clamp01(0.5 + 0.34 * Math.sin(t / 2900 + this.phase) + 0.24 * Math.sin(t / 1130 + this.phase * 2.3));
+    const wind = Math.max(sky.wind, LIGHT_AIR);
+    this.force = this.still ? 0 : (wind / 80) * (0.5 + gust);
+    this.ran += ((30 + wind * 0.6) * dt) / 1000;
     this.rain = !sky.rain ? 0 : sky.rain.passing ? clamp01(0.45 + 0.9 * Math.sin(t / 26000 + this.phase)) : 0.82 + 0.18 * Math.sin(t / 9000 + this.phase);
     this.gloom?.setVisible(this.rain > 0.01).setAlpha(this.rain * GLOOM);
 
@@ -250,6 +265,16 @@ export class WeatherLayer {
     if (sky.rain) this.fall(dt, gust, sky.rain.max);
     if (sky.leaves) this.blow(dt, gust, sky.leaves);
     if (sky.mist) this.drift(dt, sky.mist);
+  }
+
+  /**
+   * Where a place is in the waves the wind crosses the map in: 1 on a crest, -1 in a trough. Trees and grass lean as a
+   * crest passes over them, so a gust is seen to travel.
+   */
+  wave(px: number, py: number): number {
+    let v = 0;
+    for (const w of WAVES) v += w.part * Math.sin(((px * this.dir + py * w.slant - this.ran * w.pace) / w.len) * Math.PI * 2);
+    return v;
   }
 
   /**
@@ -432,6 +457,7 @@ export class WeatherLayer {
     this.kind = 'clear';
     this.sky = SKIES.clear;
     this.rain = 0;
+    this.force = 0;
     this.flashT = this.thunder = -1;
     this.earTile = -1;
     this.near = 1;

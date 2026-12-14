@@ -1,5 +1,6 @@
 // Mood, not rules: treetops and wall tops that stand over the tile behind them, grass spilling onto paths,
-// shadows under everyone's feet and beside every wall, firelight and fireflies, and the weather (in weather.ts).
+// shadows under everyone's feet and beside every wall, firelight and fireflies, the weather (in weather.ts), the
+// wind in the trees and the grass (in stir.ts) and what the water shows of the world over it (in reflect.ts).
 // Nothing here is read by the simulation.
 import Phaser from 'phaser';
 import { F, T } from '../art/manifest';
@@ -8,7 +9,9 @@ import { PALETTE } from '../art/palette';
 import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
+import { Reflections } from './reflect';
 import { DEPTH, type GameScene } from './scene';
+import { Stir } from './stir';
 import { WeatherLayer } from './weather';
 import type { Obj, World } from './world';
 
@@ -102,9 +105,15 @@ export class Scenery {
   private still = false;
   /** What the sky is doing over the open ground. */
   readonly weather: WeatherLayer;
+  /** The wind in the trees and the grass, and the water moving. */
+  private stir: Stir;
+  /** What the water shows of whatever stands over it. */
+  private mirror: Reflections;
 
   constructor(private scene: GameScene) {
     this.weather = new WeatherLayer(scene);
+    this.stir = new Stir(scene);
+    this.mirror = new Reflections(scene);
   }
 
   /** Textures that are painted rather than authored: soft shapes with no place on a sprite sheet. */
@@ -145,8 +154,8 @@ export class Scenery {
 
   // ------------------------------------------------------------------ terrain
 
-  /** Lays the scenery layers over a freshly loaded map. */
-  build(map: Phaser.Tilemaps.Tilemap, world: World): void {
+  /** Lays the scenery layers over a freshly loaded map. `ground` is the layer its terrain is drawn on. */
+  build(map: Phaser.Tilemaps.Tilemap, ground: Layer, world: World): void {
     this.clear();
     this.world = world;
     this.still = stillness();
@@ -172,6 +181,8 @@ export class Scenery {
     this.heroLight = this.scene.add.image(0, 0, 'glow-hero').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb468).setDepth(lightDepth()).setVisible(false);
     this.scene.localOnly.add(this.heroLight);
     this.weather.build(world);
+    this.stir.build(ground, this.canopy, this.detail2, world);
+    this.mirror.build(world);
   }
 
   /** Lays the scenery for one tile, from what the terrain is there and round it. */
@@ -195,6 +206,7 @@ export class Scenery {
   retile(x: number, y: number): void {
     if (!this.world) return;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
+    this.mirror.dirty();
   }
 
   // ------------------------------------------------------------------ shadows
@@ -275,6 +287,8 @@ export class Scenery {
     }
 
     this.weather.update(dt);
+    if (!this.still) this.stir.update(dt, this.weather);
+    this.mirror.update(this.still);
     if (!this.still) this.drift(dt, lit);
     this.flock(dt);
   }
@@ -387,6 +401,8 @@ export class Scenery {
     for (const m of this.motes) m.img.destroy();
     for (const b of this.birds) b.img.destroy();
     this.weather.clear();
+    this.stir.clear();
+    this.mirror.clear();
     this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();

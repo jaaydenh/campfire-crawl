@@ -1162,7 +1162,7 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
     for (const b of bytes) h = Math.imul(h ^ b, 16777619) >>> 0;
     return h;
   };
-  assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [4037010023, 3777768178, 2226680137], "map 1's tiles are as they were on each tier"); // every tier last changed for the grove behind the marked tree, which the check above keeps to its box
+  assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [4078698680, 1000254453, 440182290], "map 1's tiles are as they were on each tier"); // every tier last changed for the pools on the cave floor: they turn bare floor to water you walk through, take nothing from the seeded stream, and without them the tiles are as they were for the marked tree's grove
 }
 
 // ---------------------------------------------------------------- map 2: the Drowned Mire

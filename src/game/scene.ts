@@ -54,7 +54,7 @@ const FOOTING: Partial<Record<T, SfxName>> = {
   [T.CryptFloor]: 'stepStone', [T.CryptFloor2]: 'stepStone', [T.CryptFloor3]: 'stepStone', [T.CryptRubble]: 'stepStone',
   [T.Planks]: 'stepWood', [T.Sinking]: 'stepWood',
   [T.Mud]: 'stepMud', [T.Mud2]: 'stepMud', [T.Mud3]: 'stepMud', [T.Drained]: 'stepMud',
-  [T.Bog]: 'stepWater', [T.Bog2]: 'stepWater',
+  [T.Bog]: 'stepWater', [T.Bog2]: 'stepWater', [T.Puddle]: 'stepWater', [T.Pool]: 'stepWater',
 };
 const REMOTE_SLACK = 250; // co-op: ms of a guest hero's time the host will play ahead of its own clock
 const REMOTE_QUEUE = 90; // co-op: the most frames of a guest's controls the host keeps waiting
@@ -437,7 +437,7 @@ export class GameScene extends Phaser.Scene {
     this.map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
     const ts = this.map.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
     this.layer = this.map.createLayer(0, ts, 0, 0)!.setDepth(0);
-    this.scenery.build(this.map, this.world);
+    this.scenery.build(this.map, this.layer, this.world);
     // a guest is sent every sprite the host draws, the objects' among them, so it makes none of its own
     if (G.role !== 'guest') {
       for (const o of this.world.objs) this.makeObjSprite(o);
