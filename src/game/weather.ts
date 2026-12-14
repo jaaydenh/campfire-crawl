@@ -1,4 +1,4 @@
-// The weather over the outdoor half of a map: leaves on the wind, rain, mist, fog, lightning. Like the rest of the
+// The weather over the outdoor half of a map: cloud shadows, leaves on the wind, rain, mist, fog, lightning. Like the rest of the
 // scenery it is mood, not rules. Nothing here is read by the simulation, nothing is sent to the other screen, and a
 // flash of lightning shows no more of the map than the hero could already see: it is all drawn under the fog.
 import Phaser from 'phaser';
@@ -25,6 +25,8 @@ interface Sky {
   mist?: { max: number; tint: number; alpha: number; scale: number; wet?: boolean };
   /** A still tint over all open ground. */
   haze?: { tint: number; alpha: number };
+  /** Broken cloud overhead: how fast its shadows cross the ground, pixels a second, and how dark they are. */
+  clouds?: { speed: number; alpha: number };
   lightning?: boolean;
 }
 
@@ -36,9 +38,10 @@ const MIST = 0xc4d2dc;
 const FOG = 0xb4bcd6;
 
 const SKIES: Record<Weather, Sky> = {
-  clear: { wind: 0 },
-  breeze: { wind: 58, leaves: { max: 16, tints: WOOD_LEAVES } },
-  shower: { wind: 40, leaves: { max: 6, tints: WOOD_LEAVES }, rain: { max: 70, passing: true } },
+  // the days with a sky to see have cloud crossing it; under mist, fog or steady rain the light is flat
+  clear: { wind: 0, clouds: { speed: 5, alpha: 0.2 } },
+  breeze: { wind: 58, leaves: { max: 16, tints: WOOD_LEAVES }, clouds: { speed: 10, alpha: 0.2 } },
+  shower: { wind: 40, leaves: { max: 6, tints: WOOD_LEAVES }, rain: { max: 70, passing: true }, clouds: { speed: 13, alpha: 0.22 } },
   mist: { wind: 5, mist: { max: 12, tint: MIST, alpha: 0.34, scale: 1, wet: true }, haze: { tint: MIST, alpha: 0.07 } },
   drizzle: { wind: 14, mist: { max: 7, tint: MIST, alpha: 0.28, scale: 1, wet: true }, haze: { tint: MIST, alpha: 0.04 }, rain: { max: 38 } },
   fog: { wind: 9, mist: { max: 10, tint: FOG, alpha: 0.38, scale: 1.5 }, haze: { tint: FOG, alpha: 0.08 }, leaves: { max: 5, tints: DEAD_LEAVES } },
@@ -55,6 +58,13 @@ const DRY_MIST = 0.4;
 const GLOOM = 0.2;
 const GLOOM_TINT = 0x141c34;
 const RAIN_TINT = 0xb8cce4;
+/** The shadow of a cloud: the same cold dark as the rain's. It is one picture laid edge to edge over the whole map. */
+const CLOUD_TINT = GLOOM_TINT;
+const CLOUD_W = 512;
+const CLOUD_H = 256;
+/** How much of the sky is cloud, and how far a cloud's shadow drifts down the map for each pixel it goes along it. */
+const CLOUD_COVER = 0.4;
+const CLOUD_SLANT = 0.3;
 /** How fast rain falls, pixels a second, and how far it leans with the strongest wind. */
 const RAIN_SPEED = 230;
 const RAIN_LEAN = 0.4;
@@ -127,6 +137,11 @@ export class WeatherLayer {
   private haze: Img | null = null;
   private gloom: Img | null = null;
   private flash: Img | null = null;
+  /** The shadows of the clouds, the open sky they are cut to, and how far they have drifted. */
+  private clouds: Phaser.GameObjects.TileSprite | null = null;
+  private cloudCut: Img | null = null;
+  private cloudX = 0;
+  private cloudY = 0;
   private drops: Drop[] = [];
   private leaves: Leaf[] = [];
   private banks: Bank[] = [];
@@ -171,6 +186,36 @@ export class WeatherLayer {
       const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
       return (Math.floor(v) + (v - Math.floor(v) > th ? 1 : 0)) / 6;
     });
+    // The shadows of a sky of broken cloud: soft noise that meets itself at every edge, cut off at a level that leaves
+    // CLOUD_COVER of it. A shadow is flat inside and thins in two dithered bands at its rim.
+    const rng = seeded(7, 'cloud');
+    const octaves = [[4, 1], [8, 0.5], [16, 0.25], [32, 0.12]].map(([across, weight]) => {
+      const down = (across * CLOUD_H) / CLOUD_W;
+      return { across, down, weight, at: Float32Array.from({ length: across * down }, () => rng.next()) };
+    });
+    const ease = (k: number): number => k * k * (3 - 2 * k);
+    const noise = (x: number, y: number): number => {
+      let sum = 0;
+      for (const o of octaves) {
+        const fx = (x / CLOUD_W) * o.across;
+        const fy = (y / CLOUD_H) * o.down;
+        const x0 = Math.floor(fx);
+        const y0 = Math.floor(fy);
+        const at = (cx: number, cy: number): number => o.at[(cy % o.down) * o.across + (cx % o.across)];
+        const kx = ease(fx - x0);
+        const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * kx;
+        const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * kx;
+        sum += (top + (bottom - top) * ease(fy - y0)) * o.weight;
+      }
+      return sum;
+    };
+    const field = Float32Array.from({ length: CLOUD_W * CLOUD_H }, (_v, i) => noise(i % CLOUD_W, Math.floor(i / CLOUD_W)));
+    const level = Float32Array.from(field).sort()[Math.floor(field.length * (1 - CLOUD_COVER))];
+    paint('cloud', CLOUD_W, CLOUD_H, (x, y) => {
+      const v = clamp01((field[y * CLOUD_W + x] - level) / 0.05) * 2;
+      const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+      return (Math.floor(v) + (v - Math.floor(v) > th ? 1 : 0)) / 2;
+    });
   }
 
   /** Sets up the weather of the run over a freshly loaded map. */
@@ -187,7 +232,8 @@ export class WeatherLayer {
     this.dir = rng.chance(0.5) ? 1 : -1;
     this.phase = rng.range(0, Math.PI * 2);
     this.strike = between(5000, 12000);
-    if (this.kind === 'clear') return;
+    const { haze, rain, lightning, clouds } = this.sky;
+    if (!haze && !rain && !lightning && !clouds) return;
 
     // One texel a tile, white where the sky is open: stretched over the map and blended, it tints the outdoors and
     // leaves the dungeon alone, with a soft edge at the door.
@@ -210,11 +256,21 @@ export class WeatherLayer {
       s.localOnly.add(img);
       return img;
     };
-    const { haze, rain, lightning } = this.sky;
     // with nothing drifting, the still tint stands in for the banks of mist
     if (haze) this.haze = sheet(ground).setTint(haze.tint).setAlpha(haze.alpha * (this.still ? 1.8 : 1)).setVisible(true);
     if (rain) this.gloom = sheet(ground + 0.2).setTint(GLOOM_TINT);
     if (lightning && !this.still) this.flash = sheet(air).setTint(FLASH_TINT).setBlendMode(Phaser.BlendModes.ADD);
+    // Cloud shadows cross everything under the open sky, treetops and heroes alike, and stop at the dungeon door: the
+    // one picture covers the map and is cut to the sky's shape. They lie where they are for a player who asked for
+    // less motion. Only WebGL can cut one picture to another's shape.
+    if (clouds && s.renderer.type === Phaser.WEBGL) {
+      this.cloudX = rng.range(0, CLOUD_W);
+      this.cloudY = rng.range(0, CLOUD_H);
+      this.cloudCut = s.make.image({ x: 0, y: 0, key: 'sky' }, false).setOrigin(0).setScale(TILE);
+      this.clouds = s.add.tileSprite(0, 0, world.w * TILE, world.h * TILE, 'cloud').setOrigin(0).setTint(CLOUD_TINT).setAlpha(clouds.alpha).setDepth(ground - 0.2);
+      this.clouds.setMask(this.cloudCut.createBitmapMask());
+      s.localOnly.add(this.clouds);
+    }
     if (rain && !this.still) {
       for (let i = 0; i < rain.max; i++) {
         const img = s.add.image(0, 0, this.sky.wind >= DRIVING ? 'rain-driven' : 'rain').setOrigin(0.5, 1).setTint(RAIN_TINT).setAlpha(between(0.55, 0.9)).setFlipX(this.dir < 0).setDepth(air + 0.5).setVisible(false);
@@ -242,6 +298,13 @@ export class WeatherLayer {
     const gust = this.still ? 0.5 : clamp01(0.5 + 0.34 * Math.sin(t / 2900 + this.phase) + 0.24 * Math.sin(t / 1130 + this.phase * 2.3));
     this.rain = !sky.rain ? 0 : sky.rain.passing ? clamp01(0.45 + 0.9 * Math.sin(t / 26000 + this.phase)) : 0.82 + 0.18 * Math.sin(t / 9000 + this.phase);
     this.gloom?.setVisible(this.rain > 0.01).setAlpha(this.rain * GLOOM);
+    if (this.clouds && sky.clouds) {
+      // they go the way the wind blows and a little down the map, and are lost in the grey when the rain comes over
+      const step = this.still ? 0 : (sky.clouds.speed * dt) / 1000;
+      this.cloudX += this.dir * step;
+      this.cloudY += CLOUD_SLANT * step;
+      this.clouds.setTilePosition(-Math.round(this.cloudX), -Math.round(this.cloudY)).setAlpha(sky.clouds.alpha * (1 - this.rain));
+    }
 
     this.listen();
     audio.rain(this.rain * this.near, s.indoors);
@@ -423,7 +486,11 @@ export class WeatherLayer {
     this.haze?.destroy();
     this.gloom?.destroy();
     this.flash?.destroy();
+    this.clouds?.clearMask(true);
+    this.clouds?.destroy();
+    this.cloudCut?.destroy();
     this.haze = this.gloom = this.flash = null;
+    this.clouds = this.cloudCut = null;
     if (this.scene.textures.exists('sky')) this.scene.textures.remove('sky');
     this.drops = [];
     this.leaves = [];

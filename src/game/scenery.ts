@@ -1,5 +1,6 @@
 // Mood, not rules: treetops and wall tops that stand over the tile behind them, grass spilling onto paths,
-// shadows under everyone's feet and beside every wall, firelight and fireflies, and the weather (in weather.ts).
+// shadows under everyone's feet and beside every wall, firelight and fireflies, the weather (in weather.ts) and the
+// boughs nearest the eye (in foreground.ts).
 // Nothing here is read by the simulation.
 import Phaser from 'phaser';
 import { F, T } from '../art/manifest';
@@ -8,6 +9,7 @@ import { PALETTE } from '../art/palette';
 import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
+import { Foreground } from './foreground';
 import { DEPTH, type GameScene } from './scene';
 import { WeatherLayer } from './weather';
 import type { Obj, World } from './world';
@@ -102,9 +104,12 @@ export class Scenery {
   private still = false;
   /** What the sky is doing over the open ground. */
   readonly weather: WeatherLayer;
+  /** The boughs that hang over the edges of the view, nearer than everything else. */
+  private foreground: Foreground;
 
   constructor(private scene: GameScene) {
     this.weather = new WeatherLayer(scene);
+    this.foreground = new Foreground(scene);
   }
 
   /** Textures that are painted rather than authored: soft shapes with no place on a sprite sheet. */
@@ -172,6 +177,7 @@ export class Scenery {
     this.heroLight = this.scene.add.image(0, 0, 'glow-hero').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb468).setDepth(lightDepth()).setVisible(false);
     this.scene.localOnly.add(this.heroLight);
     this.weather.build(world);
+    this.foreground.build(world);
   }
 
   /** Lays the scenery for one tile, from what the terrain is there and round it. */
@@ -275,6 +281,7 @@ export class Scenery {
     }
 
     this.weather.update(dt);
+    this.foreground.update(dt);
     if (!this.still) this.drift(dt, lit);
     this.flock(dt);
   }
@@ -387,6 +394,7 @@ export class Scenery {
     for (const m of this.motes) m.img.destroy();
     for (const b of this.birds) b.img.destroy();
     this.weather.clear();
+    this.foreground.clear();
     this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();

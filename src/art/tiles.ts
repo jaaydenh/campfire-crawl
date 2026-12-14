@@ -1,11 +1,11 @@
 // Terrain tiles (sheet 'tiles'), in enum T order. All fully opaque and seamless.
 
-import { C, D, D_COUNT, FRINGES, FRINGE_SHAPES, T, type FringeKind } from './manifest';
+import { BO, C, D, D_COUNT, FRINGES, FRINGE_SHAPES, T, type FringeKind } from './manifest';
 import { type Img, blank, get, ol, outline, over, rng, set, setWrap, spr } from './draw';
 import { CRYPT_WALL, type FringeStyle, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, grassAtWater, grassOnDirt, mudAtBog, mudAtMurk, mudOnDirt, sodOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
 import { addGraveTiles, cryptWallTop, sodBase } from './graves';
 import { addMireTiles, bogBase, mudBase, templeWallTop } from './mire';
-import { IN_FOREST, IN_GRAVES, IN_SWAMP, ON_GRASS, bareTree, bush, deadTree, leafTree, mireTree, pineTree, treeFoot, treeTop, yewTree } from './trees';
+import { DUSK, IN_FOREST, IN_GRAVES, IN_SWAMP, ON_GRASS, PITCH, bareBough, bareTree, bush, deadTree, leafBough, leafTree, mireTree, pineTree, treeFoot, treeTop, yewTree } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
   for (let i = 0; i < n; i++) set(img, Math.floor(rand() * img.w), Math.floor(rand() * img.h), key);
@@ -401,6 +401,18 @@ export function buildCanopy(): Img[] {
   wallLips(TEMPLE_WALL(templeWallTop())).forEach((img, i) => (c[C.TempleLip + i] = img));
   wallLips(CRYPT_WALL(cryptWallTop())).forEach((img, i) => (c[C.CryptLip + i] = img));
   return c;
+}
+
+export function buildBoughs(): Img[] {
+  const b: Img[] = [];
+  b[BO.Leaf] = leafBough(211, DUSK);
+  b[BO.Leaf2] = leafBough(223, DUSK);
+  b[BO.Leaf3] = leafBough(239, DUSK);
+  b[BO.Yew] = leafBough(251, PITCH);
+  b[BO.Yew2] = leafBough(263, PITCH);
+  b[BO.Bare] = bareBough(271);
+  b[BO.Bare2] = bareBough(283);
+  return b;
 }
 
 export function buildTiles(): Img[] {

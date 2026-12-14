@@ -372,6 +372,21 @@ export enum C {
   CryptLipWE,
   COUNT,
 }
+/**
+ * Boughs (sheet 'boughs', 48x40): the crowns of the tallest trees, seen from just under them. They are nearer the eye
+ * than anything else in the world, so they are out of its light: dark shapes with barely a detail. The scene hangs
+ * them over the edges of the view.
+ */
+export enum BO {
+  Leaf = 0, // a mass of leaves
+  Leaf2,
+  Leaf3,
+  Yew, // the same, near black
+  Yew2,
+  Bare, // bare limbs
+  Bare2,
+  COUNT,
+}
 /** How many pixels of a tree stand over the tile behind it. */
 export const CANOPY_RISE = 10;
 /** How many pixels of a wall's top stand over the tile behind it. */
@@ -406,6 +421,7 @@ export const SHEETS = {
   tiles: { w: 16, h: 16, frames: T.COUNT },
   detail: { w: 16, h: 16, frames: D_COUNT, cols: 64 },
   canopy: { w: 16, h: 16, frames: C.COUNT },
+  boughs: { w: 48, h: 40, frames: BO.COUNT },
   shade: { w: 16, h: 16, frames: SH.COUNT },
   objects: { w: 16, h: 16, frames: O.COUNT },
   fx: { w: 16, h: 16, frames: F.COUNT },
