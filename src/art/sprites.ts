@@ -304,10 +304,12 @@ const rowsOf = (src: string): string[] =>
     .filter((r) => r.length > 0);
 
 /**
- * One direction's six frames from its two drawings. `stand` gives the upper body (rows 0-12, down to the hem) and
- * `step` the same a pixel lower, which may swing an arm forward. The walk is: one foot down with `step`'s upper body,
- * passing, the other foot down with the arm swung `back`, passing. Breathing out takes row `chest` out of the standing
- * frame, so everything above it drops a pixel and the feet stay put.
+ * One direction's six frames from its two drawings. `stand` gives the upper body (rows 0-12, down to the hem). `step`
+ * is drawn a pixel lower and may swing an arm forward: only that upper body is taken from it, lifted back to standing
+ * height, because a foot is down and the body is up. The walk is: one foot down with `step`'s upper body, passing (the
+ * standing upper body a pixel lower), the other foot down with the arm swung `back`, passing. The up drawings' feet are
+ * the same front-on shapes as the down ones', so both directions share one set of legs. Breathing out takes row
+ * `chest` out of the standing frame, so everything above it drops a pixel and the feet stay put.
  */
 function heroDir(stand: string, step: string, legs: Legs, back: Record<number, string> = {}, chest = 9): string[] {
   const top = rowsOf(stand).slice(0, 13);

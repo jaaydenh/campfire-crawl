@@ -880,6 +880,11 @@ export class GameScene extends Phaser.Scene {
   /** Where the camera's lead stands now (pixels from the hero it follows). */
   private lead = { x: 0, y: 0 };
 
+  /** A hero's frame as the host drew it, as this screen shows it: standing in place of breathing out if it asks for less motion. */
+  shownFrame(frame: number): number {
+    return this.still && frame % (HERO.WALK + HERO.STEPS) === HERO.BREATH ? frame - HERO.BREATH + HERO.STAND : frame;
+  }
+
   /** What this screen works out for itself once the heroes stand where this frame puts them: the camera's lead. */
   private dressHeroes(dt: number): void {
     this.still = stillness();
@@ -900,9 +905,14 @@ export class GameScene extends Phaser.Scene {
       wx = Math.cos(e.aim) * LEAD_X * reach;
       wy = Math.sin(e.aim) * LEAD_Y * reach;
     }
-    const k = 1 - Math.exp(-dt / LEAD_MS);
-    this.lead.x += (wx - this.lead.x) * k;
-    this.lead.y += (wy - this.lead.y) * k;
+    if (this.still || e !== this.me) {
+      // no lead to ease out of: reduced motion wants none, and the camera already pans to a partner by itself
+      this.lead.x = this.lead.y = 0;
+    } else {
+      const k = 1 - Math.exp(-dt / LEAD_MS);
+      this.lead.x += (wx - this.lead.x) * k;
+      this.lead.y += (wy - this.lead.y) * k;
+    }
     this.cameras.main.setFollowOffset(-this.lead.x, -this.lead.y);
   }
 
