@@ -4,6 +4,7 @@
 // nothing is sent to the other screen.
 import Phaser from 'phaser';
 import { BO, T } from '../art/manifest';
+import { G } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { DEPTH, type GameScene } from './scene';
 import type { World } from './world';
@@ -97,6 +98,8 @@ export class Foreground {
     const under: { x: number; y: number }[] = [];
     for (const h of s.heroes) if (!h.dead) under.push({ x: h.x, y: h.y - 6 });
     for (const m of s.mons) if (!m.dead && m.spr.visible) under.push({ x: m.x, y: m.y - 6 });
+    // a guest has no monsters of its own: the ones it shows are the host's
+    if (G.role === 'guest') for (const m of s.net?.bodies() ?? []) under.push({ x: m.x, y: m.y - 6 });
     if (this.out > 0) {
       // a bough stands further from the middle of the view than its tree does, so only trees in view can have one in view
       for (let y = tx(cam.scrollY) - 1; y <= tx(cam.scrollY + VIEW_H) + 2; y++) {

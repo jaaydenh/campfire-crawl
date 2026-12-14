@@ -122,6 +122,57 @@ interface Bank {
   open: number;
 }
 
+/** A white texture whose alpha alone is painted, a pixel at a time. */
+function paintAlpha(scene: Phaser.Scene, key: string, w: number, h: number, alpha: (x: number, y: number) => number): void {
+  const tex = scene.textures.createCanvas(key, w, h)!;
+  const ctx = tex.getContext();
+  const image = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    image.data.fill(255, i * 4, i * 4 + 3);
+    image.data[i * 4 + 3] = Math.round(255 * clamp01(alpha(i % w, Math.floor(i / w))));
+  }
+  ctx.putImageData(image, 0, 0);
+  tex.refresh();
+}
+
+/**
+ * Paints the cloud shadows, the first time a run has a sky that casts them. It is the one texture here that takes
+ * real work to make, so a run without clouds, or a renderer that cannot draw them, never pays for it.
+ */
+function cloudTexture(scene: Phaser.Scene): void {
+  if (scene.textures.exists('cloud')) return;
+  // The shadows of a sky of broken cloud: soft noise that meets itself at every edge, cut off at a level that leaves
+  // CLOUD_COVER of it. A shadow is flat inside and thins in two dithered bands at its rim.
+  const rng = seeded(7, 'cloud');
+  const octaves = [[4, 1], [8, 0.5], [16, 0.25], [32, 0.12]].map(([across, weight]) => {
+    const down = (across * CLOUD_H) / CLOUD_W;
+    return { across, down, weight, at: Float32Array.from({ length: across * down }, () => rng.next()) };
+  });
+  const ease = (k: number): number => k * k * (3 - 2 * k);
+  const noise = (x: number, y: number): number => {
+    let sum = 0;
+    for (const o of octaves) {
+      const fx = (x / CLOUD_W) * o.across;
+      const fy = (y / CLOUD_H) * o.down;
+      const x0 = Math.floor(fx);
+      const y0 = Math.floor(fy);
+      const at = (cx: number, cy: number): number => o.at[(cy % o.down) * o.across + (cx % o.across)];
+      const kx = ease(fx - x0);
+      const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * kx;
+      const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * kx;
+      sum += (top + (bottom - top) * ease(fy - y0)) * o.weight;
+    }
+    return sum;
+  };
+  const field = Float32Array.from({ length: CLOUD_W * CLOUD_H }, (_v, i) => noise(i % CLOUD_W, Math.floor(i / CLOUD_W)));
+  const level = Float32Array.from(field).sort()[Math.floor(field.length * (1 - CLOUD_COVER))];
+  paintAlpha(scene, 'cloud', CLOUD_W, CLOUD_H, (x, y) => {
+    const v = clamp01((field[y * CLOUD_W + x] - level) / 0.05) * 2;
+    const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+    return (Math.floor(v) + (v - Math.floor(v) > th ? 1 : 0)) / 2;
+  });
+}
+
 export class WeatherLayer {
   /** The weather of the run that is loaded. */
   kind: Weather = 'clear';
@@ -159,17 +210,7 @@ export class WeatherLayer {
 
   /** Textures that are painted rather than authored. */
   static textures(scene: Phaser.Scene): void {
-    const paint = (key: string, w: number, h: number, alpha: (x: number, y: number) => number): void => {
-      const tex = scene.textures.createCanvas(key, w, h)!;
-      const ctx = tex.getContext();
-      const image = ctx.createImageData(w, h);
-      for (let i = 0; i < w * h; i++) {
-        image.data.fill(255, i * 4, i * 4 + 3);
-        image.data[i * 4 + 3] = Math.round(255 * clamp01(alpha(i % w, Math.floor(i / w))));
-      }
-      ctx.putImageData(image, 0, 0);
-      tex.refresh();
-    };
+    const paint = (key: string, w: number, h: number, alpha: (x: number, y: number) => number): void => paintAlpha(scene, key, w, h, alpha);
     // a streak, brightest at its foot: one that falls straight, and one leaning to the right for rain driven by the
     // wind, which is flipped for a wind from the other side
     paint('rain', 1, 6, (_x, y) => 0.3 + y * 0.14);
@@ -185,36 +226,6 @@ export class WeatherLayer {
       const v = (1 - d) ** 0.9 * 6;
       const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
       return (Math.floor(v) + (v - Math.floor(v) > th ? 1 : 0)) / 6;
-    });
-    // The shadows of a sky of broken cloud: soft noise that meets itself at every edge, cut off at a level that leaves
-    // CLOUD_COVER of it. A shadow is flat inside and thins in two dithered bands at its rim.
-    const rng = seeded(7, 'cloud');
-    const octaves = [[4, 1], [8, 0.5], [16, 0.25], [32, 0.12]].map(([across, weight]) => {
-      const down = (across * CLOUD_H) / CLOUD_W;
-      return { across, down, weight, at: Float32Array.from({ length: across * down }, () => rng.next()) };
-    });
-    const ease = (k: number): number => k * k * (3 - 2 * k);
-    const noise = (x: number, y: number): number => {
-      let sum = 0;
-      for (const o of octaves) {
-        const fx = (x / CLOUD_W) * o.across;
-        const fy = (y / CLOUD_H) * o.down;
-        const x0 = Math.floor(fx);
-        const y0 = Math.floor(fy);
-        const at = (cx: number, cy: number): number => o.at[(cy % o.down) * o.across + (cx % o.across)];
-        const kx = ease(fx - x0);
-        const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * kx;
-        const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * kx;
-        sum += (top + (bottom - top) * ease(fy - y0)) * o.weight;
-      }
-      return sum;
-    };
-    const field = Float32Array.from({ length: CLOUD_W * CLOUD_H }, (_v, i) => noise(i % CLOUD_W, Math.floor(i / CLOUD_W)));
-    const level = Float32Array.from(field).sort()[Math.floor(field.length * (1 - CLOUD_COVER))];
-    paint('cloud', CLOUD_W, CLOUD_H, (x, y) => {
-      const v = clamp01((field[y * CLOUD_W + x] - level) / 0.05) * 2;
-      const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
-      return (Math.floor(v) + (v - Math.floor(v) > th ? 1 : 0)) / 2;
     });
   }
 
@@ -264,6 +275,7 @@ export class WeatherLayer {
     // one picture covers the map and is cut to the sky's shape. They lie where they are for a player who asked for
     // less motion. Only WebGL can cut one picture to another's shape.
     if (clouds && s.renderer.type === Phaser.WEBGL) {
+      cloudTexture(s);
       this.cloudX = rng.range(0, CLOUD_W);
       this.cloudY = rng.range(0, CLOUD_H);
       this.cloudCut = s.make.image({ x: 0, y: 0, key: 'sky' }, false).setOrigin(0).setScale(TILE);

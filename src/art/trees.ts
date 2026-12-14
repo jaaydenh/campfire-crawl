@@ -254,9 +254,13 @@ export interface Gloom {
   lit: string;
   dark: string;
 }
-/** Leaves in the forest and the swamp, and the needles of a yew. Each is darker than the darkest of the tree under it. */
+/**
+ * Leaves in the forest and the swamp, and the needles of a yew. Each is darker than the darkest of the tree under it.
+ * A yew's needles are already the darkest colour a thing in the world may be, so they have no darker hem: true black
+ * is kept for the void.
+ */
 export const DUSK: Gloom = { body: 'Q', lit: 'g', dark: '0' };
-export const PITCH: Gloom = { body: '0', lit: 'Q', dark: 'K' };
+export const PITCH: Gloom = { body: '0', lit: 'Q', dark: '0' };
 
 /**
  * A leafy bough from just under it: clumps of leaves heaped round the middle, ragged at the rim. It is too near to be

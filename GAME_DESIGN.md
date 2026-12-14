@@ -1023,7 +1023,8 @@ upgrades, so map 2 is close to impossible on a first run.
     shower between its rains (they are lost in the grey as the rain comes over). They go the way the
     wind blows, 5 to 13 pixels a second **(default)**, darken what they cross by about a fifth,
     treetops and heroes alike, and stop at the dungeon door. Under mist, fog, drizzle or a storm the
-    light is flat and there are none.
+    light is flat and there are none. They need the WebGL renderer: a browser that falls back to
+    the canvas renderer draws none, and loses nothing else.
   - *Boughs* hang over the edges of the view: the crowns of the tallest trees, nearer the eye than
     anything else, drawn as dark shapes. One tree in three **(default)** that the party has seen
     holds one out. A bough crosses the screen 1.15 times as fast as the ground **(default)**, which
@@ -1250,7 +1251,8 @@ earnest. Its words and its phrase are first drafts.
 - Depth: the cloud shadows and the boughs have been looked at in a browser and not played with.
   Open: how dark and how fast the shadows should be, how many trees should hold a bough out, and
   whether the boughs show enough, since most of the edge of the view is in the dark of the fog of
-  war. A bough does not thin for a monster on a guest's screen, where treetops do not either.
+  war. On a guest's screen a bough thins for a monster and a treetop does not yet. The guest's
+  screen has not been looked at.
 - Weather: nobody has listened to the rain or the thunder, and every number is a first guess: how
   often each weather comes, how thick the mist and how dark the rain. It is the same for a whole
   run; whether it should change between sections is open. So is whether any weather should ever
