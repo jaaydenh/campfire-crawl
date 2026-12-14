@@ -93,7 +93,7 @@ export class Dusk {
   /** Sets up the hour of a freshly loaded map. A map in daylight gets nothing. */
   build(world: World): void {
     this.clear();
-    const grade = FORCED === 'off' ? 'day' : FORCED && FORCED in HOURS ? (FORCED as Grade) : world.def.grade ?? 'day';
+    const grade: Grade = FORCED === 'off' ? 'day' : FORCED === 'dusk' || FORCED === 'night' ? FORCED : world.def.grade ?? 'day';
     if (grade === 'day') return;
     this.hour = HOURS[grade];
     const s = this.scene;
@@ -117,6 +117,7 @@ export class Dusk {
     this.map = s.add.renderTexture(0, 0, VIEW_W + MARGIN * 2, VIEW_H + MARGIN * 2).setOrigin(0).setDepth(DEPTH.fx - 3.5).setBlendMode(Phaser.BlendModes.MULTIPLY);
     s.localOnly.add(this.map);
     s.cameras.main.on(Phaser.Cameras.Scene2D.Events.FOLLOW_UPDATE, this.follow, this);
+    s.events.on(Phaser.Scenes.Events.PRE_RENDER, this.settle, this);
   }
 
   /** Takes the lights of a frame of the world. */
@@ -130,6 +131,19 @@ export class Dusk {
   private follow(): void {
     this.followed = true;
     this.paint();
+  }
+
+  /**
+   * Before the frame is drawn: a camera that follows nobody is already where it will look, and sends no word as it is
+   * moved (centred on a checkpoint as a map loads, with the world stood still for the ready screen). If it has moved
+   * since the light map was painted, the map is painted again where the camera is. A following camera has not settled
+   * yet here; it paints when it has.
+   */
+  private settle(): void {
+    const map = this.map;
+    if (!map) return;
+    const cam = this.scene.cameras.main;
+    if (map.x !== Math.floor(cam.scrollX) - MARGIN || map.y !== Math.floor(cam.scrollY) - MARGIN) this.paint();
   }
 
   /**
@@ -165,6 +179,7 @@ export class Dusk {
 
   clear(): void {
     this.scene.cameras.main?.off(Phaser.Cameras.Scene2D.Events.FOLLOW_UPDATE, this.follow, this);
+    this.scene.events.off(Phaser.Scenes.Events.PRE_RENDER, this.settle, this);
     this.map?.destroy();
     this.sky?.destroy();
     this.pool?.destroy();

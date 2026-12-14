@@ -133,8 +133,10 @@ export interface MapDef {
  * - `fog`: banks of fog drifting over everything, and a few dead leaves.
  * - `storm`: driving rain, leaves torn along, lightning and thunder.
  */
-export type Grade = 'day' | 'dusk' | 'night';
 export type Weather = 'clear' | 'breeze' | 'shower' | 'mist' | 'drizzle' | 'fog' | 'storm';
+
+/** The hour a map is played at, over its outdoor half only: `day` as drawn, or the darker `dusk` and `night`. */
+export type Grade = 'day' | 'dusk' | 'night';
 
 /** The weather of one run on a map. It depends only on the map and the run's seed, so both screens of a co-op run agree. */
 export function weatherOf(def: Pick<MapDef, 'weather'>, seed: number): Weather {
