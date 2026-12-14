@@ -1028,7 +1028,16 @@ upgrades, so map 2 is close to impossible on a first run.
   sweeps, the passive slot, gold, party lives and any life waiting for rescue,
   whose turn it is, a small minimap. In co-op, a name and health bar over every other
   hero, or at the screen's edge with an arrow when they are out of view.
-- **Audio:** sound effects and looping chiptune tracks synthesised in the browser.
+- **Audio:** sound effects and music synthesised in the browser. The music is slow, far off and never the same
+  twice **(default; not yet judged by ear in play)**. A bowed chord swells and gives way to another, chosen as it goes from a handful that
+  never lead home; over it one short phrase of the place's tune is played, then nothing, sometimes for a long while;
+  now and then a glass bell, a note sung far away, or only the chord. Each place has its own key, pace and players:
+  the camp a lullaby in three on piano and plucked string; the forest bright and strange; the cave dark and mostly
+  silence; the swamp uneasy, with a reed pipe; the temple a chant sung far off, with a tolling bell; the graveyard
+  a cold music box on glass bells; the crypt the slowest and lowest. A fight adds hand drums and a low bowed string,
+  in a rhythm of the place's own. A boss's music is always a fight: faster, brighter, the tune doubled an octave down.
+  Beside a campfire the music box plays the place's tune through, phrase by phrase, alone.
+  The chiptune loops this replaced are still in the game, for hearing one beside the other (`?oldmusic`).
   Menus, pickups and jingles are played on a soft struck-bar voice, and coins picked up in quick succession climb a scale.
   Each place has its own air under the music (wind and birdsong, cave drips, frogs and crickets, running water, a cold wind and an owl),
   a campfire crackles louder as a hero walks up to it, footfalls change with the ground, and caves and
