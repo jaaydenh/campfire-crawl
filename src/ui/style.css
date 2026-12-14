@@ -110,6 +110,8 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 /* along the bottom: what comes next, or the item under the pointer, and everything there is to do here */
 .campbar { position: absolute; left: 14px; right: 14px; bottom: 12px; z-index: 2; display: flex; align-items: stretch; gap: 10px; }
 .campbar .desc { flex: 1; min-width: 0; background: rgba(0, 0, 0, 0.72); }
+/* the buttons keep one height, the tallest one's, and stay at the bottom while the description grows to fit its text */
+.campacts { display: flex; align-items: stretch; align-self: flex-end; gap: 10px; flex: none; }
 .campbar .btn { white-space: nowrap; flex: none; }
 
 /* A hero's plate, hung beside them in the scene: their face, name, health, gold, renown, and what they have in hand. */
