@@ -47,10 +47,13 @@ export function initUi(root: HTMLElement): void {
       h(t, ev);
     }
   });
-  // a dropdown answers when its choice changes, not when it is clicked open
+  // A dropdown answers when its choice changes, not when it is clicked open. Its screen may redraw itself in answer:
+  // the new dropdown takes the focus, so a key pressed next goes to it and not to the screen's default button.
   modal.addEventListener('change', (ev) => {
     const t = ev.target as HTMLElement;
-    if (t.tagName === 'SELECT' && t.dataset.act) handlers[t.dataset.act]?.(t, ev);
+    if (t.tagName !== 'SELECT' || !t.dataset.act) return;
+    handlers[t.dataset.act]?.(t, ev);
+    if (!t.isConnected) modal.querySelector<HTMLSelectElement>(`select[data-act="${t.dataset.act}"]`)?.focus();
   });
   modal.addEventListener('mouseover', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-item]') as HTMLElement | null;
