@@ -6,7 +6,7 @@ import { BOSS_LINES } from './data/monsters';
 import { PIECES, duePiece, hearPiece } from './data/story';
 import { tierDef } from './data/tiers';
 import { scene } from './game/scene';
-import { advanceTurn, attemptLost, buyUpgrade, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, pinsOf, rerollCount, rerollKit, trimKit } from './run';
+import { CAMP_RENOWN, advanceTurn, attemptLost, buyUpgrade, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, pinsOf, rerollCount, rerollKit, trimKit } from './run';
 import { UPGRADE } from './data/upgrades';
 import * as sync from './net/sync';
 import { hostRoom, joinRoom, newCode, type Opening, type Transport } from './net/transport';
@@ -119,18 +119,23 @@ export function wireHooks(): void {
     const down = fallenOf(r).map((f) => G.save!.heroes[r.heroes[f.hero].profile].name);
     const lost = livesAtRisk(r);
     r.checkpoint = index;
-    campRest(G.save!, r);
+    const healed = campRest(G.save!, r);
     scene.commitKills();
-    for (const rh of r.heroes) rh.earned += 5;
-    const arrived = r.active;
+    for (const rh of r.heroes) rh.earned += CAMP_RENOWN;
+    // what the camp counts up to: the renown the party has earned this run, with this fire's share in it
+    const rest: ui.CampRest = { healed, gain: CAMP_RENOWN * r.heroes.length, total: r.heroes.reduce((n, rh) => n + rh.earned, 0) };
     if (!coop) advanceTurn(r);
     saveNow();
     const camp = (): void => {
-      screen({ t: 'screen', s: 'camp', index, arrived });
-      ui.campScreen(index, arrived, () => {
-        saveNow();
-        nextTurn();
-      });
+      screen({ t: 'screen', s: 'camp', index, rest });
+      ui.campScreen(
+        index,
+        () => {
+          saveNow();
+          nextTurn();
+        },
+        rest,
+      );
     };
     // The music box may have a piece of the story for the party first. It is kept only once it has been heard out:
     // closing the game in the middle of one leaves it to be told at the next campfire.
@@ -196,12 +201,12 @@ export function wireHooks(): void {
 // travels in `net/sync`; this part is the room, and keeping every browser on the same screen between attempts.
 
 /** Every browser must speak the same version of the messages below and in `net/sync`. Raise it when they change. */
-const NET_VERSION = 3;
+const NET_VERSION = 4;
 
 type ScreenMsg =
   | { t: 'screen'; s: 'ready' }
   | { t: 'screen'; s: 'story'; piece: string }
-  | { t: 'screen'; s: 'camp'; index: number; arrived: number }
+  | { t: 'screen'; s: 'camp'; index: number; rest: ui.CampRest }
   | { t: 'screen'; s: 'lost'; lost: number }
   | { t: 'screen'; s: 'summary'; sum: RunSummary; mapId: string; tier: number };
 
@@ -644,7 +649,7 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
     else if (f.s === 'story') {
       const piece = PIECES.find((p) => p.id === f.piece);
       if (piece) ui.storyScreen(piece, null, { over: () => send({ t: 'heard', piece: piece.id }) });
-    } else if (f.s === 'camp') ui.campScreen(f.index, f.arrived, null);
+    } else if (f.s === 'camp') ui.campScreen(f.index, null, f.rest);
     else if (f.s === 'lost') ui.lostScreen(f.lost, null);
     else showSummary(f.sum, getMap(f.mapId, f.tier));
   } else if (f.t === 'pause') takePause(f);

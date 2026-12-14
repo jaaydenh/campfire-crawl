@@ -164,9 +164,13 @@ const heroIco = (color: number, cls = '') => `<i class="heroico ${cls}" style="-
  * A campfire with heroes sat round it on logs, half to each side and turned to face it. `fed` floats a heart over
  * each of them: they have just eaten.
  */
-function fireScene(colors: number[], fed = false): string {
+function fireScene(colors: number[], fed = false, heal?: { healed: number[]; lag: number }): string {
   const half = Math.ceil(colors.length / 2);
-  const seat = (color: number, n: number, side: string): string => `<span class="seat ${side}" style="--n:${n}">${heroIco(color)}${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}</span>`;
+  // the health a hero got back from resting floats up over their head, one hero after another
+  const healed = (n: number): string =>
+    heal?.healed[n] ? `<b class="healmark" style="animation-delay:${HEAL_DELAY + n * HEAL_STAGGER - heal.lag}ms">+${heal.healed[n]}${ico(IC.HeartUI, 'sm')}</b>` : '';
+  const seat = (color: number, n: number, side: string): string =>
+    `<span class="seatwrap"><span class="seat ${side}" style="--n:${n}">${heroIco(color)}${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}</span>${healed(n)}</span>`;
   return `<div class="campscene"><span class="seats">${colors.slice(0, half).map((c, i) => seat(c, i, 'l')).join('')}</span><div class="campfire"></div><span class="seats">${colors.slice(half).map((c, i) => seat(c, half + i, 'r')).join('')}</span></div>`;
 }
 
@@ -1263,14 +1267,61 @@ export function lostScreen(lost: number, onNext: (() => void) | null): void {
 
 let shopBuyer = 0;
 
-/** `onLeave` is null on a guest's screen: the host breaks camp for the party. */
-export function campScreen(index: number, arrived: number, onLeave: (() => void) | null): void {
+/** What resting at a campfire gave the party: each hero's health back, and the renown earned there out of the run's `total`. */
+export interface CampRest {
+  healed: number[];
+  gain: number;
+  total: number;
+}
+
+/** When the first hero's health starts to float up, and how much later each next one's does, in milliseconds. */
+const HEAL_DELAY = 500;
+const HEAL_STAGGER = 350;
+/** The renown counter climbs from its old number to its new one over this stretch of the rest, in milliseconds. */
+const COUNT_FROM = 900;
+const COUNT_MS = 1100;
+/** How long the rest's numbers are on the camp: a redraw after this shows the camp as it is. */
+const REST_MS = 4200;
+/** How long "Progress saved." stays by the title after the party arrives, fading in and out. */
+const SAVED_MS = 3000;
+
+/** The rest being shown, and when it began: a camp that redraws itself while it plays picks it up where it was. */
+let resting: { rest: CampRest; at: number } | null = null;
+
+/** The renown counter `t` ms into a rest. */
+const renownAt = (rest: CampRest, t: number): number =>
+  rest.total - rest.gain + Math.round(rest.gain * Math.min(1, Math.max(0, (t - COUNT_FROM) / COUNT_MS)));
+
+/** Counts the renown up on whatever camp screen is up, until the count is done or another rest begins. */
+function countRenown(now: { rest: CampRest; at: number }): void {
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tick = (): void => {
+    if (resting !== now || current !== 'camp' || modal.hidden) return;
+    const t = still ? Infinity : performance.now() - now.at;
+    const el = modal.querySelector('[data-renown]');
+    if (el) el.textContent = String(renownAt(now.rest, t));
+    if (t < COUNT_FROM + COUNT_MS) requestAnimationFrame(tick);
+    else el?.classList.add('bump');
+  };
+  requestAnimationFrame(tick);
+}
+
+/**
+ * `onLeave` is null on a guest's screen: the host breaks camp for the party. `rest` is given when the party has just
+ * arrived: what the rest gave them floats up over the camp once.
+ */
+export function campScreen(index: number, onLeave: (() => void) | null, rest?: CampRest): void {
   const r = run();
   const s = G.save!;
   const def = getMap(r.mapId, r.tier);
   const merchant = def.objects.some((o) => o.type === 'campfire' && o.index === index && o.merchant);
   if (shopBuyer >= r.heroes.length) shopBuyer = 0;
-  const redraw = () => campScreen(index, arrived, onLeave);
+  const redraw = () => campScreen(index, onLeave);
+  if (rest) resting = { rest, at: performance.now() };
+  const lag = resting ? performance.now() - resting.at : Infinity;
+  const fx = resting && lag < REST_MS ? resting : null;
+  const renown = fx ? renownAt(fx.rest, lag) : r.heroes.reduce((n, rh) => n + rh.earned, 0);
+  const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
   const heroPanels = r.heroes
     .map((rh, h) => {
       const p = s.heroes[rh.profile];
@@ -1302,15 +1353,15 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
   show(
     'camp',
     `<div class="screen camp">
-      <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2><span class="muted">${isCoop(r) ? 'The party' : esc(s.heroes[r.heroes[arrived].profile].name)} made it. Progress saved. Everyone earns 5 renown and rests to at least half health.</span><span class="grow"></span>
-        <span>${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
+      <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
+        <span class="campstat" title="Renown the party has earned this run">${ico(IC.Renown, 'sm')} <b data-renown>${renown}</b>${gain}</span>
+        <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
-      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color), fed)}
-      <div class="campcols"><div class="col grow">${heroPanels}</div>${shop ? `<div class="col shopcol">${shop}</div>` : ''}</div>
-      <div id="desc" class="desc"></div>
+      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color), fed, fx ? { healed: fx.rest.healed, lag } : undefined)}
+      <div class="campcols"><div class="col grow campleft"><div class="campheroes">${heroPanels}</div><div id="desc" class="desc"></div></div>${shop ? `<div class="col shopcol">${shop}</div>` : ''}</div>
       <div class="row"><span class="muted small grow">Trade by clicking an item, then a space on any hero. ${last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`}</span>
-        <button class="btn ghost" data-act="meal" ${fed ? 'disabled' : ''} title="Once at each campfire: every hero gets ${MEAL_HP} health back">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
-        <button class="btn big" data-act="leave" ${onLeave ? 'data-default' : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div>
+        <span class="campbtns"><button class="btn ghost big" data-act="meal" ${fed ? 'disabled' : ''} title="Once at each campfire: every hero gets ${MEAL_HP} health back">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
+        <button class="btn big" data-act="leave" ${onLeave ? 'data-default' : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></span></div>
     </div>`,
     {
       cell: (el) => clickCell(el, redraw),
@@ -1351,6 +1402,7 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
   );
   redrawOpen = redraw;
   tendFire(campAgain);
+  if (rest && resting) countRenown(resting);
 }
 
 /** Counts the story pieces shown, so a timer left over from one does nothing to the next. */
