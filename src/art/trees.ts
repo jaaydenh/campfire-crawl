@@ -4,7 +4,7 @@
 // become the tree's own tile (its "foot"); the top CANOPY_RISE rows become a 'canopy' frame that the scene
 // draws over the tile behind, above anything standing there.
 
-import { CANOPY_RISE } from './manifest';
+import { CANOPY_RISE, SHEETS } from './manifest';
 import { type Img, blank, clone, get, line, rng, set } from './draw';
 
 const TREE_H = 16 + CANOPY_RISE;
@@ -245,6 +245,110 @@ export function bareTree(): Img {
   set(img, 8, 17, '0'); // a knot hole
   set(img, 8, 18, '0');
   for (const [x, y, c] of [[3, 25, '0'], [4, 24, '0'], [4, 25, '2'], [10, 24, '0'], [10, 25, '2'], [11, 25, '0']] as Array<[number, number, string]>) set(img, x, y, c);
+  return img;
+}
+
+/** A bough's colours: the mass of it, the little light its top left catches, and the dark of its far side. */
+export interface Gloom {
+  body: string;
+  lit: string;
+  dark: string;
+}
+/**
+ * Leaves in the forest and the swamp, and the needles of a yew. Each is darker than the darkest of the tree under it.
+ * A yew's needles are already the darkest colour a thing in the world may be, so they have no darker hem: true black
+ * is kept for the void.
+ */
+export const DUSK: Gloom = { body: 'Q', lit: 'g', dark: '0' };
+export const PITCH: Gloom = { body: '0', lit: 'Q', dark: '0' };
+
+/**
+ * A leafy bough from just under it: clumps of leaves heaped round the middle, ragged at the rim. It is too near to be
+ * in the light, so it is nearly flat: each clump keeps a sliver of light and a sliver of dark and no more.
+ */
+export function leafBough(seed: number, leaves: Gloom): Img {
+  const { w, h } = SHEETS.boughs;
+  const img = blank(w, h);
+  const r = rng(seed);
+  const clumps: Array<[number, number, number]> = [[w / 2, h / 2, 9.5]];
+  const n = 9 + Math.floor(r() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = r() * Math.PI * 2;
+    const d = Math.sqrt(r());
+    clumps.push([w / 2 + Math.cos(a) * d * (w / 2 - 12), h / 2 + Math.sin(a) * d * (h / 2 - 12), 5.5 + r() * 4]);
+  }
+  // back to front, as a tree's crown is: the low right clumps first
+  clumps.sort((a, b) => b[0] * 0.75 + b[1] - (a[0] * 0.75 + a[1]));
+  for (const [cx, cy, rad] of clumps) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = x + 0.5 - cx;
+        const dy = y + 0.5 - cy;
+        const d = Math.hypot(dx, dy);
+        if (d > rad) continue;
+        const light = (-dx * 0.75 - dy) / (rad * 1.25);
+        set(img, x, y, light > 0.7 ? leaves.lit : light < -0.55 && d > rad - 1.6 ? leaves.dark : leaves.body);
+      }
+    }
+  }
+  // the rim is leaves, not a line: some are bitten out of it and some stand out from it
+  const src = clone(img);
+  const bare = (x: number, y: number): boolean => get(src, x, y) === '.';
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (bare(x, y) || !(bare(x - 1, y) || bare(x + 1, y) || bare(x, y - 1) || bare(x, y + 1))) continue;
+      const roll = r();
+      if (roll < 0.26) set(img, x, y, '.');
+      else if (roll > 0.8) {
+        const sx = Math.sign(Math.round((x + 0.5 - w / 2) / 6));
+        const sy = Math.sign(Math.round((y + 0.5 - h / 2) / 6));
+        set(img, x + sx, y + sy, leaves.body);
+        if (roll > 0.93) set(img, x + sx * 2, y + sy * 2, leaves.body);
+      }
+    }
+  }
+  // a dark hem under it and down its right side, where it turns away from the sky
+  const cut = clone(img);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (get(cut, x, y) !== '.' && (get(cut, x, y + 1) === '.' || get(cut, x + 1, y) === '.')) set(img, x, y, leaves.dark);
+    }
+  }
+  return img;
+}
+
+/** A bare bough from just under it: crooked limbs forking out from the head of the trunk, with not a leaf on them. */
+export function bareBough(seed: number): Img {
+  const { w, h } = SHEETS.boughs;
+  const img = blank(w, h);
+  const r = rng(seed);
+  const cx = w / 2;
+  const cy = h / 2;
+  /** One limb: short crooked strokes, each a little off the line of the last. Thick ones fork as they go. */
+  const limb = (x: number, y: number, a: number, len: number, thick: boolean): void => {
+    let left = len;
+    while (left > 0) {
+      const step = Math.min(left, 4 + r() * 4);
+      a += (r() - 0.5) * 0.9;
+      const nx = Math.max(1, Math.min(w - 2, x + Math.cos(a) * step));
+      const ny = Math.max(1, Math.min(h - 2, y + Math.sin(a) * step * 0.85));
+      const p = [Math.round(x), Math.round(y), Math.round(nx), Math.round(ny)] as const;
+      line(img, p[0], p[1], p[2], p[3], '0');
+      if (thick && left > len * 0.45) {
+        line(img, p[0] + 1, p[1], p[2] + 1, p[3], '0');
+        line(img, p[0], p[1] - 1, p[2], p[3] - 1, '1'); // what light there is falls along the top of a thick limb
+      }
+      x = nx;
+      y = ny;
+      left -= step;
+      if (thick && left > 3 && r() < 0.75) limb(x, y, a + (r() < 0.5 ? 1 : -1) * (0.5 + r() * 0.6), left * (0.5 + r() * 0.4), false);
+    }
+  };
+  const limbs = 5 + Math.floor(r() * 2);
+  const turn = r() * Math.PI * 2;
+  for (let i = 0; i < limbs; i++) limb(cx, cy, turn + ((i + (r() - 0.5) * 0.5) / limbs) * Math.PI * 2, 15 + r() * 6, true);
+  // the head of the trunk, where they all meet
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) + Math.abs(y) < 4) set(img, cx + x, cy + y, x + y < -1 ? '1' : '0');
   return img;
 }
 
