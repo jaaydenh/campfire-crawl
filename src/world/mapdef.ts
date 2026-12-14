@@ -114,6 +114,11 @@ export interface MapDef {
   /** The hour over the outdoor half: its light, and how far fires carry against it. Missing is full day. */
   grade?: Grade;
   /**
+   * The colour the hour lays over this map's open ground away from any light, so each place has its own: a forest's
+   * violet dusk, a swamp's murky green. Missing is the hour's own colour. Only used at the map's own `grade`.
+   */
+  ambient?: number;
+  /**
    * Water channels, by name. At high water a channel's `flood` tiles are deep water and its `float` tiles are
    * rafts to walk on; at low water the flood tiles are wet floor and the rafts lie at the bottom of their shafts.
    * Every channel starts each turn at high water unless `low` is set.

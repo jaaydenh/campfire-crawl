@@ -983,6 +983,20 @@ upgrades, so map 2 is close to impossible on a first run.
   tint, drawn under the red circles that warn of a blow. Lightning lights only ground the hero already
   sees: all weather is drawn under the fog of war. Birds fly off and fireflies stay away while it
   rains. `?weather=storm` (or any other weather's name) in the address forces one, for looking at it.
+- **Time of day:** each map is played at an hour of its own, laid over its outdoor half only.
+  Away from any light the open ground takes the map's colour; around every lit campfire,
+  brazier and lamp, and around the hero, warm light opens up again in dithered bands, so what
+  stands in it keeps its own colours. The glow in the air over the fires is softened to match.
+  Like the weather it is mood only, and it stops at the dungeon door.
+
+  | Map | Hour | Colour away from the light |
+  |---|---|---|
+  | 1. Whispering Woods | Dusk | Violet: the last light through the leaves |
+  | 2. The Drowned Mire | Dusk | Murky green: the light sinking into the bog |
+  | 3. Hollow Graves | Night | Cold blue-grey: moonlight on the stones |
+
+  `?grade=off`, `?grade=dusk` or `?grade=night` in the address gives every map that hour, for
+  looking at it.
 - **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
   hold still, the campfire on the camp screen is a still picture, and the scenery stops its
   idle movement: firelight is steady and no fireflies or sparks drift. Weather keeps its tint and
@@ -1200,6 +1214,9 @@ earnest. Its words and its phrase are first drafts.
   often each weather comes, how thick the mist and how dark the rain. It is the same for a whole
   run; whether it should change between sections is open. So is whether any weather should ever
   touch a rule (rain shortening a burn, mist shortening sight).
+- Time of day: the colours and how far each light reaches are first guesses, looked at only on a
+  Mac. Whether night is too dark to play on a dim screen is open, and so is whether the hour
+  should change as a run goes on.
 - Co-op numbers: monster and boss health for two, heart drops, and both bosses have
   not been tuned by play. Neither has the last-life rule or the campfire rule.
 - Co-op: how the joined player's attacks feel over a real connection. Swings and

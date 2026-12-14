@@ -327,6 +327,7 @@ export function buildMap1(tier = 1): MapDef {
     music: { outdoor: 'forest', indoor: 'cave' },
     weather: [{ kind: 'breeze', weight: 5 }, { kind: 'clear', weight: 3 }, { kind: 'shower', weight: 2 }],
     grade: 'dusk',
+    ambient: 0x7c70a8, // violet: the last light through the leaves
     water: b.water,
   };
 }

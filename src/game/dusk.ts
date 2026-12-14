@@ -13,7 +13,7 @@ import type { World } from './world';
 type Img = Phaser.GameObjects.Image;
 
 interface Hour {
-  /** What the open ground is multiplied by, away from any light. */
+  /** What the open ground is multiplied by, away from any light, unless the map sets its own. */
   ambient: number;
   /** How strong the additive glows over the fires and the hero are kept, against full day. */
   bloom: number;
@@ -96,6 +96,8 @@ export class Dusk {
     const grade: Grade = FORCED === 'off' ? 'day' : FORCED === 'dusk' || FORCED === 'night' ? FORCED : world.def.grade ?? 'day';
     if (grade === 'day') return;
     this.hour = HOURS[grade];
+    // the map's own colour for its own hour; an hour forced on it for a look gets that hour's colour
+    const ambient = grade === world.def.grade ? (world.def.ambient ?? this.hour.ambient) : this.hour.ambient;
     const s = this.scene;
 
     // One texel a tile, opaque where the sky is open: stretched over the map and blended, the hour falls on the
@@ -111,7 +113,7 @@ export class Dusk {
     tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
 
     // the stamps are drawn into the light map only, never on their own
-    this.sky = s.make.image({ key: 'dusk-sky', origin: 0 }, false).setScale(TILE).setTint(this.hour.ambient);
+    this.sky = s.make.image({ key: 'dusk-sky', origin: 0 }, false).setScale(TILE).setTint(ambient);
     this.pool = s.make.image({ key: 'dusk-pool' }, false).setBlendMode(Phaser.BlendModes.ADD);
     // Under the warning circles and the effects, as the weather's tints are: the dusk never hides a blow coming.
     this.map = s.add.renderTexture(0, 0, VIEW_W + MARGIN * 2, VIEW_H + MARGIN * 2).setOrigin(0).setDepth(DEPTH.fx - 3.5).setBlendMode(Phaser.BlendModes.MULTIPLY);
