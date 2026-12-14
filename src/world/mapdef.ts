@@ -111,6 +111,8 @@ export interface MapDef {
   music: { outdoor: MusicTrack; indoor: MusicTrack };
   /** The weathers a run on this map may have over its outdoor half, and how likely each is. See `weatherOf`. */
   weather: { kind: Weather; weight: number }[];
+  /** The hour over the outdoor half: its light, and how far fires carry against it. Missing is full day. */
+  grade?: Grade;
   /**
    * Water channels, by name. At high water a channel's `flood` tiles are deep water and its `float` tiles are
    * rafts to walk on; at low water the flood tiles are wet floor and the rafts lie at the bottom of their shafts.
@@ -131,6 +133,7 @@ export interface MapDef {
  * - `fog`: banks of fog drifting over everything, and a few dead leaves.
  * - `storm`: driving rain, leaves torn along, lightning and thunder.
  */
+export type Grade = 'day' | 'dusk' | 'night';
 export type Weather = 'clear' | 'breeze' | 'shower' | 'mist' | 'drizzle' | 'fog' | 'storm';
 
 /** The weather of one run on a map. It depends only on the map and the run's seed, so both screens of a co-op run agree. */
