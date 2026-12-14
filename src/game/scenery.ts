@@ -11,6 +11,7 @@ import { TILE, VIEW_H, VIEW_W } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
 import { Foreground } from './foreground';
 import { DEPTH, type GameScene } from './scene';
+import { Dusk, POOLS, type Pool } from './dusk';
 import { WeatherLayer } from './weather';
 import type { Obj, World } from './world';
 
@@ -104,11 +105,14 @@ export class Scenery {
   private still = false;
   /** What the sky is doing over the open ground. */
   readonly weather: WeatherLayer;
+  /** The hour of the day over the open ground. */
+  private dusk: Dusk;
   /** The boughs that hang over the edges of the view, nearer than everything else. */
   private foreground: Foreground;
 
   constructor(private scene: GameScene) {
     this.weather = new WeatherLayer(scene);
+    this.dusk = new Dusk(scene);
     this.foreground = new Foreground(scene);
   }
 
@@ -146,6 +150,7 @@ export class Scenery {
     glow('glow-fire', 88, 12, 0.5);
     paint('mote', 3, 3, (x, y) => (x === 1 && y === 1 ? 1 : x === 1 || y === 1 ? 0.35 : 0), [255, 255, 255]);
     WeatherLayer.textures(scene);
+    Dusk.textures(scene);
   }
 
   // ------------------------------------------------------------------ terrain
@@ -177,7 +182,9 @@ export class Scenery {
     this.heroLight = this.scene.add.image(0, 0, 'glow-hero').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb468).setDepth(lightDepth()).setVisible(false);
     this.scene.localOnly.add(this.heroLight);
     this.weather.build(world);
+    this.dusk.build(world);
     this.foreground.build(world);
+    this.firelight();
   }
 
   /** Lays the scenery for one tile, from what the terrain is there and round it. */
@@ -264,26 +271,40 @@ export class Scenery {
       }
     }
 
-    // firelight: a steady pool round the hero, and a breathing one round every fire that is lit
-    const flicker = (seed: number): number => (this.still ? 0.5 : 0.5 + 0.3 * Math.sin(s.clock / 130 + seed) + 0.2 * Math.sin(s.clock / 47 + seed * 3));
-    if (this.heroLight) {
-      this.heroLight.setVisible(!!h && !h.dead);
-      if (h) this.heroLight.setPosition(Math.round(h.x), Math.round(h.y) - 4);
-    }
-    const lit: Light[] = [];
-    for (const l of this.lights) {
-      const d = l.obj.def;
-      const on = d.type === 'campfire' ? d.index! <= run().checkpoint : l.obj.lit;
-      l.img.setVisible(on);
-      if (!on) continue;
-      l.img.setAlpha(0.78 + 0.22 * flicker(l.seed));
-      lit.push(l);
-    }
+    const lit = this.firelight();
 
     this.weather.update(dt);
     this.foreground.update(dt);
     if (!this.still) this.drift(dt, lit);
     this.flock(dt);
+  }
+
+  /** Firelight: a steady pool round the hero, and a breathing one round every fire that is lit. Returns the lit ones. */
+  private firelight(): Light[] {
+    const s = this.scene;
+    const h = s.eye;
+    const flicker = (seed: number): number => (this.still ? 0.5 : 0.5 + 0.3 * Math.sin(s.clock / 130 + seed) + 0.2 * Math.sin(s.clock / 47 + seed * 3));
+    // where the hour already lights the ground, the glow in the air is kept soft, or it washes out who stands in it
+    const bloom = this.dusk.bloom;
+    if (this.heroLight) {
+      this.heroLight.setVisible(!!h && !h.dead).setAlpha(bloom);
+      if (h) this.heroLight.setPosition(Math.round(h.x), Math.round(h.y) - 4);
+    }
+    const lit: Light[] = [];
+    const pools: Pool[] = [];
+    for (const l of this.lights) {
+      const d = l.obj.def;
+      const on = d.type === 'campfire' ? d.index! <= run().checkpoint : l.obj.lit;
+      l.img.setVisible(on);
+      if (!on) continue;
+      const f = 0.78 + 0.22 * flicker(l.seed);
+      l.img.setAlpha(f * bloom);
+      lit.push(l);
+      const p = POOLS[d.type as keyof typeof POOLS];
+      pools.push({ x: l.img.x, y: l.img.y, r: p.r, strength: p.peak * f, tint: p.tint });
+    }
+    this.dusk.update(pools);
+    return lit;
   }
 
   /** Birds on the grass: they come down out of sight, peck about, and fly from any hero who walks up. */
@@ -394,6 +415,7 @@ export class Scenery {
     for (const m of this.motes) m.img.destroy();
     for (const b of this.birds) b.img.destroy();
     this.weather.clear();
+    this.dusk.clear();
     this.foreground.clear();
     this.birds = [];
     this.heroLight?.destroy();
