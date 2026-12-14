@@ -206,7 +206,7 @@ const NET_VERSION = 4;
 type ScreenMsg =
   | { t: 'screen'; s: 'ready' }
   | { t: 'screen'; s: 'story'; piece: string }
-  | { t: 'screen'; s: 'camp'; index: number; rest: ui.CampRest }
+  | { t: 'screen'; s: 'camp'; index: number; rest?: ui.CampRest }
   | { t: 'screen'; s: 'lost'; lost: number }
   | { t: 'screen'; s: 'summary'; sum: RunSummary; mapId: string; tier: number };
 
@@ -440,7 +440,8 @@ function welcomeLate(seat: number, t: Transport): void {
   S.ready[seat] = false;
   S.heard.delete(seat); // a story piece on screen starts from its beginning for them
   ui.runChanged();
-  if (S.screen) t.send(S.screen);
+  // the rest is shown to those who were there when the party arrived: a late arrival sees the camp as it is now
+  if (S.screen) t.send(S.screen.s === 'camp' ? { t: 'screen', s: 'camp', index: S.screen.index } : S.screen);
   else sync.sendBegin(seat);
   if (scene.loaded && !S.screen && scene.paused) t.send({ t: 'pause', on: true, by: myName() });
 }

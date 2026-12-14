@@ -1288,9 +1288,12 @@ let resting: { rest: CampRest; at: number } | null = null;
 const renownAt = (rest: CampRest, t: number): number =>
   rest.total - rest.gain + Math.round(rest.gain * Math.min(1, Math.max(0, (t - COUNT_FROM) / COUNT_MS)));
 
+/** True when the player has asked for less motion: counters jump to their new number instead of counting. */
+const stillMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** Counts the renown up on whatever camp screen is up, until the count is done or another rest begins. */
 function countRenown(now: { rest: CampRest; at: number }): void {
-  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = stillMotion();
   const tick = (): void => {
     if (resting !== now || current !== 'camp' || modal.hidden) return;
     const t = still ? Infinity : performance.now() - now.at;
@@ -1304,7 +1307,7 @@ function countRenown(now: { rest: CampRest; at: number }): void {
 
 /**
  * `onLeave` is null on a guest's screen: the host breaks camp for the party. `rest` is given when the party has just
- * arrived: what the rest gave them floats up over the camp once.
+ * arrived: what the rest gave them floats up over the camp once. A guest who joins the camp later is sent none.
  */
 export function campScreen(index: number, onLeave: (() => void) | null, rest?: CampRest): void {
   const r = run();
@@ -1316,7 +1319,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   if (rest) resting = { rest, at: performance.now() };
   const lag = resting ? performance.now() - resting.at : Infinity;
   const fx = resting && lag < REST_MS ? resting : null;
-  const renown = fx ? renownAt(fx.rest, lag) : r.heroes.reduce((n, rh) => n + rh.earned, 0);
+  const renown = fx ? renownAt(fx.rest, stillMotion() ? Infinity : lag) : r.heroes.reduce((n, rh) => n + rh.earned, 0);
   const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
   const heroPanels = r.heroes
     .map((rh, h) => {

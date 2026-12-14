@@ -144,7 +144,7 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 /* with less motion asked for, nobody breathes and the heart does not float: it stays put over a fed hero, as a mark that they have eaten */
 @media (prefers-reduced-motion: reduce) { .seat .heroico, .seat .fedmark { animation: none; } .seat .fedmark { top: 2px; opacity: 0.9; } }
 /* with less motion asked for, the rest's numbers only fade in and out where they stand */
-@media (prefers-reduced-motion: reduce) { .healmark, .campstat .gain { animation-name: fadeinout; transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .healmark { animation-name: fadeinout; transform: translateX(-50%); } }
 @keyframes fadeinout { from, to { opacity: 0; } 15%, 70% { opacity: 1; } }
 .hubhead { display: flex; align-items: baseline; gap: 14px; }
 .hubhead h2 { margin: 0; color: var(--gold); }
@@ -157,6 +157,8 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .campstat [data-renown] { display: inline-block; }
 .campstat .gain { position: absolute; left: 50%; top: 100%; color: var(--gold); text-shadow: 2px 2px 0 #000; pointer-events: none; opacity: 0; animation: gainup 2s ease-out both; }
 @keyframes gainup { from { opacity: 0; transform: translate(-50%, 14px); } 20% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; transform: translate(-50%, -4px); } to { opacity: 0; transform: translate(-50%, -18px); } }
+/* after the rule above, which would otherwise set the animation back */
+@media (prefers-reduced-motion: reduce) { .campstat .gain { animation-name: fadeinout; transform: translateX(-50%); } }
 .herocard { display: flex; align-items: center; gap: 8px; padding: 6px; border: 3px solid transparent; background: var(--panel2); cursor: pointer; }
 .herocard.sel { border-color: var(--gold); }
 .uprow { display: flex; align-items: center; gap: 10px; padding: 3px 0; border-bottom: 2px dotted var(--quiet); }

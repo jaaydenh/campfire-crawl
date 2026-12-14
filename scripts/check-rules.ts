@@ -204,13 +204,13 @@ assert.equal(run.active, 0);
   c.heroes[0].bonusHp = 4;
   c.heroes[1].hp = 17;
   c.heroes[1].bonusHp = 5; // waiting for their turn after a death
-  campRest(s, c);
+  assert.deepEqual(campRest(s, c), [10, 0], 'the camp is told what each hero got back');
   assert.equal(c.heroes[0].hp, 12, 'half of 24');
   assert.equal(c.heroes[0].bonusHp, 0);
   assert.equal(c.heroes[1].hp, 17, 'a hero above half is left alone');
   assert.equal(c.heroes[1].bonusHp, 5, 'a waiting hero keeps their comeback health');
   c.heroes[1].hp = 1;
-  campRest(s, c);
+  assert.deepEqual(campRest(s, c), [0, 9]);
   assert.equal(c.heroes[1].hp, 10, 'half of 20');
 
   // a shared meal: once at each campfire, only at the one the party is camped at, and never past full health
@@ -295,7 +295,7 @@ assert.equal(run.active, 0);
   cf.heroes[0].bonusHp = 6;
   cf.heroes[1].bonusHp = 5;
   heroDown(cf, 1, 9, 9);
-  campRest(s, cf);
+  assert.deepEqual(campRest(s, cf), [0, 10], 'a hero who was down gets back all of their half');
   assert.deepEqual([cf.lives, cf.fallen], [3, []]);
   assert.deepEqual(cf.heroes.map((h) => [h.hp, h.bonusHp]), [[20, 0], [10, 0]]);
   // an attempt that was never finished is not charged: the life goes back and the hero stands at half health
