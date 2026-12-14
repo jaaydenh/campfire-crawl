@@ -5,6 +5,8 @@ import { MAPS, getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { MUSIC, variation } from '../src/audio/audio';
+import { SCAPES } from '../src/audio/scape';
+import { pluckWave } from '../src/audio/voices';
 import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
 import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
@@ -1437,6 +1439,44 @@ for (const [name, track] of Object.entries(MUSIC)) {
 }
 for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
 for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${name} is always played whole`);
+
+// every place has a scape, it keeps to one mood exactly where its loop was played whole, and every note of it is one of its own seven
+assert.deepEqual(Object.keys(SCAPES).sort(), Object.keys(MUSIC).sort(), 'every piece of music has a scape');
+assert.equal(SCAPES.hub?.fixed, 'calm', 'the camp is never a fight');
+assert.equal(SCAPES.boss?.fixed, 'fight', 'a boss is never anything else');
+for (const [name, sc] of Object.entries(SCAPES)) {
+  assert.equal(MUSIC[name as keyof typeof MUSIC].moods, sc.fixed === undefined, `${name} changes with the mood, or never does`);
+  // a fight's drums and low string are written a sixteenth at a time, two to a unit, in whole bars
+  for (const bar of sc.drums) assert.ok(bar.length === sc.bar * 2 && /^[Bks.]+$/.test(bar), `${name}'s drums fill a bar`);
+  assert.ok(sc.strokes.every(([at]) => at >= 0 && at < sc.bar * 2), `${name}'s low string keeps inside the bar`);
+  assert.ok(Object.values(sc.hands).some((w) => w > 0), `${name} has somebody to play its tune`);
+  assert.ok(sc.bars[0] >= 1 && sc.bars[0] <= sc.bars[1] && sc.rest[0] <= sc.rest[1] && sc.fightRest[0] <= sc.fightRest[1] && sc.open[0] <= sc.open[1], `${name}'s ranges are the right way round`);
+  assert.equal(new Set(sc.scale).size, 7, `${name} is in a seven-note scale`);
+  const inScale = (m: number): boolean => sc.scale.includes(m % 12);
+  // a phrase is not heard again until five others have been: there have to be enough of them
+  assert.ok(sc.tune.length >= 8, `${name} has enough phrases`);
+  sc.tune.forEach((ph, i) => {
+    assert.ok(ph.events.length >= 3, `${name}, phrase ${i + 1} is a phrase`);
+    assert.ok(ph.events.every((ev) => ev.midis.every(inScale)), `${name}, phrase ${i + 1} keeps to the scale`);
+    const last = ph.events[ph.events.length - 1];
+    assert.ok(last.len >= 6 && last.step + last.len === ph.steps, `${name}, phrase ${i + 1} ends on a long note`);
+  });
+  // the next chord is never this one or the one before it
+  assert.ok(sc.colours.length >= 3, `${name} has chords to move between`);
+  for (const col of sc.colours) {
+    assert.ok([...col.deep, ...col.pad, ...col.glints].every(inScale), `${name}, ${col.name} keeps to the scale`);
+    assert.equal(col.deep.length, 2, `${name}, ${col.name} has a root and a fifth for a fight's low string`);
+    assert.ok(col.pad.length >= 2 && col.glints.length >= 2, `${name}, ${col.name} has notes to hold and to glint`);
+  }
+}
+
+// a plucked string never clips, has died away by its end, and is played at very nearly the speed it was written
+for (const midi of [43, 60, 79, 93]) {
+  const { data, rate } = pluckWave(midi);
+  assert.ok(data.every((v) => Math.abs(v) <= 1), `string ${midi} stays in range`);
+  assert.ok(Math.abs(data[data.length - 1]) < 1e-3, `string ${midi} ends in silence`);
+  assert.ok(Math.abs(rate - 1) < 0.04, `string ${midi} is near its written speed`);
+}
 
 // a greeting is never the one before it, nor the one before that, and every one of them comes up
 {

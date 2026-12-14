@@ -6,7 +6,7 @@ import { wireHooks } from './app';
 import * as app from './app';
 import { buildArtCanvases } from './art/art';
 import type { SheetKey } from './art/manifest';
-import { audio } from './audio/audio';
+import { audio, classicMusic } from './audio/audio';
 import { G } from './core';
 import { GameScene, scene } from './game/scene';
 import { initInput } from './input';
@@ -45,6 +45,8 @@ initUi(uiEl);
 wireHooks();
 G.hooks.frame = hudFrame;
 
+// `?oldmusic` in the address plays every place's old loop, for hearing it beside the new
+if (new URLSearchParams(location.search).has('oldmusic')) classicMusic(true);
 applyVolumes(); // before any save is open: a local host starts silent, title screen included
 const unlock = () => audio.unlock();
 window.addEventListener('pointerdown', unlock);

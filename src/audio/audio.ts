@@ -1,22 +1,21 @@
-// Runtime-synthesised chiptune audio: sound effects and looping music built from
-// pulse / triangle / sawtooth oscillators and filtered noise. No audio files.
+// Runtime-synthesised audio: sound effects and music built from oscillators and
+// filtered noise. No audio files. Every place's music is a scape (scape.ts), which
+// is not a loop. The chiptune loops written here are what it replaced: they are kept
+// to be heard beside it, and their tunes are no longer what a place is known by.
 //
 // Everything is a safe no-op until unlock() succeeds, and wherever `window` or
 // `AudioContext` does not exist (this module is also imported by Node scripts).
 
 import { RAINED_OFF, type Ambience, type AudioApi, type MusicTrack, type Room, type SfxName, type VisionTimes } from './manifest';
+import { hz, noteHz, parseNotes, type NoteEv } from './notes';
+import { conduct, SCAPES, type Conductor, type Scape, type Sends } from './scape';
+import { makeAir } from './voices';
 
 // ---------------------------------------------------------------------------
 // Note data
 // ---------------------------------------------------------------------------
 
 type Wave = 'p50' | 'p25' | 'p12' | 'tri' | 'saw' | 'sine';
-
-interface NoteEv {
-  step: number;
-  len: number;
-  midis: number[];
-}
 
 interface DrumEv {
   step: number;
@@ -71,36 +70,6 @@ export interface TrackData {
   channels: Channel[];
   /** True when the piece changes with the mood. One that does not is always played whole. */
   moods: boolean;
-}
-
-const NOTE_INDEX: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-
-function midiOf(name: string): number {
-  const m = /^([A-G])([#b]?)(\d)$/.exec(name);
-  if (!m) throw new Error(`audio: bad note "${name}"`);
-  const accidental = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
-  return NOTE_INDEX[m[1]] + accidental + (Number(m[3]) + 1) * 12;
-}
-
-const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
-const noteHz = (name: string): number => hz(midiOf(name));
-
-/**
- * Parses "C4:2 E4+G4:4 -:2": whitespace separated tokens of `pitch:length`,
- * `+` joins a chord, `-` is a rest, length defaults to 1.
- */
-function parseNotes(src: string): { events: NoteEv[]; steps: number } {
-  const events: NoteEv[] = [];
-  let step = 0;
-  for (const token of src.trim().split(/\s+/)) {
-    if (!token) continue;
-    const [pitch, lenText] = token.split(':');
-    const len = lenText === undefined ? 1 : Number(lenText);
-    if (!Number.isFinite(len) || len <= 0) throw new Error(`audio: bad length in "${token}"`);
-    if (pitch !== '-') events.push({ step, len, midis: pitch.split('+').map(midiOf) });
-    step += len;
-  }
-  return { events, steps: step };
 }
 
 interface ToneVoice {
@@ -755,6 +724,8 @@ interface Engine {
   rooms: Record<Room, GainNode>;
   /** The way in to a long, dark echo that belongs to no room: the music box's story phrases are played through it. */
   hall: GainNode;
+  /** The way in to the far, dark space a scape is played in. Made when the first one starts; null if it cannot be. */
+  air?: GainNode | null;
 }
 
 const TICK_MS = 30;
@@ -830,7 +801,15 @@ function createEngine(): Engine | null {
   const Ctor = w.AudioContext ?? w.webkitAudioContext;
   if (!Ctor) return null;
   try {
-    const c = new Ctor();
+    return buildEngine(new Ctor(), vols.music, vols.sfx);
+  } catch {
+    return null;
+  }
+}
+
+/** Everything between a sound and the speakers, in a context: the live one, or one that renders to a buffer. */
+function buildEngine(c: AudioContext, musicVol: number, sfxVol: number): Engine | null {
+  try {
 
     // music -> lowpass --+--------\
     //                    |         +--> limiter -> headroom -> speakers
@@ -849,7 +828,7 @@ function createEngine(): Engine | null {
     headroom.connect(c.destination);
 
     const music = c.createGain();
-    music.gain.value = vols.music;
+    music.gain.value = musicVol;
     const soften = c.createBiquadFilter();
     soften.type = 'lowpass';
     soften.frequency.value = 6500;
@@ -858,7 +837,7 @@ function createEngine(): Engine | null {
     soften.connect(limiter);
 
     const sfx = c.createGain();
-    sfx.gain.value = vols.sfx;
+    sfx.gain.value = sfxVol;
     sfx.connect(limiter);
 
     const echo = c.createGain();
@@ -1886,6 +1865,16 @@ interface Player {
   loop: number[];
   /** Nothing is scheduled at or after this time. */
   stopAt: number;
+  /** Set when the piece is a scape: `track` is then only the loop it stands in for, and none of that is played. */
+  scape?: {
+    conductor: Conductor;
+    /** What goes to the far, dark space, faded with `gain`. */
+    wet: GainNode;
+    calm: { dry: GainNode; wet: GainNode };
+    fight: { dry: GainNode; wet: GainNode };
+    /** The one mood it is always played in: the camp's is never a fight, and a boss's is never anything else. */
+    fixed?: Mood;
+  };
 }
 
 /** What the game last asked for; survives until unlock() if there is no context yet. */
@@ -1895,8 +1884,18 @@ let current: Player | null = null;
 const fading: Player[] = [];
 let timer: ReturnType<typeof setInterval> | null = null;
 let listening = false;
+/** True plays every place's old loop, for hearing one beside the other. */
+let classic = false;
+/** When each scape last began, by the wall clock: one that was left a moment ago does not announce itself again. */
+const lastBegan: Partial<Record<MusicTrack, number>> = {};
+const ARRIVE_AFTER_MS = 120000;
 
-function startTrack(e: Engine, name: MusicTrack): void {
+function airOf(e: Engine): GainNode | null {
+  if (e.air === undefined) e.air = makeAir(e.c, e.music);
+  return e.air;
+}
+
+function makePlayer(e: Engine, name: MusicTrack, mood: Mood, scape: Scape | undefined, arriving: boolean): Player {
   const now = e.c.currentTime;
   const track = MUSIC[name];
   const gain = e.c.createGain();
@@ -1908,28 +1907,70 @@ function startTrack(e: Engine, name: MusicTrack): void {
     g.connect(gain);
     return g;
   };
-  current = {
+  const p: Player = {
     track,
     gain,
-    parts: track.channels.map(sub),
+    parts: scape ? [] : track.channels.map(sub),
     box: sub(),
     t0: now + 0.06,
     idx: track.channels.map(() => 0),
     loop: track.channels.map(() => 0),
     stopAt: Infinity,
   };
-  setMood(e, current, wantedMood, 0);
+  if (scape) {
+    const wet = e.c.createGain();
+    wet.gain.setValueAtTime(0, now);
+    wet.gain.linearRampToValueAtTime(1, now + FADE);
+    const air = airOf(e);
+    if (air) wet.connect(air);
+    const group = (): { dry: GainNode; wet: GainNode } => {
+      const far = e.c.createGain();
+      far.connect(wet);
+      return { dry: sub(), wet: far };
+    };
+    const calm = group();
+    const fight = group();
+    // the music box is close by, with only a little of the dark round it
+    const boxFar = e.c.createGain();
+    boxFar.gain.value = 0.3;
+    p.box.connect(boxFar);
+    boxFar.connect(wet);
+    const outs: { calm: Sends; fight: Sends; box(t: number, f: number, secs: number): void } = {
+      calm,
+      fight,
+      box: (t, f, secs) => boxNote(e, p.box, t, f, secs),
+    };
+    p.scape = { conductor: conduct({ c: e.c, noise: e.noise }, scape, outs, p.t0, arriving), wet, calm, fight, fixed: scape.fixed };
+  }
+  setMood(e, p, mood, 0);
+  return p;
+}
+
+function startTrack(e: Engine, name: MusicTrack): void {
+  const scape = classic ? undefined : SCAPES[name];
+  const stamp = Date.now();
+  const arriving = stamp - (lastBegan[name] ?? -Infinity) > ARRIVE_AFTER_MS;
+  if (scape) lastBegan[name] = stamp;
+  current = makePlayer(e, name, wantedMood, scape, arriving);
 }
 
 /** Brings a piece's parts to their levels for a mood, over `fade` seconds. A piece without moods plays whole. */
-function setMood(e: Engine, p: Player, mood: Mood, fade: number): void {
+function setMood(e: Engine, p: Player, asked: Mood, fade: number): void {
   const now = e.c.currentTime;
-  const [base, fight, box] = MIX[p.track.moods ? mood : 'fight'];
+  const mood = p.scape ? (p.scape.fixed ?? asked) : p.track.moods ? asked : 'fight';
+  const [base, fight, box] = MIX[mood];
   const to = (g: GainNode, v: number): void => {
     g.gain.cancelScheduledValues(now);
     if (fade > 0) g.gain.setTargetAtTime(v, now, fade / 3);
     else g.gain.setValueAtTime(v, now);
   };
+  if (p.scape) {
+    for (const g of [p.scape.calm.dry, p.scape.calm.wet]) to(g, base);
+    for (const g of [p.scape.fight.dry, p.scape.fight.wet]) to(g, fight);
+    to(p.box, box);
+    p.scape.conductor.mood(mood, now);
+    return;
+  }
   p.track.channels.forEach((ch, i) => to(p.parts[i], ch.when === 'fight' ? fight : base));
   to(p.box, box);
 }
@@ -1983,8 +2024,7 @@ function playVision(e: Engine, n: number): void {
   const now = e.c.currentTime;
   const { end } = visionSpan(n);
   // whatever is playing sinks away under the phrase and comes back once its last note has rung out and a rest has passed
-  if (current) {
-    const g = current.gain.gain;
+  for (const g of current ? masters(current) : []) {
     g.cancelScheduledValues(now);
     g.setTargetAtTime(0, now, 0.5);
     g.setTargetAtTime(1, now + end + VISION_REST, 0.9);
@@ -2005,16 +2045,20 @@ function playVision(e: Engine, n: number): void {
   }
 }
 
+/** The levels that bring the whole of a piece up and down: what is heard as it is, and what goes to the dark. */
+const masters = (p: Player): AudioParam[] => (p.scape ? [p.gain.gain, p.scape.wet.gain] : [p.gain.gain]);
+
 function fadeOutCurrent(e: Engine): void {
   const p = current;
   if (!p) return;
   current = null;
   const now = e.c.currentTime;
-  const g = p.gain.gain;
-  const level = g.value;
-  g.cancelScheduledValues(now);
-  g.setValueAtTime(level, now);
-  g.linearRampToValueAtTime(0, now + FADE);
+  for (const g of masters(p)) {
+    const level = g.value;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(level, now);
+    g.linearRampToValueAtTime(0, now + FADE);
+  }
   p.stopAt = now + FADE;
   fading.push(p);
 }
@@ -2054,7 +2098,11 @@ function playEvent(e: Engine, p: Player, i: number, ev: NoteEv | DrumEv, time: n
   }
 }
 
-function schedule(e: Engine, p: Player, now: number): void {
+function schedule(e: Engine, p: Player, now: number, horizon = now + LOOKAHEAD): void {
+  if (p.scape) {
+    p.scape.conductor.run(now, Math.min(horizon, p.stopAt));
+    return;
+  }
   const { channels, steps, stepDur } = p.track;
   const timeOf = (i: number): number =>
     p.t0 + (p.loop[i] * steps + channels[i].events[p.idx[i]].step) * stepDur;
@@ -2067,7 +2115,6 @@ function schedule(e: Engine, p: Player, now: number): void {
   }
   if (earliest < now - 0.02) p.t0 += now + 0.03 - earliest;
 
-  const horizon = now + LOOKAHEAD;
   for (let i = 0; i < channels.length; i++) {
     const ch = channels[i];
     const count = ch.events.length;
@@ -2092,6 +2139,7 @@ function tick(): void {
     for (let i = fading.length - 1; i >= 0; i--) {
       if (now >= fading[i].stopAt + 0.25) {
         fading[i].gain.disconnect();
+        fading[i].scape?.wet.disconnect();
         fading.splice(i, 1);
       }
     }
@@ -2158,6 +2206,35 @@ function onVisibilityChange(): void {
 
 function clamp01(v: number, fallback: number): number {
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
+}
+
+// ---------------------------------------------------------------------------
+// For listening to the music on its own
+// ---------------------------------------------------------------------------
+
+/** Plays every place's old loop (true), or its scape where it has one (false). Whatever is playing starts again. */
+export function classicMusic(on: boolean): void {
+  if (on === classic) return;
+  classic = on;
+  if (!eng || !wanted) return;
+  try {
+    switchTo(eng, wanted);
+  } catch {
+    // Audio must never take the game down.
+  }
+}
+
+/**
+ * Plays `secs` seconds of a piece in one mood into a buffer, faster than it could be listened to, at the volume the
+ * game starts with: for measuring it. `old` gives the loop even where there is a scape.
+ */
+export async function renderMusic(name: MusicTrack, mood: Mood, secs: number, old = false): Promise<AudioBuffer> {
+  const off = new OfflineAudioContext(2, Math.ceil(secs * 44100), 44100);
+  const e = buildEngine(off as unknown as AudioContext, 0.35, 0.6);
+  if (!e) throw new Error('audio: nothing to render with');
+  const p = makePlayer(e, name, mood, old ? undefined : SCAPES[name], true);
+  schedule(e, p, 0, secs);
+  return off.startRendering();
 }
 
 // ---------------------------------------------------------------------------

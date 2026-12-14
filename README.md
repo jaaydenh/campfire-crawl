@@ -21,6 +21,10 @@ Then open http://localhost:5183.
 On `localhost` the game starts with music and sound off on every load, so testing stays quiet.
 To hear it, open http://localhost:5183/?sound, or press a music button in the game.
 
+http://localhost:5183/music.html plays any place's music on its own, its old loop or its new version, in each of its
+moods. The hub is always calm and the boss is always a fight, whichever mood is picked there. Adding `?oldmusic` to
+the game's address plays the old loops in the game itself.
+
 ## Controls
 
 | Input | Action |
@@ -43,7 +47,7 @@ move to J and K.
 - `src/world/mapdef.ts` - the map format and the builder maps are authored with.
 - `src/game/` - the world scene, monster behaviour (`priest.ts` is map 2's boss, `sexton.ts` map 3's) and puzzle state.
 - `src/ui/` - menus and HUD (plain DOM over the canvas).
-- `src/art/`, `src/audio/` - pixel art and sound, all generated in code. `src/art/mire.ts` holds map 2's art, `src/art/graves.ts` map 3's.
+- `src/art/`, `src/audio/` - pixel art and sound, all generated in code. `src/audio/scape.ts` holds the music that is not a loop, and `voices.ts` the instruments it is played on. `src/art/mire.ts` holds map 2's art, `src/art/graves.ts` map 3's.
 - `src/run.ts`, `src/save.ts` - run rules and save files.
 
 ## Checks
