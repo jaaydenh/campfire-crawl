@@ -1558,10 +1558,10 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
         <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
       <div class="campbar">${win ? `<div class="desc"><span class="muted">${next}</span></div>` : desc(`<span class="muted">${next}</span>`)}
-        <button class="btn ghost" data-act="win" data-win="trade" data-hot="packs">Trade</button>
+        <div class="campacts"><button class="btn ghost" data-act="win" data-win="trade" data-hot="packs">Trade</button>
         ${merchant ? '<button class="btn ghost" data-act="win" data-win="shop" data-hot="merchant">Shop</button>' : ''}
         <button class="btn ghost" data-act="meal" data-hot="pot" ${fed ? 'disabled' : ''} title="${mealTitle}">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
-        <button class="btn big" data-act="leave" ${onLeave ? (win ? '' : 'data-default') : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div>
+        <button class="btn big" data-act="leave" ${onLeave ? (win ? '' : 'data-default') : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div></div>
       ${win ? `<div class="screen dim over campwin" data-act="shut"><div class="panel ${campAgain && campWinUp === campWin ? '' : 'pop'} campwinbox ${campWin}"><div class="row nowrap"><h3 class="grow">${campWin === 'shop' ? 'Merchant' : "The party's packs"}</h3><button class="btn ghost tiny" data-act="shut" data-default>Close</button></div>${win}${desc('')}</div></div>` : ''}
     </div>`,
     {
