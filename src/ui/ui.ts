@@ -71,7 +71,15 @@ export function initUi(root: HTMLElement): void {
   window.addEventListener('pointerup', dragEnd);
   window.addEventListener('pointercancel', dragStop);
   // the click that ends a drag is not a press on whatever lies under both ends of it
-  modal.addEventListener('click', (ev) => performance.now() - dragged < 300 && ev.stopPropagation(), true);
+  modal.addEventListener(
+    'click',
+    (ev) => {
+      if (!dragClick) return;
+      dragClick = false;
+      ev.stopPropagation();
+    },
+    true,
+  );
 }
 
 function show(name: string, html: string, h: Record<string, Handler>, cls = ''): void {
@@ -1040,8 +1048,10 @@ function clickCell(el: HTMLElement, redraw: () => void): void {
 const DRAG_SLOP = 6;
 /** The item being dragged: where it came from, where the press began, and its picture under the pointer once it has moved. */
 let drag: { from: Loc; id: number; x: number; y: number; ghost: HTMLElement | null } | null = null;
-/** When the last drag ended. */
-let dragged = -1000;
+/** True from the end of a drag until the click the browser makes of it: that click, and no later one, is swallowed. */
+let dragClick = false;
+/** The browser sends that click straight after the release, if it sends one at all: a click later than this is the player's own. */
+const DRAG_CLICK_MS = 50;
 
 /** Out in the world an item may only be moved while no monster is after the hero; a camp is always safe. */
 const mayMove = (): boolean => current !== 'inventory' || scene.isSafe();
@@ -1089,7 +1099,8 @@ function dragEnd(ev: PointerEvent): void {
   const { from, ghost } = drag;
   dragStop();
   if (!ghost) return; // the press never moved: it is a click, and the click does what clicks do
-  dragged = performance.now();
+  dragClick = true;
+  setTimeout(() => (dragClick = false), DRAG_CLICK_MS);
   const cell = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest('.cell') as HTMLButtonElement | null;
   if (cell && !cell.disabled && modal.contains(cell) && getAt(from) && mayMove()) {
     const to = locOf(cell);
@@ -1382,11 +1393,14 @@ let campWin: 'trade' | 'shop' | null = null;
 /** The window the camp last drew: one that is only redrawn, as an item moves in it, does not settle into place again. */
 let campWinUp: 'trade' | 'shop' | null = null;
 
+/** The campfire the camp on screen, or the last one that was, is at. */
+let campIndex = -1;
+
 /** Shuts the window over the camp, and lets go of an item picked up in it. */
-function shutCampWin(): void {
+function shutCampWin(redraw = true): void {
   campWin = null;
   sel = null;
-  redrawOpen?.();
+  if (redraw) redrawOpen?.();
 }
 
 /**
@@ -1446,6 +1460,10 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   if (shopBuyer >= r.heroes.length) shopBuyer = 0;
   const last = index === def.checkpoints.length - 1;
   const redraw = () => campScreen(index, onLeave);
+  // A camp newly put up has no window open: a guest's last camp was shut for them by the host, with a window still up.
+  const campAgain = current === 'camp' && !modal.hidden && campIndex === index;
+  if (!campAgain && campWin) shutCampWin(false);
+  campIndex = index;
   if (rest) resting = { rest, at: performance.now() };
   const lag = resting ? performance.now() - resting.at : Infinity;
   const fx = resting && lag < REST_MS ? resting : null;
@@ -1532,7 +1550,6 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   // the one box an item under the pointer is described in: the open window's, or the bar's
   const desc = (hint: string): string => `<div id="desc" class="desc">${hint}</div>`;
   const next = last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`;
-  const campAgain = current === 'camp' && !modal.hidden;
   show(
     'camp',
     `<div class="screen camp">

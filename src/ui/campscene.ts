@@ -24,6 +24,8 @@ const FIRE = { x: 144, y: 116 };
 /** The row where the ground ends and whatever stands round the clearing begins. */
 const HORIZON = 46;
 /** The ground is seen at a slant: a step toward us covers this much of a step across. */
+/** How much of a wall at the back of a camp is its face, in scene pixels: the rest, above, is the top of it. */
+const WALL_FACE = 32;
 const SQUASH = 0.5;
 
 export type Biome = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
@@ -345,16 +347,17 @@ export class CampPainter {
     const def = BIOMES[this.setup.biome];
     const rand = rng(2000 + Object.keys(BIOMES).indexOf(this.setup.biome));
     if (def.wall) {
-      // a wall across the back: three courses of its face, and the top of it running off into the dark
+      // a wall across the back: two courses of its face, and the top of it running off into the dark
       const face = tileArt![def.wall.face];
       const top = tileArt![def.wall.top];
       const foot = HORIZON;
       for (let y = 0; y < foot; y++) {
-        const isFace = y >= foot - 48;
+        const isFace = y >= foot - WALL_FACE;
         const tile = isFace ? face : top;
         for (let x = 0; x < CAMP_W; x++) {
           const i = y * CAMP_W + x;
-          this.base[i] = rgba(tile.px[((isFace ? y - (foot - 48) : y) & 15) * 16 + (x & 15)]);
+          // both are laid up from the line where they meet, so a course is never cut short at the foot
+          this.base[i] = rgba(tile.px[((y - (foot - WALL_FACE)) & 15) * 16 + (x & 15)]);
           // the wall is lit as the ground at its foot is, and less the higher up it
           this.light[i] = isFace ? this.reach(x, foot) + 0.6 - (foot - y) / 26 : this.reach(x, foot) - 2.6;
         }
@@ -407,13 +410,15 @@ export class CampPainter {
     // the bed and the far stones are as bright as anything gets
     this.flat(ring.back, rx, ry, TOP - 0.6);
     const logs = hearthLogs();
-    const lx = FIRE.x - logs.w / 2;
+    // the logs are an odd number of pixels wide: whole pixels, or nothing of them is painted
+    const mid = Math.floor(logs.w / 2);
+    const lx = FIRE.x - mid;
     const ly = FIRE.y - (logs.h - 1);
     this.flat(logs, lx, ly, TOP);
     // the coal bed fills the gap under the crossed logs
     for (let y = logs.h - 7; y <= logs.h - 4; y++) {
       const half = (y - (logs.h - 9)) * 2;
-      for (let x = logs.w / 2 - half; x < logs.w / 2 + half; x++) {
+      for (let x = mid - half; x <= mid + half; x++) {
         if (logs.px[y * logs.w + x] === '.') this.coals.push({ i: (ly + y) * CAMP_W + lx + x, phase: (x * 7 + y * 3) % 6.3, rate: 0.12 + ((x * 13 + y * 5) % 10) * 0.03 });
       }
     }

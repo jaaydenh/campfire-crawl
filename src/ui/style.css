@@ -139,6 +139,7 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .camphot span .ico { margin: 0 2px; }
 .camphot:hover span, .camphot:focus-visible span { opacity: 1; transform: translate(-50%, 0); }
 .camphot:focus-visible { outline: 2px dashed var(--gold); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .camphot span { transition: none; } }
 
 /* a window over the camp: the party's packs, or the merchant's stock */
 /* the camp shows through the dark round its window */

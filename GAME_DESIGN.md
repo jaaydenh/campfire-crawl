@@ -482,7 +482,7 @@ The screen of a campfire reached in a run is the fire itself, with the party rou
     to are marked as soon as it is picked up; dropping it on another item swaps the two.
     The pack in the world (`Tab` or `I`) moves items the same two ways.
   - *The merchant* has his stock down one side, each thing with its price, and down the
-    other who is buying: a row for each hero with the gold they carry, and under it that
+    other side who is buying: a row for each hero with the gold they carry, and under it that
     hero's own spaces, so what was just bought can be put in hand without leaving the
     window. What the buyer cannot pay for is greyed.
 - A story piece at a campfire is told over the same scene, with nothing to press in it.
