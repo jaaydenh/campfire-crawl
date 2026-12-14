@@ -40,12 +40,17 @@ export function initUi(root: HTMLElement): void {
   root.append(modal, toasts);
   modal.addEventListener('click', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
-    if (!t || (t as HTMLButtonElement).disabled) return;
+    if (!t || (t as HTMLButtonElement).disabled || t.tagName === 'SELECT') return;
     const h = handlers[t.dataset.act!];
     if (h) {
       audio.unlock();
       h(t, ev);
     }
+  });
+  // a dropdown answers when its choice changes, not when it is clicked open
+  modal.addEventListener('change', (ev) => {
+    const t = ev.target as HTMLElement;
+    if (t.tagName === 'SELECT' && t.dataset.act) handlers[t.dataset.act]?.(t, ev);
   });
   modal.addEventListener('mouseover', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-item]') as HTMLElement | null;
@@ -106,7 +111,7 @@ function overlay(name: string, html: string, h: Record<string, Handler>, cls = '
 
 function onKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement | null;
-  if (t && t.tagName === 'INPUT') return;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
   if (current) {
     if (current === 'hub' && hubKey(e)) return e.preventDefault();
     if (e.code === 'Enter' || e.code === 'Space' || (current === 'dialog' && e.code === 'KeyE')) {
@@ -879,7 +884,6 @@ export type Act =
   | { a: 'move'; from: Loc; to: Loc }
   | { a: 'drop'; at: Loc }
   | { a: 'shop'; index: number; buyer: number; key: string }
-  | { a: 'gift'; from: number }
   | { a: 'meal'; index: number };
 let sel: Loc | null = null;
 
@@ -900,14 +904,14 @@ const canMove = (a: Loc, b: Loc): boolean => fits(getAt(a), b) && fits(getAt(b),
 /**
  * Does what a menu asked for, if the run allows it. `inWorld` is true for an act that comes while the heroes are
  * out in the world, and `by` is the hero of the player who asked. Out in the world a player may only move or drop
- * their own hero's gear, and only while no monster is after them; trading, gifts and the merchant are for the camp.
+ * their own hero's gear, and only while no monster is after them; trading and the merchant are for the camp.
  */
 export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boolean {
   const r = run();
   const s = G.save!;
   const safe = (h: number) => scene.isSafe(scene.heroes.find((x) => x.idx === h) ?? null);
   const loc = (l: Loc) => !!l && !!r.heroes[l.h] && (l.where === 'passive' ? l.i === 0 : Number.isInteger(l.i) && l.i >= 0 && l.i < (l.where === 'slot' ? 3 : r.heroes[l.h].pack.length));
-  if (inWorld && (m.a === 'gift' || m.a === 'shop' || m.a === 'meal')) return false;
+  if (inWorld && (m.a === 'shop' || m.a === 'meal')) return false;
   if (m.a === 'meal') return shareMeal(s, r, m.index);
   if (m.a === 'move') {
     if (!loc(m.from) || !loc(m.to) || !canMove(m.from, m.to)) return false;
@@ -926,14 +930,6 @@ export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boole
     setAt(m.at, null);
     scene.dropGround(item, h.x, h.y + 6);
     scene.refreshStats();
-    return true;
-  }
-  if (m.a === 'gift') {
-    const from = r.heroes[m.from];
-    const to = r.heroes[(m.from + 1) % r.heroes.length];
-    if (!from || from.gold < 10) return false;
-    from.gold -= 10;
-    to.gold += 10;
     return true;
   }
   // the merchant sells only at the campfire the party has just reached, and only if that campfire has one
@@ -1328,9 +1324,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
       const st = heroStats(s, rh);
       return `<div class="panel inset camphero ${merchant && shopBuyer === h ? 'buyer' : ''}">
         <div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? ' <span class="good small">up next</span>' : ''}<br>
-          <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div>
-          <div class="col tight">${merchant ? `<button class="btn tiny ${shopBuyer === h ? '' : 'ghost'}" data-act="buyer" data-h="${h}">${shopBuyer === h ? 'Shopping' : 'Shop as'}</button>` : ''}
-          ${r.heroes.length > 1 ? `<button class="btn tiny ghost" data-act="gift" data-h="${h}" ${rh.gold >= 10 ? '' : 'disabled'}>Give 10 gold to ${esc(s.heroes[r.heroes[(h + 1) % r.heroes.length].profile].name)}</button>` : ''}</div></div>
+          <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div>${merchant && shopBuyer === h ? '<span class="small gold">Shopping</span>' : ''}</div>
         ${invGrid(h, false)}</div>`;
     })
     .join('');
@@ -1338,7 +1332,14 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   if (merchant) {
     const buyer = r.heroes[shopBuyer];
     const stock = shopStock(r, s, index);
-    shop = `<div class="panel inset shop"><h4>Merchant <span class="muted small">selling to ${esc(s.heroes[buyer.profile].name)} (${buyer.gold} gold)</span></h4>${stock
+    // who is buying: a choice of the party's heroes, each with the gold they carry
+    const who =
+      r.heroes.length > 1
+        ? `<label class="shopas"><span class="muted small">Shop as</span><span class="pickwrap"><select data-act="buyer">${r.heroes
+            .map((rh, h) => `<option value="${h}" ${h === shopBuyer ? 'selected' : ''}>${esc(s.heroes[rh.profile].name)} (${rh.gold} gold)</option>`)
+            .join('')}</select></span></label>`
+        : `<span class="muted small">${esc(s.heroes[buyer.profile].name)} (${buyer.gold} gold)</span>`;
+    shop = `<div class="panel inset shop"><div class="shophead"><h4>Merchant</h4>${who}</div>${stock
       .map((e) => {
         const d = e.item ? ITEMS[e.item.id] : null;
         const label = d ? `<span class="r${d.rarity}">${esc(d.name)}</span>` : e.kind === 'heal' ? 'Bandages: heal 10 HP' : e.kind === 'charmHp' ? 'Vigor charm: +4 max HP this run' : 'Might charm: +10% damage this run';
@@ -1367,12 +1368,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
       cell: (el) => clickCell(el, redraw),
       music: musicButton,
       buyer: (el) => {
-        shopBuyer = Number(el.dataset.h);
-        redraw();
-      },
-      gift: (el) => {
-        if (!act({ a: 'gift', from: Number(el.dataset.h) })) return;
-        audio.sfx('coin');
+        shopBuyer = Number((el as HTMLSelectElement).value);
         redraw();
       },
       meal: () => {

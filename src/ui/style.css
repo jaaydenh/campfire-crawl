@@ -305,7 +305,14 @@ button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-st
 .campbtns { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .campbtns .btn { white-space: nowrap; }
 .shop { display: flex; flex-direction: column; gap: 4px; }
-.shop h4 { margin: 0 0 4px; }
+.shop h4 { margin: 0; }
+/* the merchant's heading, and the choice of which hero is buying */
+.shophead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.shopas { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pickwrap { position: relative; min-width: 0; }
+.pickwrap::after { content: '▾'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--gold); pointer-events: none; }
+.pickwrap select { font: inherit; font-size: 16px; max-width: 100%; color: var(--text); background: #000; border: 3px solid var(--line); padding: 3px 26px 3px 8px; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.pickwrap select:hover, .pickwrap select:focus-visible { border-color: var(--gold); outline: none; }
 
 /* HUD */
 #hud { position: absolute; inset: 0; font-size: 18px; text-shadow: 2px 2px 0 #000; }

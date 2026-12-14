@@ -166,7 +166,7 @@ here. The numbers are first guesses and have not been tuned by play.
   choice and never an accident.
 - A hero still down when the camp opens gets up at the fire at half health, and the
   life that waited with them is lost.
-- Every player uses the camp screen at once: trading, gifts and the merchant. The
+- Every player uses the camp screen at once: trading and the merchant. The
   host breaks camp for the party. Before every attempt every player says they are
   ready.
 
