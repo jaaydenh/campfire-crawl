@@ -86,7 +86,8 @@ const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown
 export function initInput(gameEl: HTMLElement): void {
   window.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    // a field or a dropdown keeps its own keys: arrows choose, Tab moves on, Space opens
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if (!e.repeat) input.pressed.add(e.code);
     input.down.add(e.code);
