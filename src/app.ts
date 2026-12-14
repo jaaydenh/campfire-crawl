@@ -122,8 +122,8 @@ export function wireHooks(): void {
     const healed = campRest(G.save!, r);
     scene.commitKills();
     for (const rh of r.heroes) rh.earned += CAMP_RENOWN;
-    // what the camp counts up to: the renown the party has earned this run, with this fire's share in it
-    const rest: ui.CampRest = { healed, gain: CAMP_RENOWN * r.heroes.length, total: r.heroes.reduce((n, rh) => n + rh.earned, 0) };
+    // what each hero's renown counts up to: what they have earned this run, with this fire's share in it
+    const rest: ui.CampRest = { healed, gain: CAMP_RENOWN, earned: r.heroes.map((rh) => rh.earned) };
     if (!coop) advanceTurn(r);
     saveNow();
     const camp = (): void => {

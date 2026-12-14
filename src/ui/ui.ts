@@ -1263,11 +1263,14 @@ export function lostScreen(lost: number, onNext: (() => void) | null): void {
 
 let shopBuyer = 0;
 
-/** What resting at a campfire gave the party: each hero's health back, and the renown earned there out of the run's `total`. */
+/**
+ * What resting at a campfire gave the party: each hero's health back, and the renown each earned there (`gain`), out
+ * of what each has earned this run with it (`earned`).
+ */
 export interface CampRest {
   healed: number[];
   gain: number;
-  total: number;
+  earned: number[];
 }
 
 /** When the first hero's health starts to float up, and how much later each next one's does, in milliseconds. */
@@ -1284,9 +1287,9 @@ const SAVED_MS = 3000;
 /** The rest being shown, and when it began: a camp that redraws itself while it plays picks it up where it was. */
 let resting: { rest: CampRest; at: number } | null = null;
 
-/** The renown counter `t` ms into a rest. */
-const renownAt = (rest: CampRest, t: number): number =>
-  rest.total - rest.gain + Math.round(rest.gain * Math.min(1, Math.max(0, (t - COUNT_FROM) / COUNT_MS)));
+/** Hero `h`'s renown counter `t` ms into a rest. */
+const renownAt = (rest: CampRest, h: number, t: number): number =>
+  (rest.earned[h] ?? 0) - rest.gain + Math.round(rest.gain * Math.min(1, Math.max(0, (t - COUNT_FROM) / COUNT_MS)));
 
 /** True when the player has asked for less motion: counters jump to their new number instead of counting. */
 const stillMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1297,10 +1300,10 @@ function countRenown(now: { rest: CampRest; at: number }): void {
   const tick = (): void => {
     if (resting !== now || current !== 'camp' || modal.hidden) return;
     const t = still ? Infinity : performance.now() - now.at;
-    const el = modal.querySelector('[data-renown]');
-    if (el) el.textContent = String(renownAt(now.rest, t));
+    const els = [...modal.querySelectorAll<HTMLElement>('[data-renown]')];
+    for (const el of els) el.textContent = String(renownAt(now.rest, Number(el.dataset.renown), t));
     if (t < COUNT_FROM + COUNT_MS) requestAnimationFrame(tick);
-    else el?.classList.add('bump');
+    else for (const el of els) el.classList.add('bump');
   };
   requestAnimationFrame(tick);
 }
@@ -1319,15 +1322,19 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   if (rest) resting = { rest, at: performance.now() };
   const lag = resting ? performance.now() - resting.at : Infinity;
   const fx = resting && lag < REST_MS ? resting : null;
-  const renown = fx ? renownAt(fx.rest, stillMotion() ? Infinity : lag) : r.heroes.reduce((n, rh) => n + rh.earned, 0);
-  const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
+  // each hero's renown this run, counting up while the rest plays, with what this fire gave them rising beside it
+  const renown = (h: number): string => {
+    const n = fx ? renownAt(fx.rest, h, stillMotion() ? Infinity : lag) : r.heroes[h].earned;
+    const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
+    return `<span class="campstat" title="Renown ${esc(s.heroes[r.heroes[h].profile].name)} has earned this run">${ico(IC.Renown, 'sm')}<b data-renown="${h}">${n}</b>${gain}</span>`;
+  };
   const heroPanels = r.heroes
     .map((rh, h) => {
       const p = s.heroes[rh.profile];
       const st = heroStats(s, rh);
       return `<div class="panel inset camphero ${merchant && shopBuyer === h ? 'buyer' : ''}">
         <div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? ' <span class="good small">up next</span>' : ''}<br>
-          <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div>${merchant && shopBuyer === h ? '<span class="small gold">Shopping</span>' : ''}</div>
+          <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold} &nbsp;${renown(h)}</span></div>${merchant && shopBuyer === h ? '<span class="small gold">Shopping</span>' : ''}</div>
         ${invGrid(h, false)}</div>`;
     })
     .join('');
@@ -1358,7 +1365,6 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     'camp',
     `<div class="screen camp">
       <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
-        <span class="campstat" title="Renown the party has earned this run">${ico(IC.Renown, 'sm')} <b data-renown>${renown}</b>${gain}</span>
         <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
       ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color), fed, fx ? { healed: fx.rest.healed, lag } : undefined)}

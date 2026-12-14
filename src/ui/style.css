@@ -152,13 +152,14 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 /* "Progress saved." shows for a moment when the party arrives, then fades away */
 .hubhead .saved { white-space: nowrap; opacity: 0; animation: saved 3s ease-in-out both; }
 @keyframes saved { 10%, 75% { opacity: 1; } }
-/* renown earned this run and the party's lives, beside the music button */
+/* the party's lives beside the music button, and each hero's renown this run on their panel */
 .campstat { position: relative; white-space: nowrap; flex: none; }
 .campstat [data-renown] { display: inline-block; }
-.campstat .gain { position: absolute; left: 50%; top: 100%; color: var(--gold); text-shadow: 2px 2px 0 #000; pointer-events: none; opacity: 0; animation: gainup 2s ease-out both; }
-@keyframes gainup { from { opacity: 0; transform: translate(-50%, 14px); } 20% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; transform: translate(-50%, -4px); } to { opacity: 0; transform: translate(-50%, -18px); } }
+/* what the fire gave a hero rises beside their renown as it counts up */
+.campstat .gain { position: absolute; left: 100%; top: 0; margin-left: 4px; color: var(--gold); text-shadow: 2px 2px 0 #000; pointer-events: none; opacity: 0; animation: gainup 2s ease-out both; }
+@keyframes gainup { from { opacity: 0; transform: translateY(10px); } 20% { opacity: 1; transform: none; } 75% { opacity: 1; transform: translateY(-3px); } to { opacity: 0; transform: translateY(-14px); } }
 /* after the rule above, which would otherwise set the animation back */
-@media (prefers-reduced-motion: reduce) { .campstat .gain { animation-name: fadeinout; transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .campstat .gain { animation-name: fadeinout; transform: none; } }
 .herocard { display: flex; align-items: center; gap: 8px; padding: 6px; border: 3px solid transparent; background: var(--panel2); cursor: pointer; }
 .herocard.sel { border-color: var(--gold); }
 .uprow { display: flex; align-items: center; gap: 10px; padding: 3px 0; border-bottom: 2px dotted var(--quiet); }
