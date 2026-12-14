@@ -1,6 +1,6 @@
 // Which scenery goes with which terrain: the frames laid over and round a tile to give the flat map some depth.
 // Pure, so the game and the art previews dress a map the same way. Nothing here changes how the game plays.
-import { C, D, FRINGE_BITS, SH, T, fringeFrame, fringeShape, type FringeKind } from '../art/manifest';
+import { C, D, FRINGE_BITS, SH, T, fringeFrame, fringeShape, treetopOf, type FringeKind } from '../art/manifest';
 
 export interface Dress {
   /** Sheet 'detail' frames drawn over the terrain, `over` on top of `under`. -1 for none. */
@@ -31,13 +31,22 @@ const SOD = set(T.Sod, T.Sod2, T.Sod3, T.YewTree, T.BareTree, T.Fence);
 const PATH = set(T.Dirt, T.Dirt2);
 const SHALLOWS = set(T.Bog, T.Bog2);
 const STONE = set(T.TempleFloor, T.TempleFloor2, T.TempleFloor3, T.TempleRubble, T.Crumble, T.CaveFloor, T.CaveFloor2, T.CaveFloor3, T.Rubble);
+const CAVE_FLOOR = set(T.CaveFloor, T.CaveFloor2, T.CaveFloor3, T.Rubble);
+const CRYPT_FLOOR = set(T.CryptFloor, T.CryptFloor2, T.CryptFloor3, T.CryptRubble);
 const BANK = new Set<number>([...MUD, ...GRASS, ...PATH, ...SOD]); // dry ground that ends in a muddy bank at the water
+
+/** True for the stretches of wall that something hangs down: about one in five. */
+const hung = (x: number, y: number): boolean => (((x * 83492791) ^ (y * 49979687)) >>> 0) % 9 < 2;
 
 /** Which of the two leafy trees stands on a tile. */
 const second = (x: number, y: number): boolean => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 5 < 2;
 
-/** True where a tile's canopy frame is a treetop: those turn see-through for whoever stands behind them. */
-export const isTreetop = (frame: number): boolean => frame >= 0 && frame < C.CaveLip;
+/** True where a tile's canopy frame is a treetop, still or leaning in the wind: those turn see-through for whoever stands behind them. */
+export const isTreetop = (frame: number): boolean => treetopOf(frame) >= 0;
+
+/** Which treetop (a frame of sheet 'canopy', and of sheet 'mirror') the tree on a tile has. `t` is one of TREES. */
+export const treeTopAt = (t: number, x: number, y: number): number =>
+  t === T.Tree2 ? C.Pine : t === T.MireTree ? C.Mire : t === T.MireTree2 ? C.Dead : t === T.YewTree ? C.Yew : t === T.BareTree ? C.Bare : second(x, y) ? C.Leaf2 : C.Leaf;
 
 type TileAt = (x: number, y: number) => number;
 
@@ -80,6 +89,11 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     out.under = fringe('stoneFlood', STONE);
   } else if (t === T.Drained) {
     out.under = fringe('stoneDrained', STONE);
+  } else if (t === T.Puddle) {
+    out.under = fringe('sodPuddle', SOD);
+  } else if (t === T.Pool) {
+    out.under = fringe('rockPool', CAVE_FLOOR);
+    out.over = fringe('slabPool', CRYPT_FLOOR);
   } else if (isWall(t)) {
     // where a wall stands next to open ground, its side shows
     const w = !isClosed(tile(x - 1, y));
@@ -89,6 +103,8 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
       const first = TEMPLE_WALLS.has(t) ? D.TempleEdgeW : CRYPT_WALLS.has(t) ? D.CryptEdgeW : D.CaveEdgeW;
       out.under = first + (WALL_TOPS.has(t) ? 0 : 3) + (w && e ? 2 : e ? 1 : 0);
     }
+    // roots through the rock of a cave, a cobweb on the wall of a crypt. A cracked face is left plain, to be seen.
+    if (hung(x, y)) out.over = t === T.CaveWallFace ? D.Roots : t === T.CryptWallFace ? D.Web : -1;
   }
 
   // the shadow of the walls to the north and west
@@ -104,7 +120,7 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
 
   // whatever stands in front rises over this tile: a treetop, or the near edge of a wall's top
   if (TREES.has(below)) {
-    out.canopy = below === T.Tree2 ? C.Pine : below === T.MireTree ? C.Mire : below === T.MireTree2 ? C.Dead : below === T.YewTree ? C.Yew : below === T.BareTree ? C.Bare : second(x, y + 1) ? C.Leaf2 : C.Leaf;
+    out.canopy = treeTopAt(below, x, y + 1);
   } else if (isWall(below) && !isWall(t)) {
     const ends = (dx: number): boolean => !isWall(tile(x + dx, y + 1)) && !isWall(tile(x + dx, y)) && tile(x + dx, y) !== T.Void;
     const w = ends(-1);

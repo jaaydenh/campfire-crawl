@@ -18,6 +18,42 @@ const zone = (x: number, y: number): Zone => ((y >= 60 && x >= 40) || (x >= 126 
 const ARENA = { x0: 128, y0: 87, x1: 151, y1: 108 };
 const HALL_LAMPS: [number, number][] = [[133, 91], [146, 91], [133, 104], [146, 104]];
 
+/**
+ * Where water stands: centre and reach, in tiles. Puddles on the sod first, then the pools of the crypt, some of
+ * them at the foot of a soul lamp to show its flame.
+ */
+const STANDING_WATER: [number, number, number, number][] = [
+  [10.5, 103.5, 1.8, 1.3],
+  [17.5, 104, 1.5, 1.2],
+  [16, 81, 2, 1.2],
+  [29.5, 72.5, 2.2, 1.3],
+  [23, 45.5, 1.5, 1.1],
+  [41, 24, 2, 1.4],
+  [52, 28.5, 2.5, 1.3],
+  [47, 32, 2.2, 1.2],
+  [40, 31.5, 2, 1],
+  [70, 26.2, 2, 1],
+  [101.5, 23, 2.5, 1.4],
+  [139, 11.5, 2.2, 1.3],
+  [146, 12, 1.5, 1],
+  [136, 43.5, 1.3, 1.1],
+  // the crypt
+  [132.5, 55.5, 1.6, 1.2],
+  [62, 67.6, 1.6, 1],
+  [67.5, 71.5, 2.5, 1.4],
+  [51, 73.5, 1.5, 1.2],
+  [83, 70, 1.5, 1.2],
+  [94.5, 74.5, 1.5, 1.2],
+  [60, 108.2, 3, 1.1],
+  [86, 100.5, 2.2, 1.2],
+  [103.5, 100, 1.8, 1.3],
+  [117, 98.4, 1.6, 1],
+  [119.5, 102, 1.6, 1.1],
+  [135, 72.5, 2.4, 1.3],
+  [146, 75.3, 1.5, 0.9],
+  [158, 66, 2, 1.3],
+];
+
 export function buildMap3(tier = 1): MapDef {
   const b = new MapBuilder(W, H, zone, 20261206);
   const t1 = tier === 1;
@@ -450,6 +486,10 @@ export function buildMap3(tier = 1): MapDef {
   }
   if (tier === 2) veteranSecrets(b);
   if (tier === 3) legendSecrets(b);
+
+  // Rain standing among the graves and seeps on the floor of the crypt, to look at. Laid when all else is placed:
+  // they take only bare ground.
+  for (const [x, y, rx, ry] of STANDING_WATER) b.pool(x, y, rx, ry);
 
   b.finalize();
   return {

@@ -1,8 +1,8 @@
 // Art for map 2: the Drowned Mire and the Sunken Temple. Tiles, objects, effects, icons, monsters,
 // the Drowned Priest and two NPCs. The builders for each sheet call in here to fill their map 2 frames.
 
-import { F, IC, O, T } from './manifest';
-import { type Img, type Run, blank, blinkOf, get, ol, outline, over, recolour, rng, set, setWrap, spr, stampRuns, stride } from './draw';
+import { F, IC, O, RIPPLE_FRAMES, T, rippleTile, swayTile } from './manifest';
+import { type Img, type Run, blank, blinkOf, get, lean, ol, outline, over, recolour, ripple, rng, set, setWrap, spr, stampRuns, stride } from './draw';
 import { ON_MUD, deadTree, mireTree, treeFoot } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
@@ -42,12 +42,13 @@ function mudPuddles(): Img {
   return img;
 }
 
-function mudReeds(): Img {
+/** `bend` is how far the wind pushes the tips of the reeds: a pixel left or right, or not at all. */
+function mudReeds(bend = 0): Img {
   const img = mudBase(1303);
   const tuft = (x: number, y: number) => {
     setWrap(img, x, y, 'j');
     setWrap(img, x, y + 1, 'G');
-    setWrap(img, x + 1, y - 1, 'H');
+    setWrap(img, x + 1 + bend, y - 1, 'H');
     setWrap(img, x + 1, y, 'j');
     setWrap(img, x + 1, y + 1, 'G');
     setWrap(img, x + 2, y, 'G');
@@ -83,6 +84,9 @@ const REEDS = `
 ................
 `;
 
+/** A stand of reeds with nothing behind it, the wind bending its upper half `bend` pixels left or right. */
+export const reeds = (bend = 0): Img => outline(lean(spr('Reeds', REEDS), (y) => (y < 6 ? bend : 0)), 'g');
+
 export function bogBase(seed: number): Img {
   const img = blank(16, 16, 'W');
   const r = rng(seed);
@@ -104,8 +108,9 @@ export function bogBase(seed: number): Img {
   return img;
 }
 
-function bogLilies(): Img {
-  const img = bogBase(1606);
+/** The pads lie still on water that moves: `frame` is the moment of its loop. */
+function bogLilies(frame = 0): Img {
+  const img = ripple(bogBase(1606), frame);
   const pad = (cx: number, cy: number, flower: boolean) => {
     for (let y = -1; y <= 1; y++) for (let x = -1; x <= 2; x++) if (!(x === 2 && y !== 0) || y === 0) setWrap(img, cx + x, cy + y, 'j');
     setWrap(img, cx, cy - 1, 'H');
@@ -300,7 +305,7 @@ export function addMireTiles(t: Img[], cracks: Img, rubble: Img): void {
   t[T.Mud3] = mudReeds();
   t[T.MireTree] = treeFoot(mireTree(), mudBase(1401), ON_MUD);
   t[T.MireTree2] = treeFoot(deadTree(), mudBase(1411), { ...ON_MUD, leafy: false });
-  t[T.Reeds] = onMud(ol('Reeds', REEDS, 'g'), 1505);
+  t[T.Reeds] = onMud(reeds(), 1505);
   t[T.Bog] = bogBase(1601);
   t[T.Bog2] = bogLilies();
   t[T.Murk] = murk();
@@ -316,6 +321,19 @@ export function addMireTiles(t: Img[], cracks: Img, rubble: Img): void {
   t[T.Drained] = drained();
   t[T.Raft] = over(floodWater(), outline(spr('RaftStone', RAFT_STONE), '0'));
   t[T.Crumble] = over(flagstones(1828), spr('CrumbleGaps', CRUMBLE_GAPS));
+  // the frames that make the mire move: reeds bent by the wind, and every water's scum and glints sliding
+  for (const bend of [-1, 1]) {
+    t[swayTile(T.Mud3, bend)] = mudReeds(bend);
+    t[swayTile(T.Reeds, bend)] = onMud(reeds(bend), 1505);
+  }
+  for (let f = 1; f < RIPPLE_FRAMES; f++) {
+    t[rippleTile(T.Bog, f)] = ripple(bogBase(1601), f);
+    t[rippleTile(T.Bog2, f)] = bogLilies(f);
+    t[rippleTile(T.Murk, f)] = ripple(murk(), f);
+    t[rippleTile(T.Sinking, f)] = over(ripple(murk(), f), outline(spr('RaftPlanks', RAFT_PLANKS), '0'));
+    t[rippleTile(T.Flood, f)] = ripple(floodWater(), f, 2);
+    t[rippleTile(T.Raft, f)] = over(ripple(floodWater(), f, 2), outline(spr('RaftStone', RAFT_STONE), '0'));
+  }
 }
 
 export const templeFaceTile = (): Img => spr('TempleFace', TEMPLE_FACE);

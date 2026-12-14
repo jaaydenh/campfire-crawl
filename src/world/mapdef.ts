@@ -206,6 +206,13 @@ const INDOOR: Record<Zone, boolean> = { forest: false, swamp: false, graveyard: 
 /** The wall a zone is cut out of, for the zones that lie under a roof. */
 const ZONE_WALL: Partial<Record<Zone, T>> = { cave: T.CaveWall, temple: T.TempleWall, crypt: T.CryptWall };
 
+/** The plain ground of each zone that standing water may lie on, and the water that lies there. */
+const POOL_GROUND: Partial<Record<Zone, { from: Set<number>; to: T }>> = {
+  graveyard: { from: new Set<number>([T.Sod, T.Sod2, T.Sod3]), to: T.Puddle },
+  cave: { from: new Set<number>([T.CaveFloor, T.CaveFloor2, T.CaveFloor3]), to: T.Pool },
+  crypt: { from: new Set<number>([T.CryptFloor, T.CryptFloor2, T.CryptFloor3]), to: T.Pool },
+};
+
 export class MapBuilder {
   tiles: Uint8Array;
   objects: MapObject[] = [];
@@ -310,6 +317,41 @@ export class MapBuilder {
         c[kind].push(i);
         this.set(x, y, kind === 'flood' ? T.Flood : T.Raft);
       }
+  }
+
+  /**
+   * Standing water, only to look at: rain on the graveyard's sod, a seep on the floor of a cave or a crypt. It is
+   * walked through like the ground it lies on. Call it when everything else is placed. It takes only the plain
+   * ground of its zone, where nothing stands and no monster starts, and where the same ground lies all round, so
+   * every pool has a whole bank and no pool touches a path, a wall or a pit. It draws nothing from the seeded stream.
+   */
+  pool(cx: number, cy: number, rx: number, ry: number): void {
+    const { w } = this;
+    const ground = POOL_GROUND[this.zone(Math.round(cx), Math.round(cy))];
+    if (!ground) return;
+    const taken = new Set<number>();
+    for (const o of this.objects) taken.add(o.y * w + o.x);
+    for (const m of this.spawns) taken.add(m.y * w + m.x); // a ghoul lies under heaped earth where it starts
+    for (const c of this.checkpoints) if (c) taken.add(c.y * w + c.x);
+    // an ellipse with an edge that wanders, the same way every time
+    const wob = Array.from({ length: 8 }, (_, i) => 0.84 + ((((Math.imul(Math.round(cx * 4) + i * 7, 73856093) ^ Math.imul(Math.round(cy * 4) + i * 3, 19349663)) >>> 0) % 100) / 100) * 0.3);
+    const wet = new Set<number>();
+    for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++)
+      for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+        if (x < 3 || y < 3 || x >= w - 3 || y >= this.h - 3) continue;
+        const dx = (x - cx) / rx;
+        const dy = (y - cy) / ry;
+        const a = ((Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2)) * 8;
+        const f = a - Math.floor(a);
+        const m = wob[Math.floor(a) % 8] * (1 - f) + wob[(Math.floor(a) + 1) % 8] * f;
+        if (Math.hypot(dx, dy) < m && ground.from.has(this.get(x, y)) && !taken.has(y * w + x)) wet.add(y * w + x);
+      }
+    // looked at before any of it is laid, so the pool's own tiles still count as ground
+    const whole = (i: number): boolean => {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!ground.from.has(this.tiles[i + dy * w + dx])) return false;
+      return true;
+    };
+    for (const i of [...wet].filter(whole)) this.tiles[i] = ground.to;
   }
 
   /** A channel that stands at low water when a turn begins. */

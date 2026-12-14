@@ -105,6 +105,12 @@ export const stoneAtFlood: FringeStyle = { beyond: bands(['f', 'f', 'C', 'n', '(
 export const stoneAtDrained: FringeStyle = { beyond: bands(['F', 'f', 'f', 'C', '0', '(0)'], ['0', '(C)']) };
 /** Graveyard sod onto a dirt path: thin turf, so only a faint shadow where it faces us. */
 export const sodOnDirt = (sod: Img): FringeStyle => ({ land: sod, lip: (s) => (s === 'n' ? 'X' : 'f'), beyond: bands(['e'], ['(e)']) });
+/** Graveyard sod at a puddle: no bank to speak of, only wet earth and the dark of the water's edge. */
+export const sodAtPuddle = (sod: Img): FringeStyle => ({ land: sod, lip: (s) => (s === 'n' ? 'X' : 'f'), beyond: bands(['N', '6', '(6)'], ['6', '(6)']) });
+/** Cave floor at a pool: wet rock going down into it. */
+export const rockAtPool = (rock: Img): FringeStyle => ({ land: rock, lip: (s) => (s === 'n' ? 'x' : 'v'), beyond: bands(['v', '1', '(0)'], ['1', '(0)']) });
+/** Crypt paving at a pool: the edge of a slab, and the water lying a finger deep against it. */
+export const slabAtPool: FringeStyle = { beyond: bands(['7', '6', '(0)'], ['6', '(0)']) };
 
 // ---------------------------------------------------------------- walls
 

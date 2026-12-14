@@ -1,10 +1,10 @@
 // Terrain tiles (sheet 'tiles'), in enum T order. All fully opaque and seamless.
 
-import { BO, C, D, D_COUNT, FRINGES, FRINGE_SHAPES, T, type FringeKind } from './manifest';
-import { type Img, blank, get, ol, outline, over, rng, set, setWrap, spr } from './draw';
-import { CRYPT_WALL, type FringeStyle, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, grassAtWater, grassOnDirt, mudAtBog, mudAtMurk, mudOnDirt, sodOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
-import { addGraveTiles, cryptWallTop, sodBase } from './graves';
-import { addMireTiles, bogBase, mudBase, templeWallTop } from './mire';
+import { BO, C, D, D_COUNT, FRINGES, FRINGE_SHAPES, M, MIRROR_H, RIPPLE_FRAMES, SWAY_TOPS, T, rippleTile, swayTile, swayTop, type FringeKind } from './manifest';
+import { type Img, blank, get, lean, ol, outline, over, ripple, rng, set, setWrap, spr, stand, stillWater } from './draw';
+import { CRYPT_WALL, type FringeStyle, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, grassAtWater, grassOnDirt, mudAtBog, mudAtMurk, mudOnDirt, rockAtPool, slabAtPool, sodAtPuddle, sodOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
+import { addGraveTiles, cobweb, cryptWallTop, sodBase } from './graves';
+import { addMireTiles, bogBase, mudBase, reeds, templeWallTop } from './mire';
 import { DUSK, IN_FOREST, IN_GRAVES, IN_SWAMP, ON_GRASS, PITCH, bareBough, bareTree, bush, deadTree, leafBough, leafTree, mireTree, pineTree, treeFoot, treeTop, yewTree } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
@@ -27,11 +27,12 @@ function grassBase(seed: number): Img {
   return img;
 }
 
-function grassTufts(): Img {
+/** `bend` is how far the wind pushes the tips: a pixel left or right, or not at all. */
+function grassTufts(bend = 0): Img {
   const img = grassBase(202);
   const tuft = (x: number, y: number) => {
-    setWrap(img, x, y, 'H');
-    setWrap(img, x + 2, y, 'H');
+    setWrap(img, x + bend, y, 'H');
+    setWrap(img, x + 2 + bend, y, 'H');
     setWrap(img, x + 1, y + 1, 'H');
     setWrap(img, x, y + 1, 'j');
     setWrap(img, x + 2, y + 1, 'j');
@@ -44,10 +45,10 @@ function grassTufts(): Img {
   return img;
 }
 
-function grassFlowers(): Img {
+function grassFlowers(bend = 0): Img {
   const img = grassBase(303);
   const flower = (x: number, y: number, petal: string) => {
-    setWrap(img, x, y, petal);
+    setWrap(img, x + bend, y, petal);
     setWrap(img, x, y + 1, 'G');
   };
   flower(3, 4, '5');
@@ -115,7 +116,8 @@ const BOULDER = `
 ................
 `;
 
-function onGrass(sprite: Img, seed: number): Img {
+/** `shown` is the same thing leaning in the wind: its shadow stays where the thing itself stands. */
+function onGrass(sprite: Img, seed: number, shown: Img = sprite): Img {
   const g = grassBase(seed);
   // a shadow on the grass under the object, falling a little to the right
   for (let x = 2; x < 15; x++) {
@@ -126,7 +128,7 @@ function onGrass(sprite: Img, seed: number): Img {
       break;
     }
   }
-  return over(g, sprite);
+  return over(g, shown);
 }
 
 // ---------------------------------------------------------------- water
@@ -149,6 +151,9 @@ UuuuuuuuuuuuuUUU
 uuuuunnuuuuuuuuu
 uuuuuuuuuuuuuuuu
 `;
+
+/** A seep on the floor of a cave or a crypt. */
+const pool = (): Img => stillWater(717, ['n', '7', '9', '6']);
 
 // ---------------------------------------------------------------- cave
 
@@ -253,6 +258,31 @@ const WALL_FACE = `
 2222222222222222
 1111111111111111
 `;
+
+// Tree roots come through the rock and hanging down the face of it.
+const ROOTS = `
+...b......b.....
+...B......b..b..
+...B.....bB..B..
+...b.....B...B..
+...B.....B...b..
+..bB.....b...B..
+..B.b....B......
+..B.B....B......
+..b.b...b.......
+....B...B.......
+....b...........
+................
+................
+................
+................
+................
+`;
+
+/** Roots down a cave wall. `bend` is the way the draught blows their loose ends: a pixel left or right, or not at all. */
+function roots(bend = 0): Img {
+  return lean(spr('Roots', ROOTS), (y) => (y >= 5 ? bend : 0));
+}
 
 const CRACKS = `
 ................
@@ -369,6 +399,11 @@ export function buildDetail(): Img[] {
   const temple = TEMPLE_WALL(templeWallTop());
   const crypt = CRYPT_WALL(cryptWallTop());
   [...wallEdges(rock), ...faceEdges(rock), ...wallEdges(temple), ...faceEdges(temple), ...wallEdges(crypt), ...faceEdges(crypt)].forEach((img, i) => (d[D.CaveEdgeW + i] = img));
+  // what hangs down a wall under a roof: still, then blown left and right
+  [0, -1, 1].forEach((bend, i) => {
+    d[D.Roots + i] = roots(bend);
+    d[D.Web + i] = cobweb(bend);
+  });
   const turf = grassBase(161);
   const mud = mudBase(1161);
   const styles: Record<FringeKind, FringeStyle> = {
@@ -382,6 +417,9 @@ export function buildDetail(): Img[] {
     stoneFlood: stoneAtFlood,
     stoneDrained: stoneAtDrained,
     sodDirt: sodOnDirt(sodBase(3161)),
+    sodPuddle: sodAtPuddle(sodBase(3171)),
+    rockPool: rockAtPool(caveFloorBase(626)),
+    slabPool: slabAtPool,
   };
   FRINGES.forEach((kind, k) => FRINGE_SHAPES.forEach((shape, i) => (d[D.Fringe + k * FRINGE_SHAPES.length + i] = fringe(shape, styles[kind]))));
   return d;
@@ -400,8 +438,34 @@ export function buildCanopy(): Img[] {
   wallLips(ROCK_WALL(caveWallTop())).forEach((img, i) => (c[C.CaveLip + i] = img));
   wallLips(TEMPLE_WALL(templeWallTop())).forEach((img, i) => (c[C.TempleLip + i] = img));
   wallLips(CRYPT_WALL(cryptWallTop())).forEach((img, i) => (c[C.CryptLip + i] = img));
+  // The same treetops in the wind. A crown bends most at its top: the rows that meet the tree's own tile stay put,
+  // so the top and the foot never part.
+  const whole: Record<number, Img> = { [C.Leaf]: leafTree(LEAF_SEEDS[0]), [C.Leaf2]: leafTree(LEAF_SEEDS[1]), [C.Pine]: pineTree(), [C.Mire]: mireTree(), [C.Yew]: yewTree() };
+  for (const top of SWAY_TOPS) {
+    for (const by of [-1, -2, 1, 2]) c[swayTop(top, by)] = treeTop(lean(whole[top], (y) => (Math.abs(by) > 1 ? (y < 3 ? by : y < 8 ? by / 2 : 0) : y < 6 ? by : 0)));
+  }
   return c;
 }
+
+/** What stands at the water's edge, whole (sheet 'mirror', in enum M order): the scene draws these upside down on the water. */
+export function buildMirror(): Img[] {
+  const m: Img[] = [];
+  m[M.Leaf] = leafTree(LEAF_SEEDS[0]);
+  m[M.Leaf2] = leafTree(LEAF_SEEDS[1]);
+  m[M.Pine] = pineTree();
+  m[M.Mire] = mireTree();
+  m[M.Dead] = deadTree();
+  m[M.Yew] = yewTree();
+  m[M.Bare] = bareTree();
+  m[M.Reeds] = stand(reeds(), MIRROR_H);
+  m[M.Bush] = stand(bush(), MIRROR_H);
+  m[M.Rock] = stand(boulder(), MIRROR_H);
+  return m;
+}
+
+const boulder = (): Img => ol('Boulder', BOULDER, '1');
+/** A bush with the wind in it: only its top gives. */
+const bushBent = (bend: number): Img => lean(bush(), (y) => (y < 7 ? bend : 0));
 
 export function buildBoughs(): Img[] {
   const b: Img[] = [];
@@ -426,7 +490,7 @@ export function buildTiles(): Img[] {
   t[T.Tree] = treeFoot(leafTree(LEAF_SEEDS[0]), grassBase(131), ON_GRASS);
   t[T.Tree2] = treeFoot(pineTree(), grassBase(151), ON_GRASS);
   t[T.Bush] = onGrass(bush(), 111);
-  t[T.Rock] = onGrass(ol('Boulder', BOULDER, '1'), 121);
+  t[T.Rock] = onGrass(boulder(), 121);
   t[T.Water] = spr('Water', WATER);
   t[T.CaveFloor] = caveFloorBase(606);
   t[T.CaveFloor2] = caveFloorCracks();
@@ -440,5 +504,16 @@ export function buildTiles(): Img[] {
   t[T.Planks] = spr('Planks', PLANKS);
   addMireTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'));
   addGraveTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'));
+  // the frames that make the ground move: tufts, flowers and bushes bent by the wind, and the pond's glints sliding
+  for (const bend of [-1, 1]) {
+    t[swayTile(T.Grass2, bend)] = grassTufts(bend);
+    t[swayTile(T.Grass3, bend)] = grassFlowers(bend);
+    t[swayTile(T.Bush, bend)] = onGrass(bush(), 111, bushBent(bend));
+  }
+  t[T.Pool] = pool();
+  for (let f = 1; f < RIPPLE_FRAMES; f++) {
+    t[rippleTile(T.Water, f)] = ripple(spr('Water', WATER), f, 2);
+    t[rippleTile(T.Pool, f)] = ripple(pool(), f);
+  }
   return t;
 }

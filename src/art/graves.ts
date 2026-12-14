@@ -1,8 +1,8 @@
 // Art for map 3: the Hollow Graves and the crypt under them. Tiles, objects, effects, icons, monsters,
 // the Pale Sexton and two NPCs. The builders for each sheet call in here to fill their map 3 frames.
 
-import { F, IC, O, T } from './manifest';
-import { type Img, type Run, blank, clone, get, line, ol, outline, over, recolour, rng, set, setWrap, spr, stampRuns, stride } from './draw';
+import { F, IC, O, RIPPLE_FRAMES, T, rippleTile, swayTile } from './manifest';
+import { type Img, type Run, blank, clone, get, line, ol, outline, over, recolour, ripple, rng, set, setWrap, spr, stampRuns, stillWater, stride } from './draw';
 import { ON_SOD, bareTree, treeFoot, yewTree } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
@@ -52,10 +52,11 @@ function sodLeaves(): Img {
   return img;
 }
 
-function sodFlowers(): Img {
+/** `bend` is how far the wind pushes the flowers' heads: a pixel left or right, or not at all. */
+function sodFlowers(bend = 0): Img {
   const img = sodBase(3303);
   const flower = (x: number, y: number, petal: string) => {
-    setWrap(img, x, y, petal);
+    setWrap(img, x + bend, y, petal);
     setWrap(img, x, y + 1, 'X');
   };
   flower(3, 3, '5');
@@ -198,12 +199,48 @@ EEEEEEEEEEEEEEEE
 `;
 
 export const cryptFaceTile = (): Img => spr('CryptFace', CRYPT_FACE);
+
+/** Rain standing on the sod: the grey of the sky in it. */
+const puddle = (): Img => stillWater(3717, ['7', '8', '9', '6']);
+
+// A cobweb strung across the top corner of a stretch of wall: three spokes from the corner and two threads slung between them.
+const COBWEB = `
+4444444444444...
+44.3...3........
+4.4...3.........
+43.4..3.........
+4...43..........
+4...34..........
+4.33..4.........
+43..............
+4...............
+3...............
+................
+................
+................
+................
+................
+................
+`;
+/** The threads that have let go and hang: the column each hangs in, its first row and its last. */
+const LOOSE: [number, number, number][] = [[9, 1, 6], [6, 7, 11], [12, 1, 4]];
+
+/** A cobweb on a crypt wall. `bend` is the way the draught blows the lower half of each loose thread: a pixel left or right, or not at all. */
+export function cobweb(bend = 0): Img {
+  const img = spr('Cobweb', COBWEB);
+  for (const [x, y0, y1] of LOOSE) for (let y = y0; y <= y1; y++) set(img, x + (y * 2 > y0 + y1 ? bend : 0), y, y === y1 ? '4' : '3');
+  return img;
+}
+
 const cryptSealedTile = (): Img => spr('CryptFaceSealed', CRYPT_FACE_SEALED);
 
 export function addGraveTiles(t: Img[], cracks: Img, rubble: Img): void {
   t[T.Sod] = sodBase(3101);
   t[T.Sod2] = sodLeaves();
   t[T.Sod3] = sodFlowers();
+  for (const bend of [-1, 1]) t[swayTile(T.Sod3, bend)] = sodFlowers(bend);
+  t[T.Puddle] = puddle();
+  for (let f = 1; f < RIPPLE_FRAMES; f++) t[rippleTile(T.Puddle, f)] = ripple(puddle(), f);
   t[T.YewTree] = treeFoot(yewTree(), sodBase(3401), ON_SOD);
   t[T.BareTree] = treeFoot(bareTree(), sodBase(3411), { ...ON_SOD, leafy: false });
   t[T.Fence] = fence();
