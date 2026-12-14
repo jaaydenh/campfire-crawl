@@ -101,48 +101,98 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .slotcard { width: 340px; display: flex; flex-direction: column; gap: 2px; min-height: 190px; }
 .slotcard .row { margin-top: auto; }
 
-/* hub */
-.screen.camp { align-items: stretch; justify-content: flex-start; gap: 10px; padding: 14px; }
-.screen.camp { background: radial-gradient(ellipse at 50% 30%, #1d140e 0%, var(--bg) 75%); }
+/* The camp reached in a run: the fire and the party round it fill the screen, and everything else lies over them. */
+.screen.camp, .screen.story { display: block; padding: 0; background: var(--bg); }
+.campview { position: absolute; inset: 0; overflow: hidden; }
+.campstage { position: absolute; inset: 0; }
+.camppix { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.screen.camp .hubhead { position: absolute; left: 14px; right: 14px; top: 8px; z-index: 2; text-shadow: 2px 2px 0 #000; }
+/* along the bottom: what comes next, or the item under the pointer, and everything there is to do here */
+.campbar { position: absolute; left: 14px; right: 14px; bottom: 12px; z-index: 2; display: flex; align-items: stretch; gap: 10px; }
+.campbar .desc { flex: 1; min-width: 0; background: rgba(0, 0, 0, 0.72); }
+.campbar .btn { white-space: nowrap; flex: none; }
 
-/* a campfire with the party sat round it, on the screen of a campfire reached in a run */
-.campscene { position: relative; isolation: isolate; flex: none; height: 76px; display: flex; align-items: flex-end; justify-content: center; gap: 10px; }
-/* the fire is the title screen's, at half the size; its glow may spill past the scene, behind whatever is next to it */
-.campscene .campfire { margin: 0 -24px 6px; transform: scale(0.5); transform-origin: 50% 100%; }
-.campscene .firelight { display: none; }
-.screen.camp .hubhead, .screen.camp .campcols { position: relative; z-index: 1; }
-.seats { display: flex; align-items: flex-end; gap: 4px; min-width: 100px; }
-.seats:first-child { justify-content: flex-end; }
+/* A hero's plate, hung beside them in the scene: their face, name, health, gold, renown, and what they have in hand. */
+.nameplate { position: absolute; z-index: 1; width: 206px; display: grid; grid-template-columns: 60px 1fr; column-gap: 8px; row-gap: 2px; align-items: center; padding: 5px 7px 6px 5px; font: inherit; font-size: 16px; line-height: 1.15; color: var(--text); text-align: left; background: rgba(22, 15, 11, 0.88); border: 2px solid var(--line); box-shadow: 0 0 0 2px #000; cursor: pointer; }
+.nameplate.up { transform: translate(-50%, -100%); }
+.nameplate.left { transform: translate(-100%, -50%); }
+.nameplate.right { transform: translate(0, -50%); }
+.nameplate:hover, .nameplate:focus-visible { border-color: var(--gold); outline: none; }
+.np-face { grid-row: 1 / span 3; width: 60px; height: 56px; background: #3a2c21 center bottom / 66px 57px no-repeat; image-rendering: pixelated; border: 2px solid #000; }
+.np-who { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 18px; white-space: nowrap; }
+.np-who b { overflow: hidden; text-overflow: ellipsis; }
+.np-hp { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.np-bar { flex: 1; height: 10px; background: #000; border: 2px solid #000; box-shadow: 0 0 0 1px var(--quiet); }
+.np-bar i { display: block; height: 100%; background: #d8433f; box-shadow: inset 0 2px 0 #f0796a; }
+.np-stats { display: flex; gap: 12px; }
+.np-stats .ico { margin-right: 2px; }
+.np-gear { grid-column: 1 / -1; display: flex; gap: 4px; margin-top: 3px; }
+.np-item { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; background: #000; border: 2px solid var(--quiet); }
+.np-item .ico { margin: 0; }
+.np-item.none { background: rgba(0, 0, 0, 0.35); border-style: dashed; }
+.np-gap { width: 8px; }
+
+/* Something in the scene that can be pressed. Its name comes up over it, and the scene rings it in gold. */
+.camphot { position: absolute; z-index: 1; padding: 0; font: inherit; color: var(--text); background: none; border: 0; cursor: pointer; }
+.camphot:disabled { cursor: default; }
+.camphot span { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, 6px); white-space: nowrap; padding: 2px 10px; font-size: 17px; background: rgba(0, 0, 0, 0.82); border: 2px solid var(--gold); opacity: 0; transition: opacity 0.1s, transform 0.1s; pointer-events: none; }
+.camphot span .ico { margin: 0 2px; }
+.camphot:hover span, .camphot:focus-visible span { opacity: 1; transform: translate(-50%, 0); }
+.camphot:focus-visible { outline: 2px dashed var(--gold); outline-offset: -2px; }
+
+/* a window over the camp: the party's packs, or the merchant's stock */
+/* the camp shows through the dark round its window */
+.screen.dim.campwin { background: rgba(12, 9, 8, 0.62); }
+.campwinbox { display: flex; flex-direction: column; gap: 8px; max-height: 100%; }
+.campwinbox { max-width: 100%; }
+.campwinbox.shop { width: 800px; }
+/* whose gear this is: their face, name, health and gold */
+.win-who { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; line-height: 1.2; }
+.win-who .np-face { flex: none; }
+/* the trade window: everyone's gear side by side */
+.tradecols { display: flex; gap: 8px; justify-content: center; }
+.tradecol .cell { width: 46px; height: 46px; }
+.tradecol .ico:not(.sm) { width: 36px; height: 36px; background-size: auto 36px; background-position: calc(var(--i) * -36px) 0; }
+.tradecol .invgrid .row { flex-wrap: nowrap; gap: 8px; }
+.tradecol .invgrid .pack { display: grid; grid-template-columns: repeat(3, 46px); justify-content: center; gap: 6px; padding-top: 6px; border-top: 2px dotted var(--quiet); }
+.tradecol .invgrid .pack .cell { width: 46px; height: 46px; }
+.tradecol .invgrid .pack .ico { width: 36px; height: 36px; background-size: auto 36px; background-position: calc(var(--i) * -36px) 0; }
+/* the merchant's window: his wares on the left, who is buying and what they carry on the right */
+.shopcols { display: flex; gap: 12px; align-items: flex-start; }
+.shopcols .shop { flex: 1; min-width: 0; }
+.shopkeep { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.shopkeep i { flex: none; width: 60px; height: 51px; background: top center / 60px 93px no-repeat; image-rendering: pixelated; }
+.pick.ware { padding: 4px 8px; gap: 10px; line-height: 1.15; }
+.pick.ware .ico { width: 40px; height: 40px; background-size: auto 40px; background-position: calc(var(--i) * -40px) 0; }
+.shopside { flex: none; }
+.buyers { display: flex; flex-direction: column; gap: 4px; }
+.pick.buyer { gap: 12px; }
+.campwinbox h3 { margin: 0; color: var(--gold); }
+.campwinbox p { margin: 0; }
+
 /* a hero behind a log, seen from the waist up, lit by the fire as it flickers */
 .seat { position: relative; width: 48px; height: 46px; overflow: hidden; }
 .seat .heroico { background-position: -192px 0; filter: brightness(calc(0.9 + 0.16 * var(--fire, 0.5))); animation: breathe 2.8s ease-in-out infinite; animation-delay: calc(var(--n) * -0.9s); }
 .seat.r .heroico { transform: scaleX(-1); }
 .seat::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 0; height: 12px; background: #6a4028; border: 3px solid #000; border-radius: 5px; box-shadow: inset 0 3px 0 #9a6c40; }
-.seat .fedmark { position: absolute; left: 14px; top: 0; margin: 0; width: 16px; height: 16px; background-size: auto 16px; background-position: calc(var(--i) * -16px) 0; animation: fed 1.8s ease-out infinite; animation-delay: calc(var(--n) * -0.45s); }
+.seatmark .fedmark { position: absolute; left: -12px; top: -24px; margin: 0; animation: fed 1.8s ease-out infinite; animation-delay: calc(var(--n) * -0.45s); }
 @keyframes breathe { 50% { margin-top: 1px; } }
 @keyframes fed { from { transform: translateY(8px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-4px); opacity: 0; } }
-/* the health a hero got back from resting rises over their head once, when the party reaches the fire */
-.seatwrap { position: relative; }
-.seatwrap .seat { display: block; }
-.healmark { position: absolute; left: 50%; bottom: 44px; z-index: 2; display: flex; align-items: center; gap: 2px; white-space: nowrap; font-size: 20px; color: var(--good); text-shadow: 2px 2px 0 #000; pointer-events: none; opacity: 0; animation: healup 2.6s ease-out both; }
+/* What the rest and the meal gave a hero rises over their head: a mark pinned to the top of it in the scene. */
+.seatmark { position: absolute; z-index: 3; width: 0; height: 0; pointer-events: none; }
+.healmark { position: absolute; left: 50%; bottom: 4px; display: flex; align-items: center; gap: 2px; white-space: nowrap; font-size: 20px; color: var(--good); text-shadow: 2px 2px 0 #000; pointer-events: none; opacity: 0; animation: healup 2.6s ease-out both; }
 .healmark .ico { margin: 0; }
 @keyframes healup { from { opacity: 0; transform: translate(-50%, 12px); } 15% { opacity: 1; transform: translate(-50%, 0); } 70% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -22px); } }
-/* at a campfire out in the world there is room for a bigger fire */
-.screen.camp .campscene { height: 92px; }
-.screen.camp .campscene .campfire { transform: scale(0.66); margin: 0 -12px 6px; }
-/* a story piece at a campfire: the dark, the fire with the party round it, and lines that come up with the music box's notes */
-.screen.story { gap: 30px; background: radial-gradient(ellipse at 50% 40%, #1d140e 0%, #050303 72%); }
-.screen.story .campscene { height: 92px; }
-.screen.story .campscene .campfire { transform: scale(0.66); margin: 0 -12px 6px; }
-.storylines { min-height: 130px; text-align: center; font-size: 24px; }
+/* a story piece at a campfire: the party round the fire, and lines that come up in the dark over them with the music box's notes */
+.storylines { position: absolute; left: 0; right: 0; top: 30px; z-index: 1; min-height: 130px; text-align: center; font-size: 24px; text-shadow: 2px 2px 0 #000, 0 0 14px #000; }
 .storylines p { margin-bottom: 14px; opacity: 0; }
 .storylines p.up { animation: surface 2.6s ease-out forwards; }
-.storyfoot { height: 50px; }
+.storyfoot { position: absolute; left: 0; right: 0; bottom: 28px; z-index: 1; height: 50px; display: flex; justify-content: center; align-items: center; }
 .storyfoot .btn { animation: surface 1.2s ease-out both; }
 @keyframes surface { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .storylines p, .storylines p.up, .storyfoot .btn { animation: none; opacity: 1; } }
 /* with less motion asked for, nobody breathes and the heart does not float: it stays put over a fed hero, as a mark that they have eaten */
-@media (prefers-reduced-motion: reduce) { .seat .heroico, .seat .fedmark { animation: none; } .seat .fedmark { top: 2px; opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) { .seat .heroico, .seatmark .fedmark { animation: none; } .seatmark .fedmark { opacity: 0.9; } }
 /* with less motion asked for, the rest's numbers only fade in and out where they stand */
 @media (prefers-reduced-motion: reduce) { .healmark { animation-name: fadeinout; transform: translateX(-50%); } }
 @keyframes fadeinout { from, to { opacity: 0; } 15%, 70% { opacity: 1; } }
@@ -281,6 +331,12 @@ button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-st
 .cell { width: 60px; height: 60px; background: #000; border: 3px solid var(--line); padding: 3px; cursor: pointer; position: relative; display: flex; align-items: center; justify-content: center; font: inherit; color: var(--muted); }
 .cell:hover:not(:disabled) { border-color: var(--text); }
 .cell.sel { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold); }
+/* with an item picked up or being dragged: the spaces it can go to, the space it came from, and its picture under the pointer */
+.cell { touch-action: none; }
+.cell.ok { border-color: var(--good); border-style: dashed; }
+.cell.ok:hover { background: #14240f; }
+.cell.lift > * { opacity: 0.3; }
+.dragghost { position: absolute; z-index: 20; pointer-events: none; transform: translate(-50%, -50%); filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, 0.6)); }
 .cell:disabled { cursor: default; }
 .cell .empty { font-size: 13px; opacity: 0.6; }
 .ch.zero { color: var(--bad); }
@@ -293,29 +349,7 @@ button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-st
 .invgrid .pack .ico { width: 40px; height: 40px; background-size: auto 40px; background-position: calc(var(--i) * -40px) 0; }
 
 /* camp */
-.campcols { display: flex; gap: 12px; flex: 1; min-height: 0; }
-/* the item description sits under the heroes, so a tall shop beside them never covers it */
-.campleft { min-width: 0; }
-.campheroes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; overflow-y: auto; }
-.campleft .desc { flex: none; }
-.camphero.buyer { border-color: var(--gold); }
-.camphero .cell { width: 50px; height: 50px; }
-.camphero .ico:not(.sm) { width: 38px; height: 38px; background-size: auto 38px; background-position: calc(var(--i) * -38px) 0; }
-.camphero .invgrid .pack .cell { width: 44px; height: 44px; }
-.camphero .invgrid .pack .ico { width: 32px; height: 32px; background-size: auto 32px; background-position: calc(var(--i) * -32px) 0; }
-.shopcol { width: 330px; overflow-y: auto; }
-/* sharing a meal and breaking camp: two buttons of one size, as wide as the wider of them */
-.campbtns { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
-.campbtns .btn { white-space: nowrap; }
 .shop { display: flex; flex-direction: column; gap: 4px; }
-.shop h4 { margin: 0; }
-/* the merchant's heading, and the choice of which hero is buying */
-.shophead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-.shopas { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.pickwrap { position: relative; min-width: 0; }
-.pickwrap::after { content: '▾'; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: var(--gold); pointer-events: none; }
-.pickwrap select { font: inherit; font-size: 16px; max-width: 100%; color: var(--text); background: #000; border: 3px solid var(--line); padding: 3px 26px 3px 8px; cursor: pointer; appearance: none; -webkit-appearance: none; }
-.pickwrap select:hover, .pickwrap select:focus-visible { border-color: var(--gold); outline: none; }
 
 /* HUD */
 #hud { position: absolute; inset: 0; font-size: 18px; text-shadow: 2px 2px 0 #000; }

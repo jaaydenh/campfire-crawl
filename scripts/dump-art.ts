@@ -10,6 +10,7 @@
 //                          as the game dresses it (no objects or monsters)
 //   contact_<sheet>.png    frames wrapped onto rows, shown over grass and cave floor (map 3's monsters: sod and crypt paving)
 //   contact_graves.png     map 3's objects, effects, icons and NPCs, over sod and crypt paving
+//   camp_<place>.png       the camp scene at a campfire (4x), one for each kind of place, with a party of four and the merchant
 //   atlas_<save>.png       the camp's world map (2x) as three saves know it: a new one, one three maps in, and
 //                          one with every place on the sheet. `npx tsx scripts/dump-art.ts atlas` writes only these
 
@@ -25,6 +26,8 @@ import { dressTile } from '../src/world/dress';
 import { paintAtlas, type Shown } from '../src/art/worldmap';
 import { PLACES, ROADS, atlasOf } from '../src/atlas';
 import { newSave } from '../src/save';
+import { CAMP_H, CAMP_W, CampPainter, type Biome } from '../src/ui/campscene';
+import { bonfire, fireGlow, warmFire } from '../src/ui/flame';
 
 // ---------------------------------------------------------------- minimal PNG encoder
 
@@ -519,6 +522,17 @@ for (const key of keys) {
   const from = (key: SheetKey, first: number, end: number): Array<[SheetKey, number]> => Array.from({ length: end - first }, (_, i): [SheetKey, number] => [key, first + i]);
   const cells = [...from('objects', O.LampOff, O.COUNT), ...from('fx', F.Bone, F.COUNT), ...from('icons', IC.Candle, IC.COUNT), ...from('npc', 4, 6)];
   contact('contact_graves.png', cells, 16, 16, [T.Sod, T.CryptFloor], 8, 8);
+}
+
+// 5b. the camp scene, in every kind of place. Building it also checks the camp's own art, which is on no sheet.
+{
+  warmFire(bonfire);
+  for (const biome of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt'] as Biome[]) {
+    const px = new CampPainter({ biome, heroes: [0, 4, 2, 1], merchant: true, props: true }).paint({ glow: fireGlow(bonfire), time: bonfire.time });
+    const s = new Surface(CAMP_W, CAMP_H);
+    s.data.set(new Uint8Array(px.buffer));
+    s.save(join(outDir, `camp_${biome}.png`), 4);
+  }
 }
 
 // 6. report

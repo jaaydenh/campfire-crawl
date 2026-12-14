@@ -454,6 +454,39 @@ The camp fills the whole window, with the world map under everything else.
   retiring the hero. Adding a hero opens a small window the same way.
 - The party's heroes stand on the map at the place they are headed for.
 
+### The campfire screen
+
+The screen of a campfire reached in a run is the fire itself, with the party round it.
+
+- **The scene** fills the screen: the fire in a ring of stones, seen from above and in front
+  like the rest of the world, and the heroes sat in a horseshoe round the far side of it so
+  every face can be seen. Two sit behind the fire facing us and one at each side, turned
+  to it; a smaller party sits in the middle of the arc. They are drawn for this screen at
+  about twice the detail of their sprites in the world, and each face is its own layer, so
+  an expression can be given to one without redrawing them.
+- **The fire is the only light.** The ground falls away into the dark, each hero is bright on
+  the side turned to the flames, and everything throws its shadow away from them. What
+  stands round the clearing is the place the campfire is in: tree trunks in the woods, the
+  swamp and the graveyard, a wall in the cave, the temple and the crypt.
+- **Each hero has a plate** beside them: their face, name, health, gold, renown this run, and
+  the four things they have in hand (three active, one passive). The pack is not on it.
+- **What can be done here is in the scene**, and on a bar along the bottom: the party's packs
+  open a window to trade in, the merchant and his camel (at a campfire that has one, by his
+  own lantern at the edge of the firelight) open his stock, the cook pot at the fire's edge
+  is the shared meal, and the bar has Break camp. The thing under the pointer is ringed in gold.
+- **The two windows** open over the scene, which stays lit behind them, and shut with
+  Close, Escape or a click on the dark round them.
+  - *The party's packs* has every hero side by side: face, name, health, gold, the four
+    spaces in hand and the pack. An item is dragged from any space to any other, on the
+    same hero or another, or clicked and then its new space clicked. The spaces it can go
+    to are marked as soon as it is picked up; dropping it on another item swaps the two.
+    The pack in the world (`Tab` or `I`) moves items the same two ways.
+  - *The merchant* has his stock down one side, each thing with its price, and down the
+    other who is buying: a row for each hero with the gold they carry, and under it that
+    hero's own spaces, so what was just bought can be put in hand without leaving the
+    window. What the buyer cannot pay for is greyed.
+- A story piece at a campfire is told over the same scene, with nothing to press in it.
+
 ### Difficulty tiers
 
 Every map has three tiers, chosen with the map at the hub: Tier 1 Adventurer,
@@ -984,7 +1017,7 @@ upgrades, so map 2 is close to impossible on a first run.
   sees: all weather is drawn under the fog of war. Birds fly off and fireflies stay away while it
   rains. `?weather=storm` (or any other weather's name) in the address forces one, for looking at it.
 - **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
-  hold still, the campfire on the camp screen is a still picture, and the scenery stops its
+  hold still, the campfire on the camp screen is a still picture (the scene round a run's campfire too: nobody blinks or breathes), and the scenery stops its
   idle movement: firelight is steady and no fireflies or sparks drift. Weather keeps its tint and
   its sound and loses everything that moves or flashes: no falling rain, leaves, drifting mist or
   lightning. Movement that answers
