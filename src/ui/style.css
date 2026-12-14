@@ -173,7 +173,7 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 
 /* a hero behind a log, seen from the waist up, lit by the fire as it flickers */
 .seat { position: relative; width: 48px; height: 46px; overflow: hidden; }
-.seat .heroico { background-position: -192px 0; filter: brightness(calc(0.9 + 0.16 * var(--fire, 0.5))); animation: breathe 2.8s ease-in-out infinite; animation-delay: calc(var(--n) * -0.9s); }
+.seat .heroico { background-position: -576px 0; /* the side, standing: frame HERO.SIDE + HERO.STAND */ filter: brightness(calc(0.9 + 0.16 * var(--fire, 0.5))); animation: breathe 2.8s ease-in-out infinite; animation-delay: calc(var(--n) * -0.9s); }
 .seat.r .heroico { transform: scaleX(-1); }
 .seat::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 0; height: 12px; background: #6a4028; border: 3px solid #000; border-radius: 5px; box-shadow: inset 0 3px 0 #9a6c40; }
 .seatmark .fedmark { position: absolute; left: -12px; top: -24px; margin: 0; animation: fed 1.8s ease-out infinite; animation-delay: calc(var(--n) * -0.45s); }

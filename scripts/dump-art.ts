@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { artWarnings, buildArtPixels } from '../src/art/art';
-import { F, IC, O, SHEETS, T, sheetCols, type SheetKey, type SheetPixels } from '../src/art/manifest';
+import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey, type SheetPixels } from '../src/art/manifest';
 import { PALETTE, PALETTE_HEX } from '../src/art/palette';
 import { getMap } from '../src/data/maps';
 import { dressTile } from '../src/world/dress';
@@ -284,12 +284,12 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
     s.frame(art[key], def.w, index, Math.round(tx * 16), Math.round(ty * 16));
   };
   // forest
-  put('hero0', 0, 3, 7);
-  put('hero1', 4, 4, 7);
-  put('hero2', 2, 5, 7);
-  put('hero3', 1, 6, 7);
-  put('hero4', 0, 4, 8);
-  put('hero4', 4, 5, 8);
+  put('hero0', HERO.DOWN + HERO.WALK, 3, 7);
+  put('hero1', HERO.SIDE + HERO.STAND, 4, 7);
+  put('hero2', HERO.UP + HERO.WALK + 2, 5, 7);
+  put('hero3', HERO.DOWN + HERO.WALK + 1, 6, 7);
+  put('hero4', HERO.DOWN + HERO.WALK, 4, 8);
+  put('hero4', HERO.SIDE + HERO.STAND, 5, 8);
   put('slime', 0, 8, 6);
   put('slime', 1, 9, 5);
   put('wolf', 0, 6, 9);
@@ -336,7 +336,7 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
   put('spider', 0, 13, 9);
   put('spider', 1, 14, 9);
   put('chief', 0, 15.5, 8.6);
-  put('hero0', 4, 17, 7);
+  put('hero0', HERO.SIDE + HERO.STAND, 17, 7);
   put('fx', F.Firebolt0, 18, 7);
   put('fx', F.Bomb1, 16, 7);
   put('fx', F.Explosion1, 19, 6);
@@ -416,7 +416,7 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
   put('fx', F.Hand, 6, 10);
   put('npc', 4, 2, 6);
   put('npc', 5, 3, 6);
-  put('hero0', 4, 5, 7);
+  put('hero0', HERO.SIDE + HERO.STAND, 5, 7);
   put('skeleton', 0, 7, 7);
   put('skeleton', 2, 9, 7);
   put('ghoul', 0, 8, 8);
@@ -447,7 +447,7 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
   put('prelate', 0, 14, 9);
   put('sexton', 0, 16, 8);
   put('sexton', 2, 18.4, 8);
-  put('hero1', 4, 15, 9);
+  put('hero1', HERO.SIDE + HERO.STAND, 15, 9);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (dressed[y][x].canopy >= 0) s.frame(art.canopy, 16, dressed[y][x].canopy, x * 16, y * 16);
   s.save(join(outDir, 'scene3.png'), 4);
 }

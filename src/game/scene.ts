@@ -1,6 +1,6 @@
 // The world scene: draws the map and runs the real-time simulation for the active hero.
 import Phaser from 'phaser';
-import { F, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
+import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
 import type { Mood, SfxName } from '../audio/manifest';
 import { G, andList, profileOf, run, seatOf } from '../core';
@@ -43,6 +43,19 @@ const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
 const STRIDE = 22; // pixels a hero walks between footfalls
+const STEP_MS = 120; // ms a hero's walk shows each of its four frames
+const STAND_MS = 90; // ms after a hero stops walking that they stand: less, and a guest's hero would flicker between frames
+const BREATH_MS = 1300; // ms a standing hero breathes in, and again out
+/** The camera follows a hero this lazily: the share of the way it closes each frame. */
+const FOLLOW = 0.1;
+/** How far ahead of the hero the camera looks, toward where they aim (pixels, across and up and down). */
+const LEAD_X = 16;
+const LEAD_Y = 10;
+/** How quickly that lead swings round when the aim does (ms to close most of the way). */
+const LEAD_MS = 450;
+/** With mouse controls, the cursor must be this far from the hero (pixels) for the camera to lead by the whole amount. */
+const LEAD_REACH = 64;
+const stillness = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const FIRE_EARSHOT = 7 * TILE; // how far off a burning campfire can be heard
 const TRAP_EARSHOT = 7 * TILE; // how far off a trap can be heard working
 const TRAP_CLOSE = 2 * TILE; // within this it is as loud as it gets, which is not very
@@ -614,7 +627,7 @@ export class GameScene extends Phaser.Scene {
     if (want === this.eye) return;
     this.eye = want;
     this.world.visible = want.visible; // what the screen shows is what that hero sees
-    this.cameras.main.startFollow(want.spr, true, 0.18, 0.18);
+    this.cameras.main.startFollow(want.spr, true, FOLLOW, FOLLOW);
     this.updateVision(true);
     this.ambience();
   }
@@ -735,14 +748,14 @@ export class GameScene extends Phaser.Scene {
     const rh = run().heroes[idx];
     const stats = heroStats(G.save!, rh);
     rh.hp = Math.min(rh.hp, stats.maxHp);
-    const spr = this.add.image(0, 0, `hero${profileOf(rh).color}`, 0).setOrigin(0.5, 0.7);
+    const spr = this.add.image(0, 0, `hero${profileOf(rh).color}`, HERO.DOWN + HERO.STAND).setOrigin(0.5, 0.7);
     const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
     const n = this.world.w * this.world.h;
     const h: Hero = {
       idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, shownAt: [-9, -9, -9], credit: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
       pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
       x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
-      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, wind: null, moving: false, walkT: 0, lx: 0, ly: 0, dead: false, spr, shield,
+      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, wind: null, moving: false, walkT: 0, walkSeen: 0, walkedAt: -Infinity, lx: 0, ly: 0, dead: false, spr, shield,
     };
     this.localOnly.add(spr).add(shield).add(this.scenery.shadow(spr, 'mid', h, 4));
     this.heroes.push(h);
@@ -851,6 +864,7 @@ export class GameScene extends Phaser.Scene {
         this.simulate(dt);
       }
       this.soundscape();
+      this.dressHeroes(dt);
       this.stopped = false;
     } else {
       this.stopped = true;
@@ -859,6 +873,37 @@ export class GameScene extends Phaser.Scene {
     this.net?.frame(delta);
     G.hooks.frame();
     input.endFrame();
+  }
+
+  /** Set each frame: the player has asked for less motion, so heroes do not breathe and the camera does not lead. */
+  private still = false;
+  /** Where the camera's lead stands now (pixels from the hero it follows). */
+  private lead = { x: 0, y: 0 };
+
+  /** What this screen works out for itself once the heroes stand where this frame puts them: the camera's lead. */
+  private dressHeroes(dt: number): void {
+    this.still = stillness();
+    this.leadCamera(dt);
+  }
+
+  /**
+   * The camera looks a little way ahead of this screen's hero, toward where they aim, and swings round slowly when
+   * the aim does. With mouse controls it leads less while the cursor is close to the hero, so it does not swing
+   * about as the cursor passes over them. Watching a partner, or with reduced motion, it does not lead.
+   */
+  private leadCamera(dt: number): void {
+    const e = this.eye;
+    let wx = 0;
+    let wy = 0;
+    if (e && e === this.me && !e.dead && !this.still) {
+      const reach = this.facingOf(e) ? 1 : Math.min(1, Math.hypot(e.input.cx - e.x, e.input.cy - e.y) / LEAD_REACH);
+      wx = Math.cos(e.aim) * LEAD_X * reach;
+      wy = Math.sin(e.aim) * LEAD_Y * reach;
+    }
+    const k = 1 - Math.exp(-dt / LEAD_MS);
+    this.lead.x += (wx - this.lead.x) * k;
+    this.lead.y += (wy - this.lead.y) * k;
+    this.cameras.main.setFollowOffset(-this.lead.x, -this.lead.y);
   }
 
   /** One frame of the world: every hero, every monster, everything that flies, burns or falls. */
@@ -1025,13 +1070,21 @@ export class GameScene extends Phaser.Scene {
     return h.keys || (h.ctl ?? controlsOf(profileOf(this.rh(h)))) === 'facing';
   }
 
-  /** Turns a hero's sprite the way they aim, in step with their walking, and puts it where they stand, leaning into any blow they are making. */
+  /**
+   * Turns a hero's sprite the way they aim, in step with their walking, and puts it where they stand, leaning into
+   * any blow they are making. A hero who has stopped stands and breathes, each at their own pace.
+   */
   poseHero(h: Hero): void {
-    const step = Math.floor(h.walkT / 150) % 2;
+    if (h.walkT !== h.walkSeen) {
+      h.walkSeen = h.walkT;
+      h.walkedAt = this.clock;
+    }
     const c = Math.cos(h.aim);
     const sn = Math.sin(h.aim);
-    const base = Math.abs(c) > Math.abs(sn) ? 4 : sn > 0 ? 0 : 2;
-    h.spr.setFrame(base + step).setFlipX(base === 4 && c < 0);
+    const dir = Math.abs(c) > Math.abs(sn) ? HERO.SIDE : sn > 0 ? HERO.DOWN : HERO.UP;
+    const out = !this.still && Math.floor((this.clock + h.idx * 470) / BREATH_MS) % 2 === 1;
+    const pose = this.clock - h.walkedAt < STAND_MS ? HERO.WALK + (Math.floor(h.walkT / STEP_MS) % HERO.STEPS) : out ? HERO.BREATH : HERO.STAND;
+    h.spr.setFrame(dir + pose).setFlipX(dir === HERO.SIDE && c < 0);
     h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly)).setDepth(entDepth(h.y));
   }
 

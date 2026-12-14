@@ -72,7 +72,9 @@ export interface Hero {
   dash: { x0: number; y0: number; x1: number; y1: number; t: number; dur: number } | null;
   wind: Wind | null; // the blow they are winding up or the charge they are holding
   moving: boolean;
-  walkT: number;
+  walkT: number; // ms of walking: it turns the walk cycle
+  walkSeen: number; // walkT when the sprite was last posed
+  walkedAt: number; // the scene's clock when walkT last moved: a while after it stops, the hero stands
   lx: number; // pixels their sprite leans away from where they stand, into a blow or back from a shot: for the eye only
   ly: number;
   dead: boolean;

@@ -399,6 +399,13 @@ export interface SheetDef {
 }
 
 /**
+ * A hero's sheet: six frames for each way they can face, down, then up, then side. Each six are: standing, breathing
+ * out (the head and shoulders a pixel lower), then the four of the walk: one foot down, passing, the other foot down,
+ * passing. The body is a pixel lower while passing, so it rises and falls with every step.
+ */
+export const HERO = { DOWN: 0, UP: 6, SIDE: 12, STAND: 0, BREATH: 1, WALK: 2, STEPS: 4, FRAMES: 18 } as const;
+
+/**
  * Sheet layout. Monsters and the boss face RIGHT; code flips them. A sheet with `cols` wraps onto rows of that
  * many frames; the others are a single strip.
  */
@@ -411,12 +418,12 @@ export const SHEETS = {
   fx: { w: 16, h: 16, frames: F.COUNT },
   swing: { w: 48, h: 48, frames: SW.COUNT },
   icons: { w: 16, h: 16, frames: IC.COUNT },
-  // Heroes: frames [down0, down1, up0, up1, side0, side1]; side faces RIGHT. 0/1 are walk frames.
-  hero0: { w: 16, h: 16, frames: 6 }, // blue tunic
-  hero1: { w: 16, h: 16, frames: 6 }, // red tunic
-  hero2: { w: 16, h: 16, frames: 6 }, // green tunic
-  hero3: { w: 16, h: 16, frames: 6 }, // gold tunic
-  hero4: { w: 16, h: 16, frames: 6 }, // heroine: purple hair, pink dress
+  // Heroes: see HERO for the frame order. Side faces RIGHT.
+  hero0: { w: 16, h: 16, frames: HERO.FRAMES }, // blue tunic
+  hero1: { w: 16, h: 16, frames: HERO.FRAMES }, // red tunic
+  hero2: { w: 16, h: 16, frames: HERO.FRAMES }, // green tunic
+  hero3: { w: 16, h: 16, frames: HERO.FRAMES }, // gold tunic
+  hero4: { w: 16, h: 16, frames: HERO.FRAMES }, // heroine: purple hair, pink dress
   // Monsters: 2 animation frames each. Some have more after those: the same two with eyes shut, and one asleep.
   slime: { w: 16, h: 16, frames: 5 }, // green blob seen from the front: [tall, squashed, each of those blinking, asleep]
   wolf: { w: 16, h: 16, frames: 5 }, // grey wolf in profile: [stand, run, each of those blinking, asleep]
