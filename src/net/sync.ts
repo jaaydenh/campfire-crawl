@@ -600,7 +600,7 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
     }
     h.prompt = hs.prompt;
     // this screen's own hero walks in step with its own controls; everyone else is posed as the host drew them
-    if (h !== scene.me || h.dead) h.spr.setFrame(hs.spr[0]).setFlipX(hs.spr[1]);
+    if (h !== scene.me || h.dead) h.spr.setFrame(scene.shownFrame(hs.spr[0])).setFlipX(hs.spr[1]);
     h.spr.setAlpha(hs.spr[2]).setAngle(hs.spr[3]).setTint(hs.spr[4]);
     shields.set(h, hs.shield);
     if (h === scene.me) {

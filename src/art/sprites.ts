@@ -5,7 +5,8 @@ import { graveNpcs } from './graves';
 import { mireNpcs } from './mire';
 
 // ---------------------------------------------------------------- heroes
-// Frames: [down0, down1, up0, up1, side0, side1]. Outlines are hand-placed.
+// Two drawings a direction: standing, and a second walk frame whose upper body is a pixel lower. `heroFrames` builds
+// the sheet's six frames a direction from them (see HERO in the manifest). Outlines are hand-placed.
 // Tunic keys: T main, t shade, E highlight (recoloured per hero).
 
 const HERO_DOWN0 = `
@@ -251,16 +252,90 @@ const HEROINE_SIDE1 = `
 ...000....000...
 `;
 
-/** Looks in picker order: the four tunic colours, then the heroine. */
+/**
+ * What hangs below the hem in each pose: three rows while the body is up, two while it dips a pixel to pass.
+ * `left` and `right` say which foot is down.
+ */
+interface Legs {
+  stand: string[];
+  left: string[];
+  right: string[];
+  pass: string[];
+}
+
+const FRONT_LEGS: Legs = {
+  stand: ['....0BB00BB0....', '....0bB00bB0....', '.....00..00.....'],
+  left: ['....0BB00BB0....', '....0bB0.000....', '....000.........'],
+  right: ['....0BB00BB0....', '....000.0bB0....', '.........00.....'],
+  pass: ['....0bB00bB0....', '.....00..00.....'],
+};
+
+const SIDE_LEGS: Legs = {
+  stand: ['.....0BBbB0.....', '.....0BBbBB0....', '......00000.....'],
+  left: ['....0BB00bB0....', '...0BB0..0bB0...', '...000....000...'],
+  right: ['....0Bb00BB0....', '...0Bb0..0BB0...', '...000....000...'],
+  pass: ['.....0BBbBB0....', '......00000.....'],
+};
+
+// the heroine's skirt is wider than a tunic, so its outline closes further out
+const SKIRT_FRONT_LEGS: Legs = {
+  stand: ['...00BB00BB00...', '....0bB00bB0....', '.....00..00.....'],
+  left: ['...00BB00BB00...', '....0bB0.000....', '....000.........'],
+  right: ['...00BB00BB00...', '....000.0bB0....', '.........00.....'],
+  pass: ['...00bB00bB00...', '.....00..00.....'],
+};
+
+const SKIRT_SIDE_LEGS: Legs = {
+  stand: ['....00BBbB00....', '.....0BBbBB0....', '......00000.....'],
+  left: ['...00BB00bB00...', '...0BB0..0bB0...', '...000....000...'],
+  right: ['...00Bb00BB00...', '...0Bb0..0BB0...', '...000....000...'],
+  pass: ['....00BBbBB00...', '......00000.....'],
+};
+
+// Seen from the side, the arm swings back while the far foot is down (rows of the upper body, by row).
+const TUNIC_ARM_BACK: Record<number, string> = { 8: '....0TEETTt0....', 9: '....0EETTTt0....', 10: '....0ssTTTt0....' };
+const SKIRT_ARM_BACK: Record<number, string> = { 8: '..0PPpqqkkm0....', 9: '..0Ppqqkkkm0....', 10: '...0psskkkm0....' };
+
+const EMPTY_ROW = '................';
+const rowsOf = (src: string): string[] =>
+  src
+    .split('\n')
+    .map((r) => r.trim())
+    .filter((r) => r.length > 0);
+
+/**
+ * One direction's six frames from its two drawings. `stand` gives the upper body (rows 0-12, down to the hem). `step`
+ * is drawn a pixel lower and may swing an arm forward: only that upper body is taken from it, lifted back to standing
+ * height, because a foot is down and the body is up. The walk is: one foot down with `step`'s upper body, passing (the
+ * standing upper body a pixel lower), the other foot down with the arm swung `back`, passing. The up drawings' feet are
+ * the same front-on shapes as the down ones', so both directions share one set of legs. Breathing out takes row
+ * `chest` out of the standing frame, so everything above it drops a pixel and the feet stay put.
+ */
+function heroDir(stand: string, step: string, legs: Legs, back: Record<number, string> = {}, chest = 9): string[] {
+  const top = rowsOf(stand).slice(0, 13);
+  const fwd = rowsOf(step).slice(1, 14);
+  const swung = top.map((r, i) => back[i] ?? r);
+  const still = [...top, ...legs.stand];
+  const pass = [EMPTY_ROW, ...top, ...legs.pass];
+  const frames = [still, [EMPTY_ROW, ...still.slice(0, chest), ...still.slice(chest + 1)], [...fwd, ...legs.left], pass, [...swung, ...legs.right], pass];
+  return frames.map((rows) => rows.join('\n'));
+}
+
+/** Looks in picker order: the four tunic colours, then the heroine. Frames as HERO in the manifest lays them out. */
 export function buildHero(index: number): Img[] {
-  const names = ['Down0', 'Down1', 'Up0', 'Up1', 'Side0', 'Side1'];
+  const poses = ['Stand', 'Breath', 'Walk0', 'Walk1', 'Walk2', 'Walk3'];
+  const dirs = ['Down', 'Up', 'Side'];
+  const named = (who: string, srcs: string[]): Img[] => srcs.map((src, i) => spr(`${who}${dirs[Math.floor(i / 6)]}${poses[i % 6]}`, src));
   if (index === TUNICS.length) {
-    const srcs = [HEROINE_DOWN0, HEROINE_DOWN1, HEROINE_UP0, HEROINE_UP1, HEROINE_SIDE0, HEROINE_SIDE1];
-    return srcs.map((src, i) => spr(`Heroine${names[i]}`, src));
+    return named('Heroine', [
+      ...heroDir(HEROINE_DOWN0, HEROINE_DOWN1, SKIRT_FRONT_LEGS),
+      ...heroDir(HEROINE_UP0, HEROINE_UP1, SKIRT_FRONT_LEGS),
+      ...heroDir(HEROINE_SIDE0, HEROINE_SIDE1, SKIRT_SIDE_LEGS, SKIRT_ARM_BACK),
+    ]);
   }
   const map = TUNICS[index];
-  const srcs = [HERO_DOWN0, HERO_DOWN1, HERO_UP0, HERO_UP1, HERO_SIDE0, HERO_SIDE1];
-  return srcs.map((src, i) => spr(`Hero${names[i]}`, tint(src, map)));
+  const srcs = [...heroDir(HERO_DOWN0, HERO_DOWN1, FRONT_LEGS), ...heroDir(HERO_UP0, HERO_UP1, FRONT_LEGS), ...heroDir(HERO_SIDE0, HERO_SIDE1, SIDE_LEGS, TUNIC_ARM_BACK)];
+  return named('Hero', srcs.map((src) => tint(src, map)));
 }
 
 // ---------------------------------------------------------------- slime
