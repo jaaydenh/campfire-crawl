@@ -5,7 +5,7 @@
 import { SHEETS, sheetCols, type ArtPixels, type SheetKey, type SheetPixels } from './manifest';
 import { type Img, artWarnings, toSheet } from './draw';
 import { buildShade } from './edges';
-import { buildCanopy, buildDetail, buildMirror, buildTiles } from './tiles';
+import { buildBoughs, buildCanopy, buildDetail, buildMirror, buildTiles } from './tiles';
 import { buildObjects } from './objects';
 import { buildFx, buildSwing } from './fx';
 import { buildIcons } from './icons';
@@ -26,6 +26,7 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     detail: buildDetail(),
     canopy: buildCanopy(),
     mirror: buildMirror(),
+    boughs: buildBoughs(),
     shade: buildShade(),
     objects: buildObjects(),
     fx: buildFx(),

@@ -340,7 +340,6 @@ export function buildMap1(tier = 1): MapDef {
     scale: { hp: 1, dmg: 1 },
     music: { outdoor: 'forest', indoor: 'cave' },
     weather: [{ kind: 'breeze', weight: 5 }, { kind: 'clear', weight: 3 }, { kind: 'shower', weight: 2 }],
-    grade: 'dusk',
     water: b.water,
   };
 }

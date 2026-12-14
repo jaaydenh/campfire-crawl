@@ -295,6 +295,8 @@ export interface NetHooks {
   event(e: WorldEvent): void;
   /** Guest: one frame of play. The guest does not run the world; it shows the host's. */
   guestFrame(dt: number): void;
+  /** Guest: where the host's monsters stand, of those this screen shows. A guest has no monsters of its own. */
+  bodies(): { x: number; y: number }[];
   /** Every rendered frame, paused or not. */
   frame(delta: number): void;
 }

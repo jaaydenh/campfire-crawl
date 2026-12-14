@@ -1,6 +1,7 @@
 // Mood, not rules: treetops and wall tops that stand over the tile behind them, grass spilling onto paths,
 // shadows under everyone's feet and beside every wall, firelight and fireflies, the weather (in weather.ts), the
-// wind in the trees and the grass (in stir.ts) and what the water shows of the world over it (in reflect.ts).
+// wind in the trees and the grass (in stir.ts), what the water shows of the world over it (in reflect.ts) and the
+// boughs nearest the eye (in foreground.ts).
 // Nothing here is read by the simulation.
 import Phaser from 'phaser';
 import { F, T } from '../art/manifest';
@@ -9,6 +10,7 @@ import { PALETTE } from '../art/palette';
 import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
+import { Foreground } from './foreground';
 import { Reflections } from './reflect';
 import { DEPTH, type GameScene } from './scene';
 import { Stir } from './stir';
@@ -112,12 +114,15 @@ export class Scenery {
   private mirror: Reflections;
   /** The hour of the day over the open ground. */
   private dusk: Dusk;
+  /** The boughs that hang over the edges of the view, nearer than everything else. */
+  private foreground: Foreground;
 
   constructor(private scene: GameScene) {
     this.weather = new WeatherLayer(scene);
     this.stir = new Stir(scene);
     this.mirror = new Reflections(scene);
     this.dusk = new Dusk(scene);
+    this.foreground = new Foreground(scene);
   }
 
   /** Textures that are painted rather than authored: soft shapes with no place on a sprite sheet. */
@@ -189,6 +194,7 @@ export class Scenery {
     this.stir.build(ground, this.canopy, this.detail2, world);
     this.mirror.build(world);
     this.dusk.build(world);
+    this.foreground.build(world);
     this.firelight();
   }
 
@@ -282,6 +288,7 @@ export class Scenery {
     this.weather.update(dt);
     if (!this.still) this.stir.update(dt, this.weather);
     this.mirror.update(this.still);
+    this.foreground.update(dt);
     if (!this.still) this.drift(dt, lit);
     this.flock(dt);
   }
@@ -425,6 +432,7 @@ export class Scenery {
     this.stir.clear();
     this.mirror.clear();
     this.dusk.clear();
+    this.foreground.clear();
     this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();

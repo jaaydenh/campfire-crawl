@@ -124,6 +124,7 @@ export function hostGuest(seat: number, sendMsg: (m: SyncMsg) => void): void {
       for (const g of guests.values()) if (!('seat' in e) || e.seat === undefined || e.seat === g.seat) g.events.push(e);
     },
     guestFrame: () => {},
+    bodies: () => [],
     frame: hostFrame,
   };
   // a browser that has just joined numbers its frames from the start again
@@ -426,13 +427,20 @@ export function startGuest(sendMsg: (m: SyncMsg) => void, runChanged: () => void
   swung = [0, 0, 0];
   windFrom = null;
   woundQ.clear();
-  scene.net = { remote: () => false, event: () => {}, guestFrame, frame: () => {} };
+  scene.net = { remote: () => false, event: () => {}, guestFrame, bodies, frame: () => {} };
 }
 
 export function stopGuest(): void {
   clearMirrors();
   scene.net = null;
   send = () => {};
+}
+
+/** Where the host's monsters stand on this screen. The host sends a monster only while this screen's hero can see it. */
+function bodies(): { x: number; y: number }[] {
+  const at: { x: number; y: number }[] = [];
+  for (const m of mirrors.values()) if (m.mr > 0 && m.o.visible) at.push({ x: m.o.x, y: m.o.y });
+  return at;
 }
 
 function clearMirrors(): void {

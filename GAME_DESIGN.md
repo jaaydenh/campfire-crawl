@@ -1038,12 +1038,31 @@ upgrades, so map 2 is close to impossible on a first run.
   wavering, fading with distance. A reflection lies on the water only, under its banks, so a
   hero on the north bank of a pond is seen in it and one on the south bank is not; fires
   reflect brighter. A raft covers its own water. Each screen draws its own.
+- **Depth:** the view is from straight above, with no sky and no horizon, so depth comes from three
+  layers that move apart from the ground. All are mood only: no rule reads them, each screen draws
+  its own, and none is sent to a guest.
+  - *Cloud shadows* cross the open ground on the days with a sky to see: clear, a breeze, and a
+    shower between its rains (they are lost in the grey as the rain comes over). They go the way the
+    wind blows, 5 to 13 pixels a second **(default)**, darken what they cross by about a fifth,
+    treetops and heroes alike, and stop at the dungeon door. Under mist, fog, drizzle or a storm the
+    light is flat and there are none. They need the WebGL renderer: a browser that falls back to
+    the canvas renderer draws none, and loses nothing else.
+  - *Boughs* hang over the edges of the view: the crowns of the tallest trees, nearer the eye than
+    anything else, drawn as dark shapes. One tree in three **(default)** that the party has seen
+    holds one out. A bough crosses the screen 1.15 times as fast as the ground **(default)**, which
+    is what makes the ground look further off. It is whole at the very edge of the view and gone 40
+    pixels in, so nothing in the foreground comes between the player and the fight; one with a hero
+    or a monster under it thins as a treetop does. Boughs are drawn over the fog of war, but only
+    for trees already seen, so they show nothing of the map the party has not found. They clear
+    while the hero is under a roof.
+  - *Ground mist* (see Weather) lies under everyone's feet and drifts on the wind.
 - **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
   hold still, the campfire on the camp screen is a still picture (the scene round a run's campfire too: nobody blinks or breathes), and the scenery stops its
   idle movement: firelight is steady, no fireflies or sparks drift, nothing sways, water lies
   still and reflections do not waver. Weather keeps its tint and
   its sound and loses everything that moves or flashes: no falling rain, leaves, drifting mist or
-  lightning. Movement that answers
+  lightning. Cloud shadows lie where they are, and the boughs at the edges of the view move with
+  the ground, no faster. Movement that answers
   something happening in the world is drawn the same either way. That covers everything under
   Feel that happens in the dungeon, a hero's swings, smears, sparks, lean and shot trails
   included, and the screen shakes.
@@ -1252,6 +1271,11 @@ earnest. Its words and its phrase are first drafts.
   times, the Sexton. It has a third more monsters than map 2; that may be too many.
 - Map 3's lamps: whether a puzzle's lamps should stay lit across turns once solved (they do), and
   whether shades are fun or only a chore for a hero with no light of their own.
+- Depth: the cloud shadows and the boughs have been looked at in a browser and not played with.
+  Open: how dark and how fast the shadows should be, how many trees should hold a bough out, and
+  whether the boughs show enough, since most of the edge of the view is in the dark of the fog of
+  war. On a guest's screen a bough thins for a monster and a treetop does not yet. The guest's
+  screen has not been looked at.
 - Weather: nobody has listened to the rain or the thunder, and every number is a first guess: how
   often each weather comes, how thick the mist and how dark the rain. It is the same for a whole
   run; whether it should change between sections is open. So is whether any weather should ever
