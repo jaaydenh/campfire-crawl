@@ -1016,11 +1016,28 @@ upgrades, so map 2 is close to impossible on a first run.
   tint, drawn under the red circles that warn of a blow. Lightning lights only ground the hero already
   sees: all weather is drawn under the fog of war. Birds fly off and fireflies stay away while it
   rains. `?weather=storm` (or any other weather's name) in the address forces one, for looking at it.
+- **Time of day:** each map is played at an hour of its own, laid over its outdoor half only.
+  Away from any light the open ground takes the map's colour; around every lit campfire and
+  brazier, and around the hero, warm light opens up again in dithered bands, and around every
+  lit lamp a cool blue one, so what stands in it keeps its own colours. The glow in the air over
+  the fires is softened to match.
+  Like the weather it is mood only, and it stops at the dungeon door. A map at dusk or by night
+  has no cloud shadows, whatever its weather: they would cross ground lit by the fires.
+
+  | Map | Hour | Colour away from the light |
+  |---|---|---|
+  | 1. Whispering Woods | Day | None: it is played in daylight, under the cloud shadows (see Depth) |
+  | 2. The Drowned Mire | Dusk | Murky green: the light sinking into the bog |
+  | 3. Hollow Graves | Night | Cold blue-grey: moonlight on the stones |
+
+  `?grade=dusk` or `?grade=night` in the address forces that hour on every map, in the hour's
+  own colour rather than the map's, for looking at it; `?grade=off` turns the hour off and
+  leaves every map in daylight.
 - **Depth:** the view is from straight above, with no sky and no horizon, so depth comes from three
   layers that move apart from the ground. All are mood only: no rule reads them, each screen draws
   its own, and none is sent to a guest.
-  - *Cloud shadows* cross the open ground on the days with a sky to see: clear, a breeze, and a
-    shower between its rains (they are lost in the grey as the rain comes over). They go the way the
+  - *Cloud shadows* cross the open ground on the days with a sky to see, on a map played in
+    daylight (see Time of day): clear, a breeze, and a shower between its rains (they are lost in the grey as the rain comes over). They go the way the
     wind blows, 5 to 13 pixels a second **(default)**, darken what they cross by about a fifth,
     treetops and heroes alike, and stop at the dungeon door. Under mist, fog, drizzle or a storm the
     light is flat and there are none. They need the WebGL renderer: a browser that falls back to
@@ -1257,6 +1274,9 @@ earnest. Its words and its phrase are first drafts.
   often each weather comes, how thick the mist and how dark the rain. It is the same for a whole
   run; whether it should change between sections is open. So is whether any weather should ever
   touch a rule (rain shortening a burn, mist shortening sight).
+- Time of day: the colours and how far each light reaches are first guesses, looked at only on a
+  Mac. Whether night is too dark to play on a dim screen is open, and so is whether the hour
+  should change as a run goes on.
 - Co-op numbers: monster and boss health for two, heart drops, and both bosses have
   not been tuned by play. Neither has the last-life rule or the campfire rule.
 - Co-op: how the joined player's attacks feel over a real connection. Swings and

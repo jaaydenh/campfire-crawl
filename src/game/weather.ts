@@ -8,6 +8,7 @@ import { run } from '../core';
 import { seeded } from '../rng';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { weatherOf, type Weather } from '../world/mapdef';
+import { gradeOf } from './dusk';
 import { DEPTH, type GameScene } from './scene';
 import type { World } from './world';
 
@@ -243,7 +244,9 @@ export class WeatherLayer {
     this.dir = rng.chance(0.5) ? 1 : -1;
     this.phase = rng.range(0, Math.PI * 2);
     this.strike = between(5000, 12000);
-    const { haze, rain, lightning, clouds } = this.sky;
+    const { haze, rain, lightning } = this.sky;
+    // cloud shadows belong to a day with a sky to see: at dusk or by night they would cross ground lit by the fires
+    const clouds = gradeOf(world.def) === 'day' ? this.sky.clouds : undefined;
     if (!haze && !rain && !lightning && !clouds) return;
 
     // One texel a tile, white where the sky is open: stretched over the map and blended, it tints the outdoors and
