@@ -424,6 +424,8 @@ export const RESCUE_REACH = 18;
 export const COMEBACK_SHARE = 0.25;
 /** A campfire brings every hero up to at least this share of their max HP. */
 export const CAMP_REST_SHARE = 0.5;
+/** Renown each hero earns for reaching a campfire. */
+export const CAMP_RENOWN = 5;
 
 export const comebackHp = (maxHp: number) => Math.ceil(maxHp * COMEBACK_SHARE);
 
@@ -480,12 +482,17 @@ export function rescueFallen(run: RunState): number | null {
  * In co-op everyone arrives, so everyone's comeback health ends. A hero still down gets up at the fire, but
  * nobody reached them: the life that waited at their body is lost.
  */
-export function campRest(save: SaveFile, run: RunState): void {
+export function campRest(save: SaveFile, run: RunState): number[] {
   if (isCoop(run)) {
     run.fallen = [];
     for (const rh of run.heroes) rh.bonusHp = 0;
   } else run.heroes[run.active].bonusHp = 0;
-  for (const rh of run.heroes) rh.hp = Math.max(rh.hp, Math.ceil(heroStats(save, rh).maxHp * CAMP_REST_SHARE));
+  // what each hero got back, in whole hearts as the camp shows them
+  return run.heroes.map((rh) => {
+    const before = Math.max(0, Math.ceil(rh.hp));
+    rh.hp = Math.max(rh.hp, Math.ceil(heroStats(save, rh).maxHp * CAMP_REST_SHARE));
+    return Math.max(0, Math.ceil(rh.hp) - before);
+  });
 }
 
 /** What a shared meal gives each hero back. */

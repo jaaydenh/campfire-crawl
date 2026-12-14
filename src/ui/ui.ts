@@ -40,12 +40,20 @@ export function initUi(root: HTMLElement): void {
   root.append(modal, toasts);
   modal.addEventListener('click', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
-    if (!t || (t as HTMLButtonElement).disabled) return;
+    if (!t || (t as HTMLButtonElement).disabled || t.tagName === 'SELECT') return;
     const h = handlers[t.dataset.act!];
     if (h) {
       audio.unlock();
       h(t, ev);
     }
+  });
+  // A dropdown answers when its choice changes, not when it is clicked open. Its screen may redraw itself in answer:
+  // the new dropdown takes the focus, so a key pressed next goes to it and not to the screen's default button.
+  modal.addEventListener('change', (ev) => {
+    const t = ev.target as HTMLElement;
+    if (t.tagName !== 'SELECT' || !t.dataset.act) return;
+    handlers[t.dataset.act]?.(t, ev);
+    if (!t.isConnected) modal.querySelector<HTMLSelectElement>(`select[data-act="${t.dataset.act}"]`)?.focus();
   });
   modal.addEventListener('mouseover', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-item]') as HTMLElement | null;
@@ -106,7 +114,7 @@ function overlay(name: string, html: string, h: Record<string, Handler>, cls = '
 
 function onKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement | null;
-  if (t && t.tagName === 'INPUT') return;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
   if (current) {
     if (current === 'hub' && hubKey(e)) return e.preventDefault();
     if (e.code === 'Enter' || e.code === 'Space' || (current === 'dialog' && e.code === 'KeyE')) {
@@ -164,9 +172,13 @@ const heroIco = (color: number, cls = '') => `<i class="heroico ${cls}" style="-
  * A campfire with heroes sat round it on logs, half to each side and turned to face it. `fed` floats a heart over
  * each of them: they have just eaten.
  */
-function fireScene(colors: number[], fed = false): string {
+function fireScene(colors: number[], fed = false, heal?: { healed: number[]; lag: number }): string {
   const half = Math.ceil(colors.length / 2);
-  const seat = (color: number, n: number, side: string): string => `<span class="seat ${side}" style="--n:${n}">${heroIco(color)}${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}</span>`;
+  // the health a hero got back from resting floats up over their head, one hero after another
+  const healed = (n: number): string =>
+    heal?.healed[n] ? `<b class="healmark" style="animation-delay:${HEAL_DELAY + n * HEAL_STAGGER - heal.lag}ms">+${heal.healed[n]}${ico(IC.HeartUI, 'sm')}</b>` : '';
+  const seat = (color: number, n: number, side: string): string =>
+    `<span class="seatwrap"><span class="seat ${side}" style="--n:${n}">${heroIco(color)}${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}</span>${healed(n)}</span>`;
   return `<div class="campscene"><span class="seats">${colors.slice(0, half).map((c, i) => seat(c, i, 'l')).join('')}</span><div class="campfire"></div><span class="seats">${colors.slice(half).map((c, i) => seat(c, half + i, 'r')).join('')}</span></div>`;
 }
 
@@ -875,7 +887,6 @@ export type Act =
   | { a: 'move'; from: Loc; to: Loc }
   | { a: 'drop'; at: Loc }
   | { a: 'shop'; index: number; buyer: number; key: string }
-  | { a: 'gift'; from: number }
   | { a: 'meal'; index: number };
 let sel: Loc | null = null;
 
@@ -896,14 +907,14 @@ const canMove = (a: Loc, b: Loc): boolean => fits(getAt(a), b) && fits(getAt(b),
 /**
  * Does what a menu asked for, if the run allows it. `inWorld` is true for an act that comes while the heroes are
  * out in the world, and `by` is the hero of the player who asked. Out in the world a player may only move or drop
- * their own hero's gear, and only while no monster is after them; trading, gifts and the merchant are for the camp.
+ * their own hero's gear, and only while no monster is after them; trading and the merchant are for the camp.
  */
 export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boolean {
   const r = run();
   const s = G.save!;
   const safe = (h: number) => scene.isSafe(scene.heroes.find((x) => x.idx === h) ?? null);
   const loc = (l: Loc) => !!l && !!r.heroes[l.h] && (l.where === 'passive' ? l.i === 0 : Number.isInteger(l.i) && l.i >= 0 && l.i < (l.where === 'slot' ? 3 : r.heroes[l.h].pack.length));
-  if (inWorld && (m.a === 'gift' || m.a === 'shop' || m.a === 'meal')) return false;
+  if (inWorld && (m.a === 'shop' || m.a === 'meal')) return false;
   if (m.a === 'meal') return shareMeal(s, r, m.index);
   if (m.a === 'move') {
     if (!loc(m.from) || !loc(m.to) || !canMove(m.from, m.to)) return false;
@@ -922,14 +933,6 @@ export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boole
     setAt(m.at, null);
     scene.dropGround(item, h.x, h.y + 6);
     scene.refreshStats();
-    return true;
-  }
-  if (m.a === 'gift') {
-    const from = r.heroes[m.from];
-    const to = r.heroes[(m.from + 1) % r.heroes.length];
-    if (!from || from.gold < 10) return false;
-    from.gold -= 10;
-    to.gold += 10;
     return true;
   }
   // the merchant sells only at the campfire the party has just reached, and only if that campfire has one
@@ -1263,23 +1266,78 @@ export function lostScreen(lost: number, onNext: (() => void) | null): void {
 
 let shopBuyer = 0;
 
-/** `onLeave` is null on a guest's screen: the host breaks camp for the party. */
-export function campScreen(index: number, arrived: number, onLeave: (() => void) | null): void {
+/**
+ * What resting at a campfire gave the party: each hero's health back, and the renown each earned there (`gain`), out
+ * of what each has earned this run with it (`earned`).
+ */
+export interface CampRest {
+  healed: number[];
+  gain: number;
+  earned: number[];
+}
+
+/** When the first hero's health starts to float up, and how much later each next one's does, in milliseconds. */
+const HEAL_DELAY = 500;
+const HEAL_STAGGER = 350;
+/** The renown counter climbs from its old number to its new one over this stretch of the rest, in milliseconds. */
+const COUNT_FROM = 900;
+const COUNT_MS = 1100;
+/** How long the rest's numbers are on the camp: a redraw after this shows the camp as it is. */
+const REST_MS = 4200;
+/** How long "Progress saved." stays by the title after the party arrives, fading in and out. */
+const SAVED_MS = 3000;
+
+/** The rest being shown, and when it began: a camp that redraws itself while it plays picks it up where it was. */
+let resting: { rest: CampRest; at: number } | null = null;
+
+/** Hero `h`'s renown counter `t` ms into a rest. */
+const renownAt = (rest: CampRest, h: number, t: number): number =>
+  (rest.earned[h] ?? 0) - rest.gain + Math.round(rest.gain * Math.min(1, Math.max(0, (t - COUNT_FROM) / COUNT_MS)));
+
+/** True when the player has asked for less motion: counters jump to their new number instead of counting. */
+const stillMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Counts the renown up on whatever camp screen is up, until the count is done or another rest begins. */
+function countRenown(now: { rest: CampRest; at: number }): void {
+  const still = stillMotion();
+  const tick = (): void => {
+    if (resting !== now || current !== 'camp' || modal.hidden) return;
+    const t = still ? Infinity : performance.now() - now.at;
+    const els = [...modal.querySelectorAll<HTMLElement>('[data-renown]')];
+    for (const el of els) el.textContent = String(renownAt(now.rest, Number(el.dataset.renown), t));
+    if (t < COUNT_FROM + COUNT_MS) requestAnimationFrame(tick);
+    else for (const el of els) el.classList.add('bump');
+  };
+  requestAnimationFrame(tick);
+}
+
+/**
+ * `onLeave` is null on a guest's screen: the host breaks camp for the party. `rest` is given when the party has just
+ * arrived: what the rest gave them floats up over the camp once. A guest who joins the camp later is sent none.
+ */
+export function campScreen(index: number, onLeave: (() => void) | null, rest?: CampRest): void {
   const r = run();
   const s = G.save!;
   const def = getMap(r.mapId, r.tier);
   const merchant = def.objects.some((o) => o.type === 'campfire' && o.index === index && o.merchant);
   if (shopBuyer >= r.heroes.length) shopBuyer = 0;
-  const redraw = () => campScreen(index, arrived, onLeave);
+  const redraw = () => campScreen(index, onLeave);
+  if (rest) resting = { rest, at: performance.now() };
+  const lag = resting ? performance.now() - resting.at : Infinity;
+  const fx = resting && lag < REST_MS ? resting : null;
+  // each hero's renown this run, counting up while the rest plays, with what this fire gave them rising beside it
+  const renown = (h: number): string => {
+    const n = fx ? renownAt(fx.rest, h, stillMotion() ? Infinity : lag) : r.heroes[h].earned;
+    const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
+    return `<span class="campstat" title="Renown ${esc(s.heroes[r.heroes[h].profile].name)} has earned this run">${ico(IC.Renown, 'sm')}<b data-renown="${h}">${n}</b>${gain}</span>`;
+  };
   const heroPanels = r.heroes
     .map((rh, h) => {
       const p = s.heroes[rh.profile];
       const st = heroStats(s, rh);
       return `<div class="panel inset camphero ${merchant && shopBuyer === h ? 'buyer' : ''}">
         <div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? ' <span class="good small">up next</span>' : ''}<br>
-          <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div>
-          <div class="col tight">${merchant ? `<button class="btn tiny ${shopBuyer === h ? '' : 'ghost'}" data-act="buyer" data-h="${h}">${shopBuyer === h ? 'Shopping' : 'Shop as'}</button>` : ''}
-          ${r.heroes.length > 1 ? `<button class="btn tiny ghost" data-act="gift" data-h="${h}" ${rh.gold >= 10 ? '' : 'disabled'}>Give 10 gold to ${esc(s.heroes[r.heroes[(h + 1) % r.heroes.length].profile].name)}</button>` : ''}</div></div>
+          <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold} &nbsp;${renown(h)}</span></div>${merchant && shopBuyer === h ? '<span class="small gold">Shopping</span>' : ''}</div>
         ${invGrid(h, false)}</div>`;
     })
     .join('');
@@ -1287,7 +1345,14 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
   if (merchant) {
     const buyer = r.heroes[shopBuyer];
     const stock = shopStock(r, s, index);
-    shop = `<div class="panel inset shop"><h4>Merchant <span class="muted small">selling to ${esc(s.heroes[buyer.profile].name)} (${buyer.gold} gold)</span></h4>${stock
+    // who is buying: a choice of the party's heroes, each with the gold they carry
+    const who =
+      r.heroes.length > 1
+        ? `<label class="shopas"><span class="muted small">Shop as</span><span class="pickwrap"><select data-act="buyer">${r.heroes
+            .map((rh, h) => `<option value="${h}" ${h === shopBuyer ? 'selected' : ''}>${esc(s.heroes[rh.profile].name)} (${rh.gold} gold)</option>`)
+            .join('')}</select></span></label>`
+        : `<span class="muted small">${esc(s.heroes[buyer.profile].name)} (${buyer.gold} gold)</span>`;
+    shop = `<div class="panel inset shop"><div class="shophead"><h4>Merchant</h4>${who}</div>${stock
       .map((e) => {
         const d = e.item ? ITEMS[e.item.id] : null;
         const label = d ? `<span class="r${d.rarity}">${esc(d.name)}</span>` : e.kind === 'heal' ? 'Bandages: heal 10 HP' : e.kind === 'charmHp' ? 'Vigor charm: +4 max HP this run' : 'Might charm: +10% damage this run';
@@ -1302,26 +1367,20 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
   show(
     'camp',
     `<div class="screen camp">
-      <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2><span class="muted">${isCoop(r) ? 'The party' : esc(s.heroes[r.heroes[arrived].profile].name)} made it. Progress saved. Everyone earns 5 renown and rests to at least half health.</span><span class="grow"></span>
-        <span>${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
+      <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
+        <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
-      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color), fed)}
-      <div class="campcols"><div class="col grow">${heroPanels}</div>${shop ? `<div class="col shopcol">${shop}</div>` : ''}</div>
-      <div id="desc" class="desc"></div>
+      ${fireScene(r.heroes.map((rh) => s.heroes[rh.profile].color), fed, fx ? { healed: fx.rest.healed, lag } : undefined)}
+      <div class="campcols"><div class="col grow campleft"><div class="campheroes">${heroPanels}</div><div id="desc" class="desc"></div></div>${shop ? `<div class="col shopcol">${shop}</div>` : ''}</div>
       <div class="row"><span class="muted small grow">Trade by clicking an item, then a space on any hero. ${last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`}</span>
-        <button class="btn ghost" data-act="meal" ${fed ? 'disabled' : ''} title="Once at each campfire: every hero gets ${MEAL_HP} health back">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
-        <button class="btn big" data-act="leave" ${onLeave ? 'data-default' : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div>
+        <span class="campbtns"><button class="btn ghost big" data-act="meal" ${fed ? 'disabled' : ''} title="Once at each campfire: every hero gets ${MEAL_HP} health back">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
+        <button class="btn big" data-act="leave" ${onLeave ? 'data-default' : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></span></div>
     </div>`,
     {
       cell: (el) => clickCell(el, redraw),
       music: musicButton,
       buyer: (el) => {
-        shopBuyer = Number(el.dataset.h);
-        redraw();
-      },
-      gift: (el) => {
-        if (!act({ a: 'gift', from: Number(el.dataset.h) })) return;
-        audio.sfx('coin');
+        shopBuyer = Number((el as HTMLSelectElement).value);
         redraw();
       },
       meal: () => {
@@ -1351,6 +1410,7 @@ export function campScreen(index: number, arrived: number, onLeave: (() => void)
   );
   redrawOpen = redraw;
   tendFire(campAgain);
+  if (rest && resting) countRenown(resting);
 }
 
 /** Counts the story pieces shown, so a timer left over from one does nothing to the next. */
