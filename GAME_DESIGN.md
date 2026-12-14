@@ -1024,7 +1024,7 @@ upgrades, so map 2 is close to impossible on a first run.
   or misty day a light air stirs a treetop only now and then. Dead and bare trees stand stiff. Under
   a roof there is no wind, only a draught, the same whatever the weather: in a cave tree roots
   hang down the rock of about one stretch of wall in five, in a crypt a cobweb is strung across
-  its corner, and their loose ends are blown to one side as a crest of the draught passes.
+  its corner, and their loose ends are blown to the east as a crest of the draught passes.
   Cracked wall is left bare, so the cracks are seen. Water moves all the time, indoors too: the
   glints on a pond, the scum of the mire and the temple's channels slide out and back, a little
   faster in a wind. Every map has some: where a place has no water of its own it has standing
@@ -1032,7 +1032,7 @@ upgrades, so map 2 is close to impossible on a first run.
   splashing footfall and nothing else. Rain stands in puddles on the sod of the Hollow Graves,
   and seeps lie on the floor of the cave under the Whispering Woods and of the crypt, a few of
   them at the foot of a brazier or a soul lamp. Standing water lies only on bare ground with
-  the same ground all round it, never against a path, a wall, a pit or under anything placed.
+  the same ground all round it, never against a path, a wall, a pit, under anything placed or where a monster starts.
   Water also shows what stands over it: heroes, monsters, lamps and fires, and the trees, reeds,
   bushes and boulders on its bank are drawn again upside down from their feet, faint and
   wavering, fading with distance. A reflection lies on the water only, under its banks, so a

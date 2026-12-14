@@ -20,8 +20,16 @@ const BEND = [0.22, 0.72];
  * unit of wind lowers the bar by as much, down to `least`, where a tuft is bent about half the time.
  */
 const TUFT = { calm: 0.75, least: -0.1 };
-/** Indoors: how high a crest of the draught must be to blow what hangs from a wall to one side. The weather outside makes no difference to it. */
-const DRAUGHT = 0.3;
+/**
+ * Under a roof there is a draught in place of the wind, and the weather outside makes no difference to it. It comes
+ * through from the west at `pace` pixels a second, in waves like the wind's (see the weather's own), and blows what
+ * hangs from a wall to the east while a crest higher than `crest` is over it.
+ */
+const DRAUGHT = {
+  crest: 0.3,
+  pace: 26,
+  waves: [{ len: 150, pace: 1, slant: 0.3, part: 0.65 }, { len: 86, pace: 1.7, slant: -0.5, part: 0.35 }],
+};
 /** How far out of step with its neighbours one tile may be, as a part of a wave. */
 const OWN = 0.5;
 
@@ -37,6 +45,8 @@ export class Stir {
   private world: World | null = null;
   /** How far round its loop the water is, in frames. */
   private loop = 0;
+  /** How far the draught has come through, in pixels. */
+  private ran = 0;
 
   constructor(private scene: GameScene) {}
 
@@ -47,6 +57,14 @@ export class Stir {
     this.hangings = hangings;
     this.world = world;
     this.loop = 0;
+    this.ran = 0;
+  }
+
+  /** Where a place indoors is in the waves of the draught: 1 on a crest, -1 in a trough. */
+  private draught(px: number, py: number): number {
+    let v = 0;
+    for (const w of DRAUGHT.waves) v += w.part * Math.sin(((px + py * w.slant - this.ran * w.pace) / w.len) * Math.PI * 2);
+    return v;
   }
 
   update(dt: number, weather: WeatherLayer): void {
@@ -55,6 +73,7 @@ export class Stir {
     const force = weather.force;
     this.loop += dt / (RIPPLE_MS[0] + (RIPPLE_MS[1] - RIPPLE_MS[0]) * Math.min(1, force));
     const frame = Math.floor(this.loop) % RIPPLE_FRAMES;
+    this.ran += (DRAUGHT.pace * dt) / 1000;
     const crest = Math.max(TUFT.least, TUFT.calm - force);
     const cam = this.scene.cameras.main;
     const x0 = Math.max(0, Math.floor(cam.scrollX / TILE) - 1);
@@ -80,7 +99,7 @@ export class Stir {
         const hang = hung[y][x];
         const what = hang ? hangingOf(hang.index) : -1;
         if (hang && what >= 0) {
-          const blown = hangFrame(what, weather.wave(x * TILE + 8, y * TILE + 8) + (own(x, y) - 0.5) * OWN > DRAUGHT ? weather.dir : 0);
+          const blown = hangFrame(what, this.draught(x * TILE + 8, y * TILE + 8) + (own(x, y) - 0.5) * OWN > DRAUGHT.crest ? 1 : 0);
           if (hang.index !== blown) hang.index = blown;
         }
         if (!top || kind < 0) continue;
