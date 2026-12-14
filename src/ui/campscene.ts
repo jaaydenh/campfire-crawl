@@ -70,9 +70,10 @@ const HERO_H = 27;
 function seatsFor(n: number): Seat[] {
   const front = (x: number, y: number, lean: number): Seat => ({ x, y, view: 'front', flip: false, top: y - HERO_H, plate: { x: x + lean, y: y - HERO_H - 4, grow: 'up' } });
   const side = (x: number, y: number, flip: boolean): Seat => ({ x, y, view: 'quarter', flip, top: y - HERO_H, plate: { x: x + (flip ? 15 : -15), y: y - 16, grow: flip ? 'right' : 'left' } });
-  // a lone hero sits where the first of two would, to the left of the fire: straight behind it, the flames hide them
-  if (n <= 1) return [front(116, 93, -9)];
-  if (n === 2) return [front(116, 93, -9), front(172, 93, 9)];
+  // the left seat of two, and a lone hero's too: straight behind the fire, the flames hide them
+  const left = front(116, 93, -9);
+  if (n <= 1) return [left];
+  if (n === 2) return [left, front(172, 93, 9)];
   if (n === 3) return [side(88, 123, false), front(144, 90, 0), side(200, 123, true)];
   return [side(88, 124, false), front(116, 93, -10), front(172, 93, 10), side(200, 124, true)];
 }
