@@ -5,7 +5,7 @@
 // Only two things here touch a rule. A huddle is busy, so it hears less far than its monsters would alone: near
 // enough that it can be seen, and overheard, first. And what one of them notices, all of them notice at once.
 // The host runs it; a guest is sent the bubbles (see `speak` in the scene).
-import { LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf, type Chat } from '../data/chatter';
+import { CHAT_MAPS, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf, type Chat } from '../data/chatter';
 import { run } from '../core';
 import { TILE } from '../types';
 import type { Huddle, Mon } from './ents';
@@ -96,12 +96,13 @@ function nameThem(mons: Mon[]): Map<Mon, string> {
 }
 
 /**
- * Gathers the monsters of an attempt into huddles, once they have been placed. Only ones the map placed, of a kind
+ * Gathers the monsters of an attempt into huddles, once they have been placed, on a map they talk on. Only ones the map placed, of a kind
  * that talks, that start near another of their voice. One that would have slept is awake if it is talking. What lies
  * in wait keeps waiting.
  */
 export function formHuddles(s: GameScene): void {
   s.huddles = [];
+  if (!CHAT_MAPS.includes(run().mapId)) return;
   const voiceOf = (m: Mon) => VOICE_OF[m.def.id]?.voice;
   const free = s.mons.filter((m) => m.spawnId && !m.boss && !m.def.lurks && voiceOf(m));
   const taken = new Set<Mon>();

@@ -30,7 +30,9 @@ export function initHud(root: HTMLElement): void {
   el = document.createElement('div');
   el.id = 'hud';
   el.hidden = true;
+  // what monsters say comes first, so everything else of the HUD is drawn over it
   el.innerHTML = `
+    <div class="hud-bubbles" data-h="bubbles"></div>
     <div class="hud-tl">
       <div class="hud-name" data-h="name"></div>
       <div class="hpbar"><div class="hpfill" data-h="hpfill"></div><div class="hpbonus" data-h="hpbonus"></div><span data-h="hp"></span></div>
@@ -43,7 +45,6 @@ export function initHud(root: HTMLElement): void {
       <div class="hud-pips" data-h="pips"></div>
     </div>
     <div class="hud-boss" data-h="boss" hidden><div class="boss-name" data-h="bossname"></div><div class="bossbar"><div class="bossfill" data-h="bossfill"></div></div><div class="boss-pips" data-h="bosspips"></div></div>
-    <div class="hud-bubbles" data-h="bubbles"></div>
     <div class="hud-tags" data-h="tags"></div>
     <div class="hud-prompt" data-h="prompt"></div>
     <div class="hud-slots">

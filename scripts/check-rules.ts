@@ -18,7 +18,7 @@ import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
-import { CHATS, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
+import { CHATS, CHAT_MAPS, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { IC } from '../src/art/manifest';
 import { BASE_LIGHT } from '../src/run';
@@ -1635,10 +1635,13 @@ for (const midi of [43, 60, 79, 93]) {
     assert.ok(voices.has(c.voice), `${c.id}: somebody has its voice`);
     assert.ok(cast >= 2 && cast <= 3, `${c.id}: two or three speak`);
     assert.ok(c.lines.length >= 2 && c.lines.length <= 4, `${c.id}: two to four lines`);
+    assert.ok(c.lines.every(([w]) => Number.isInteger(w) && w >= 0 && w < cast), `${c.id}: every speaker is in the cast`);
     for (let who = 0; who < cast; who++) assert.ok(c.lines.some(([w]) => w === who), `${c.id}: speaker ${who} has a line`);
-    assert.ok(c.back === undefined || c.back < cast, `${c.id}: the one who came back is one of the speakers`);
+    assert.ok(c.back === undefined || (Number.isInteger(c.back) && c.back >= 0 && c.back < cast), `${c.id}: the one who came back is one of the speakers`);
     assert.ok((c.layer ?? 1) >= 1 && (c.layer ?? 1) <= TIERS.length, `${c.id}: its layer is a tier`);
     c.lines.forEach(([, said], i) => {
+      const raw = typeof said === 'string' ? said : (said.text ?? '');
+      assert.ok([...raw.matchAll(/\{(\d+)\}/g)].every(([, n]) => Number(n) < cast), `${c.id} line ${i}: every name belongs to a speaker`);
       const w = wordsOf(said, NAMES.slice().sort((x, y) => y.length - x.length)); // with the longest names there are
       assert.ok(w.text || w.pic !== undefined, `${c.id} line ${i}: something is said`);
       assert.ok((w.text ?? '').length <= LINE_MAX, `${c.id} line ${i}: fits a bubble`);
@@ -1657,8 +1660,12 @@ for (const midi of [43, 60, 79, 93]) {
   assert.ok(new Set(NAMES).size === NAMES.length && NAMES.length >= 3, 'three in a huddle can each have a name');
   assert.ok(Object.keys(LOSS).length === voices.size, 'every voice has something to say over one who falls');
   // a huddle is seen before it hears: indoors a hero sees BASE_LIGHT tiles with nothing in their hands
+  assert.equal(CHAT_HEARING, 3.5);
   assert.ok(CHAT_HEARING < BASE_LIGHT - 1, 'a huddle is in sight, and overheard, before it notices anyone');
-  assert.ok(CHAT_SHARE > 0 && CHAT_SHARE <= 1 && CHAT_REACH >= 2);
+  assert.equal(CHAT_SHARE, 0.8);
+  assert.equal(CHAT_REACH, 5);
+  // the trial is map 1 alone
+  assert.deepEqual(CHAT_MAPS, ['map1']);
 }
 
 console.log('All rule checks passed');

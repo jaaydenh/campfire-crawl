@@ -37,6 +37,9 @@ export const VOICE_OF: Record<string, { voice: Voice; pitch: number }> = {
   brood: { voice: 'slime', pitch: 1.6 },
 };
 
+/** The maps monsters talk on: the trial is map 1 alone. Elsewhere nobody gathers, so nobody's hearing changes. */
+export const CHAT_MAPS = ['map1'];
+
 /** What the outlaws call each other. One is a monster's own for the whole run. */
 export const NAMES = ['Gus', 'Mab', 'Odo', 'Pell', 'Wren', 'Tam', 'Hob', 'Nan', 'Brin', 'Ivo', 'Dag', 'Sal'];
 

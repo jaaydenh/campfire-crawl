@@ -1014,8 +1014,9 @@ upgrades, so map 2 is close to impossible on a first run.
   line opens with a murmur in the speaker's own pitch, quieter with distance. After 5 to 9
   seconds of being watched they find something else to say.
   - *Who talks.* Bandits of every kind talk in words, and each has a name of their own for the
-    run. Slimes talk in pictures: a heart, a coin, a sword, a note of music, and a "?" or "!".
-    Nothing else talks yet.
+    run. Slimes talk in pictures and marks: a heart, a coin, a sword, a note of music, a star,
+    and a "?", "!" or "...". Nothing else talks yet, and nobody gathers to talk on any map but
+    map 1.
   - *What is said.* No line is longer than 30 letters. A conversation is not heard twice in a
     session until all of its kind have been. Like the story (section 13) nothing explains: the
     talk is funny or ordinary first, and belongs to a layer of the map. The first layer is
@@ -1030,7 +1031,9 @@ upgrades, so map 2 is close to impossible on a first run.
     noticed anyone, those left are about a second working out what happened: the nearest says
     the fallen one's name ("...Gus?"), a slime only "?", and then they look up.
   - Bubbles are drawn by the page over the canvas, under the rest of the HUD, only where a
-    screen's hero can see the speaker. In co-op the host sends each line to every screen.
+    screen's hero can see the speaker. In co-op the host sends each line to every screen
+    with the time it was begun, so a screen it reaches late does not keep it up late, and a
+    player who joins in the middle of a line is sent it from where it has got to.
     With reduced motion a line appears whole and its bubble does not pop.
   - `?chat` in the address makes every group that could talk do so, for looking at it.
   - Not built: talk on maps 2 and 3, any monster but bandits and slimes, monsters busy with

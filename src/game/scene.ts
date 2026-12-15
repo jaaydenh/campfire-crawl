@@ -298,8 +298,8 @@ export type WorldEvent =
   | { k: 'tiles'; c: TileChange[] }
   | { k: 'shotEnd'; seat: number; q: number; slot: number }
   | { k: 'dialog'; seat: number; name: string; lines: string[] }
-  | { k: 'bubble'; id: number; x: number; y: number; up: number; text: string; pic: number; ms: number; pitch: number } // a monster says something to another
-  | { k: 'hush'; id: number } // and is cut off
+  | { k: 'bubble'; id: number; x: number; y: number; up: number; text: string; pic: number; ms: number; pitch: number; at: number } // a monster says something to another, at this time on the host's clock
+  | { k: 'hush'; id: number; at: number } // and is cut off
   | { k: 'mood'; mood: Mood; seat: number };
 
 /**
@@ -325,8 +325,11 @@ export interface Bubble {
   pitch: number;
   heard: boolean;
 }
-/** How fast a bubble's words are written out, ms a letter, and how long a cut one lingers. */
-export const BUBBLE = { letter: 26, cut: 420 };
+/**
+ * How fast a bubble's words are written out, ms a letter, and how long a cut one lingers. A line that reaches a
+ * screen this long after it was begun comes up without its murmur: that screen missed the start of it.
+ */
+export const BUBBLE = { letter: 26, cut: 420, late: 350 };
 
 /** What the scene asks of the network code when co-op runs across browsers. Null in one browser, and on a host with no guest. */
 export interface NetHooks {
@@ -3225,27 +3228,40 @@ export class GameScene extends Phaser.Scene {
   /** A monster says something, in a bubble over its head, to every screen. One from the same huddle takes the last one's place. */
   speak(id: number, x: number, y: number, up: number, text: string, pic: number, ms: number, pitch: number): void {
     this.showBubble(id, x, y, up, text, pic, ms, pitch);
-    this.net?.event({ k: 'bubble', id, x: Math.round(x), y: Math.round(y), up: Math.round(up), text, pic, ms, pitch: Math.round(pitch * 100) / 100 });
+    this.net?.event({ k: 'bubble', id, x: Math.round(x), y: Math.round(y), up: Math.round(up), text, pic, ms, pitch: Math.round(pitch * 100) / 100, at: Math.round(this.clock) });
   }
 
-  /** Whatever a huddle was saying is cut off. */
+  /**
+   * Whatever a huddle was saying is cut off. Every screen is told, whether or not this one still has the line up:
+   * another may.
+   */
   hush(id: number): void {
-    if (!this.cutBubble(id)) return;
-    this.net?.event({ k: 'hush', id });
+    this.cutBubble(id);
+    this.net?.event({ k: 'hush', id, at: Math.round(this.clock) });
   }
 
-  /** This screen's own copy of a bubble. */
-  showBubble(id: number, x: number, y: number, up: number, text: string, pic: number, ms: number, pitch: number): void {
+  /**
+   * This screen's own copy of a bubble. `at` is when the line was begun, on the host's clock, which a guest keeps:
+   * a line is up for its own time from then, however late it reached this screen.
+   */
+  showBubble(id: number, x: number, y: number, up: number, text: string, pic: number, ms: number, pitch: number, at = this.clock): void {
+    const born = Math.min(at, this.clock);
     this.bubbles = this.bubbles.filter((b) => b.id !== id);
-    this.bubbles.push({ id, x, y, up, text, pic, born: this.clock, ms, cut: -1, pitch, heard: false });
+    this.bubbles.push({ id, x, y, up, text, pic, born, ms, cut: -1, pitch, heard: this.clock - born > BUBBLE.late });
   }
 
-  /** Cuts a bubble short on this screen. False if there was none to cut. */
-  cutBubble(id: number): boolean {
-    const b = this.bubbles.find((o) => o.id === id && o.cut < 0);
-    if (!b) return false;
-    b.cut = this.clock;
-    return true;
+  /** Cuts a bubble short on this screen, as of `at` on the host's clock. One that has run its time is left be. */
+  cutBubble(id: number, at = this.clock): void {
+    const b = this.bubbles.find((o) => o.id === id && o.cut < 0 && this.clock - o.born < o.ms);
+    if (b) b.cut = Math.max(b.born, Math.min(at, this.clock));
+  }
+
+  /** Host: what is being said now, as the events that would put it on a screen that has only just joined. */
+  bubbleEvents(): WorldEvent[] {
+    return this.liveBubbles().flatMap((b): WorldEvent[] => [
+      { k: 'bubble', id: b.id, x: Math.round(b.x), y: Math.round(b.y), up: Math.round(b.up), text: b.text, pic: b.pic, ms: b.ms, pitch: b.pitch, at: Math.round(b.born) },
+      ...(b.cut >= 0 ? [{ k: 'hush' as const, id: b.id, at: Math.round(b.cut) }] : []),
+    ]);
   }
 
   /** The bubbles still up, the ones that have run their time dropped. */

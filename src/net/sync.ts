@@ -162,7 +162,8 @@ export function sendBegin(seat?: number): void {
     if (seat !== undefined && g.seat !== seat) continue;
     g.sent = new Map();
     g.objSent = [];
-    g.events = [];
+    // whatever is being said as they arrive is said to them too, from where it has got to
+    g.events = scene.bubbleEvents();
     g.runSent = '';
     scene.guestBegan(g.seat);
     syncRun(g, j);
@@ -535,8 +536,9 @@ function playEvent(e: WorldEvent): void {
   else if (e.k === 'dialog') G.hooks.dialog(e.name, e.lines);
   else if (e.k === 'mood') audio.mood(e.mood);
   // what a monster says is drawn by this screen, where its own hero can see the speaker (see the HUD's bubbles)
-  else if (e.k === 'bubble') scene.showBubble(e.id, e.x, e.y, e.up, String(e.text), e.pic, e.ms, e.pitch);
-  else if (e.k === 'hush') scene.cutBubble(e.id);
+  // each carries the host's clock, which this screen keeps, so a line that arrives late is not up late
+  else if (e.k === 'bubble') scene.showBubble(e.id, e.x, e.y, e.up, String(e.text), e.pic, e.ms, e.pitch, e.at);
+  else if (e.k === 'hush') scene.cutBubble(e.id, e.at);
 }
 
 function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
