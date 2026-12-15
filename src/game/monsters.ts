@@ -5,6 +5,7 @@ import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data
 import { scaleBossHp, scaleDmg, spawnOn, tierMonster } from '../data/tiers';
 import { bowEquipped, hasFlag, setFlag } from '../run';
 import { TILE } from '../types';
+import { TALK_BOB, chatBreak, chatFelled, chatHearing, chatLoss, chatSpot, formHuddles, gatherSpeed, updateChatter } from './chatter';
 import { angDiff, type Hero, type Mon } from './ents';
 import { drawPriest, priestBreak, updatePriest } from './priest';
 import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
@@ -174,7 +175,9 @@ function idleLook(s: GameScene, m: Mon, spr: Mon['spr'], frame: number, dt: numb
   }
   // every few seconds, each at its own moment, and only in a pose that has a blinking frame
   if (look?.blink !== undefined && frame < 2 && (s.clock + m.seed * 97) % 3400 < 130 && !(m.def.ai === 'leaper' && frame !== 0)) spr.setFrame(frame + look.blink);
-  return m.startle > 0 ? Math.sin((1 - m.startle / STARTLE_MS) * Math.PI) * 4 : 0;
+  if (m.startle > 0) return Math.sin((1 - m.startle / STARTLE_MS) * Math.PI) * 4;
+  // one that has just begun to speak bobs once
+  return m.talkT > 0 ? Math.sin((1 - m.talkT / TALK_BOB) * Math.PI) * 2 : 0;
 }
 
 function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: string | null, parent: Mon | null): Mon {
@@ -190,6 +193,7 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,
     parent, children: 0, dead: false, boss: null, spr, mark: null,
     doze: Math.random() < (DOZERS[def.sheet] ?? 0), startle: 0, zT: Math.random() * 900,
+    chat: null, talkT: 0,
   };
   // what flies casts a smaller shadow, further below it
   if (!gen) s.scenery.shadow(spr, def.ai === 'boss' ? 'big' : flies(def) ? 'small' : 'mid', m, def.ai === 'boss' ? 8 : flies(def) ? 8 : 4);
@@ -214,12 +218,18 @@ export function spawnMonsters(s: GameScene): void {
     s.mons.push(m);
     s.boss = m;
   }
+  formHuddles(s);
 }
 
 function alert(s: GameScene, m: Mon): void {
   if (m.alerted) return;
   m.alerted = true;
   m.lostT = 0;
+  // what one of a huddle notices, the others it was talking with notice too: the talk stops in the middle of a word
+  for (const o of chatBreak(s, m)) {
+    o.target = m.target;
+    alert(s, o);
+  }
   if (m.state === 'idle') {
     m.state = m.def.ai === 'hopper' ? 'recover' : 'chase';
     m.t = 250;
@@ -433,6 +443,8 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
   m.flashT = 90;
   m.kx += kx;
   m.ky += ky;
+  // felled by a blow it never saw coming: the others it was talking with are a moment working out what happened
+  if (m.chat && !m.alerted && m.hp <= 0) chatLoss(s, m);
   if (push > 0.5) {
     // it reels the way the blow was going, and something flies out of it. What cannot be shoved shows the blow all the same
     m.reelX = ux;
@@ -551,6 +563,7 @@ function kill(s: GameScene, m: Mon, by: Hero | null): void {
   if (!flung) s.fx(F.Poof0, m.x, m.y - 2, 350);
   s.sfx('monsterDie');
   r.kills++;
+  chatFelled(m);
   if (!G.save!.bestiary.includes(m.def.id)) G.save!.bestiary.push(m.def.id);
   if (m.parent) m.parent.children--;
   // a brood slime bursts into two of its young
@@ -573,6 +586,7 @@ function kill(s: GameScene, m: Mon, by: Hero | null): void {
   const hurt = h ? s.rh(h).hp < h.stats.maxHp * 0.4 : false;
   if (m.spawnId) {
     s.attemptKills.push(m.spawnId);
+    s.settle(true);
     const [a, b] = m.def.gold;
     s.dropCoin(m.x, m.y, a + Math.floor(Math.random() * (b - a + 1)));
   }
@@ -876,6 +890,7 @@ function dressStatus(s: GameScene, m: Mon, dt: number, lurking: boolean): void {
 export function updateMonsters(s: GameScene, dt: number): void {
   const w = s.world;
   const sec = dt / 1000;
+  updateChatter(s, dt, (m) => alert(s, m));
   for (const m of s.mons) {
     if (m.dead) continue;
     if (m.state === 'down') {
@@ -894,6 +909,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     m.bareT -= dt;
     m.dragT -= dt;
     m.startle -= dt;
+    m.talkT -= dt;
     if (m.stopT > 0) {
       // Held under the blow that has just landed: white, flat and shaking, a little way along the blow. Its stun
       // runs on meanwhile, and the knock carries it off when this lets go.
@@ -948,7 +964,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
     }
     const toHero = Math.atan2(dy, dx);
     const los = dist < 15 * TILE && w.los(tx(m.x), tx(m.y), tx(h.x), tx(h.y));
-    if (!m.alerted && !h.dead && !m.boss && dist < m.def.aggro * TILE * (m.doze ? DOZE_HEARING : 1) && los) alert(s, m);
+    // one that is talking hears less far than it would alone, as a sleeper does
+    const hears = m.chat ? chatHearing(m) : m.def.aggro * TILE * (m.doze ? DOZE_HEARING : 1);
+    if (!m.alerted && !h.dead && !m.boss && dist < hears && los) alert(s, m);
     if (m.alerted && !m.boss) {
       if (dist > 15 * TILE || h.dead) {
         m.lostT += dt;
@@ -982,6 +1000,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
       }
     } else if (!m.alerted && m.def.lurks) {
       // lies under the surface until the hero is close
+    } else if (!m.alerted && m.chat) {
+      // it walks over to the others it talks with, and stands with them
+      const at = chatSpot(m);
+      steer(s, m, at.x, at.y, gatherSpeed(m), dt, fly, false);
     } else if (!m.alerted) {
       // idle: drift around home
       m.wanderT -= dt;

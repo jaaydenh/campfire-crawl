@@ -1,4 +1,5 @@
 // Run rules that do not need the game world: stats, loot rolls, turn order, rewards.
+import { type CampFacts, catAt, pickRemark } from './data/camp';
 import { ITEMS, ITEM_LIST, STARTER_WEAPON, isLastingWeapon, newStack, type ItemDef } from './data/items';
 import { TIERS, TIER_COUNT, tierDef } from './data/tiers';
 import { UPGRADE } from './data/upgrades';
@@ -496,6 +497,37 @@ export function campRest(save: SaveFile, run: RunState): number[] {
 }
 
 /** What a shared meal gives each hero back. */
+/**
+ * Has the camp at campfire `index` make its remark: one line about how the party got here (see data/camp.ts), kept
+ * in the run so every screen shows the same one. Call it as they arrive, before the rest heals anybody. `fires` is
+ * how many campfires the map has; `seen` is what only the world knows.
+ */
+export function makeRemark(save: SaveFile, run: RunState, index: number, fires: number, seen: { wet: boolean; heard: number }): void {
+  const was = run.mark;
+  const facts: CampFacts = {
+    names: run.heroes.map((rh) => save.heroes[rh.profile].name),
+    falls: run.heroes.map((rh, i) => Math.max(0, rh.deaths - (was?.deaths[i] ?? 0))),
+    hp: run.heroes.map((rh) => Math.max(0, Math.min(1, rh.hp / heroStats(save, rh).maxHp))),
+    gold: run.heroes.map((rh, i) => Math.max(0, rh.gold - (was?.gold[i] ?? rh.startGold ?? 0))),
+    kills: run.kills - (was?.kills ?? 0),
+    secrets: run.secretsFound - (was?.secrets ?? 0),
+    lives: run.lives,
+    index,
+    fires,
+    wet: seen.wet,
+    heard: seen.heard,
+    cat: catAt(index, fires),
+  };
+  const said = pickRemark(facts, run.said);
+  run.remark = { index, id: said.id, text: said.text };
+  run.said = [...(run.said ?? []), said.id];
+}
+
+/** Notes how things stand as the party breaks camp, for the next camp's remark to be measured from. */
+export function markCamp(run: RunState): void {
+  run.mark = { deaths: run.heroes.map((rh) => rh.deaths), kills: run.kills, secrets: run.secretsFound, gold: run.heroes.map((rh) => rh.gold) };
+}
+
 export const MEAL_HP = 3;
 const mealFlag = (index: number): string => `meal:${index}`;
 

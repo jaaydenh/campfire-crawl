@@ -6,7 +6,7 @@
 // Everything is a safe no-op until unlock() succeeds, and wherever `window` or
 // `AudioContext` does not exist (this module is also imported by Node scripts).
 
-import { RAINED_OFF, type Ambience, type AudioApi, type MusicTrack, type Room, type SfxName, type VisionTimes } from './manifest';
+import { RAINED_OFF, type AirSound, type Ambience, type AudioApi, type MusicTrack, type Room, type SfxName, type VisionTimes } from './manifest';
 import { hz, noteHz, parseNotes, type NoteEv } from './notes';
 import { conduct, SCAPES, type Conductor, type Scape, type Sends } from './scape';
 import { makeAir } from './voices';
@@ -1482,6 +1482,15 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     T(x, 'sine', 58 * x.k, 0.02, 1.3, 0.35, { f2: 34, a: 0.03, r: 0.5, s: 0.4 });
   },
 
+  // --- the world, once it is quiet ---
+  settle: (x) => {
+    QB(x, 'E6:1 A6:1 C#7:3', 0.25, 0.11, 0.07, 0.5);
+  },
+  // a low flutter in the chest, twice: in and out
+  purr: (x) => {
+    for (let i = 0; i < 2; i++) T(x, 'tri', 52 * x.k, i * 0.62, 0.5, 0.2, { a: 0.12, r: 0.2, s: 0.9, vib: [24, 9] });
+  },
+
   // --- somebody greets the hero ---
   talk: (x) => TALK[x.pick % TALK.length](x),
 };
@@ -1553,6 +1562,16 @@ const RAIN_OPEN = 14000;
 const RAIN_DULL = 620;
 
 const between = (a: number, b: number): number => a + Math.random() * (b - a);
+
+/** Who is told of the small sounds of the air, so they can be seen as well as heard (see AudioApi.onAir). */
+let airHeard: ((what: AirSound, ms: number) => void) | null = null;
+function tellAir(e: Engine, what: AirSound, t: number): void {
+  try {
+    airHeard?.(what, Math.max(0, t - e.c.currentTime) * 1000);
+  } catch {
+    // Audio must never take the game down.
+  }
+}
 
 /** Calls `play` at random moments, `gap()` seconds apart, as far ahead as the scheduler looks. */
 function scatter(first: number, gap: () => number, play: (t: number) => void): (now: number) => void {
@@ -1710,7 +1729,7 @@ function caveBed(e: Engine, dest: AudioNode): Amb {
   const air = bed.group(0.6);
   bed.loop(0.29, 'lowpass', 140, 0.5, 0.6, air);
   const draught = wander(air.gain, 0.4, 1, () => between(2, 5), 1.2);
-  const drips = scatter(bed.now + 1, () => between(1.2, 5.5), (t) => waterDrop(e, bed.gain, t));
+  const drips = scatter(bed.now + 1, () => between(1.2, 5.5), (t) => (waterDrop(e, bed.gain, t), tellAir(e, 'drip', t)));
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
 }
 
@@ -1719,7 +1738,7 @@ function swampBed(e: Engine, dest: AudioNode): Amb {
   const bed = openBed(e, dest, PLACE);
   bed.loop(0.41, 'lowpass', 300, 0.5, 0.2);
   const crickets = scatter(bed.now + 0.5, () => between(0.7, 2.6), (t) => cricket(e, bed.gain, t));
-  const frogs = scatter(bed.now + 2, () => between(2.5, 8), (t) => frog(e, bed.gain, t));
+  const frogs = scatter(bed.now + 2, () => between(2.5, 8), (t) => (frog(e, bed.gain, t), tellAir(e, 'frog', t)));
   const bubbles = scatter(bed.now + 3, () => between(3, 9), (t) => bubble(e, bed.gain, t));
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (crickets(now), frogs(now), bubbles(now)) };
 }
@@ -1738,7 +1757,7 @@ function graveyardBed(e: Engine, dest: AudioNode): Amb {
   bed.loop(0.33, 'lowpass', 340, 0.4, 0.32, wind);
   bed.loop(0.71, 'bandpass', 760, 2.5, 0.02, wind);
   const gust = wander(wind.gain, 0.25, 1, () => between(2, 5), 1.3);
-  const owls = scatter(bed.now + 4, () => between(9, 24), (t) => owl(e, bed.gain, t));
+  const owls = scatter(bed.now + 4, () => between(9, 24), (t) => (owl(e, bed.gain, t), tellAir(e, 'owl', t)));
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (gust(now), owls(now)) };
 }
 /** Still, dead air under the ground, and a drip a long way off. */
@@ -1747,7 +1766,7 @@ function cryptBed(e: Engine, dest: AudioNode): Amb {
   const air = bed.group(0.5);
   bed.loop(0.23, 'lowpass', 110, 0.5, 0.6, air);
   const draught = wander(air.gain, 0.5, 1, () => between(3, 7), 1.6);
-  const drips = scatter(bed.now + 2, () => between(4, 12), (t) => waterDrop(e, bed.gain, t));
+  const drips = scatter(bed.now + 2, () => between(4, 12), (t) => (waterDrop(e, bed.gain, t), tellAir(e, 'drip', t)));
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
 }
 /** A drowned hall: the air of a cave, water running somewhere out of sight, and slow drips. */
@@ -1757,7 +1776,7 @@ function templeBed(e: Engine, dest: AudioNode): Amb {
   bed.loop(0.31, 'lowpass', 160, 0.5, 0.5, air);
   bed.loop(0.77, 'bandpass', 1100, 0.6, 0.022);
   const draught = wander(air.gain, 0.4, 1, () => between(2, 5), 1.2);
-  const drips = scatter(bed.now + 1.5, () => between(2, 7), (t) => waterDrop(e, bed.gain, t));
+  const drips = scatter(bed.now + 1.5, () => between(2, 7), (t) => (waterDrop(e, bed.gain, t), tellAir(e, 'drip', t)));
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
 }
 
@@ -2318,6 +2337,10 @@ export const audio: AudioApi = {
     } catch {
       // Audio must never take the game down.
     }
+  },
+
+  onAir(fn): void {
+    airHeard = fn;
   },
 
   ambience(name: Ambience | null): void {

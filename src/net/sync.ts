@@ -66,6 +66,8 @@ export type SyncMsg =
       lock: boolean;
       timers: Record<string, number>;
       boss: [string, number, number, number] | null;
+      /** The sections with none of their monsters left (see GameScene.settled). */
+      calm: number[];
     }
   | { t: 'begin'; tiles: string; heroes: { x: number; y: number }[] }
   | { t: 'run'; j: string }
@@ -162,7 +164,8 @@ export function sendBegin(seat?: number): void {
     if (seat !== undefined && g.seat !== seat) continue;
     g.sent = new Map();
     g.objSent = [];
-    g.events = [];
+    // whatever is being said as they arrive is said to them too, from where it has got to
+    g.events = scene.bubbleEvents();
     g.runSent = '';
     scene.guestBegan(g.seat);
     syncRun(g, j);
@@ -316,6 +319,7 @@ function snapshot(g: Guest, heroes: HeroSnap[]): SyncMsg {
   return {
     t: 'snap', clock: Math.round(scene.clock), h: heroes, d, gone, o, ev, lock: w.bossLocked, timers: w.timers,
     boss: b && !b.dead ? [b.def.name, b.hp, b.maxHp, b.boss?.phase ?? 0] : null,
+    calm: [...scene.settled],
   };
 }
 
@@ -534,6 +538,10 @@ function playEvent(e: WorldEvent): void {
   else if (e.k === 'flash') scene.cameras.main.flash(e.ms, e.r, e.g, e.b);
   else if (e.k === 'dialog') G.hooks.dialog(e.name, e.lines);
   else if (e.k === 'mood') audio.mood(e.mood);
+  // what a monster says is drawn by this screen, where its own hero can see the speaker (see the HUD's bubbles)
+  // each carries the host's clock, which this screen keeps, so a line that arrives late is not up late
+  else if (e.k === 'bubble') scene.showBubble(e.id, e.x, e.y, e.up, String(e.text), e.pic, e.ms, e.pitch, e.at);
+  else if (e.k === 'hush') scene.cutBubble(e.id, e.at);
 }
 
 function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
@@ -541,6 +549,7 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
   const now = performance.now();
   const w = scene.world;
   scene.clock = m.clock;
+  if (Array.isArray(m.calm)) scene.setSettled(m.calm);
   for (const e of m.ev) playEvent(e);
 
   if (m.o.length) {
@@ -679,6 +688,7 @@ function guestFrame(dt: number): void {
   const was = heldBefore;
   const pressed = cmd.i.interact || cmd.i.slots.some((v, i) => v !== was[i]);
   heldBefore = [...cmd.i.slots];
+  if (cmd.i.interact) scene.rouse(me); // as on the host: reaching for something gets a resting hero up
   for (let i = 0; i < 3; i++) me.cd[i] = Math.max(0, me.cd[i] - dt);
   if (!me.dead) {
     // The same order as the host plays a frame in: turn to the cursor, move, then use what is held. So the arc or

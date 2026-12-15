@@ -161,6 +161,10 @@ export enum O {
   CSconce, // wall candle-bracket on a crypt wall face background
   CSconceOdd, // the same, unlit and slightly tilted: a hidden switch
   Skulls, // a small heap of skulls (non-blocking)
+  // --- signs that somebody lives here ---
+  Bedroll, // a blanket and a pillow laid out on the ground (non-blocking)
+  CookPot, // a black pot hung on three sticks over the ash of a small fire (solid)
+  Washing, // a line between two poles with a shirt and two socks on it (solid)
   COUNT,
 }
 
@@ -230,6 +234,15 @@ export enum F {
   Flame1, // the same, leaning the other way
   // --- in a hero's hand ---
   WarBowHeld, // the War Bow, strung and empty, pointing right
+  // --- small life, only to look at (see critters.ts): each screen has its own, and no rule reads them ---
+  Frog0, // a small frog sat on the mud, facing right
+  Frog1, // the same with its throat blown out: a croak
+  FrogHop, // the same in the middle of a leap
+  Flutter0, // a moth or a butterfly with its wings open, drawn pale so it can be tinted
+  Flutter1, // the same with its wings shut
+  Owl0, // an owl in flight seen from the side, facing right: wings up
+  Owl1, // wings down
+  Drop, // a drop of water falling from a roof
   COUNT,
 }
 
@@ -491,9 +504,11 @@ export interface SheetDef {
 /**
  * A hero's sheet: six frames for each way they can face, down, then up, then side. Each six are: standing, breathing
  * out (the head and shoulders a pixel lower), then the four of the walk: one foot down, passing, the other foot down,
- * passing. The body is a pixel lower while passing, so it rises and falls with every step.
+ * passing. The body is a pixel lower while passing, so it rises and falls with every step. After those eighteen
+ * come the frames of a hero at rest, from REST: sat down (at SIT) and holding their hands out to a fire (at WARM),
+ * each facing down, then up, then to the side.
  */
-export const HERO = { DOWN: 0, UP: 6, SIDE: 12, STAND: 0, BREATH: 1, WALK: 2, STEPS: 4, FRAMES: 18 } as const;
+export const HERO = { DOWN: 0, UP: 6, SIDE: 12, STAND: 0, BREATH: 1, WALK: 2, STEPS: 4, REST: 18, SIT: 0, WARM: 3, FRAMES: 24 } as const;
 
 /**
  * Sheet layout. Monsters and the boss face RIGHT; code flips them. A sheet with `cols` wraps onto rows of that

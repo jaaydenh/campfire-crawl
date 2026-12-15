@@ -394,6 +394,19 @@ button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-st
 .ptaghp { width: 36px; height: 5px; background: #2a0f12; border: 1px solid #000; }
 .ptaghp div { height: 100%; background: #5fc24f; }
 .ptag.down .ptaghp { display: none; }
+/* What a monster is saying to another, over its head: a paper bubble in the world, under the rest of the HUD. */
+.hud-bubbles { position: absolute; inset: 0; overflow: hidden; }
+.bubble { position: absolute; left: 0; top: 0; }
+.bubblebox { position: relative; width: max-content; max-width: 216px; margin-bottom: 6px; padding: 0 8px 2px; text-wrap: balance; background: #f6ecd2; color: #241a12; border: 3px solid #0b0910; font-size: 16px; font-weight: 700; line-height: 1.15; text-align: center; text-shadow: none; transform-origin: 50% 100%; animation: bubble-in 0.16s cubic-bezier(0.3, 1.5, 0.6, 1); }
+/* its tail: a notch let out of the bottom edge */
+.bubblebox::after { content: ''; position: absolute; left: 50%; top: 100%; width: 6px; height: 6px; transform: translateX(-50%); background: #f6ecd2; border: 3px solid #0b0910; border-top: 0; }
+.bubblebox .off { visibility: hidden; }
+.bubblebox .ico.sm { margin: 2px 1px 0; vertical-align: -5px; }
+.bubblebox .ico[hidden] { display: none; }
+.bubble.cut .bubblebox { animation: bubble-out 0.42s ease-in forwards; }
+@keyframes bubble-in { from { opacity: 0; transform: scale(0.4); } }
+@keyframes bubble-out { 0%, 45% { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .bubblebox, .bubble.cut .bubblebox { animation: none; } }
 .hud-slots { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 8px; }
 .slot { position: relative; width: 60px; height: 60px; background: rgba(0, 0, 0, 0.7); border: 3px solid #000; outline: 2px solid var(--line); display: flex; align-items: center; justify-content: center; }
 .slot.passive { margin-left: 14px; outline-color: #3f7a6a; }

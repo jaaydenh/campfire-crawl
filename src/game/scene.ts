@@ -2,18 +2,18 @@
 import Phaser from 'phaser';
 import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
-import type { Mood, SfxName } from '../audio/manifest';
+import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { G, andList, profileOf, run, seatOf } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
-import { TIERS, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
+import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { SECOND_KEYS, SLOT_KEYS, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
 import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
-import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj, type Wind } from './ents';
+import { angDiff, type Bomb, type Hero, type Huddle, type Mon, type Pickup, type Proj, type Wind } from './ents';
 import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
 import { Scenery } from './scenery';
@@ -46,6 +46,13 @@ const STRIDE = 22; // pixels a hero walks between footfalls
 const STEP_MS = 120; // ms a hero's walk shows each of its four frames
 const STAND_MS = 90; // ms after a hero stops walking that they stand: less, and a guest's hero would flicker between frames
 const BREATH_MS = 1300; // ms a standing hero breathes in, and again out
+/**
+ * A hero left alone rests, for the eye only: nothing is slower for it, and the first thing they do ends it. Beside
+ * a fire that is burning (within `fire` pixels) they hold their hands out to it after `warm` ms and sit down facing
+ * it after `sitByFire`. Anywhere else they look about them at `glance` and sit down where they are at `sit`. None
+ * of it happens while a monster is after anyone near.
+ */
+export const REST = { warm: 2500, sitByFire: 8000, glance: 6000, look: 550, sit: 12000, fire: 2.5 * TILE, turned: 0.2 };
 /** The camera follows a hero this lazily: the share of the way it closes each frame. */
 const FOLLOW = 0.1;
 /** How far ahead of the hero the camera looks, toward where they aim (pixels, across and up and down). */
@@ -298,7 +305,38 @@ export type WorldEvent =
   | { k: 'tiles'; c: TileChange[] }
   | { k: 'shotEnd'; seat: number; q: number; slot: number }
   | { k: 'dialog'; seat: number; name: string; lines: string[] }
+  | { k: 'bubble'; id: number; x: number; y: number; up: number; text: string; pic: number; ms: number; pitch: number; at: number } // a monster says something to another, at this time on the host's clock
+  | { k: 'hush'; id: number; at: number } // and is cut off
   | { k: 'mood'; mood: Mood; seat: number };
+
+/**
+ * Something a monster is saying, in a bubble over its head (see chatter.ts). The page draws it, over the canvas, on
+ * every screen whose hero can see the tile it is said from.
+ */
+export interface Bubble {
+  /** The huddle it belongs to: a new one takes the place of the last. */
+  id: number;
+  /** Where the speaker stands, and how far over that the bubble's tail ends. */
+  x: number;
+  y: number;
+  up: number;
+  text: string;
+  /** A picture off the icon sheet shown before the words, or -1. */
+  pic: number;
+  /** The scene's clock when it came up, and how long it stays. */
+  born: number;
+  ms: number;
+  /** The clock when it was cut short, or -1. */
+  cut: number;
+  /** How deep or light the speaker's murmur is, and whether this screen has played it yet. */
+  pitch: number;
+  heard: boolean;
+}
+/**
+ * How fast a bubble's words are written out, ms a letter, and how long a cut one lingers. A line that reaches a
+ * screen this long after it was begun comes up without its murmur: that screen missed the start of it.
+ */
+export const BUBBLE = { letter: 26, cut: 420, late: 350 };
 
 /** What the scene asks of the network code when co-op runs across browsers. Null in one browser, and on a host with no guest. */
 export interface NetHooks {
@@ -346,6 +384,10 @@ export class GameScene extends Phaser.Scene {
    */
   fxHome = new WeakMap<object, { x: number; y: number }>();
   mons: Mon[] = [];
+  /** Monsters stood talking to each other (see chatter.ts). The host's alone: a guest is sent only the bubbles. */
+  huddles: Huddle[] = [];
+  /** What is being said on this screen. */
+  bubbles: Bubble[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
   /** Sounds made at places this frame: for each, how loud the nearest is on this screen, and on each guest's by seat. */
@@ -355,6 +397,18 @@ export class GameScene extends Phaser.Scene {
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
+  /**
+   * The sections with none of their monsters left standing, and where each of those monsters stood. Mood only: small
+   * life comes out there (see critters.ts and scenery.ts). A failed attempt brings the monsters back and empties it.
+   */
+  /**
+   * Conversations the party has stood and overheard since the last campfire, and the run that was in: the camp may
+   * remark on it. Host only. It is kept through a failed attempt, since they did hear it, and not into another run.
+   */
+  private heardHere = 0;
+  private heardIn = '';
+  settled = new Set<number>();
+  settledAt: { x: number; y: number; section: number }[] = [];
   /** The difficulty tier of the loaded run. */
   tier: TierDef = TIERS[0];
   fogVersion = 0;
@@ -483,6 +537,8 @@ export class GameScene extends Phaser.Scene {
     audio.fire(0);
     audio.room('open');
     this.litAhead = 0;
+    this.settled = new Set();
+    this.settledAt = [];
     this.scenery.clear();
     this.objSpr.forEach((s) => s.destroy());
     this.itemSpr.forEach((s) => s.destroy());
@@ -529,6 +585,8 @@ export class GameScene extends Phaser.Scene {
     this.pools = [];
     this.vortices = [];
     this.mons = [];
+    this.huddles = [];
+    this.bubbles = [];
     this.projs = [];
     this.picks = [];
     this.bombs = [];
@@ -538,6 +596,50 @@ export class GameScene extends Phaser.Scene {
   /** Writes fog and other live state back into the run so it can be saved. */
   syncRun(): void {
     if (this.loaded) run().explored = packBits(this.world.explored);
+  }
+
+  /**
+   * Works out again which sections have nobody left in them. `told` is true when a monster has just been felled: if
+   * that was the last of its section, the quiet is heard, on every screen.
+   */
+  settle(told = false): void {
+    const r = run();
+    const left = new Map<number, number>();
+    for (const sp of this.def.spawns) {
+      if (!spawnOn(sp, r.seed, this.tier)) continue;
+      const dead = r.dead.includes(sp.id) || this.attemptKills.includes(sp.id);
+      left.set(sp.section, (left.get(sp.section) ?? 0) + (dead ? 0 : 1));
+    }
+    const now = [...left].filter(([, n]) => n === 0).map(([sec]) => sec);
+    const fresh = now.some((sec) => !this.settled.has(sec));
+    this.setSettled(now);
+    if (told && fresh) this.sfx('settle');
+  }
+
+  /** Takes the list of settled sections as given: a guest is sent the host's. */
+  setSettled(sections: number[]): void {
+    if (sections.length === this.settled.size && sections.every((sec) => this.settled.has(sec))) return;
+    this.settled = new Set(sections);
+    const r = run();
+    this.settledAt = this.def.spawns.filter((sp) => this.settled.has(sp.section) && spawnOn(sp, r.seed, this.tier)).map((sp) => ({ x: center(sp.x), y: center(sp.y), section: sp.section }));
+  }
+
+  /** What only the world knows of how the party came to a campfire, for the camp's remark. Asking empties it. */
+  campSeen(): { wet: boolean; heard: number } {
+    const seen = { wet: this.scenery.weather.rain > RAINED_OFF, heard: this.heardIn === this.runKey() ? this.heardHere : 0 };
+    this.heardHere = 0;
+    return seen;
+  }
+
+  /** The party has stood and overheard a conversation. */
+  overhear(): void {
+    if (this.heardIn !== this.runKey()) this.heardHere = 0;
+    this.heardIn = this.runKey();
+    this.heardHere++;
+  }
+
+  private runKey(): string {
+    return `${run().mapId}:${run().seed}`;
   }
 
   /** Called when a checkpoint is reached: this attempt's kills become permanent. */
@@ -582,6 +684,7 @@ export class GameScene extends Phaser.Scene {
       this.seatHeroes();
     }
     spawnMonsters(this);
+    this.settle();
     this.placeFallen();
     this.eye = null;
     this.watch();
@@ -757,7 +860,7 @@ export class GameScene extends Phaser.Scene {
       idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, shownAt: [-9, -9, -9], credit: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
       pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
       x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
-      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, wind: null, moving: false, walkT: 0, walkSeen: 0, walkedAt: -Infinity, lx: 0, ly: 0, dead: false, spr, shield,
+      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, wind: null, moving: false, walkT: 0, walkSeen: 0, walkedAt: -Infinity, quietAt: this.clock, cdSeen: [0, 0, 0], aimSeen: Math.PI / 2, fire: undefined, lx: 0, ly: 0, dead: false, spr, shield,
     };
     this.localOnly.add(spr).add(shield).add(this.scenery.shadow(spr, 'mid', h, 4));
     this.heroes.push(h);
@@ -884,7 +987,7 @@ export class GameScene extends Phaser.Scene {
 
   /** A hero's frame as the host drew it, as this screen shows it: standing in place of breathing out if it asks for less motion. */
   shownFrame(frame: number): number {
-    return this.still && frame % (HERO.WALK + HERO.STEPS) === HERO.BREATH ? frame - HERO.BREATH + HERO.STAND : frame;
+    return this.still && frame < HERO.REST && frame % (HERO.WALK + HERO.STEPS) === HERO.BREATH ? frame - HERO.BREATH + HERO.STAND : frame;
   }
 
   /** What this screen works out for itself once the heroes stand where this frame puts them: the camera's lead. */
@@ -1096,8 +1199,61 @@ export class GameScene extends Phaser.Scene {
     const dir = Math.abs(c) > Math.abs(sn) ? HERO.SIDE : sn > 0 ? HERO.DOWN : HERO.UP;
     const out = !this.still && Math.floor((this.clock + h.idx * 470) / BREATH_MS) % 2 === 1;
     const pose = this.clock - h.walkedAt < STAND_MS ? HERO.WALK + (Math.floor(h.walkT / STEP_MS) % HERO.STEPS) : out ? HERO.BREATH : HERO.STAND;
-    h.spr.setFrame(dir + pose).setFlipX(dir === HERO.SIDE && c < 0);
+    const rest = this.restPose(h, dir, c < 0);
+    if (rest) h.spr.setFrame(rest.frame).setFlipX(rest.flip);
+    else h.spr.setFrame(dir + pose).setFlipX(dir === HERO.SIDE && c < 0);
     h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly)).setDepth(entDepth(h.y));
+  }
+
+  /** A hero who was resting is on their feet again: they have done something that does not show as a step or a blow. */
+  rouse(h: Hero): void {
+    h.quietAt = this.clock;
+    h.fire = undefined;
+  }
+
+  /**
+   * What a hero who has been left alone is doing instead of standing (see REST), or null if they are just standing.
+   * `dir` and `left` are the way they face. Worked out from what every screen knows of a hero, so a guest's screen
+   * rests its own hero by itself.
+   */
+  private restPose(h: Hero, dir: number, left: boolean): { frame: number; flip: boolean } | null {
+    const did = h.cd.some((v, i) => v > (h.cdSeen[i] ?? 0) + 1) || angDiff(h.aim, h.aimSeen) > REST.turned;
+    h.cdSeen = h.cd.slice();
+    if (did) h.aimSeen = h.aim;
+    if (did || h.dead || h.dash || h.wind || h.blocking || h.iframes > 0 || h.lx || h.ly || this.clock - h.walkedAt < STAND_MS || !this.isSafe(h)) {
+      h.quietAt = this.clock;
+      h.fire = undefined;
+      return null;
+    }
+    const t = this.clock - h.quietAt;
+    if (t < REST.warm) return null;
+    if (h.fire === undefined) {
+      // the nearest fire that is burning: a campfire the party has lit, or a brazier
+      let best: { x: number; y: number } | null = null;
+      let near = REST.fire;
+      for (const o of this.world.objs) {
+        const d = o.def;
+        if (!(d.type === 'campfire' ? d.index! <= Math.max(run().checkpoint, this.litAhead) : d.type === 'brazier' && o.lit)) continue;
+        const dist = Math.hypot(center(o.x) - h.x, center(o.y) - h.y);
+        if (dist < near) {
+          near = dist;
+          best = { x: center(o.x), y: center(o.y) };
+        }
+      }
+      h.fire = best;
+    }
+    const facing = (d: number): number => HERO.REST + (d === HERO.DOWN ? 0 : d === HERO.UP ? 1 : 2);
+    if (h.fire) {
+      const dx = h.fire.x - h.x;
+      const dy = h.fire.y - h.y;
+      const to = Math.abs(dx) > Math.abs(dy) ? HERO.SIDE : dy > 0 ? HERO.DOWN : HERO.UP;
+      return { frame: (t < REST.sitByFire ? HERO.WARM : HERO.SIT) + facing(to), flip: to === HERO.SIDE && dx < 0 };
+    }
+    if (t >= REST.sit) return { frame: HERO.SIT + facing(dir), flip: dir === HERO.SIDE && left };
+    // a look to one side, then the other: skipped by a player who has asked for less motion
+    const look = Math.floor((t - REST.glance) / REST.look);
+    if (this.still || t < REST.glance || look > 1) return null;
+    return { frame: HERO.SIDE + HERO.STAND, flip: dir === HERO.SIDE ? (look === 0) !== left : look === 1 };
   }
 
   /**
@@ -1182,7 +1338,10 @@ export class GameScene extends Phaser.Scene {
     h.moving = mx !== 0 || my !== 0 || !!h.dash;
 
     this.findPrompt(h);
-    if (inp.interact) this.interact(h);
+    if (inp.interact) {
+      this.rouse(h);
+      this.interact(h);
+    }
 
     // sprite
     if (h.moving) h.walkT += dt;
@@ -3186,6 +3345,52 @@ export class GameScene extends Phaser.Scene {
   private say(h: Hero, name: string, lines: string[]): void {
     if (h.remote) this.net?.event({ k: 'dialog', seat: h.idx, name, lines });
     else G.hooks.dialog(name, lines);
+  }
+
+  /** A monster says something, in a bubble over its head, to every screen. One from the same huddle takes the last one's place. */
+  speak(id: number, x: number, y: number, up: number, text: string, pic: number, ms: number, pitch: number): void {
+    this.showBubble(id, x, y, up, text, pic, ms, pitch);
+    this.net?.event({ k: 'bubble', id, x: Math.round(x), y: Math.round(y), up: Math.round(up), text, pic, ms, pitch: Math.round(pitch * 100) / 100, at: Math.round(this.clock) });
+  }
+
+  /**
+   * Whatever a huddle was saying is cut off. Every screen is told, whether or not this one still has the line up:
+   * another may.
+   */
+  hush(id: number): void {
+    this.cutBubble(id);
+    this.net?.event({ k: 'hush', id, at: Math.round(this.clock) });
+  }
+
+  /**
+   * This screen's own copy of a bubble. `at` is when the line was begun, on the host's clock, which a guest keeps:
+   * a line is up for its own time from then, however late it reached this screen.
+   */
+  showBubble(id: number, x: number, y: number, up: number, text: string, pic: number, ms: number, pitch: number, at = this.clock): void {
+    const born = Math.min(at, this.clock);
+    this.bubbles = this.bubbles.filter((b) => b.id !== id);
+    this.bubbles.push({ id, x, y, up, text, pic, born, ms, cut: -1, pitch, heard: this.clock - born > BUBBLE.late });
+  }
+
+  /** Cuts a bubble short on this screen, as of `at` on the host's clock. One that has run its time is left be. */
+  cutBubble(id: number, at = this.clock): void {
+    const b = this.bubbles.find((o) => o.id === id && o.cut < 0 && this.clock - o.born < o.ms);
+    if (b) b.cut = Math.max(b.born, Math.min(at, this.clock));
+  }
+
+  /** Host: what is being said now, as the events that would put it on a screen that has only just joined. */
+  bubbleEvents(): WorldEvent[] {
+    return this.liveBubbles().flatMap((b): WorldEvent[] => [
+      { k: 'bubble', id: b.id, x: Math.round(b.x), y: Math.round(b.y), up: Math.round(b.up), text: b.text, pic: b.pic, ms: b.ms, pitch: b.pitch, at: Math.round(b.born) },
+      ...(b.cut >= 0 ? [{ k: 'hush' as const, id: b.id, at: Math.round(b.cut) }] : []),
+    ]);
+  }
+
+  /** The bubbles still up, the ones that have run their time dropped. */
+  liveBubbles(): Bubble[] {
+    const now = this.clock;
+    // a clock that has gone backwards is a guest's, set to the host's: what was up before it is dropped
+    return (this.bubbles = this.bubbles.filter((b) => now >= b.born && (b.cut >= 0 ? now - b.cut < BUBBLE.cut : now - b.born < b.ms)));
   }
 
   /** A short-lived effect sprite. */

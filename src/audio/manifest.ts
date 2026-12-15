@@ -66,6 +66,8 @@ export type SfxName =
   | 'dart' // an arrow trap looses a dart
   | 'vent' // a gas vent starts to breathe out
   | 'thunder' // a storm's thunder: pitched up for a strike close by, down for one far off
+  | 'settle' // the last monster of a section has fallen: three soft, rising notes, like a bird trying the air
+  | 'purr' // the camp's cat, stroked
   | 'talk'; // somebody greets the hero with a murmur as a conversation opens: "hmm", "oh", "mm-hm"
 
 /**
@@ -81,6 +83,9 @@ export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'grave
  * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark, a cold wind and an owl).
  */
 export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
+
+/** One of the small sounds the air of a place makes that something on the screen can be seen to make (see critters.ts). */
+export type AirSound = 'frog' | 'owl' | 'drip';
 
 /**
  * Rain this heavy (0 to 1) sends the birds off: they stop singing, the ones on the grass fly, and the fireflies are
@@ -132,6 +137,12 @@ export interface AudioApi {
    * given even when nothing can be heard.
    */
   vision(phrase: number): VisionTimes;
+  /**
+   * Asks to be told each time the air of a place is about to make one of its small sounds, and in how many ms it
+   * will be heard, so that what makes it can be shown making it. null stops the telling. Nothing is told while
+   * there is no sound.
+   */
+  onAir(fn: ((what: AirSound, ms: number) => void) | null): void;
   /** Sets the echo of the place the listener stands in. */
   room(name: Room): void;
   /** Volumes 0..1. */

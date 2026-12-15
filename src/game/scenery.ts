@@ -10,6 +10,7 @@ import { PALETTE } from '../art/palette';
 import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
+import { Critters } from './critters';
 import { Foreground } from './foreground';
 import { Reflections } from './reflect';
 import { DEPTH, type GameScene } from './scene';
@@ -69,11 +70,21 @@ interface Bird {
   /** ms until it next pecks or hops. */
   next: number;
   pecking: boolean;
+  /** The beaten section it came down for, if it did: it leaves if that section's monsters come back. */
+  calm?: number;
 }
 
 /** Ground a bird will land on. */
 const LAWN = new Set<number>([T.Grass, T.Grass2, T.Grass3]);
 const BIRDS_MAX = 4;
+/**
+ * Where a section's monsters stood, once all of them are beaten, the ground is theirs: this many more birds come
+ * down within CALM_REACH pixels of those spots, on bare ground as well as grass, and fireflies rise there on any map.
+ */
+const CALM_BIRDS = 3;
+const CALM_FLIES = 5;
+const CALM_REACH = 44;
+const PERCH = new Set<number>([T.Dirt, T.Dirt2, T.Mud, T.Mud2, T.Sod, T.Sod2, T.Sod3]);
 const BIRD_SCARE = 34; // pixels: a hero this near puts a bird up
 const BIRD_FLIGHT = 900; // ms from taking off to gone
 
@@ -87,6 +98,8 @@ interface Mote {
   life: number;
   seed: number;
   ember: boolean;
+  /** The beaten section a firefly rose for, if it did: it goes out if that section's monsters come back. */
+  calm?: number;
 }
 
 export class Scenery {
@@ -116,8 +129,11 @@ export class Scenery {
   private dusk: Dusk;
   /** The boughs that hang over the edges of the view, nearer than everything else. */
   private foreground: Foreground;
+  /** Frogs, moths, an owl, drips: the small life of a place. */
+  private critters: Critters;
 
   constructor(private scene: GameScene) {
+    this.critters = new Critters(scene);
     this.weather = new WeatherLayer(scene);
     this.stir = new Stir(scene);
     this.mirror = new Reflections(scene);
@@ -195,6 +211,7 @@ export class Scenery {
     this.mirror.build(world);
     this.dusk.build(world);
     this.foreground.build(world);
+    this.critters.build(world);
     this.firelight();
   }
 
@@ -291,6 +308,7 @@ export class Scenery {
     this.foreground.update(dt);
     if (!this.still) this.drift(dt, lit);
     this.flock(dt);
+    this.critters.update(dt, this.weather, this.still);
   }
 
   /** Firelight: a steady pool round the hero, and a breathing one round every fire that is lit. Returns the lit ones. */
@@ -327,6 +345,10 @@ export class Scenery {
     const w = this.world!;
     const cam = s.cameras.main;
     const F0 = F.Bird0;
+    // the spots on or near the screen where a beaten section's monsters stood
+    const calm = this.calmSpots();
+    const calmAt = (x: number, y: number): boolean => calm.some((p) => Math.abs(p.x - x) < CALM_REACH && Math.abs(p.y - y) < CALM_REACH);
+    const lands = (x: number, y: number): boolean => LAWN.has(w.tile(tx(x), tx(y))) || (PERCH.has(w.tile(tx(x), tx(y))) && calmAt(x, y));
     for (const b of this.birds) {
       b.t += dt;
       if (b.flying) {
@@ -336,7 +358,9 @@ export class Scenery {
         b.img.setFrame(Math.floor(b.t / 90) % 2 ? F.BirdFly1 : F.BirdFly0).setAlpha(Math.max(0, 1 - (b.t / BIRD_FLIGHT) ** 2)).setDepth(DEPTH.fx);
       } else {
         const hero = s.heroes.find((h) => !h.dead && Math.hypot(h.x - b.x, h.y - b.y) < BIRD_SCARE);
-        if (hero || this.weather.rain > RAINED_OFF) {
+        // a failed attempt has brought back the monsters it came down in place of
+        const unsettled = b.calm !== undefined && !s.settled.has(b.calm);
+        if (hero || unsettled || this.weather.rain > RAINED_OFF) {
           b.flying = true;
           b.t = 0;
           if (hero) b.face = hero.x > b.x ? -1 : 1; // away from whoever came; from the rain, whichever way it faced
@@ -347,7 +371,7 @@ export class Scenery {
           else {
             if (Math.random() < 0.3) b.face = -b.face;
             const nx = b.x + b.face * 3;
-            if (LAWN.has(w.tile(tx(nx), tx(b.y))) && !w.objAt(tx(nx), tx(b.y))) b.x = nx;
+            if (lands(nx, b.y) && !w.objAt(tx(nx), tx(b.y))) b.x = nx;
           }
         }
         b.img.setDepth(DEPTH.ent + b.y / 100).setAlpha(1);
@@ -362,16 +386,24 @@ export class Scenery {
     }
     // a new one comes down on grass the hero cannot see just now, on the screen or a little way off it, so it is
     // found already there and never seen to arrive
-    if (this.still || this.weather.rain > RAINED_OFF || this.birds.length >= BIRDS_MAX || Math.random() > dt / 1500) return;
-    const x = cam.scrollX + (Math.random() * 1.3 - 0.15) * VIEW_W;
-    const y = cam.scrollY + (Math.random() * 1.3 - 0.15) * VIEW_H;
-    if (!w.inside(tx(x), tx(y)) || w.indoor(tx(x), tx(y)) || !LAWN.has(w.tile(tx(x), tx(y))) || w.visible[w.idx(tx(x), tx(y))]) return;
+    if (this.still || this.weather.rain > RAINED_OFF || this.birds.length >= BIRDS_MAX + (calm.length ? CALM_BIRDS : 0) || Math.random() > dt / (calm.length ? 700 : 1500)) return;
+    // more often than not it comes down where the monsters were
+    const spot = calm.length && (this.birds.length >= BIRDS_MAX || Math.random() < 0.6) ? calm[Math.floor(Math.random() * calm.length)] : null;
+    const x = spot ? spot.x + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollX + (Math.random() * 1.3 - 0.15) * VIEW_W;
+    const y = spot ? spot.y + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollY + (Math.random() * 1.3 - 0.15) * VIEW_H;
+    if (!w.inside(tx(x), tx(y)) || w.indoor(tx(x), tx(y)) || !lands(x, y) || w.visible[w.idx(tx(x), tx(y))]) return;
     if (w.objAt(tx(x), tx(y))) return; // not on a tile with a fire, a chest or anything else standing on it
     if (s.heroes.some((h) => Math.hypot(h.x - x, h.y - y) < BIRD_SCARE * 2)) return;
     if (isTreetop(this.canopy?.getTileAt(tx(x), tx(y))?.index ?? -1)) return; // not under the top of a tree, where it would be half hidden
     const img = s.add.image(x, y, 'fx', F0).setOrigin(0.5, 0.72).setVisible(false);
     s.localOnly.add(img);
-    this.birds.push({ img, x, y, face: Math.random() < 0.5 ? 1 : -1, flying: false, t: 0, next: 400 + Math.random() * 800, pecking: false });
+    this.birds.push({ img, x, y, face: Math.random() < 0.5 ? 1 : -1, flying: false, t: 0, next: 400 + Math.random() * 800, pecking: false, calm: spot?.section });
+  }
+
+  /** Where a beaten section's monsters stood, for the spots that are on the screen or a little way off it. */
+  private calmSpots(): { x: number; y: number; section: number }[] {
+    const mid = this.scene.cameras.main.midPoint;
+    return this.scene.settledAt.filter((p) => Math.abs(p.x - mid.x) < VIEW_W * 0.65 && Math.abs(p.y - mid.y) < VIEW_H * 0.65);
   }
 
   /** Fireflies over the grass and sparks off the fires. */
@@ -390,6 +422,8 @@ export class Scenery {
         m.y += m.vy * sec;
       } else {
         flies++;
+        // the monsters it rose in place of are back: it goes out over the next half second
+        if (m.calm !== undefined && !s.settled.has(m.calm)) m.life = Math.min(m.life, m.age + 500);
         m.x += (m.vx + Math.cos(m.age / 900 + m.seed) * 5) * sec;
         m.y += (m.vy + Math.sin(m.age / 700 + m.seed * 2) * 4) * sec;
       }
@@ -402,15 +436,18 @@ export class Scenery {
       for (const m of this.motes) if (m.age >= m.life) m.img.destroy();
       this.motes = this.motes.filter((m) => m.age < m.life);
     }
-    const add = (x: number, y: number, vx: number, vy: number, life: number, ember: boolean): void => {
+    const add = (x: number, y: number, vx: number, vy: number, life: number, ember: boolean, calm?: number): void => {
       const img = s.add.image(x, y, 'mote').setBlendMode(Phaser.BlendModes.ADD).setTint(ember ? 0xffa040 : 0xd8f070).setDepth(lightDepth() + 1).setAlpha(0);
       s.localOnly.add(img);
-      this.motes.push({ img, x, y, vx, vy, age: 0, life, seed: Math.random() * 100, ember });
+      this.motes.push({ img, x, y, vx, vy, age: 0, life, seed: Math.random() * 100, ember, calm });
     };
-    if (flies < 9 && this.weather.rain <= RAINED_OFF && Math.random() < dt / 420) {
-      const x = cam.scrollX + Math.random() * VIEW_W;
-      const y = cam.scrollY + Math.random() * VIEW_H;
-      if (w.inside(tx(x), tx(y)) && !w.indoor(tx(x), tx(y)) && GRASSY.has(w.tile(tx(x), tx(y)))) add(x, y, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4 - 1, 4500 + Math.random() * 4000, false);
+    const calm = this.calmSpots();
+    if (flies < 9 + (calm.length ? CALM_FLIES : 0) && this.weather.rain <= RAINED_OFF && Math.random() < dt / 420) {
+      // over the grass anywhere, and over any open ground where a beaten section's monsters stood: not a pit or deep water
+      const spot = calm.length && (flies >= 9 || Math.random() < 0.5) ? calm[Math.floor(Math.random() * calm.length)] : null;
+      const x = spot ? spot.x + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollX + Math.random() * VIEW_W;
+      const y = spot ? spot.y + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollY + Math.random() * VIEW_H;
+      if (w.inside(tx(x), tx(y)) && !w.indoor(tx(x), tx(y)) && (spot ? w.walkable(tx(x), tx(y)) && !w.opaque(tx(x), tx(y)) : GRASSY.has(w.tile(tx(x), tx(y))))) add(x, y, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4 - 1, 4500 + Math.random() * 4000, false, spot?.section);
     }
     this.emberT -= dt;
     if (this.emberT <= 0) {
@@ -433,6 +470,7 @@ export class Scenery {
     this.mirror.clear();
     this.dusk.clear();
     this.foreground.clear();
+    this.critters.clear();
     this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();

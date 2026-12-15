@@ -321,20 +321,66 @@ function heroDir(stand: string, step: string, legs: Legs, back: Record<number, s
   return frames.map((rows) => rows.join('\n'));
 }
 
+/**
+ * A hero at rest. `sit` is what takes the place of everything below the belt on one sat on the ground: the lap and
+ * the feet, seen from the front (and the back) and from the side. `warm` is the rows of the standing upper body
+ * redrawn with the hands held out, by row, for each way of facing.
+ */
+interface Rest {
+  sit: { front: string[]; side: string[] };
+  warm: { down: Record<number, string>; up: Record<number, string>; side: Record<number, string> };
+}
+
+const TUNIC_REST: Rest = {
+  sit: { front: ['...0bBTTTtBb0...', '....00000000....'], side: ['....0TTTTBBbB0..', '.....000000000..'] },
+  warm: {
+    down: { 8: '..00EETTTTtt00..', 9: '.0tETTTTTTTTtt0.', 10: '.0s0TTTTTTTt0s0.', 11: '.000BBBOOBBB000.' },
+    up: { 8: '..00TTTTTTtt00..', 9: '.0tTTTTTTTTTtt0.', 10: '.0s0TTTTTTTt0s0.', 11: '.000BBBBBBBB000.' },
+    side: { 8: '....0TTEETt000..', 9: '....0TTEETEEs0..', 10: '....0TTTTTt000..' },
+  },
+};
+
+const SKIRT_REST: Rest = {
+  sit: { front: ['..0qkkkkkkkmm0..', '...0000000000...'], side: ['...0kkkkkkmBb0..', '....0000000000..'] },
+  warm: {
+    down: { 9: '.0mqkkkkkkkkmm0.', 10: '.0s0kkkkkkkm0s0.', 11: '.000PPPOOPPP000.' },
+    up: { 9: '.0mmpPPPPPPpmm0.', 10: '.0s0kppppppm0s0.', 11: '.000kkkkkkkm000.' },
+    side: { 8: '..0PPpkqqkm000..', 9: '..0Ppkkqqkqqs0..', 10: '...0pkkkkkm000..' },
+  },
+};
+
+/**
+ * The six frames of a hero at rest, from the three standing drawings: sat down facing down, up and to the side, then
+ * warming their hands the same three ways. One sat down is two pixels lower, with their feet where they were.
+ */
+function heroRest(down: string, up: string, side: string, front: Legs, flank: Legs, rest: Rest): string[] {
+  const sit = (stand: string, lap: string[]): string[] => [EMPTY_ROW, EMPTY_ROW, ...rowsOf(stand).slice(0, 12), ...lap];
+  const warm = (stand: string, legs: Legs, arms: Record<number, string>): string[] => [...rowsOf(stand).slice(0, 13).map((r, i) => arms[i] ?? r), ...legs.stand];
+  const frames = [sit(down, rest.sit.front), sit(up, rest.sit.front), sit(side, rest.sit.side), warm(down, front, rest.warm.down), warm(up, front, rest.warm.up), warm(side, flank, rest.warm.side)];
+  return frames.map((rows) => rows.join('\n'));
+}
+
 /** Looks in picker order: the four tunic colours, then the heroine. Frames as HERO in the manifest lays them out. */
 export function buildHero(index: number): Img[] {
   const poses = ['Stand', 'Breath', 'Walk0', 'Walk1', 'Walk2', 'Walk3'];
   const dirs = ['Down', 'Up', 'Side'];
-  const named = (who: string, srcs: string[]): Img[] => srcs.map((src, i) => spr(`${who}${dirs[Math.floor(i / 6)]}${poses[i % 6]}`, src));
+  const resting = ['SitDown', 'SitUp', 'SitSide', 'WarmDown', 'WarmUp', 'WarmSide'];
+  const named = (who: string, srcs: string[]): Img[] => srcs.map((src, i) => spr(i < 18 ? `${who}${dirs[Math.floor(i / 6)]}${poses[i % 6]}` : `${who}${resting[i - 18]}`, src));
   if (index === TUNICS.length) {
     return named('Heroine', [
       ...heroDir(HEROINE_DOWN0, HEROINE_DOWN1, SKIRT_FRONT_LEGS),
       ...heroDir(HEROINE_UP0, HEROINE_UP1, SKIRT_FRONT_LEGS),
       ...heroDir(HEROINE_SIDE0, HEROINE_SIDE1, SKIRT_SIDE_LEGS, SKIRT_ARM_BACK),
+      ...heroRest(HEROINE_DOWN0, HEROINE_UP0, HEROINE_SIDE0, SKIRT_FRONT_LEGS, SKIRT_SIDE_LEGS, SKIRT_REST),
     ]);
   }
   const map = TUNICS[index];
-  const srcs = [...heroDir(HERO_DOWN0, HERO_DOWN1, FRONT_LEGS), ...heroDir(HERO_UP0, HERO_UP1, FRONT_LEGS), ...heroDir(HERO_SIDE0, HERO_SIDE1, SIDE_LEGS, TUNIC_ARM_BACK)];
+  const srcs = [
+    ...heroDir(HERO_DOWN0, HERO_DOWN1, FRONT_LEGS),
+    ...heroDir(HERO_UP0, HERO_UP1, FRONT_LEGS),
+    ...heroDir(HERO_SIDE0, HERO_SIDE1, SIDE_LEGS, TUNIC_ARM_BACK),
+    ...heroRest(HERO_DOWN0, HERO_UP0, HERO_SIDE0, FRONT_LEGS, SIDE_LEGS, TUNIC_REST),
+  ];
   return named('Hero', srcs.map((src) => tint(src, map)));
 }
 
