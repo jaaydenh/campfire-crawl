@@ -111,8 +111,11 @@ export const showing = (): string => (modal.hidden ? '' : current);
 export function campChanged(): void {
   const on = showing();
   if (on === 'hub') hubScreen();
+  else if (scene.loaded) return;
+  // the upgrade tree's tabs are the heroes this screen sets up, which change as players come and go
+  else if (on === 'upgrades') upgradesScreen();
   // a player who has just joined plays the hero this screen was setting up: from here on it is theirs to set up
-  else if (CAMP_SETUP.includes(on) && !scene.loaded && !ownHero(selHero)) hubScreen();
+  else if (CAMP_SETUP.includes(on) && !ownHero(selHero)) hubScreen();
 }
 
 /** The camp's screens that set up the selected hero. */
