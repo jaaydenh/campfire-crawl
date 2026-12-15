@@ -3,6 +3,8 @@
 A top-down, pixel-art dungeon crawler for 1-4 players who pass one keyboard and
 mouse between turns, or play together in co-op, each on their own browser. See [GAME_DESIGN.md](GAME_DESIGN.md) for the full design.
 
+Built with [Phaser 3](https://phaser.io/), [TypeScript](https://www.typescriptlang.org/) and [Vite](https://vitejs.dev/), with [PeerJS](https://peerjs.com/) for browser-to-browser co-op. All art and audio are generated in code.
+
 Built so far: the hub, map 1 (Whispering Woods into the Bandit Cave), map 2 (the Drowned Mire into the
 Sunken Temple) and map 3 (Hollow Graves, a graveyard into the crypt under it), each on three difficulty
 tiers. Clearing a map opens the next; pick the map on the camp's world map (drag to scroll, wheel to
@@ -50,11 +52,13 @@ move to J and K.
 - `src/art/`, `src/audio/` - pixel art and sound, all generated in code. `src/audio/scape.ts` holds the music that is not a loop, and `voices.ts` the instruments it is played on. `src/art/mire.ts` holds map 2's art, `src/art/graves.ts` map 3's.
 - `src/run.ts`, `src/save.ts` - run rules and save files.
 
-## Checks
+## Scripts
 
-```bash
-npm run check
-```
-
-Type-checks, verifies every map is completable (each gate gates, each secret
-needs its trick), and runs the rule checks.
+| Script | What it does |
+|---|---|
+| `npm run dev` | Start the Vite dev server on http://localhost:5183. |
+| `npm run build` | Type-check then build the production bundle with Vite. |
+| `npm run preview` | Preview the production build locally. |
+| `npm run typecheck` | Run the TypeScript compiler with `--noEmit`. |
+| `npm run validate` | Verify every map is completable (each gate gates, each secret needs its trick). |
+| `npm run check` | Type-check, validate maps, and run the rule checks. Run this before opening a PR. |
