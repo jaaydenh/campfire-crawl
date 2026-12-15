@@ -1675,7 +1675,7 @@ for (const midi of [43, 60, 79, 93]) {
   assert.equal(new Set(REMARKS.map((r) => r.id)).size, REMARKS.length, 'every remark has its own id');
   const facts = (over: Partial<CampFacts> = {}): CampFacts => ({ names: ['Wilhelmina', 'Bartholome'], falls: [0, 0], hp: [0.6, 0.6], gold: [0, 0], kills: 5, secrets: 0, lives: 3, index: 2, fires: 5, wet: false, heard: 0, cat: 0, ...over });
   const cases: CampFacts[] = [
-    facts(), facts({ names: ['Wilhelmina'], falls: [0], hp: [1], gold: [0] }), facts({ falls: [2, 1] }), facts({ falls: [1, 0] }), facts({ hp: [0.1, 1] }), facts({ kills: 0 }), facts({ kills: 123 }),
+    facts(), facts({ names: ['Wilhelmina'], falls: [0], hp: [1], gold: [0] }), facts({ falls: [2, 1] }), facts({ falls: [4, 1] }), facts({ falls: [1, 0] }), facts({ hp: [0.1, 1] }), facts({ kills: 0 }), facts({ kills: 123 }),
     facts({ gold: [40, 0] }), facts({ secrets: 1 }), facts({ heard: 2 }), facts({ wet: true }), facts({ lives: 1 }), facts({ lives: 0 }), facts({ index: 5 }),
     ...[1, 2, 3, 4].map((cat) => facts({ cat })),
   ];
@@ -1722,6 +1722,15 @@ for (const midi of [43, 60, 79, 93]) {
     assert.ok(!/fell|went down/.test(r.remark!.text), 'a fall before the last fire is not brought up again');
   }
   assert.equal(parseSave(JSON.stringify({ ...s, run: r }))?.run?.remark?.index, 2, 'the remark is kept with the run');
+  // twice is said of two falls and no more: of more, the number is
+  r.heroes[0].deaths = 3;
+  texts.clear();
+  for (let n = 0; n < 300; n++) {
+    r.said = [];
+    makeRemark(s, r, 3, 5, { wet: false, heard: 0 });
+    texts.add(r.remark!.text);
+  }
+  assert.ok(texts.has('Ada fell 3 times. Nobody is counting. Ada is.') && ![...texts].some((t) => t.includes('twice')));
 
   // the cat: its eyes at the first fire, never further off at a later one, and asleep by the last
   for (const def of Object.values(MAPS).filter((m) => m.build).map((m) => getMap(m.id, 1))) {

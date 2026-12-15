@@ -48,7 +48,8 @@ const party = (f: CampFacts): boolean => f.names.length > 1;
 
 export const REMARKS: Remark[] = [
   // --- falling ---
-  { id: 'twice', weight: 9, who: (f) => (Math.max(...f.falls) >= 2 ? most(f.falls) : null), text: '{A} fell twice. {A} is not talking about it.' },
+  { id: 'twice', weight: 9, who: (f) => (Math.max(...f.falls) === 2 ? most(f.falls) : null), text: '{A} fell twice. {A} is not talking about it.' },
+  { id: 'often', weight: 9, who: (f) => (Math.max(...f.falls) > 2 ? most(f.falls) : null), n: (f) => Math.max(...f.falls), text: '{A} fell {n} times. Nobody is counting. {A} is.' },
   { id: 'once', weight: 6, who: (f) => (Math.max(...f.falls) === 1 ? most(f.falls) : null), text: '{A} went down back there. Nobody brings it up.' },
   { id: 'all', weight: 9, who: (f) => party(f) && f.falls.every((n) => n > 0), text: 'Everybody fell at least once. Nobody is keeping score.' },
   // --- how they are ---

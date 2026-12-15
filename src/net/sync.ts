@@ -688,6 +688,7 @@ function guestFrame(dt: number): void {
   const was = heldBefore;
   const pressed = cmd.i.interact || cmd.i.slots.some((v, i) => v !== was[i]);
   heldBefore = [...cmd.i.slots];
+  if (cmd.i.interact) scene.rouse(me); // as on the host: reaching for something gets a resting hero up
   for (let i = 0; i < 3; i++) me.cd[i] = Math.max(0, me.cd[i] - dt);
   if (!me.dead) {
     // The same order as the host plays a frame in: turn to the cursor, move, then use what is held. So the arc or

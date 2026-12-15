@@ -193,8 +193,9 @@ export class Critters {
         f.leap += dt;
         const k = Math.min(1, f.leap / FROG_LEAP);
         const x = f.x + (f.wx - f.x) * k;
-        const y = f.y + (f.wy - f.y) * k - Math.sin(Math.PI * k) * 7;
-        f.img.setFrame(F.FrogHop).setPosition(Math.round(x), Math.round(y)).setDepth(DEPTH.ent + f.wy / 100);
+        const ground = f.y + (f.wy - f.y) * k; // where it is over the ground, which is what puts it in front of or behind things
+        const y = ground - Math.sin(Math.PI * k) * 7;
+        f.img.setFrame(F.FrogHop).setPosition(Math.round(x), Math.round(y)).setDepth(DEPTH.ent + ground / 100);
         if (k >= 1) {
           if (this.seen(f.wx, f.wy)) audio.sfx('stepWater', { vol: 0.4, pitch: 1.5 });
           this.once([F.Splash, F.Ripple0, F.Ripple1], f.wx, f.wy + 2, 420);

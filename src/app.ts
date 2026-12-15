@@ -121,6 +121,8 @@ export function wireHooks(): void {
     r.checkpoint = index;
     // what the camp has to say about how they got here: before the rest, while it can still be seen on them
     makeRemark(G.save!, r, index, getMap(r.mapId, r.tier).checkpoints.length - 1, scene.campSeen());
+    // and where the next camp's remark is measured from: noted now, so a game closed at the fire has it in its save
+    markCamp(r);
     const healed = campRest(G.save!, r);
     scene.commitKills();
     for (const rh of r.heroes) rh.earned += CAMP_RENOWN;
@@ -133,7 +135,7 @@ export function wireHooks(): void {
       ui.campScreen(
         index,
         () => {
-          markCamp(r);
+          markCamp(r); // again as they leave: gold has changed hands at the fire
           saveNow();
           nextTurn();
         },

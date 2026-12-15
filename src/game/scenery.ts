@@ -70,6 +70,8 @@ interface Bird {
   /** ms until it next pecks or hops. */
   next: number;
   pecking: boolean;
+  /** The beaten section it came down for, if it did: it leaves if that section's monsters come back. */
+  calm?: number;
 }
 
 /** Ground a bird will land on. */
@@ -96,6 +98,8 @@ interface Mote {
   life: number;
   seed: number;
   ember: boolean;
+  /** The beaten section a firefly rose for, if it did: it goes out if that section's monsters come back. */
+  calm?: number;
 }
 
 export class Scenery {
@@ -354,7 +358,9 @@ export class Scenery {
         b.img.setFrame(Math.floor(b.t / 90) % 2 ? F.BirdFly1 : F.BirdFly0).setAlpha(Math.max(0, 1 - (b.t / BIRD_FLIGHT) ** 2)).setDepth(DEPTH.fx);
       } else {
         const hero = s.heroes.find((h) => !h.dead && Math.hypot(h.x - b.x, h.y - b.y) < BIRD_SCARE);
-        if (hero || this.weather.rain > RAINED_OFF) {
+        // a failed attempt has brought back the monsters it came down in place of
+        const unsettled = b.calm !== undefined && !s.settled.has(b.calm);
+        if (hero || unsettled || this.weather.rain > RAINED_OFF) {
           b.flying = true;
           b.t = 0;
           if (hero) b.face = hero.x > b.x ? -1 : 1; // away from whoever came; from the rain, whichever way it faced
@@ -391,11 +397,11 @@ export class Scenery {
     if (isTreetop(this.canopy?.getTileAt(tx(x), tx(y))?.index ?? -1)) return; // not under the top of a tree, where it would be half hidden
     const img = s.add.image(x, y, 'fx', F0).setOrigin(0.5, 0.72).setVisible(false);
     s.localOnly.add(img);
-    this.birds.push({ img, x, y, face: Math.random() < 0.5 ? 1 : -1, flying: false, t: 0, next: 400 + Math.random() * 800, pecking: false });
+    this.birds.push({ img, x, y, face: Math.random() < 0.5 ? 1 : -1, flying: false, t: 0, next: 400 + Math.random() * 800, pecking: false, calm: spot?.section });
   }
 
   /** Where a beaten section's monsters stood, for the spots that are on the screen or a little way off it. */
-  private calmSpots(): { x: number; y: number }[] {
+  private calmSpots(): { x: number; y: number; section: number }[] {
     const mid = this.scene.cameras.main.midPoint;
     return this.scene.settledAt.filter((p) => Math.abs(p.x - mid.x) < VIEW_W * 0.65 && Math.abs(p.y - mid.y) < VIEW_H * 0.65);
   }
@@ -416,6 +422,8 @@ export class Scenery {
         m.y += m.vy * sec;
       } else {
         flies++;
+        // the monsters it rose in place of are back: it goes out over the next half second
+        if (m.calm !== undefined && !s.settled.has(m.calm)) m.life = Math.min(m.life, m.age + 500);
         m.x += (m.vx + Math.cos(m.age / 900 + m.seed) * 5) * sec;
         m.y += (m.vy + Math.sin(m.age / 700 + m.seed * 2) * 4) * sec;
       }
@@ -428,18 +436,18 @@ export class Scenery {
       for (const m of this.motes) if (m.age >= m.life) m.img.destroy();
       this.motes = this.motes.filter((m) => m.age < m.life);
     }
-    const add = (x: number, y: number, vx: number, vy: number, life: number, ember: boolean): void => {
+    const add = (x: number, y: number, vx: number, vy: number, life: number, ember: boolean, calm?: number): void => {
       const img = s.add.image(x, y, 'mote').setBlendMode(Phaser.BlendModes.ADD).setTint(ember ? 0xffa040 : 0xd8f070).setDepth(lightDepth() + 1).setAlpha(0);
       s.localOnly.add(img);
-      this.motes.push({ img, x, y, vx, vy, age: 0, life, seed: Math.random() * 100, ember });
+      this.motes.push({ img, x, y, vx, vy, age: 0, life, seed: Math.random() * 100, ember, calm });
     };
     const calm = this.calmSpots();
     if (flies < 9 + (calm.length ? CALM_FLIES : 0) && this.weather.rain <= RAINED_OFF && Math.random() < dt / 420) {
-      // over the grass anywhere, and over any open ground where a beaten section's monsters stood
+      // over the grass anywhere, and over any open ground where a beaten section's monsters stood: not a pit or deep water
       const spot = calm.length && (flies >= 9 || Math.random() < 0.5) ? calm[Math.floor(Math.random() * calm.length)] : null;
       const x = spot ? spot.x + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollX + Math.random() * VIEW_W;
       const y = spot ? spot.y + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollY + Math.random() * VIEW_H;
-      if (w.inside(tx(x), tx(y)) && !w.indoor(tx(x), tx(y)) && (spot ? !w.opaque(tx(x), tx(y)) : GRASSY.has(w.tile(tx(x), tx(y))))) add(x, y, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4 - 1, 4500 + Math.random() * 4000, false);
+      if (w.inside(tx(x), tx(y)) && !w.indoor(tx(x), tx(y)) && (spot ? w.walkable(tx(x), tx(y)) && !w.opaque(tx(x), tx(y)) : GRASSY.has(w.tile(tx(x), tx(y))))) add(x, y, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4 - 1, 4500 + Math.random() * 4000, false, spot?.section);
     }
     this.emberT -= dt;
     if (this.emberT <= 0) {

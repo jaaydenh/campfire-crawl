@@ -401,8 +401,12 @@ export class GameScene extends Phaser.Scene {
    * The sections with none of their monsters left standing, and where each of those monsters stood. Mood only: small
    * life comes out there (see critters.ts and scenery.ts). A failed attempt brings the monsters back and empties it.
    */
-  /** Conversations the party has stood and overheard since the last campfire: the camp may remark on it. Host only. */
-  heardHere = 0;
+  /**
+   * Conversations the party has stood and overheard since the last campfire, and the run that was in: the camp may
+   * remark on it. Host only. It is kept through a failed attempt, since they did hear it, and not into another run.
+   */
+  private heardHere = 0;
+  private heardIn = '';
   settled = new Set<number>();
   settledAt: { x: number; y: number; section: number }[] = [];
   /** The difficulty tier of the loaded run. */
@@ -622,9 +626,20 @@ export class GameScene extends Phaser.Scene {
 
   /** What only the world knows of how the party came to a campfire, for the camp's remark. Asking empties it. */
   campSeen(): { wet: boolean; heard: number } {
-    const seen = { wet: this.scenery.weather.rain > RAINED_OFF, heard: this.heardHere };
+    const seen = { wet: this.scenery.weather.rain > RAINED_OFF, heard: this.heardIn === this.runKey() ? this.heardHere : 0 };
     this.heardHere = 0;
     return seen;
+  }
+
+  /** The party has stood and overheard a conversation. */
+  overhear(): void {
+    if (this.heardIn !== this.runKey()) this.heardHere = 0;
+    this.heardIn = this.runKey();
+    this.heardHere++;
+  }
+
+  private runKey(): string {
+    return `${run().mapId}:${run().seed}`;
   }
 
   /** Called when a checkpoint is reached: this attempt's kills become permanent. */
@@ -1190,6 +1205,12 @@ export class GameScene extends Phaser.Scene {
     h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly)).setDepth(entDepth(h.y));
   }
 
+  /** A hero who was resting is on their feet again: they have done something that does not show as a step or a blow. */
+  rouse(h: Hero): void {
+    h.quietAt = this.clock;
+    h.fire = undefined;
+  }
+
   /**
    * What a hero who has been left alone is doing instead of standing (see REST), or null if they are just standing.
    * `dir` and `left` are the way they face. Worked out from what every screen knows of a hero, so a guest's screen
@@ -1317,7 +1338,10 @@ export class GameScene extends Phaser.Scene {
     h.moving = mx !== 0 || my !== 0 || !!h.dash;
 
     this.findPrompt(h);
-    if (inp.interact) this.interact(h);
+    if (inp.interact) {
+      this.rouse(h);
+      this.interact(h);
+    }
 
     // sprite
     if (h.moving) h.walkT += dt;
