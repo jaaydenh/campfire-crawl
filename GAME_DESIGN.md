@@ -296,8 +296,11 @@ or from the pause menu, so players passing the keyboard never have to change it 
   monster struck again and again by one hero has a moment between blows (about
   0.17 s for the club and spade, 0.22 s for the cleaver) in which it walks and its
   attack comes on. A full charge stuns for longer than that (see Charged attacks),
-  but each one takes its 0.8 s hold first, so the next cannot land before the
-  stun is over. The Bandit Chief and monster generators cannot be stunned.
+  but the next cannot be started until the weapon's cooldown is over and then
+  takes its 0.8 s hold, so it cannot land before the stun is over. The margin is
+  thin with every cooldown upgrade bought (about 0.03 s for the spade and 0.06 s
+  for the cleaver), so a longer stun or a shorter hold or cooldown would let a
+  hero stun-lock a monster. The Bandit Chief and monster generators cannot be stunned.
 - **Wind-up:** a heavy weapon is not let go the moment the button goes down. It is
   drawn back first, for long enough to see and to be hit in: club 0.14 s,
   Gravedigger's Spade 0.15 s, Chief's Cleaver 0.19 s. The spear (0.09 s) and the War
