@@ -18,6 +18,10 @@ import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
+import { CHATS, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
+import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
+import { IC } from '../src/art/manifest';
+import { BASE_LIGHT } from '../src/run';
 import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
@@ -1619,6 +1623,42 @@ for (const midi of [43, 60, 79, 93]) {
   const loaded = parseSave(JSON.stringify(old));
   loaded.heroes.push({ name: 'Bo', color: 1, renown: 0, upgrades: {}, kit: [null, null, null, null] });
   assert.equal(duePiece(loaded, createRun(loaded, [0], 'map1', 1), 2), first, 'an older save hears the story from its start');
+}
+
+// what monsters say to each other: every conversation can be held, and fits its bubble
+{
+  assert.equal(new Set(CHATS.map((c) => c.id)).size, CHATS.length, 'every conversation has its own id');
+  const voices = new Set(Object.values(VOICE_OF).map((v) => v.voice));
+  for (const id of Object.keys(VOICE_OF)) assert.ok(MONSTERS[id] && !['boss', 'generator'].includes(MONSTERS[id].ai) && !MONSTERS[id].lurks, `${id} can stand and talk`);
+  for (const c of CHATS) {
+    const cast = castOf(c);
+    assert.ok(voices.has(c.voice), `${c.id}: somebody has its voice`);
+    assert.ok(cast >= 2 && cast <= 3, `${c.id}: two or three speak`);
+    assert.ok(c.lines.length >= 2 && c.lines.length <= 4, `${c.id}: two to four lines`);
+    for (let who = 0; who < cast; who++) assert.ok(c.lines.some(([w]) => w === who), `${c.id}: speaker ${who} has a line`);
+    assert.ok(c.back === undefined || c.back < cast, `${c.id}: the one who came back is one of the speakers`);
+    assert.ok((c.layer ?? 1) >= 1 && (c.layer ?? 1) <= TIERS.length, `${c.id}: its layer is a tier`);
+    c.lines.forEach(([, said], i) => {
+      const w = wordsOf(said, NAMES.slice().sort((x, y) => y.length - x.length)); // with the longest names there are
+      assert.ok(w.text || w.pic !== undefined, `${c.id} line ${i}: something is said`);
+      assert.ok((w.text ?? '').length <= LINE_MAX, `${c.id} line ${i}: fits a bubble`);
+      assert.ok(!/\{\d\}/.test(w.text ?? ''), `${c.id} line ${i}: every name is filled in`);
+      assert.ok(w.pic === undefined || (w.pic >= 0 && w.pic < IC.COUNT), `${c.id} line ${i}: its picture is on the icon sheet`);
+      assert.ok(c.voice !== 'slime' || !/[a-z]/i.test(w.text ?? ''), `${c.id} line ${i}: slimes have no words`);
+    });
+  }
+  // any two of a voice have something to say on every tier, and going through it all never repeats until it has to
+  for (const voice of voices) {
+    for (const t of TIERS) assert.ok(chatsFor(voice, 2, t.tier, false).length >= 3, `two ${voice}s have things to say on tier ${t.tier}`);
+    assert.ok(chatsFor(voice, 2, 1, false).every((c) => (c.layer ?? 1) === 1 && c.back === undefined && castOf(c) === 2), 'the first tier hears only the first layer');
+    assert.ok(chatsFor(voice, 3, TIERS.length, true).length >= chatsFor(voice, 2, 1, false).length, 'more is said with three, deeper, and once somebody has come back');
+  }
+  assert.ok(chatsFor('outlaw', 3, 1, true).some((c) => c.back !== undefined) && !chatsFor('outlaw', 3, 3, false).some((c) => c.back !== undefined), 'coming back is talked about only once somebody has');
+  assert.ok(new Set(NAMES).size === NAMES.length && NAMES.length >= 3, 'three in a huddle can each have a name');
+  assert.ok(Object.keys(LOSS).length === voices.size, 'every voice has something to say over one who falls');
+  // a huddle is seen before it hears: indoors a hero sees BASE_LIGHT tiles with nothing in their hands
+  assert.ok(CHAT_HEARING < BASE_LIGHT - 1, 'a huddle is in sight, and overheard, before it notices anyone');
+  assert.ok(CHAT_SHARE > 0 && CHAT_SHARE <= 1 && CHAT_REACH >= 2);
 }
 
 console.log('All rule checks passed');

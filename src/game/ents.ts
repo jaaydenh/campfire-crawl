@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { Chat } from '../data/chatter';
 import type { MonsterDef } from '../data/monsters';
 import type { HeroCmd, HeroInput } from '../input';
 import type { HeroStats } from '../run';
@@ -115,6 +116,30 @@ export interface BossState {
   told: boolean; // the party has been told what the veil is, this time
 }
 
+/**
+ * Two or three monsters stood together, talking while they think nobody is listening (see chatter.ts). They hear less
+ * than they would alone, and what one of them notices, they all notice.
+ */
+export interface Huddle {
+  mons: Mon[];
+  /** Where each of them stands, in the order of `mons`. */
+  spots: { x: number; y: number }[];
+  /** What each is called, for the ones that have names. */
+  names: Map<Mon, string>;
+  /** The conversation they are in the middle of, and who is speaking each part. */
+  chat: Chat | null;
+  cast: Mon[];
+  /** The line being said, and the ms until the next one. */
+  line: number;
+  t: number;
+  /** ms until they have something new to say. */
+  rest: number;
+  /** ms until those left look up, after one of them was felled before any of them had noticed anyone. */
+  shock: number;
+  /** The number its bubbles go by. */
+  id: number;
+}
+
 export interface Mon {
   spawnId: string | null; // null for hatched and summoned monsters
   def: MonsterDef;
@@ -176,6 +201,8 @@ export interface Mon {
   doze: boolean; // it sleeps where it was put until it notices someone, and does not wander
   startle: number; // ms left of the little jump it gives on noticing someone
   zT: number; // ms until the next "z" drifts up from it while it sleeps
+  chat: Huddle | null; // the others it stands talking with, until any of them notices a hero
+  talkT: number; // ms left of the bob it gives as it starts to speak
 }
 
 export interface Proj {

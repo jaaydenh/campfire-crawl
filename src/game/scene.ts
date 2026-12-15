@@ -13,7 +13,7 @@ import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type It
 import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
-import { angDiff, type Bomb, type Hero, type Mon, type Pickup, type Proj, type Wind } from './ents';
+import { angDiff, type Bomb, type Hero, type Huddle, type Mon, type Pickup, type Proj, type Wind } from './ents';
 import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
 import { Scenery } from './scenery';
@@ -298,7 +298,35 @@ export type WorldEvent =
   | { k: 'tiles'; c: TileChange[] }
   | { k: 'shotEnd'; seat: number; q: number; slot: number }
   | { k: 'dialog'; seat: number; name: string; lines: string[] }
+  | { k: 'bubble'; id: number; x: number; y: number; up: number; text: string; pic: number; ms: number; pitch: number } // a monster says something to another
+  | { k: 'hush'; id: number } // and is cut off
   | { k: 'mood'; mood: Mood; seat: number };
+
+/**
+ * Something a monster is saying, in a bubble over its head (see chatter.ts). The page draws it, over the canvas, on
+ * every screen whose hero can see the tile it is said from.
+ */
+export interface Bubble {
+  /** The huddle it belongs to: a new one takes the place of the last. */
+  id: number;
+  /** Where the speaker stands, and how far over that the bubble's tail ends. */
+  x: number;
+  y: number;
+  up: number;
+  text: string;
+  /** A picture off the icon sheet shown before the words, or -1. */
+  pic: number;
+  /** The scene's clock when it came up, and how long it stays. */
+  born: number;
+  ms: number;
+  /** The clock when it was cut short, or -1. */
+  cut: number;
+  /** How deep or light the speaker's murmur is, and whether this screen has played it yet. */
+  pitch: number;
+  heard: boolean;
+}
+/** How fast a bubble's words are written out, ms a letter, and how long a cut one lingers. */
+export const BUBBLE = { letter: 26, cut: 420 };
 
 /** What the scene asks of the network code when co-op runs across browsers. Null in one browser, and on a host with no guest. */
 export interface NetHooks {
@@ -346,6 +374,10 @@ export class GameScene extends Phaser.Scene {
    */
   fxHome = new WeakMap<object, { x: number; y: number }>();
   mons: Mon[] = [];
+  /** Monsters stood talking to each other (see chatter.ts). The host's alone: a guest is sent only the bubbles. */
+  huddles: Huddle[] = [];
+  /** What is being said on this screen. */
+  bubbles: Bubble[] = [];
   projs: Proj[] = [];
   picks: Pickup[] = [];
   /** Sounds made at places this frame: for each, how loud the nearest is on this screen, and on each guest's by seat. */
@@ -529,6 +561,8 @@ export class GameScene extends Phaser.Scene {
     this.pools = [];
     this.vortices = [];
     this.mons = [];
+    this.huddles = [];
+    this.bubbles = [];
     this.projs = [];
     this.picks = [];
     this.bombs = [];
@@ -3186,6 +3220,39 @@ export class GameScene extends Phaser.Scene {
   private say(h: Hero, name: string, lines: string[]): void {
     if (h.remote) this.net?.event({ k: 'dialog', seat: h.idx, name, lines });
     else G.hooks.dialog(name, lines);
+  }
+
+  /** A monster says something, in a bubble over its head, to every screen. One from the same huddle takes the last one's place. */
+  speak(id: number, x: number, y: number, up: number, text: string, pic: number, ms: number, pitch: number): void {
+    this.showBubble(id, x, y, up, text, pic, ms, pitch);
+    this.net?.event({ k: 'bubble', id, x: Math.round(x), y: Math.round(y), up: Math.round(up), text, pic, ms, pitch: Math.round(pitch * 100) / 100 });
+  }
+
+  /** Whatever a huddle was saying is cut off. */
+  hush(id: number): void {
+    if (!this.cutBubble(id)) return;
+    this.net?.event({ k: 'hush', id });
+  }
+
+  /** This screen's own copy of a bubble. */
+  showBubble(id: number, x: number, y: number, up: number, text: string, pic: number, ms: number, pitch: number): void {
+    this.bubbles = this.bubbles.filter((b) => b.id !== id);
+    this.bubbles.push({ id, x, y, up, text, pic, born: this.clock, ms, cut: -1, pitch, heard: false });
+  }
+
+  /** Cuts a bubble short on this screen. False if there was none to cut. */
+  cutBubble(id: number): boolean {
+    const b = this.bubbles.find((o) => o.id === id && o.cut < 0);
+    if (!b) return false;
+    b.cut = this.clock;
+    return true;
+  }
+
+  /** The bubbles still up, the ones that have run their time dropped. */
+  liveBubbles(): Bubble[] {
+    const now = this.clock;
+    // a clock that has gone backwards is a guest's, set to the host's: what was up before it is dropped
+    return (this.bubbles = this.bubbles.filter((b) => now >= b.born && (b.cut >= 0 ? now - b.cut < BUBBLE.cut : now - b.born < b.ms)));
   }
 
   /** A short-lived effect sprite. */

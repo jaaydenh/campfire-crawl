@@ -43,9 +43,9 @@ move to J and K.
 
 ## Project layout
 
-- `src/data/` - items, monsters, upgrades and maps. `map1.ts`, `map2.ts` and `map3.ts` are each a whole map.
+- `src/data/` - items, monsters, upgrades and maps. `map1.ts`, `map2.ts` and `map3.ts` are each a whole map. `chatter.ts` holds what monsters say to each other.
 - `src/world/mapdef.ts` - the map format and the builder maps are authored with.
-- `src/game/` - the world scene, monster behaviour (`priest.ts` is map 2's boss, `sexton.ts` map 3's) and puzzle state.
+- `src/game/` - the world scene, monster behaviour (`priest.ts` is map 2's boss, `sexton.ts` map 3's, `chatter.ts` monsters talking among themselves) and puzzle state.
 - `src/ui/` - menus and HUD (plain DOM over the canvas).
 - `src/art/`, `src/audio/` - pixel art and sound, all generated in code. `src/audio/scape.ts` holds the music that is not a loop, and `voices.ts` the instruments it is played on. `src/art/mire.ts` holds map 2's art, `src/art/graves.ts` map 3's.
 - `src/run.ts`, `src/save.ts` - run rules and save files.

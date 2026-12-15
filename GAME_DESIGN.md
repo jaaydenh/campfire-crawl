@@ -13,6 +13,7 @@ Co-op for three and four players, each on their own browser, was built on 2026-1
 Map 3, Hollow Graves, was built on 2026-12-06 on all three tiers: see "Map 3" in section 6.
 The story's direction was set on 2026-12-10: see section 13. One story piece is built, at a campfire
 on map 1, to try out how a piece is told. The rest of section 13 is not built.
+Monsters that talk to each other were built on 2026-12-15, as a trial on map 1: see "Overheard" in section 10.
 
 A top-down, pixel-art, classic-fantasy dungeon crawler for 1-4 players who take
 turns at one keyboard and mouse. Two to four players can instead play at the same time, each
@@ -345,6 +346,12 @@ or from the pause menu, so players passing the keyboard never have to change it 
   asleep. A sleeper stays where it is instead of wandering, and notices a hero only at
   60% of its usual distance, so it can be seen sleeping, walked round, or struck first.
   Once it has noticed anyone it behaves as any other of its kind.
+- **Huddles:** two or three bandits, or slimes, that start within 5 tiles of each other may walk
+  together and stand talking (see "Overheard" in section 10). Four such groups in five do in a
+  run, and half as many of the groups with a sleeper in them, who is then awake **(default)**.
+  A huddle is busy: it notices a hero only within 3.5 tiles **(default)**, however far its
+  monsters see alone, so it can be watched, walked round or struck first. What one of them
+  notices they all notice at once, and from then on each behaves as any other of its kind.
 - **Traps:** spikes, arrow slits, flame jets, pits, collapsing floors. Some trap
   placements are re-rolled per run.
 
@@ -999,6 +1006,35 @@ upgrades, so map 2 is close to impossible on a first run.
   hit, spinning, and bursts where it stops. A burning monster carries a flame over its head and
   a glow on the ground, sheds embers and crackles at each tick; one that dies burning falls to
   ash, and a puff of smoke rises when a fire goes out. A poisoned one gives off green bubbles.
+- **Overheard:** monsters talk to each other while they think nobody is listening. Built as a
+  trial on map 1, with first-draft words **(default)**. A huddle (section 5) starts a
+  conversation when a hero first has it in sight, so it is heard from its first line: two to
+  four short lines, one at a time, in a paper bubble over whoever is speaking. The words are
+  written out a letter at a time, the speaker bobs once, the others turn to listen, and each
+  line opens with a murmur in the speaker's own pitch, quieter with distance. After 5 to 9
+  seconds of being watched they find something else to say.
+  - *Who talks.* Bandits of every kind talk in words, and each has a name of their own for the
+    run. Slimes talk in pictures: a heart, a coin, a sword, a note of music, and a "?" or "!".
+    Nothing else talks yet.
+  - *What is said.* No line is longer than 30 letters. A conversation is not heard twice in a
+    session until all of its kind have been. Like the story (section 13) nothing explains: the
+    talk is funny or ordinary first, and belongs to a layer of the map. The first layer is
+    everyday talk (supper, sore feet, who is on watch, whether the party might be nice). The
+    second, heard from tier 2, is about things coming round again. The third, from tier 3, is
+    about something early and half remembered. A tier's own layer is heard more often than not.
+  - *Coming back.* A monster beaten in an attempt that then failed is back in the next, as the
+    rules have always had it. If one of a huddle has come back, that is what they talk about
+    first ("Didn't that one kill you?" "Twice.").
+  - *Cut short.* When one of them notices a hero the line stops in the middle of its word, with
+    a dash, and the "!" goes up over all of them. If one is felled before any of them has
+    noticed anyone, those left are about a second working out what happened: the nearest says
+    the fallen one's name ("...Gus?"), a slime only "?", and then they look up.
+  - Bubbles are drawn by the page over the canvas, under the rest of the HUD, only where a
+    screen's hero can see the speaker. In co-op the host sends each line to every screen.
+    With reduced motion a line appears whole and its bubble does not pop.
+  - `?chat` in the address makes every group that could talk do so, for looking at it.
+  - Not built: talk on maps 2 and 3, any monster but bandits and slimes, monsters busy with
+    anything other than talking, and talk that answers what the party has done.
 - **Weather:** the outdoor half of each map has weather, picked for the run from that map's own
   short list by the run's seed, so both screens of a co-op run have the same. It is mood only: no
   rule reads it, each screen draws its own, and it stops at the dungeon door.

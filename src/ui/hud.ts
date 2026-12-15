@@ -7,6 +7,7 @@ import { SLOT_KEYS } from '../input';
 import type { World } from '../game/world';
 import { fallenOf, livesAtRisk } from '../run';
 import { TILE, UI_SCALE, VIEW_H, VIEW_W, controlsOf } from '../types';
+import { bubbleFrame } from './bubbles';
 import { musicIcon, toggleMusic } from './sound';
 
 /** Name colour per hero look; its length is the number of looks on offer. */
@@ -42,6 +43,7 @@ export function initHud(root: HTMLElement): void {
       <div class="hud-pips" data-h="pips"></div>
     </div>
     <div class="hud-boss" data-h="boss" hidden><div class="boss-name" data-h="bossname"></div><div class="bossbar"><div class="bossfill" data-h="bossfill"></div></div><div class="boss-pips" data-h="bosspips"></div></div>
+    <div class="hud-bubbles" data-h="bubbles"></div>
     <div class="hud-tags" data-h="tags"></div>
     <div class="hud-prompt" data-h="prompt"></div>
     <div class="hud-slots">
@@ -141,6 +143,7 @@ function tagFrame(): void {
 /** Called once per rendered frame. Only touches the DOM when a value changed. */
 export function hudFrame(): void {
   if (el.hidden || !G.save?.run || !scene.loaded) return;
+  bubbleFrame(el.querySelector('[data-h="bubbles"]') as HTMLElement);
   tagFrame();
   const r = run();
   const rh = activeHero();

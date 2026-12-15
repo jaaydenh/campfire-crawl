@@ -534,6 +534,9 @@ function playEvent(e: WorldEvent): void {
   else if (e.k === 'flash') scene.cameras.main.flash(e.ms, e.r, e.g, e.b);
   else if (e.k === 'dialog') G.hooks.dialog(e.name, e.lines);
   else if (e.k === 'mood') audio.mood(e.mood);
+  // what a monster says is drawn by this screen, where its own hero can see the speaker (see the HUD's bubbles)
+  else if (e.k === 'bubble') scene.showBubble(e.id, e.x, e.y, e.up, String(e.text), e.pic, e.ms, e.pitch);
+  else if (e.k === 'hush') scene.cutBubble(e.id);
 }
 
 function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
