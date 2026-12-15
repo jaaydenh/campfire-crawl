@@ -109,7 +109,22 @@ export const showing = (): string => (modal.hidden ? '' : current);
 
 /** Something another browser can see at the camp has changed: the camp shows it, if it is the screen that is open. */
 export function campChanged(): void {
-  if (showing() === 'hub') hubScreen();
+  const on = showing();
+  if (on === 'hub') hubScreen();
+  // a player who has just joined plays the hero this screen was setting up: from here on it is theirs to set up
+  else if (CAMP_SETUP.includes(on) && !scene.loaded && !ownHero(selHero)) hubScreen();
+}
+
+/** The camp's screens that set up the selected hero. */
+const CAMP_SETUP = ['upgrades', 'pin', 'herosettings'];
+
+/**
+ * At the camp: true when this screen may set up this hero of the save. A guest sets up only their own; the host sets
+ * up every hero that no other player in the room plays.
+ */
+function ownHero(i: number): boolean {
+  const mine = app.guestHero();
+  return mine >= 0 ? i === mine : !app.heroTaken(i);
 }
 
 /** Closes whatever lies over the world because the world is going away: there is nothing to resume, and no one to tell. */
@@ -390,6 +405,9 @@ function hubKey(e: KeyboardEvent): boolean {
  * a co-op room tells the other players whenever it changes; `by` is the player who changed it.
  */
 function settleChoice(s: SaveFile, by?: string): void {
+  // While a run is in progress its heroes are the party, seat by seat: a co-op room's players keep their heroes when
+  // the run ends, and the next run sets out with the same party unless someone changes it.
+  if (s.run) party = s.run.heroes.map((rh) => rh.profile);
   party = party.filter((i) => i < s.heroes.length);
   if (!party.length && !s.run) party = s.heroes.map((_, i) => i);
   const playable = MAPS.filter((m) => m.build && m.number <= s.mapsUnlocked);
@@ -473,8 +491,7 @@ export function hubScreen(): void {
   audio.music('hub');
   audio.ambience(null); // the fire is on the title screen
   const room = app.roomView();
-  // the host of a co-op room sets up the heroes nobody else in the room plays
-  const own = (i: number): boolean => (guest ? i === mine : !app.heroTaken(i));
+  const own = ownHero;
   settleChoice(s);
   if (selHero >= s.heroes.length) selHero = Math.max(0, s.heroes.length - 1);
   if (!own(selHero)) selHero = Math.max(0, s.heroes.findIndex((_, i) => own(i)));
@@ -899,7 +916,7 @@ export function hubScreen(): void {
 function pinScreen(): void {
   const s = G.save!;
   const p = s.heroes[selHero];
-  if (!p) return hubScreen();
+  if (!p || !ownHero(selHero)) return hubScreen();
   const pins = pinsOf(s, selHero);
   const known = ITEM_LIST.filter((d) => s.pool.includes(d.id));
   const groups = KIT_ROLES.map((r) => {
@@ -909,6 +926,7 @@ function pinScreen(): void {
   }).join('');
   const slots = pinSlots(s);
   const pin = (id: string | null) => {
+    if (!ownHero(selHero)) return hubScreen();
     if (!setPin(s, selHero, id)) return;
     audio.sfx(id ? 'buy' : 'ui');
     app.saveNow();
@@ -931,7 +949,7 @@ function pinScreen(): void {
 function upgradesScreen(): void {
   const s = G.save!;
   const p = s.heroes[selHero];
-  if (!p) return hubScreen();
+  if (!p || !ownHero(selHero)) return hubScreen();
   const node = (id: string): string => {
     const u = UPGRADE[id];
     const lv = p.upgrades[id] ?? 0;
@@ -951,8 +969,9 @@ function upgradesScreen(): void {
   const cols = PATHS.map(
     (path) => `<div class="panel upcol"><div class="l1"><h3>${path.name}</h3><span class="muted small">${path.blurb}</span></div>${UPGRADES.filter((u) => u.path === path.id).map((u) => node(u.id)).join('')}</div>`,
   ).join('');
+  // only the heroes this screen sets up: in a co-op room, each player buys for their own hero
   const tabs = s.heroes
-    .map((h, i) => `<button class="btn tiny ${i === selHero ? '' : 'ghost'}" data-act="hero" data-i="${i}">${esc(h.name)} ${ico(IC.Renown, 'sm')}${h.renown}</button>`)
+    .map((h, i) => (ownHero(i) ? `<button class="btn tiny ${i === selHero ? '' : 'ghost'}" data-act="hero" data-i="${i}">${esc(h.name)} ${ico(IC.Renown, 'sm')}${h.renown}</button>` : ''))
     .join('');
   show(
     'upgrades',
@@ -964,11 +983,13 @@ function upgradesScreen(): void {
     {
       back: hubScreen,
       hero: (el) => {
-        if (app.guestHero() >= 0) return; // a guest sets up their own hero only
-        selHero = Number(el.dataset.i);
+        const i = Number(el.dataset.i);
+        if (!ownHero(i)) return; // another player's hero is theirs to set up
+        selHero = i;
         upgradesScreen();
       },
       buy: (el) => {
+        if (!ownHero(selHero)) return hubScreen();
         if (!buyUpgrade(p, el.dataset.id!)) return;
         audio.sfx('buy');
         app.saveNow();
@@ -996,7 +1017,8 @@ let settingsBack: () => void = () => {};
 /** Settings that belong to one hero, so every player at the keyboard keeps their own. Opened from the camp and from the pause menu. */
 function heroSettingsScreen(heroIdx: number, back: () => void): void {
   const p = G.save!.heroes[heroIdx];
-  if (!p) return back();
+  // out in the world it is this screen's own hero; at the camp, one this screen sets up
+  if (!p || (!scene.loaded && !ownHero(heroIdx))) return back();
   settingsBack = back;
   const mode = controlsOf(p);
   const choice = (m: ControlMode) => {
@@ -1018,6 +1040,7 @@ function heroSettingsScreen(heroIdx: number, back: () => void): void {
     </div></div>`,
     {
       mode: (el) => {
+        if (!scene.loaded && !ownHero(heroIdx)) return back();
         p.controls = el.dataset.m as ControlMode;
         audio.sfx('ui');
         // in the middle of a turn the save on disk is still the last campfire: the choice is written with the next save

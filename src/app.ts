@@ -264,6 +264,8 @@ const S = {
   seats: [] as number[],
   /** Host: the camp's choice as it was last sent to the guests, as JSON. */
   choice: '',
+  /** Host: the save as the guests at the camp last had it, as JSON. */
+  campSent: '',
   /** Guest: which of the save's heroes this browser plays, or -1. At the camp the guest sets this hero up themselves. */
   guestHero: -1,
   /** Guest: the seats played on a browser of their own, as the host last said. */
@@ -415,10 +417,22 @@ export function choose(map: string, tier: number): void {
   if (G.role === 'guest' && S.link) send({ t: 'choose', map, tier });
 }
 
-/** Host: every guest at the camp sees the host's save as it now stands: what each hero carries and has bought. */
+/**
+ * Host: every guest at the camp sees the host's save as it now stands: what each hero carries and has bought. It is
+ * sent only when it has changed since they last had it, so a save that changed nothing sends nothing.
+ */
 function shareCamp(): void {
-  if (G.role !== 'host' || scene?.loaded || !G.save) return;
+  if (G.role !== 'host' || scene?.loaded || !G.save || !S.guests.size) return;
+  const j = JSON.stringify(G.save);
+  if (j === S.campSent) return;
+  S.campSent = j;
   for (const t of S.guests.values()) t.send({ t: 'camp', save: G.save });
+}
+
+/** Host: sends one guest the camp: the save, and the hero they set up there. */
+function sendSetup(seat: number, t: Transport, note = ''): void {
+  S.campSent = JSON.stringify(G.save);
+  t.send({ t: 'setup', save: G.save!, hero: S.seats[seat], seat, ...(note ? { note } : {}) });
 }
 
 /**
@@ -432,7 +446,7 @@ function campForAll(note = ''): void {
   S.ready = [];
   S.heard.clear();
   S.seats = G.save?.run ? G.save.run.heroes.map((rh) => rh.profile) : S.seats;
-  for (const [seat, t] of S.guests) t.send({ t: 'setup', save: G.save!, hero: S.seats[seat], seat, ...(note ? { note } : {}) });
+  for (const [seat, t] of S.guests) sendSetup(seat, t, note);
   seatsChanged();
 }
 
@@ -485,7 +499,7 @@ export function openRoom(seats: number[]): void {
         t.send({ t: 'hello', v: NET_VERSION });
         // at the camp the guest sets up their hero and helps choose the next run; out in the world they join the attempt
         if (!scene.loaded) {
-          t.send({ t: 'setup', save: G.save!, hero: S.seats[seat], seat });
+          sendSetup(seat, t);
           if (S.choice) t.send({ t: 'choice', ...(JSON.parse(S.choice) as CampChoice) });
           ui.toast(`${seatName(seat)}'s player has joined.`, 'good');
           ui.campChanged();
@@ -620,7 +634,8 @@ function takeProfile(seat: number, idx: number, p: HeroProfile): void {
   ui.campChanged(); // the host's camp shows the guest's hero as it now is
   const levels = (x: HeroProfile) => Object.entries(x.upgrades ?? {}).filter(([, n]) => n).sort(([a], [b]) => a.localeCompare(b));
   const same = (x: HeroProfile) => JSON.stringify([x.renown, levels(x), x.kit, x.pins ?? [], x.rerolls?.at === s.runsPlayed ? x.rerolls.n : 0]);
-  if (same(next) !== same(p)) S.guests.get(seat)?.send({ t: 'setup', save: s, hero: idx, seat }); // put the guest back in step
+  const link = S.guests.get(seat);
+  if (link && same(next) !== same(p)) sendSetup(seat, link); // put the guest back in step
 }
 
 /** Ends co-op across browsers on this side, telling every guest why. Safe to call when there is none. */
@@ -637,6 +652,7 @@ function endSession(why: string): void {
   S.open = false;
   S.note = '';
   S.choice = '';
+  S.campSent = '';
   S.seats = [];
   S.ready = [];
   if (scene) sync.stopHost();
