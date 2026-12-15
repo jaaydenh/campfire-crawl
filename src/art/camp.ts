@@ -426,6 +426,60 @@ const LANTERN = `
 /** The merchant's lantern, lit. */
 export const campLantern = (): Img => outline(over(blank(7, 8), part('CampLantern', LANTERN), 1, 1));
 
+// ---------------------------------------------------------------- the cat
+
+// A calico: white, with patches of amber and of dark. White shows against every kind of ground the camp has.
+const CAT_SIT = `
+.........a...2..
+.........aa.22..
+.........aa522..
+........aa55522.
+........5G55G55.
+........5555k55.
+.........55555..
+........a5555...
+.......aaa555...
+......aaaa5555..
+.....5aa255555..
+.....5522255555.
+....55522555555.
+.2..55555554545.
+.22.55555554545.
+..22225555......
+`;
+
+const CAT_CURL = `
+..............a..2..
+.............aa.22..
+.....5555555.aa5222.
+...55aaaa5555a555522
+..55aaaaa22555455455
+.555aaaa22255555k555
+.555555525555555555.
+.55555555555555555..
+.2225555555555455...
+..22222255555555....
+`;
+
+/**
+ * The camp's cat, facing right: sat up and watching, or tucked up asleep with its tail round it. With `shut`, its eyes are closed: a blink,
+ * or the look of a cat being stroked. Asleep, they are always shut.
+ */
+export function campCat(pose: 'sit' | 'curl', shut = false): Img {
+  const src = pose === 'sit' ? CAT_SIT : CAT_CURL;
+  const img = part(pose === 'sit' ? 'CatSit' : 'CatCurl', shut ? src.replaceAll('G', '4') : src);
+  return outline(over(blank(img.w + 2, img.h + 2), img, 1, 1));
+}
+
+/** A small heart, for over the head of somebody who has been made happy. */
+export const campHeart = (): Img => part('CampHeart', `
+.R.R.
+RkRRR
+RRRRR
+.RRR.
+..R..
+`);
+
 // ---------------------------------------------------------------- the merchant and his camel
 
 const MERCHANT = `

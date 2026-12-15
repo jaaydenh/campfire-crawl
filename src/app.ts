@@ -6,7 +6,7 @@ import { BOSS_LINES } from './data/monsters';
 import { PIECES, duePiece, hearPiece } from './data/story';
 import { tierDef } from './data/tiers';
 import { scene } from './game/scene';
-import { CAMP_RENOWN, advanceTurn, attemptLost, buyUpgrade, campRest, createRun, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, pinsOf, rerollCount, rerollKit, trimKit } from './run';
+import { CAMP_RENOWN, advanceTurn, attemptLost, buyUpgrade, campRest, createRun, makeRemark, markCamp, discoverItem, fallenOf, finishRun, heroFell, isCoop, livesAtRisk, pinsOf, rerollCount, rerollKit, trimKit } from './run';
 import { UPGRADE } from './data/upgrades';
 import * as sync from './net/sync';
 import { hostRoom, joinRoom, newCode, type Opening, type Transport } from './net/transport';
@@ -119,6 +119,8 @@ export function wireHooks(): void {
     const down = fallenOf(r).map((f) => G.save!.heroes[r.heroes[f.hero].profile].name);
     const lost = livesAtRisk(r);
     r.checkpoint = index;
+    // what the camp has to say about how they got here: before the rest, while it can still be seen on them
+    makeRemark(G.save!, r, index, getMap(r.mapId, r.tier).checkpoints.length - 1, scene.campSeen());
     const healed = campRest(G.save!, r);
     scene.commitKills();
     for (const rh of r.heroes) rh.earned += CAMP_RENOWN;
@@ -131,6 +133,7 @@ export function wireHooks(): void {
       ui.campScreen(
         index,
         () => {
+          markCamp(r);
           saveNow();
           nextTurn();
         },

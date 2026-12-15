@@ -586,6 +586,7 @@ function kill(s: GameScene, m: Mon, by: Hero | null): void {
   const hurt = h ? s.rh(h).hp < h.stats.maxHp * 0.4 : false;
   if (m.spawnId) {
     s.attemptKills.push(m.spawnId);
+    s.settle(true);
     const [a, b] = m.def.gold;
     s.dropCoin(m.x, m.y, a + Math.floor(Math.random() * (b - a + 1)));
   }

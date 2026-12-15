@@ -282,6 +282,7 @@ export function updateChatter(s: GameScene, dt: number, wake: (m: Mon) => void):
       continue;
     }
     overheard.add(next.chat.id);
+    s.heardHere++;
     hd.chat = next.chat;
     hd.cast = next.cast;
     hd.line = 0;

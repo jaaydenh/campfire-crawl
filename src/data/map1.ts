@@ -316,6 +316,7 @@ export function buildMap1(tier = 1): MapDef {
   if (tier === 2) veteranSecrets(b);
   if (tier === 3) legendSecrets(b);
   markedTree(b, MARKED_TREE[tier - 1]); // last, so nothing a tier already had is renumbered
+  signsOfHome(b); // and these after it, for the same reason
 
   // Seeps on the cave floor, to look at. Laid when all else is placed: they take only bare floor.
   for (const [x, y, rx, ry] of CAVE_POOLS) b.pool(x, y, rx, ry);
@@ -390,6 +391,34 @@ function markedTree(b: MapBuilder, secret: string): void {
   b.decor(O.Stump, 89, 14, true);
   b.decor(O.Mushroom, 90, 15);
   b.obj('secret', 89, 11, { secret, w: 5, h: 5 });
+}
+
+/**
+ * Wherever the bandits are, somebody lives: beds, supper on, the washing out. Only to look at, though a pot and a
+ * washing line stand in the way like a crate does. On every tier.
+ */
+function signsOfHome(b: MapBuilder): void {
+  // the two on the road have been sleeping beside it
+  b.section(1);
+  b.decor(O.Bedroll, 86, 23);
+  b.decor(O.Bedroll, 87, 25);
+  // the camp: beds by the tents
+  b.section(2);
+  b.decor(O.Bedroll, 112, 22);
+  b.decor(O.Bedroll, 116, 22);
+  b.decor(O.CookPot, 115, 25, true);
+  b.decor(O.Washing, 121, 22, true);
+  // the guard room in the deep cave
+  b.section(4);
+  b.decor(O.Bedroll, 54, 76);
+  b.decor(O.Bedroll, 56, 76);
+  b.decor(O.Bedroll, 58, 76);
+  b.decor(O.CookPot, 59, 79, true);
+  // the room before the Chief's hall
+  b.section(5);
+  b.decor(O.Bedroll, 30, 76);
+  b.decor(O.Bedroll, 32, 76);
+  b.decor(O.CookPot, 35, 84, true);
 }
 
 /** Tier 2, Veteran: two hiding places that tier 1 does not have. */

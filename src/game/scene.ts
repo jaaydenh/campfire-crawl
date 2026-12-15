@@ -2,11 +2,11 @@
 import Phaser from 'phaser';
 import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { audio } from '../audio/audio';
-import type { Mood, SfxName } from '../audio/manifest';
+import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { G, andList, profileOf, run, seatOf } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
-import { TIERS, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
+import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { SECOND_KEYS, SLOT_KEYS, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
 import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
@@ -46,6 +46,13 @@ const STRIDE = 22; // pixels a hero walks between footfalls
 const STEP_MS = 120; // ms a hero's walk shows each of its four frames
 const STAND_MS = 90; // ms after a hero stops walking that they stand: less, and a guest's hero would flicker between frames
 const BREATH_MS = 1300; // ms a standing hero breathes in, and again out
+/**
+ * A hero left alone rests, for the eye only: nothing is slower for it, and the first thing they do ends it. Beside
+ * a fire that is burning (within `fire` pixels) they hold their hands out to it after `warm` ms and sit down facing
+ * it after `sitByFire`. Anywhere else they look about them at `glance` and sit down where they are at `sit`. None
+ * of it happens while a monster is after anyone near.
+ */
+export const REST = { warm: 2500, sitByFire: 8000, glance: 6000, look: 550, sit: 12000, fire: 2.5 * TILE, turned: 0.2 };
 /** The camera follows a hero this lazily: the share of the way it closes each frame. */
 const FOLLOW = 0.1;
 /** How far ahead of the hero the camera looks, toward where they aim (pixels, across and up and down). */
@@ -390,6 +397,14 @@ export class GameScene extends Phaser.Scene {
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
+  /**
+   * The sections with none of their monsters left standing, and where each of those monsters stood. Mood only: small
+   * life comes out there (see critters.ts and scenery.ts). A failed attempt brings the monsters back and empties it.
+   */
+  /** Conversations the party has stood and overheard since the last campfire: the camp may remark on it. Host only. */
+  heardHere = 0;
+  settled = new Set<number>();
+  settledAt: { x: number; y: number; section: number }[] = [];
   /** The difficulty tier of the loaded run. */
   tier: TierDef = TIERS[0];
   fogVersion = 0;
@@ -518,6 +533,8 @@ export class GameScene extends Phaser.Scene {
     audio.fire(0);
     audio.room('open');
     this.litAhead = 0;
+    this.settled = new Set();
+    this.settledAt = [];
     this.scenery.clear();
     this.objSpr.forEach((s) => s.destroy());
     this.itemSpr.forEach((s) => s.destroy());
@@ -577,6 +594,39 @@ export class GameScene extends Phaser.Scene {
     if (this.loaded) run().explored = packBits(this.world.explored);
   }
 
+  /**
+   * Works out again which sections have nobody left in them. `told` is true when a monster has just been felled: if
+   * that was the last of its section, the quiet is heard, on every screen.
+   */
+  settle(told = false): void {
+    const r = run();
+    const left = new Map<number, number>();
+    for (const sp of this.def.spawns) {
+      if (!spawnOn(sp, r.seed, this.tier)) continue;
+      const dead = r.dead.includes(sp.id) || this.attemptKills.includes(sp.id);
+      left.set(sp.section, (left.get(sp.section) ?? 0) + (dead ? 0 : 1));
+    }
+    const now = [...left].filter(([, n]) => n === 0).map(([sec]) => sec);
+    const fresh = now.some((sec) => !this.settled.has(sec));
+    this.setSettled(now);
+    if (told && fresh) this.sfx('settle');
+  }
+
+  /** Takes the list of settled sections as given: a guest is sent the host's. */
+  setSettled(sections: number[]): void {
+    if (sections.length === this.settled.size && sections.every((sec) => this.settled.has(sec))) return;
+    this.settled = new Set(sections);
+    const r = run();
+    this.settledAt = this.def.spawns.filter((sp) => this.settled.has(sp.section) && spawnOn(sp, r.seed, this.tier)).map((sp) => ({ x: center(sp.x), y: center(sp.y), section: sp.section }));
+  }
+
+  /** What only the world knows of how the party came to a campfire, for the camp's remark. Asking empties it. */
+  campSeen(): { wet: boolean; heard: number } {
+    const seen = { wet: this.scenery.weather.rain > RAINED_OFF, heard: this.heardHere };
+    this.heardHere = 0;
+    return seen;
+  }
+
   /** Called when a checkpoint is reached: this attempt's kills become permanent. */
   commitKills(): void {
     const r = run();
@@ -619,6 +669,7 @@ export class GameScene extends Phaser.Scene {
       this.seatHeroes();
     }
     spawnMonsters(this);
+    this.settle();
     this.placeFallen();
     this.eye = null;
     this.watch();
@@ -794,7 +845,7 @@ export class GameScene extends Phaser.Scene {
       idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, shownAt: [-9, -9, -9], credit: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
       pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
       x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
-      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, wind: null, moving: false, walkT: 0, walkSeen: 0, walkedAt: -Infinity, lx: 0, ly: 0, dead: false, spr, shield,
+      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, wind: null, moving: false, walkT: 0, walkSeen: 0, walkedAt: -Infinity, quietAt: this.clock, cdSeen: [0, 0, 0], aimSeen: Math.PI / 2, fire: undefined, lx: 0, ly: 0, dead: false, spr, shield,
     };
     this.localOnly.add(spr).add(shield).add(this.scenery.shadow(spr, 'mid', h, 4));
     this.heroes.push(h);
@@ -921,7 +972,7 @@ export class GameScene extends Phaser.Scene {
 
   /** A hero's frame as the host drew it, as this screen shows it: standing in place of breathing out if it asks for less motion. */
   shownFrame(frame: number): number {
-    return this.still && frame % (HERO.WALK + HERO.STEPS) === HERO.BREATH ? frame - HERO.BREATH + HERO.STAND : frame;
+    return this.still && frame < HERO.REST && frame % (HERO.WALK + HERO.STEPS) === HERO.BREATH ? frame - HERO.BREATH + HERO.STAND : frame;
   }
 
   /** What this screen works out for itself once the heroes stand where this frame puts them: the camera's lead. */
@@ -1133,8 +1184,55 @@ export class GameScene extends Phaser.Scene {
     const dir = Math.abs(c) > Math.abs(sn) ? HERO.SIDE : sn > 0 ? HERO.DOWN : HERO.UP;
     const out = !this.still && Math.floor((this.clock + h.idx * 470) / BREATH_MS) % 2 === 1;
     const pose = this.clock - h.walkedAt < STAND_MS ? HERO.WALK + (Math.floor(h.walkT / STEP_MS) % HERO.STEPS) : out ? HERO.BREATH : HERO.STAND;
-    h.spr.setFrame(dir + pose).setFlipX(dir === HERO.SIDE && c < 0);
+    const rest = this.restPose(h, dir, c < 0);
+    if (rest) h.spr.setFrame(rest.frame).setFlipX(rest.flip);
+    else h.spr.setFrame(dir + pose).setFlipX(dir === HERO.SIDE && c < 0);
     h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly)).setDepth(entDepth(h.y));
+  }
+
+  /**
+   * What a hero who has been left alone is doing instead of standing (see REST), or null if they are just standing.
+   * `dir` and `left` are the way they face. Worked out from what every screen knows of a hero, so a guest's screen
+   * rests its own hero by itself.
+   */
+  private restPose(h: Hero, dir: number, left: boolean): { frame: number; flip: boolean } | null {
+    const did = h.cd.some((v, i) => v > (h.cdSeen[i] ?? 0) + 1) || angDiff(h.aim, h.aimSeen) > REST.turned;
+    h.cdSeen = h.cd.slice();
+    if (did) h.aimSeen = h.aim;
+    if (did || h.dead || h.dash || h.wind || h.blocking || h.iframes > 0 || h.lx || h.ly || this.clock - h.walkedAt < STAND_MS || !this.isSafe(h)) {
+      h.quietAt = this.clock;
+      h.fire = undefined;
+      return null;
+    }
+    const t = this.clock - h.quietAt;
+    if (t < REST.warm) return null;
+    if (h.fire === undefined) {
+      // the nearest fire that is burning: a campfire the party has lit, or a brazier
+      let best: { x: number; y: number } | null = null;
+      let near = REST.fire;
+      for (const o of this.world.objs) {
+        const d = o.def;
+        if (!(d.type === 'campfire' ? d.index! <= Math.max(run().checkpoint, this.litAhead) : d.type === 'brazier' && o.lit)) continue;
+        const dist = Math.hypot(center(o.x) - h.x, center(o.y) - h.y);
+        if (dist < near) {
+          near = dist;
+          best = { x: center(o.x), y: center(o.y) };
+        }
+      }
+      h.fire = best;
+    }
+    const facing = (d: number): number => HERO.REST + (d === HERO.DOWN ? 0 : d === HERO.UP ? 1 : 2);
+    if (h.fire) {
+      const dx = h.fire.x - h.x;
+      const dy = h.fire.y - h.y;
+      const to = Math.abs(dx) > Math.abs(dy) ? HERO.SIDE : dy > 0 ? HERO.DOWN : HERO.UP;
+      return { frame: (t < REST.sitByFire ? HERO.WARM : HERO.SIT) + facing(to), flip: to === HERO.SIDE && dx < 0 };
+    }
+    if (t >= REST.sit) return { frame: HERO.SIT + facing(dir), flip: dir === HERO.SIDE && left };
+    // a look to one side, then the other: skipped by a player who has asked for less motion
+    const look = Math.floor((t - REST.glance) / REST.look);
+    if (this.still || t < REST.glance || look > 1) return null;
+    return { frame: HERO.SIDE + HERO.STAND, flip: dir === HERO.SIDE ? (look === 0) !== left : look === 1 };
   }
 
   /**

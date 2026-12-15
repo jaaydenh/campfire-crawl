@@ -76,6 +76,10 @@ export interface Hero {
   walkT: number; // ms of walking: it turns the walk cycle
   walkSeen: number; // walkT when the sprite was last posed
   walkedAt: number; // the scene's clock when walkT last moved: a while after it stops, the hero stands
+  quietAt: number; // the scene's clock when they last did anything at all: left alone long enough, they rest (see REST)
+  cdSeen: number[]; // `cd` and `aim` when the sprite was last posed: a cooldown that has grown or an aim that has moved is something done
+  aimSeen: number;
+  fire: { x: number; y: number } | null | undefined; // the fire they are resting beside, null for none; not looked for yet while undefined
   lx: number; // pixels their sprite leans away from where they stand, into a blow or back from a shot: for the eye only
   ly: number;
   dead: boolean;

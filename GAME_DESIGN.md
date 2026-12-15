@@ -14,6 +14,7 @@ Map 3, Hollow Graves, was built on 2026-12-06 on all three tiers: see "Map 3" in
 The story's direction was set on 2026-12-10: see section 13. One story piece is built, at a campfire
 on map 1, to try out how a piece is told. The rest of section 13 is not built.
 Monsters that talk to each other were built on 2026-12-15, as a trial on map 1: see "Overheard" in section 10.
+More small life was built on 2026-12-15: frogs, moths, an owl and drips, a beaten section that settles, heroes who sit down when left alone, bandits' bedrolls on map 1, and at the campfire a remark and a cat. See "Small life", "A beaten section settles", "A hero left alone" and "Signs of home" in section 10, and "The campfire screen" in section 6.
 
 A top-down, pixel-art, classic-fantasy dungeon crawler for 1-4 players who take
 turns at one keyboard and mouse. Two to four players can instead play at the same time, each
@@ -492,7 +493,24 @@ The screen of a campfire reached in a run is the fire itself, with the party rou
     other side who is buying: a row for each hero with the gold they carry, and under it that
     hero's own spaces, so what was just bought can be put in hand without leaving the
     window. What the buyer cannot pay for is greyed.
-- A story piece at a campfire is told over the same scene, with nothing to press in it.
+- **The camp says one thing.** Above "Next:" on the bar is a single remark about how the party
+  got here since the fire before: who fell and how often, who walked in nearly dead or without
+  a scratch, how many lives are left, how many were beaten or that nobody was, gold picked up,
+  a secret found, a conversation overheard, coming in out of the rain, the last fire of the
+  map, or the cat. "Bo fell twice. Bo is not talking about it." If nothing much happened it is
+  something ordinary ("Cy tells the one about the goat again."). Like the story it explains
+  nothing, a hero is their name and never "he" or "she", and no remark is longer than 80
+  letters. The heavier a remark the likelier it is the one said, and a run does not hear the
+  same one twice while another fits. It is picked once as the camp is reached and saved with
+  the run, so opening the save again shows the same words. First-draft words **(default)**.
+- **A cat** comes a little nearer at each campfire of a run. At the first it is two eyes in the
+  dark beyond the light. At the second it sits at the edge of the light, at the third nearer,
+  and at the map's last campfire it is curled up asleep by the fire. From the third stage it
+  can be stroked: it is ringed in gold under the pointer like anything else in the scene, a
+  heart rises from it and it purrs. Stroking it does nothing else. It is nobody's cat, and it
+  starts again from the dark on the next run. Sat up, it blinks.
+- A story piece at a campfire is told over the same scene, with nothing to press in it. The cat
+  is there for it too.
 
 ### Difficulty tiers
 
@@ -1038,6 +1056,35 @@ upgrades, so map 2 is close to impossible on a first run.
   - `?chat` in the address makes every group that could talk do so, for looking at it.
   - Not built: talk on maps 2 and 3, any monster but bandits and slimes, monsters busy with
     anything other than talking, and talk that answers what the party has done.
+- **Small life:** what the air of a place can be heard to hold can also be seen. Mood only: no
+  rule reads any of it, each screen draws its own, and none of it is sent in co-op.
+  - *Frogs* sit on mud at the water's edge in the mire, up to three in view. One puffs its
+    throat when a frog is heard, and when a hero comes within about two tiles it leaps into
+    the water with a plop and a ring of ripples.
+  - *Moths* gather round a lit soul lamp, three to a lamp, coming in out of the dark over a
+    couple of seconds and leaving when the lamp goes out.
+  - *An owl* crosses over the Hollow Graves every half minute or so, and on some of the hoots
+    that are heard: a pale shape well above the fog with its shadow passing over the ground.
+  - *Drips* fall into the seeps on the floor of a cave or a crypt, each with a ring where it
+    lands, in time with the drips that are heard.
+- **A beaten section settles:** when the last monster of a section is beaten, three soft notes
+  are heard on every screen and the place lets go. Out of doors, where its monsters stood,
+  butterflies come out (two to a spot, at most seven in view, in the colours of the map), more
+  birds land and they land on bare ground as well as grass, and more fireflies rise. Under a
+  roof there is only the sound. All of it leaves in the rain like the other birds and
+  fireflies, and is gone again if the attempt fails and the monsters are back. In co-op the
+  host sends which sections are settled with each snapshot; each screen draws its own.
+- **A hero left alone:** a hero whose player does nothing, with nothing hunting them, does not
+  stand like a statue. Near a burning fire (a campfire the party has lit, or a lit brazier,
+  within two and a half tiles) they turn to it after 2.5 seconds and hold their hands out,
+  and after 8 seconds sit down facing it. Anywhere else they glance to one side and the other
+  after 6 seconds and sit after 12. Any step, turn or button puts them back on their feet at
+  once, and so does being noticed. It is a picture only: a sitting hero is hit, moves and
+  acts exactly as a standing one. Each kind of hero has six more frames for it.
+- **Signs of home:** bandits live where they stand. On map 1, at four of the places a pack of
+  them waits, there are bedrolls by where they stand, and at three of them a cook pot or a
+  washing line. Bedrolls are walked over; the pot and the line stand in the way like a crate.
+  Nothing is said about them. Not built on maps 2 and 3.
 - **Weather:** the outdoor half of each map has weather, picked for the run from that map's own
   short list by the run's seed, so both screens of a co-op run have the same. It is mood only: no
   rule reads it, each screen draws its own, and it stops at the dungeon door.
@@ -1115,7 +1162,7 @@ upgrades, so map 2 is close to impossible on a first run.
 - **Reduced motion:** for a player whose system asks for less motion, the menus and the HUD
   hold still, the campfire on the camp screen is a still picture (the scene round a run's campfire too: nobody blinks or breathes), and the scenery stops its
   idle movement: firelight is steady, no fireflies or sparks drift, nothing sways, water lies
-  still and reflections do not waver. Weather keeps its tint and
+  still and reflections do not waver. No frog, moth, butterfly, owl or drip is drawn, a resting hero sits down without the glance about, and the camp's cat does not blink. Weather keeps its tint and
   its sound and loses everything that moves or flashes: no falling rain, leaves, drifting mist or
   lightning. Cloud shadows lie where they are, and the boughs at the edges of the view move with
   the ground, no faster. Movement that answers

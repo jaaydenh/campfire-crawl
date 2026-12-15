@@ -20,7 +20,9 @@ import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
 import { CHATS, CHAT_MAPS, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
-import { IC } from '../src/art/manifest';
+import { HERO, IC, O } from '../src/art/manifest';
+import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
+import { makeRemark, markCamp } from '../src/run';
 import { BASE_LIGHT } from '../src/run';
 import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
@@ -1666,6 +1668,86 @@ for (const midi of [43, 60, 79, 93]) {
   assert.equal(CHAT_REACH, 5);
   // the trial is map 1 alone
   assert.deepEqual(CHAT_MAPS, ['map1']);
+}
+
+// the camp's remark: there is always one to make, it fits its line, and it is about what happened since the last fire
+{
+  assert.equal(new Set(REMARKS.map((r) => r.id)).size, REMARKS.length, 'every remark has its own id');
+  const facts = (over: Partial<CampFacts> = {}): CampFacts => ({ names: ['Wilhelmina', 'Bartholome'], falls: [0, 0], hp: [0.6, 0.6], gold: [0, 0], kills: 5, secrets: 0, lives: 3, index: 2, fires: 5, wet: false, heard: 0, cat: 0, ...over });
+  const cases: CampFacts[] = [
+    facts(), facts({ names: ['Wilhelmina'], falls: [0], hp: [1], gold: [0] }), facts({ falls: [2, 1] }), facts({ falls: [1, 0] }), facts({ hp: [0.1, 1] }), facts({ kills: 0 }), facts({ kills: 123 }),
+    facts({ gold: [40, 0] }), facts({ secrets: 1 }), facts({ heard: 2 }), facts({ wet: true }), facts({ lives: 1 }), facts({ lives: 0 }), facts({ index: 5 }),
+    ...[1, 2, 3, 4].map((cat) => facts({ cat })),
+  ];
+  const fitting = new Set<string>();
+  for (const f of cases) {
+    for (const r of REMARKS) {
+      const who = r.who(f);
+      if (who === null || who === false) continue;
+      fitting.add(r.id);
+      assert.ok(who === true || (Number.isInteger(who) && who >= 0 && who < f.names.length), `${r.id}: it is about one of the party`);
+      const text = sayRemark(r, f, who);
+      assert.ok(text.length <= REMARK_MAX, `${r.id}: fits the camp's bar with the longest names there are (${text.length})`);
+      assert.ok(!/[{}]/.test(text) && !/undefined|NaN/.test(text), `${r.id}: every name and number is filled in`);
+      assert.ok(!r.text.includes('{B}') || f.names.length > 1, `${r.id}: somebody else is named only when there is somebody else`);
+      assert.ok(!/\b(he|she|his|her|him)\b/i.test(r.text), `${r.id}: a hero is their name, never he or she`);
+    }
+    // however many of them have been said already, the camp is never lost for words
+    assert.ok(pickRemark(f).text && pickRemark(f, REMARKS.map((r) => r.id)).text);
+  }
+  assert.deepEqual([...fitting].sort(), REMARKS.map((r) => r.id).sort(), 'every remark has a camp it fits');
+  // nothing is said twice in a run while something else fits
+  const said: string[] = [];
+  for (let n = 0; n < 6; n++) said.push(pickRemark(facts({ falls: [2, 1], wet: true, secrets: 1, heard: 1 }), said).id);
+  assert.equal(new Set(said).size, said.length);
+  // a hero who fell twice since the last fire is the one it may be about, and a fall before that fire is forgotten
+  const s = newSave();
+  s.heroes.push({ name: 'Ada', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] }, { name: 'Bo', color: 1, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  const r = createRun(s, [0, 1], 'map1');
+  r.heroes[1].deaths = 2;
+  const texts = new Set<string>();
+  for (let n = 0; n < 300; n++) {
+    r.said = [];
+    makeRemark(s, r, 1, 5, { wet: false, heard: 0 });
+    assert.equal(r.remark!.index, 1);
+    texts.add(r.remark!.text);
+  }
+  assert.ok(texts.has('Bo fell twice. Bo is not talking about it.'));
+  assert.ok(![...texts].some((t) => t.startsWith('Ada fell') || t.startsWith('Ada went down')));
+  markCamp(r);
+  assert.deepEqual(r.mark, { deaths: [0, 2], kills: 0, secrets: 0, gold: r.heroes.map((rh) => rh.gold) });
+  for (let n = 0; n < 300; n++) {
+    r.said = [];
+    makeRemark(s, r, 2, 5, { wet: false, heard: 0 });
+    assert.ok(!/fell|went down/.test(r.remark!.text), 'a fall before the last fire is not brought up again');
+  }
+  assert.equal(parseSave(JSON.stringify({ ...s, run: r }))?.run?.remark?.index, 2, 'the remark is kept with the run');
+
+  // the cat: its eyes at the first fire, never further off at a later one, and asleep by the last
+  for (const def of Object.values(MAPS).filter((m) => m.build).map((m) => getMap(m.id, 1))) {
+    const fires = def.checkpoints.length - 1;
+    const stages = Array.from({ length: fires }, (_, i) => catAt(i + 1, fires));
+    assert.equal(stages[0], CAT.eyes, `${def.id}: the cat is only eyes at the first fire`);
+    assert.equal(stages[fires - 1], CAT.home, `${def.id}: the cat is asleep by the last fire`);
+    assert.ok(stages.every((v, i) => i === 0 || v >= stages[i - 1]), `${def.id}: the cat never goes further off`);
+    assert.ok(stages.some((v) => v >= CAT.reach), `${def.id}: the cat can be stroked before the run is over`);
+  }
+  assert.equal(catAt(0, 5), 0);
+}
+
+// a hero at rest: the sheet has the frames, and the signs of home are on every tier without renumbering anything
+{
+  assert.equal(HERO.REST, HERO.SIDE + HERO.WALK + HERO.STEPS, 'the resting frames come after the three ways of walking');
+  assert.equal(HERO.FRAMES, HERO.REST + 6);
+  for (const k of ['hero0', 'hero1', 'hero2', 'hero3', 'hero4'] as const) assert.equal(SHEETS[k].frames, HERO.FRAMES);
+  for (const tier of [1, 2, 3]) {
+    const m = getMap('map1', tier);
+    const home = m.objects.filter((o) => o.type === 'decor' && [O.Bedroll, O.CookPot, O.Washing].includes(o.frame!));
+    assert.ok(home.length >= 8 && home.some((o) => o.frame === O.Washing), `tier ${tier}: somebody lives in the bandits' camps`);
+    assert.ok(home.every((o) => (o.frame === O.Bedroll) === !o.solid), 'a bed is walked over, a pot and a washing line are walked round');
+    // each is beside somebody: no bed is further than a few tiles from where a bandit stands
+    for (const o of home) assert.ok(m.spawns.some((sp) => Math.hypot(sp.x - o.x, sp.y - o.y) <= 6), `tier ${tier}: ${o.id} is near somebody`);
+  }
 }
 
 console.log('All rule checks passed');

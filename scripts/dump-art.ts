@@ -10,7 +10,7 @@
 //                          as the game dresses it (no objects or monsters)
 //   contact_<sheet>.png    frames wrapped onto rows, shown over grass and cave floor (map 3's monsters: sod and crypt paving)
 //   contact_graves.png     map 3's objects, effects, icons and NPCs, over sod and crypt paving
-//   camp_<place>.png       the camp scene at a campfire (4x), one for each kind of place, with a party of four and the merchant
+//   camp_<place>.png       the camp scene at a campfire (4x), one for each kind of place, with a party of four, the merchant and the cat
 //   camp_heroes.png        every hero as the camp draws them (4x): from the front and turned to the fire, eyes open and shut, and their portrait
 //   atlas_<save>.png       the camp's world map (2x) as three saves know it: a new one, one three maps in, and
 //                          one with every place on the sheet. `npx tsx scripts/dump-art.ts atlas` writes only these
@@ -530,8 +530,10 @@ for (const key of keys) {
 // 5b. the camp scene, in every kind of place. Building it also checks the camp's own art, which is on no sheet.
 {
   warmFire(bonfire);
+  // the cat is a stage nearer in each: its eyes outdoors and in, at the edge of the light, nearer, asleep, and asleep and stroked
+  const CATS: Record<Biome, number> = { forest: 1, cave: 1, swamp: 2, temple: 3, graveyard: 4, crypt: 4 };
   for (const biome of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt'] as Biome[]) {
-    const px = new CampPainter({ biome, heroes: [0, 4, 2, 1], merchant: true, props: true }).paint({ glow: fireGlow(bonfire), time: bonfire.time });
+    const px = new CampPainter({ biome, heroes: [0, 4, 2, 1], merchant: true, props: true, cat: CATS[biome] }).paint({ glow: fireGlow(bonfire), time: bonfire.time, pet: biome === 'crypt' ? 12 : undefined });
     const s = new Surface(CAMP_W, CAMP_H);
     s.data.set(new Uint8Array(px.buffer));
     s.save(join(outDir, `camp_${biome}.png`), 4);

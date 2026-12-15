@@ -6,9 +6,10 @@
 // CampPainter is pure: it paints game pixels into an array, so a script can make the same picture. mountCampScene
 // puts it on the page and keeps it burning.
 
-import { BARK, type CampView, type Face, RING, bigTrunk, campCamel, campHero, campLantern, campMerchant, campPortrait, cookPot, hearthLogs, hearthRing, packPile, railings, seatLog, seatStump } from '../art/camp';
+import { BARK, type CampView, type Face, RING, bigTrunk, campCamel, campCat, campHeart, campHero, campLantern, campMerchant, campPortrait, cookPot, hearthLogs, hearthRing, packPile, railings, seatLog, seatStump } from '../art/camp';
 import { type Img, mirror, rng } from '../art/draw';
 import { O, T } from '../art/manifest';
+import { CAT } from '../data/camp';
 import { buildObjects } from '../art/objects';
 import { PALETTE } from '../art/palette';
 import { buildTiles } from '../art/tiles';
@@ -30,7 +31,7 @@ const SQUASH = 0.5;
 
 export type Biome = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
 /** Something in the scene that can be pressed. */
-export type CampSpot = 'packs' | 'merchant' | 'pot';
+export type CampSpot = 'packs' | 'merchant' | 'pot' | 'cat';
 
 export interface CampSetup {
   biome: Biome;
@@ -39,6 +40,8 @@ export interface CampSetup {
   merchant: boolean;
   /** The packs and the cook pot: left out of a story piece, where nothing is pressed. */
   props: boolean;
+  /** How near the cat has come (see CAT in data/camp.ts). Missing or 0 is no cat. */
+  cat?: number;
 }
 
 export interface Rect {
@@ -85,6 +88,22 @@ const PACKS_AT = { x: 46, y: 90 };
 /** The cook pot stands on the stones at the edge of the fire: the middle of its foot. */
 const POT_AT = { x: FIRE.x + 31, y: FIRE.y + 3 };
 
+/**
+ * Where the cat is at each of its stages, by the middle of the ground under it: its eyes in the dark at the back
+ * (among the trunks outdoors, at the foot of the wall indoors), sat at the edge of the light, sat nearer, and curled
+ * up in front of the fire. It always faces the fire. Sat up, it is in the one strip of the ground that is free
+ * whatever the party's size: below the nameplate of a hero sat at the fire's side, and above the camp's bar.
+ */
+const CAT_AT: Record<number, { x: number; y: number }> = {
+  [CAT.eyes]: { x: 31, y: HORIZON - 7 },
+  [CAT.edge]: { x: 22, y: 141 },
+  [CAT.near]: { x: 60, y: 142 },
+  [CAT.home]: { x: FIRE.x - 34, y: FIRE.y + 16 },
+};
+const CAT_EYES_INDOORS = { x: 9, y: HORIZON + 9 };
+const CAT_SIZE = { sit: { w: 18, h: 18 }, curl: { w: 22, h: 12 } };
+const catPose = (stage: number): 'sit' | 'curl' => (stage >= CAT.home ? 'curl' : 'sit');
+
 /** Where the heroes sit and what can be pressed, for the page to hang nameplates and buttons on. */
 export function planCamp(setup: CampSetup): CampPlan {
   const spots: CampPlan['spots'] = {};
@@ -92,6 +111,12 @@ export function planCamp(setup: CampSetup): CampPlan {
     spots.packs = { x: PACKS_AT.x - 23, y: PACKS_AT.y - 27, w: 46, h: 29 };
     spots.pot = { x: POT_AT.x - 11, y: POT_AT.y - 15, w: 22, h: 17 };
     if (setup.merchant) spots.merchant = { x: LANTERN_AT.x - 9, y: MERCHANT_AT.y - 36, w: CAMP_W - LANTERN_AT.x + 8, h: 42 };
+    // the cat can be stroked once it has come near enough to reach
+    const cat = setup.cat ?? 0;
+    if (cat >= CAT.reach) {
+      const size = CAT_SIZE[catPose(cat)];
+      spots.cat = { x: CAT_AT[cat].x - size.w / 2 - 3, y: CAT_AT[cat].y - size.h - 3, w: size.w + 6, h: size.h + 6 };
+    }
   }
   return { seats: seatsFor(setup.heroes.length), spots };
 }
@@ -228,6 +253,10 @@ export interface CampFrame {
   hot?: CampSpot | null;
   /** The meal has been eaten: the pot is empty. */
   fed?: boolean;
+  /** The cat's eyes are shut: a blink. */
+  catBlink?: boolean;
+  /** Steps of the fire since the cat was stroked, while that still shows. */
+  pet?: number;
 }
 
 interface Prop {
@@ -342,6 +371,8 @@ export class CampPainter {
     const out = this.plan.seats.map((s) => ({ x: s.x, y: s.y - 2, half: 9, tall: 22 }));
     if (this.setup.props) out.push({ x: PACKS_AT.x, y: PACKS_AT.y - 2, half: 11, tall: 12 });
     if (this.setup.merchant) out.push({ x: MERCHANT_AT.x, y: MERCHANT_AT.y - 1, half: 8, tall: 28 }, { x: CAMEL_AT.x + 4, y: CAMEL_AT.y - 3, half: 18, tall: 18 });
+    const cat = this.setup.cat ?? 0;
+    if (cat > CAT.eyes) out.push({ x: CAT_AT[cat].x, y: CAT_AT[cat].y - 1, half: 5, tall: cat >= CAT.home ? 4 : 9 });
     return out;
   }
 
@@ -461,6 +492,12 @@ export class CampPainter {
       const lamp = campLantern();
       this.flat(lamp, LANTERN_AT.x - 3, LANTERN_AT.y - 11 - lamp.h + 3, TOP);
     }
+    // the cat is painted afresh each frame, because it blinks and breathes: here only what rings it when it is pointed at
+    const cat = this.setup.cat ?? 0;
+    if (cat >= CAT.reach && this.setup.props) {
+      const img = campCat(catPose(cat));
+      this.spots.push({ sprite: toSprite(mirrorIf(img, CAT_AT[cat].x > FIRE.x)), x: Math.round(CAT_AT[cat].x - img.w / 2), y: CAT_AT[cat].y - img.h, band: 0, lx: 0, ly: 0, spot: 'cat' });
+    }
     if (!this.setup.props) return;
     prop(packPile(), PACKS_AT, 'packs');
     // the pot, keeping warm on the stones at the fire's edge: bright on the side turned to the flames
@@ -516,6 +553,44 @@ export class CampPainter {
     }
   }
 
+  /** The cat, wherever it has got to: its eyes in the dark, or all of it, lit by the fire like everything else. */
+  private paintCat(f: CampFrame, flick: number): void {
+    const stage = this.setup.cat ?? 0;
+    if (!stage) return;
+    const px = this.px;
+    if (stage <= CAT.eyes) {
+      // nothing of it but its eyes, and they are their own light
+      const at = BIOMES[this.setup.biome].wall ? CAT_EYES_INDOORS : CAT_AT[CAT.eyes];
+      if (!f.catBlink) px[at.y * CAMP_W + at.x] = px[at.y * CAMP_W + at.x + 2] = CAT_EYE;
+      return;
+    }
+    const at = CAT_AT[stage];
+    const pose = catPose(stage);
+    const stroked = f.pet !== undefined;
+    const sp = catSprite(pose, !!f.catBlink || stroked, at.x > FIRE.x);
+    const dx = FIRE.x - at.x;
+    const dy = (FIRE.y - at.y) / SQUASH;
+    const d = Math.hypot(dx, dy) || 1;
+    // asleep, its back rises and falls
+    const breath = pose === 'curl' && Math.sin(f.time * 0.09) > 0.2 ? 4 : 0;
+    const x0 = Math.round(at.x - sp.w / 2);
+    this.sprite(sp, x0, at.y - sp.h, this.reach(at.x, at.y) + 0.5, (dx / d) * 1.5, 0.5 * (dy / d), flick, breath);
+    if (stroked) {
+      const heart = (heartArt ??= toSprite(campHeart()));
+      const up = Math.floor((f.pet! / PET_STEPS) * 9);
+      const hx = Math.round(at.x - heart.w / 2);
+      const hy = at.y - sp.h - 7 - up;
+      // it thins out as it goes: fewer of its pixels each step of the way
+      for (let y = 0; y < heart.h; y++) {
+        for (let x = 0; x < heart.w; x++) {
+          const c = heart.px[y * heart.w + x];
+          const i = (hy + y) * CAMP_W + hx + x;
+          if (c && hy + y >= 0 && (f.pet! < PET_STEPS * 0.7 || (x + y + up) % 2 === 0)) px[i] = (c | 0xff000000) >>> 0;
+        }
+      }
+    }
+  }
+
   paint(f: CampFrame): Uint32Array {
     const { px, base, light, crisp } = this;
     const flick = 0.9 + 0.2 * f.glow;
@@ -560,6 +635,7 @@ export class CampPainter {
       else this.sprite(p.sprite, p.x, p.y, p.band, p.lx, p.ly, flick);
     }
     for (const h of heroes) if (h.s.y >= FIRE.y) hero(h);
+    this.paintCat(f, flick);
 
     // steam off the stew, until it has been eaten
     const pot = this.front.find((p) => p.spot === 'pot');
@@ -585,6 +661,19 @@ export class CampPainter {
     return px;
   }
 }
+
+const mirrorIf = (img: Img, flip: boolean): Img => (flip ? mirror(img) : img);
+const catArt = new Map<string, Sprite>();
+function catSprite(pose: 'sit' | 'curl', shut: boolean, flip: boolean): Sprite {
+  const key = `${pose} ${shut} ${flip}`;
+  let s = catArt.get(key);
+  if (!s) catArt.set(key, (s = toSprite(mirrorIf(campCat(pose, shut), flip))));
+  return s;
+}
+let heartArt: Sprite | null = null;
+const CAT_EYE = (rgba('y') | 0xff000000) >>> 0;
+/** How long a stroke shows, in steps of the fire: the cat's eyes stay shut and a heart rises off it. */
+export const PET_STEPS = 46;
 
 const OUTLINE = rgba('0');
 const GOLD = rgba('O');
@@ -655,6 +744,8 @@ export interface CampScene {
   /** What only the page knows: the thing under the pointer, and whether the meal has been eaten. */
   hot: CampSpot | null;
   fed: boolean;
+  /** Strokes the cat: its eyes shut and a heart rises off it. */
+  pet(): void;
 }
 
 /**
@@ -677,11 +768,20 @@ export function mountCampScene(host: HTMLElement, setup: CampSetup, onPop: () =>
   let key = JSON.stringify(setup);
   const blink: boolean[] = [];
   const nextBlink: number[] = [];
+  let catBlink = false;
+  let nextCatBlink = 0;
+  /** The step of the fire at which the cat was last stroked. */
+  let petAt = -Infinity;
+  let pets = 0;
   const scene: CampScene = {
     host,
     plan: painter.plan,
     hot: null,
     fed: false,
+    pet() {
+      petAt = fire.time;
+      pets++;
+    },
     set(next) {
       const k = JSON.stringify(next);
       if (k === key) return;
@@ -692,7 +792,9 @@ export function mountCampScene(host: HTMLElement, setup: CampSetup, onPop: () =>
     },
   };
   const draw = (): void => {
-    out.set(painter.paint({ glow: still() ? 0.5 : fireGlow(fire), time: fire.time, blink, hot: scene.hot, fed: scene.fed }));
+    // with less motion asked for, a stroke shows for as long as the pointer stays on the cat
+    const pet = still() ? (pets && scene.hot === 'cat' ? PET_STEPS * 0.3 : undefined) : fire.time - petAt < PET_STEPS ? fire.time - petAt : undefined;
+    out.set(painter.paint({ glow: still() ? 0.5 : fireGlow(fire), time: fire.time, blink, hot: scene.hot, fed: scene.fed, catBlink, pet }));
     ctx.putImageData(image, 0, 0);
   };
   draw();
@@ -703,7 +805,7 @@ export function mountCampScene(host: HTMLElement, setup: CampSetup, onPop: () =>
     let seen = '';
     const watch = (): void => {
       if (!mine() || !host.isConnected) return;
-      const now = `${scene.hot} ${scene.fed}`;
+      const now = `${scene.hot} ${scene.fed} ${pets}`;
       if (now !== seen) {
         seen = now;
         draw();
@@ -730,6 +832,10 @@ export function mountCampScene(host: HTMLElement, setup: CampSetup, onPop: () =>
           blink[n] = fire.time >= nextBlink[n];
           if (fire.time >= nextBlink[n] + 2) nextBlink[n] = fire.time + 30 + Math.random() * 70;
         }
+        // and so does the cat, slowly
+        nextCatBlink ||= fire.time + 30 + Math.random() * 60;
+        catBlink = fire.time >= nextCatBlink;
+        if (fire.time >= nextCatBlink + 3) nextCatBlink = fire.time + 50 + Math.random() * 110;
       }
       draw();
       host.style.setProperty('--fire', fireGlow(fire).toFixed(3));

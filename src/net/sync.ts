@@ -66,6 +66,8 @@ export type SyncMsg =
       lock: boolean;
       timers: Record<string, number>;
       boss: [string, number, number, number] | null;
+      /** The sections with none of their monsters left (see GameScene.settled). */
+      calm: number[];
     }
   | { t: 'begin'; tiles: string; heroes: { x: number; y: number }[] }
   | { t: 'run'; j: string }
@@ -317,6 +319,7 @@ function snapshot(g: Guest, heroes: HeroSnap[]): SyncMsg {
   return {
     t: 'snap', clock: Math.round(scene.clock), h: heroes, d, gone, o, ev, lock: w.bossLocked, timers: w.timers,
     boss: b && !b.dead ? [b.def.name, b.hp, b.maxHp, b.boss?.phase ?? 0] : null,
+    calm: [...scene.settled],
   };
 }
 
@@ -546,6 +549,7 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
   const now = performance.now();
   const w = scene.world;
   scene.clock = m.clock;
+  if (Array.isArray(m.calm)) scene.setSettled(m.calm);
   for (const e of m.ev) playEvent(e);
 
   if (m.o.length) {

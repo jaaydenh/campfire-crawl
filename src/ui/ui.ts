@@ -4,6 +4,7 @@ import { audio } from '../audio/audio';
 import * as app from '../app';
 import { G, activeHero, andList, profileOf, run, seatOf } from '../core';
 import { ITEMS, ITEM_LIST, RARITY_NAMES, STARTER_WEAPON, type ItemDef } from '../data/items';
+import { catAt } from '../data/camp';
 import { MAPS, getMap } from '../data/maps';
 import { BOSS_LINES, MONSTERS } from '../data/monsters';
 import type { StoryPiece } from '../data/story';
@@ -1473,7 +1474,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
     return `<span class="campstat" title="Renown ${esc(s.heroes[r.heroes[h].profile].name)} has earned this run">${ico(IC.Renown, 'sm')}<b data-renown="${h}">${n}</b>${gain}</span>`;
   };
-  const setup: CampSetup = { biome: campBiome(index), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), merchant, props: true };
+  const setup: CampSetup = { biome: campBiome(index), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), merchant, props: true, cat: catAt(index, def.checkpoints.length - 1) };
   const plan = planCamp(setup);
   const fed = mealShared(r, index);
   if (campWin === 'shop' && !merchant) campWin = null;
@@ -1509,7 +1510,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     const box = plan.spots[spot];
     return box ? `<button class="camphot" data-act="${act}" data-hot="${spot}" ${attrs} style="${at(box.x, box.y)};width:${box.w * CAMP_SCALE}px;height:${box.h * CAMP_SCALE}px"><span>${label}</span></button>` : '';
   };
-  const spots = `${hot('packs', 'win', 'Trade', 'data-win="trade"')}${hot('merchant', 'win', 'Shop', 'data-win="shop"')}${hot('pot', 'meal', fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`, fed ? 'disabled' : `title="${mealTitle}"`)}`;
+  const spots = `${hot('cat', 'pet', 'Stroke the cat')}${hot('packs', 'win', 'Trade', 'data-win="trade"')}${hot('merchant', 'win', 'Shop', 'data-win="shop"')}${hot('pot', 'meal', fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`, fed ? 'disabled' : `title="${mealTitle}"`)}`;
 
   // who a column or a panel in a window belongs to: their face, name, health and gold
   const who = (h: number): string => {
@@ -1550,6 +1551,8 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   // the one box an item under the pointer is described in: the open window's, or the bar's
   const desc = (hint: string): string => `<div id="desc" class="desc">${hint}</div>`;
   const next = last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`;
+  // what the camp has to say about how they got here, over what lies ahead
+  const remark = r.remark?.index === index ? `<span class="remark">${esc(r.remark.text)}</span><br>` : '';
   show(
     'camp',
     `<div class="screen camp">
@@ -1557,7 +1560,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
       <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
         <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
-      <div class="campbar">${win ? `<div class="desc"><span class="muted">${next}</span></div>` : desc(`<span class="muted">${next}</span>`)}
+      <div class="campbar">${win ? `<div class="desc">${remark}<span class="muted">${next}</span></div>` : desc(`${remark}<span class="muted">${next}</span>`)}
         <div class="campacts"><button class="btn ghost" data-act="win" data-win="trade" data-hot="packs">Trade</button>
         ${merchant ? '<button class="btn ghost" data-act="win" data-win="shop" data-hot="merchant">Shop</button>' : ''}
         <button class="btn ghost" data-act="meal" data-hot="pot" ${fed ? 'disabled' : ''} title="${mealTitle}">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
@@ -1580,6 +1583,12 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
         shopBuyer = Number(el.dataset.h);
         sel = null;
         redraw();
+      },
+      // only on this screen: the cat is nobody's, and a stroke changes nothing
+      pet: () => {
+        if (litScene?.screen !== 'camp') return;
+        litScene.scene.pet();
+        audio.sfx('purr');
       },
       meal: () => {
         if (fed || !act({ a: 'meal', index })) return;
@@ -1648,7 +1657,7 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
       },
     },
   );
-  tendScene(false, { biome: campBiome(r.checkpoint), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), merchant: false, props: false }, false);
+  tendScene(false, { biome: campBiome(r.checkpoint), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), merchant: false, props: false, cat: catAt(r.checkpoint, getMap(r.mapId, r.tier).checkpoints.length - 1) }, false);
   const shown = ++storyShown;
   const lines = [...modal.querySelectorAll('.storylines p')];
   const foot = modal.querySelector('.storyfoot') as HTMLElement;
