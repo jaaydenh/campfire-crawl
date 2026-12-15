@@ -296,7 +296,7 @@ or from the pause menu, so players passing the keyboard never have to change it 
   monster struck again and again by one hero has a moment between blows (about
   0.17 s for the club and spade, 0.22 s for the cleaver) in which it walks and its
   attack comes on. A full charge stuns for longer than that (see Charged attacks),
-  but each one takes its 1.3 s hold first, so the next cannot land before the
+  but each one takes its 0.8 s hold first, so the next cannot land before the
   stun is over. The Bandit Chief and monster generators cannot be stunned.
 - **Wind-up:** a heavy weapon is not let go the moment the button goes down. It is
   drawn back first, for long enough to see and to be hit in: club 0.14 s,
@@ -307,7 +307,7 @@ or from the pause menu, so players passing the keyboard never have to change it 
   moment its button is pressed.
 - **Charged attacks:** four weapons can be held on after the wind-up: the spear,
   the Gravedigger's Spade, the Chief's Cleaver and the War Bow. A tap is the
-  ordinary blow. Held, the weapon stays back and the charge fills over 1.3 s,
+  ordinary blow. Held, the weapon stays back and the charge fills over 0.8 s,
   counted from the press; it flashes and chimes when it is full, and the slot on
   the HUD fills with it. Let go early and the blow only hits harder, up to x1.4
   (x1.5 for the War Bow) just short of full. Let go at full and it is a different
@@ -316,8 +316,8 @@ or from the pause menu, so players passing the keyboard never have to change it 
   | Weapon | Full charge |
   |---|---|
   | Spear | A lunge of 11.5 damage that reaches 60 px instead of 36, with twice the stun |
-  | Gravedigger's Spade | A ground slam of 11 damage and a 1.5 s stun; the ground shakes for 30 px round where it lands, for 60% of both, on whatever the swing itself missed |
-  | Chief's Cleaver | 14 damage all the way round the hero, with a 1.4 s stun |
+  | Gravedigger's Spade | A ground slam of 11 damage and a 1.2 s stun; the ground shakes for 30 px round where it lands, for 60% of both, on whatever the swing itself missed |
+  | Chief's Cleaver | 14 damage all the way round the hero, with a 1.3 s stun |
   | War Bow | One arrow, 10.5 damage, that flies faster, goes through every monster in its path, shoves them back and stuns them for 0.3 s |
 
   A charge can be held for as long as the player likes. It is lost if the hero

@@ -160,7 +160,7 @@ const SHOTS: Record<string, Shot> = {
 };
 
 /** How long the button must be held, from the press, for a charge to fill. */
-export const CHARGE_MS = 1300;
+export const CHARGE_MS = 800;
 /** A hero walks this much slower while winding a blow up or holding a charge. */
 const WIND_SLOW = 0.55;
 
@@ -181,12 +181,12 @@ const WINDS: Record<string, { ms: number; heave?: boolean; charge?: Charge }> = 
   spade: {
     ms: 150,
     heave: true,
-    charge: { part: 1.4, swing: { range: 26, half: 1.2, dmg: 11, knock: 300, stun: 1500, quake: 30, full: true }, hint: "Gravedigger's Spade: tap {key} to swing it. Hold {key} to raise it, and let go when it flashes to slam the ground." },
+    charge: { part: 1.4, swing: { range: 26, half: 1.2, dmg: 11, knock: 300, stun: 1200, quake: 30, full: true }, hint: "Gravedigger's Spade: tap {key} to swing it. Hold {key} to raise it, and let go when it flashes to slam the ground." },
   },
   cleaver: {
     ms: 190,
     heave: true,
-    charge: { part: 1.4, swing: { range: 29, half: Math.PI, dmg: 14, knock: 340, stun: 1400, full: true, look: { ...SWING_LOOKS.cleaver, round: true } }, hint: "Chief's Cleaver: tap {key} to cleave. Hold {key} to wind it up, and let go when it flashes to cleave all the way round you." },
+    charge: { part: 1.4, swing: { range: 29, half: Math.PI, dmg: 14, knock: 340, stun: 1300, full: true, look: { ...SWING_LOOKS.cleaver, round: true } }, hint: "Chief's Cleaver: tap {key} to cleave. Hold {key} to wind it up, and let go when it flashes to cleave all the way round you." },
   },
   spear: {
     ms: 90,
