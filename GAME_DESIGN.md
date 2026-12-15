@@ -203,13 +203,25 @@ here. The numbers are first guesses and have not been tuned by play.
 **Browsers**
 
 - One player hosts. The run is in the host's save, and everything it earns is kept
-  there. The host gets a five-character code; each other player chooses "Join a
-  co-op game" on the title screen and types it. The room lists the party and who has
-  joined.
+  there. At the camp the host chooses co-op and opens a room, which gives a
+  five-character code; each other player chooses "Join a co-op game" on the title
+  screen and types it. The room sits in the camp's side panel and lists the party and
+  who has joined.
+- Everyone in the room is at the host's camp and sees its world map, and the map and
+  tier the party will set out for. Any player can choose another map or tier, and
+  every screen follows, with a note saying who chose it. The host starts the run.
+  **(default)** The host can change the party, but a hero whose player is in the
+  room keeps their place in it.
 - The host plays the party's first hero, and each player who joins plays the next
-  hero nobody is playing, in the order they arrive. **(default)** While the host's
-  room waits they set that hero up at the host's camp themselves: starter kit, pinned
-  items, upgrades and controls. The host's game checks and pays for each change.
+  hero nobody is playing, in the order they arrive. **(default)** At the camp they set
+  that hero up themselves: starter kit, pinned items, upgrades and controls. The
+  host's game checks and pays for each change, and everyone's camp shows it. Only that
+  player sets their hero up while they are in the room.
+- When a run ends the room stays open. Every player sees the summary, then goes back
+  to the camp, still in the room, to choose the next run together. When the host quits
+  to camp in the middle of a run, every player goes back to the camp with them, and
+  the host can resume from there. Closing the room, or leaving the camp for the title
+  screen, sends every other player back to their title screen.
 - The host can start without everyone. **(default)** The first hero left without a
   player shares the host's keyboard on the arrow keys. Any further hero without a
   player stands still where they set out until their player joins: monsters can still
@@ -231,8 +243,8 @@ here. The numbers are first guesses and have not been tuned by play.
   the same browser tab, they get their own hero back if nobody has taken it. A hero on
   the arrow keys keeps them while nobody else plays them, so the keys never move to a
   different hero because someone else left. If the host
-  leaves, every joined player returns to the title screen and the run waits in the
-  host's save at its last campfire.
+  closes the room or their game, every joined player returns to the title screen and
+  the run waits in the host's save at its last campfire.
 - If any player's window is hidden, the game pauses for everyone.
 
 ### Bosses
@@ -447,7 +459,8 @@ table and fills the window. The party's next map is chosen by clicking its place
 The camp fills the whole window, with the world map under everything else.
 
 - **The chosen place** has a panel at the right: what it is, its tiers, what a run there can
-  still win, turns or co-op, and the button that starts the run. For a place that cannot be
+  still win, turns or co-op, and the button that starts the run. In co-op across browsers
+  that button first opens a room, which then shows in this panel (see "Browsers"). For a place that cannot be
   played it says why: not built yet, the map before it not cleared, a rumour, or uncharted.
 - **The heroes** sit round the fire in a strip along the bottom. Each card shows the hero's
   renown and Prowess, the starter kit chosen for the next run (or, during a run, what they are
