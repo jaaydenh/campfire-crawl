@@ -11,6 +11,8 @@ hidden until they are earned.
 
 ## Run it
 
+Requires Node.js 20.19+ or 22.12+ (the minimum for Vite 8).
+
 ```bash
 npm install
 npm run dev
