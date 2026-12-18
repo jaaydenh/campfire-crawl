@@ -3410,8 +3410,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** A short-lived effect sprite. */
-  fx(frame: F, x: number, y: number, ms: number): void {
+  fx(frame: F, x: number, y: number, ms: number, own?: number): void {
     const spr = this.add.image(x, y, 'fx', frame).setDepth(DEPTH.fx);
+    if (own !== undefined) this.ownFx.set(spr, own);
     if (frame === F.Poof0) this.time.delayedCall(ms / 2, () => spr.active && spr.setFrame(F.Poof1));
     this.tweens.add({ targets: spr, alpha: 0, y: y - 4, duration: ms, onComplete: () => spr.destroy() });
   }

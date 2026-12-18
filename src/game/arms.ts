@@ -479,8 +479,9 @@ export function shedTrail(s: GameScene, p: { x: number; y: number; vx: number; v
   }
   if (look.twinkle) {
     const light = s.add.circle(p.x, p.y + 4, 10, 0xffcd54, 0.23).setDepth(DEPTH.floor + 0.5).setScale(1, 0.55);
+    if (own !== undefined) s.ownFx.set(light, own);
     s.tweens.add({ targets: light, alpha: 0, duration: 135, onComplete: () => light.destroy() });
-    s.fx(F.Sparkle, p.x + spread(4), p.y + spread(4), look.ms);
+    s.fx(F.Sparkle, p.x + spread(4), p.y + spread(4), look.ms, own);
     return;
   }
   const sp = Math.hypot(p.vx, p.vy) || 1;

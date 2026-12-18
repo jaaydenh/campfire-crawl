@@ -243,6 +243,7 @@ export enum F {
   Owl0, // an owl in flight seen from the side, facing right: wings up
   Owl1, // wings down
   Drop, // a drop of water falling from a roof
+  // --- weapon effects ---
   Furrow, // scuff left by the spade
   Slipstream, // two streaks either side of a spear
   COUNT,
