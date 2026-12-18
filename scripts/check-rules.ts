@@ -27,6 +27,7 @@ import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CH
 import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
+import { campHero, campPortrait, trophyArt } from '../src/art/camp';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
 import { CHATS, CHAT_MAPS, CHEST, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
@@ -1774,6 +1775,22 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   for (const voice of voices) {
     assert.ok(CHEST[voice].text && CHEST[voice].text!.length <= LINE_MAX);
     assert.ok(LOSS[voice].text && LOSS[voice].text!.length <= LINE_MAX);
+  }
+}
+
+// Camp rewards keep the same seat sizes and can distinguish two heroes with the same look.
+{
+  const trophies = (['helm', 'bell', 'lamp'] as const).map(trophyArt);
+  assert.equal(new Set(trophies.map(t => t.px.join(''))).size, 3);
+  for (const t of trophies) assert.deepEqual([t.w, t.h], [16, 16]);
+  for (let i = 0; i < 5; i++) {
+    for (const view of ['front', 'quarter'] as const) {
+      const plain = campHero(i, view);
+      const scarf = campHero(i, view, 'neutral', false, true);
+      assert.deepEqual([scarf.w, scarf.h], [plain.w, plain.h]);
+      assert.notDeepEqual(plain.px, scarf.px);
+    }
+    assert.notDeepEqual(campPortrait(i).px, campPortrait(i, 'neutral', true).px);
   }
 }
 

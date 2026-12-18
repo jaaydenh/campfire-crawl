@@ -1134,6 +1134,11 @@ upgrades, so map 2 is close to impossible on a first run.
   after 6 seconds and sit after 12. Any step, turn or button puts them back on their feet at
   once, and so does being noticed. It is a picture only: a sitting hero is hit, moves and
   acts exactly as a standing one. Each kind of hero has six more frames for it.
+- **Camp keepsakes.** Clearing the Woods earns the Chief's dented helm, the Mire the
+  Priest's bell and the Graves the Sexton's soul lamp. These trophies appear by the hub
+  title and beside the party's packs at campfires. A hero who clears any map without
+  falling wears a gold scarf at the fire and in camp portraits. These are cosmetic
+  rewards drawn from existing clear records and achievements.
 - **Signs of home:** bandits live where they stand. On map 1, at four of the places a pack of
   them waits, there are bedrolls by where they stand, and at three of them a cook pot or a
   washing line. Bedrolls are walked over; the pot and the line stand in the way like a crate.

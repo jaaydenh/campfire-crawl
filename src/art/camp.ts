@@ -4,7 +4,7 @@
 // A hero is put together from layers: a body for the way they sit, a head for the way they are turned, and a face
 // painted onto the head. The face is its own layer so an expression can be swapped without redrawing anybody.
 
-import { type Img, artWarnings, blank, get, line, outline, over, rng, set } from './draw';
+import { type Img, artWarnings, blank, get, line, outline, over, rng, runs, set } from './draw';
 import { PALETTE } from './palette';
 
 // ---------------------------------------------------------------- parts
@@ -202,7 +202,7 @@ function stamp(img: Img, marks: readonly Mark[], dx: number, dy: number): void {
 const lookOf = (index: number): Look => LOOKS[index] ?? LOOKS[0];
 
 /** The figure before its outline, on the body's 20-wide grid. */
-function figure(index: number, view: CampView, face: Face, blink: boolean): Img {
+function figure(index: number, view: CampView, face: Face, blink: boolean, scarf: boolean): Img {
   const look = lookOf(index);
   const head = part(`CampHead ${view}`, view === 'front' ? HEAD_FRONT : HEAD_QUARTER, look);
   const body = part(`CampBody ${view}`, view === 'front' ? BODY_FRONT : BODY_QUARTER, look);
@@ -210,6 +210,10 @@ function figure(index: number, view: CampView, face: Face, blink: boolean): Img 
   img = over(img, body, 0, HEAD_H);
   img = over(img, head, HEAD_X, 0);
   if (LONG_HAIR.includes(index)) img = over(img, part(`CampHair ${view}`, view === 'front' ? LONG_FRONT : LONG_QUARTER, look), 0, LONG_Y[view]);
+  if (scarf) {
+    const left = view === 'front' ? 5 : 6;
+    stamp(img, [[left, HEAD_H - 1, ['YOaaaaaaOO', 'aOYYOOOOOa', '.aOOaaaaa', '.OOa', 'aYO', 'aOa']]], 0, 0);
+  }
   const f = FACES[face][view];
   stamp(img, blink ? f.shut : f.eyes, HEAD_X, 0);
   stamp(img, f.rest, HEAD_X, 0);
@@ -220,14 +224,14 @@ function figure(index: number, view: CampView, face: Face, blink: boolean): Img 
  * A hero sat at the fire, outlined. 'front' faces us; 'quarter' is turned to the right, toward a fire on that side
  * (mirror it for the other side of the fire). `blink` shuts the eyes.
  */
-export function campHero(index: number, view: CampView, face: Face = 'neutral', blink = false): Img {
-  const fig = figure(index, view, face, blink);
+export function campHero(index: number, view: CampView, face: Face = 'neutral', blink = false, scarf = false): Img {
+  const fig = figure(index, view, face, blink, scarf);
   return outline(over(blank(fig.w + 2, fig.h + 2), fig, 1, 1));
 }
 
 /** A hero's head and shoulders from the front, outlined: the picture on their nameplate. */
-export function campPortrait(index: number, face: Face = 'neutral'): Img {
-  const fig = figure(index, 'front', face, false);
+export function campPortrait(index: number, face: Face = 'neutral', scarf = false): Img {
+  const fig = figure(index, 'front', face, false, scarf);
   const h = HEAD_H + 4;
   const img = blank(fig.w + 2, h + 1);
   for (let y = 0; y < h; y++) for (let x = 0; x < fig.w; x++) set(img, x + 1, y + 1, get(fig, x, y));
@@ -237,6 +241,28 @@ export function campPortrait(index: number, face: Face = 'neutral'): Img {
 }
 
 // ---------------------------------------------------------------- seats
+
+export type Trophy = 'helm' | 'bell' | 'lamp';
+
+/** Souvenirs earned by the whole save, drawn both in the hub and beside the packs. */
+export function trophyArt(kind: Trophy): Img {
+  if (kind === 'helm') return outline(runs('DentedHelm', 16, 16, [
+    [[1, '5'], [14, '5']], [[1, '54'], [13, '45']], [[1, '554'], [6, '4444'], [12, '454']],
+    [[2, '54'], [5, '454233'], [12, '44']], [[3, '4454423334']], [[4, '45443332']],
+    [[4, '44444332']], [[3, '3O33OO33O2']], [[3, '32'], [7, '43'], [11, '22']],
+    [[3, '32'], [7, '32'], [11, '22']], [[3, '2'], [12, '2']],
+  ], 3));
+  if (kind === 'bell') return outline(runs('SunkenBell', 16, 16, [
+    [[7, 'OO']], [[6, 'O..a']], [[6, 'aOOa']], [[5, 'OYOOaa']], [[4, 'aOYOaaae']],
+    [[4, 'aOYOaaae']], [[4, 'aaOlJlae']], [[4, 'aOYOOaae']], [[3, 'aOYOOaaaae']],
+    [[2, 'aOYYOOOOaaae']], [[2, 'eaaaaaaaaaee']], [[7, 'Oa']], [[7, 'ae']],
+  ], 1));
+  return outline(runs('SoulLamp', 16, 16, [
+    [[7, 'EE']], [[6, '9..9']], [[6, '8..8']], [[5, '9E9987']], [[4, '89988877']],
+    [[5, '7JlcJ7']], [[5, '7JccJ7']], [[5, '7lcwcl7']], [[5, '7lcwcl7']],
+    [[5, '7JccJ7']], [[4, '89999887']], [[5, '877777']], [[4, '99888877']],
+  ], 1));
+}
 
 /** A log lying across, to sit on: sawn at the left end, bark along it, its top catching the light. */
 export function seatLog(w = 30): Img {

@@ -18,7 +18,8 @@ import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, write
 import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode, type SaveFile } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
-import { CAMP_SCALE, type Biome, type CampScene, type CampSetup, type CampSpot, type Seat, biomeAt, merchantUrl, mountCampScene, planCamp, portraitUrl } from './campscene';
+import type { Trophy } from '../art/camp';
+import { trophyUrl, CAMP_SCALE, type Biome, type CampScene, type CampSetup, type CampSpot, type Seat, biomeAt, merchantUrl, mountCampScene, planCamp, portraitUrl } from './campscene';
 import { paintAtlas } from '../art/worldmap';
 import { CAMP, PLACES, atlasOf, placeOf, placeState } from '../atlas';
 import { type MapMark, centreWorldMap, mountWorldMap, panWorldMap, zoomWorldMap } from './worldmap';
@@ -486,6 +487,14 @@ function roomGo(go: string, v: app.RoomView): string {
   return `${go} without ${missing.length === 1 && others.length > 1 ? esc(missing[0].name) : 'them'}`;
 }
 
+const TROPHIES: { map: string; kind: Trophy; name: string }[] = [
+  { map: 'map1', kind: 'helm', name: 'The Bandit Chief’s dented helm' },
+  { map: 'map2', kind: 'bell', name: 'The Drowned Priest’s bell' },
+  { map: 'map3', kind: 'lamp', name: 'The Pale Sexton’s soul lamp' },
+];
+const trophies = (s: SaveFile) => TROPHIES.filter(t => tierClears(s, t.map, 1) > 0);
+const hasScarf = (p: SaveFile['heroes'][number]) => !!p.feats?.some(f => f.startsWith('deathless:'));
+
 export function hubScreen(): void {
   const s = G.save!;
   // A guest waiting in a host's room sees the host's camp, but only to set up the one hero they will play.
@@ -548,7 +557,7 @@ export function hubScreen(): void {
     const yours = own(i);
     const isNew = yours && !s.run && kitOffer(s, i).some((id) => fresh.includes(id));
     return `<div class="herocard ${out ? 'out' : ''} ${setupOpen && i === selHero ? 'sel' : ''}">
-      <span class="seat ${side}" style="--n:${i}">${heroIco(h.color)}</span>
+      <span class="seat ${side}" ${hasScarf(h) ? 'title="Gold scarf at camp for clearing a route without falling"' : ''} style="--n:${i}">${heroIco(h.color)}</span>
       <div class="who"><b style="color:${HERO_COLORS[h.color]}">${esc(h.name)}</b><span class="nobr small"><span class="gold">${ico(IC.Renown, 'sm')}${h.renown}</span> <span class="prow">${ico(IC.Prowess, 'sm')}${prowess(h)}</span></span></div>
       ${tag}
       <div class="kitrow"><span class="muted small">${rh ? 'Gear' : 'Kit'}</span>${kit}<span class="grow"></span>${yours ? `<button class="btn tiny pick-up" data-act="setup" data-i="${i}" title="Starter kit, upgrades and controls">Set up${isNew ? '<span class="new">new</span>' : ''}</button>` : ''}</div>
@@ -740,7 +749,7 @@ export function hubScreen(): void {
     'hub',
     `<div class="screen hub">
       <div class="wmhost"></div>
-      <div class="hubhead"><h2>The Camp</h2><span class="muted">${guest ? "The host's save" : `Save ${G.slot + 1}`}</span><span class="muted small hint">Drag the map to look around · scroll to zoom</span><span class="grow"></span>
+      <div class="hubhead"><h2>The Camp</h2>${trophies(s).map(t => `<img class="keepsake" width="32" height="32" alt="${t.name}" title="${t.name}" src="${trophyUrl(t.kind)}">`).join('')}<span class="muted">${guest ? "The host's save" : `Save ${G.slot + 1}`}</span><span class="muted small hint">Drag the map to look around · scroll to zoom</span><span class="grow"></span>
         <button class="btn ghost tiny" data-act="bestiary">Bestiary (${s.bestiary.length})</button>${guest ? '' : '<button class="btn ghost tiny" data-act="title">Save &amp; exit to title</button>'}${musicToggle()}</div>
       <div class="wmtools"><button class="btn ghost" data-act="zoomin" title="Zoom in (+)" aria-label="Zoom in">+</button><button class="btn ghost" data-act="zoomout" title="Zoom out (-)" aria-label="Zoom out">&minus;</button><button class="btn ghost" data-act="centre" title="Back to the chosen place" aria-label="Back to the chosen place"><i class="aim"></i></button></div>
       <div class="panel col hubside">${about}${runBox}</div>
@@ -1624,7 +1633,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
     return `<span class="campstat" title="Renown ${esc(s.heroes[r.heroes[h].profile].name)} has earned this run">${ico(IC.Renown, 'sm')}<b data-renown="${h}">${n}</b>${gain}</span>`;
   };
-  const setup: CampSetup = { biome: campBiome(index), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), merchant, props: true, cat: catAt(index, def.checkpoints.length - 1) };
+  const setup: CampSetup = { biome: campBiome(index), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), scarves: r.heroes.map(rh => hasScarf(s.heroes[rh.profile])), trophies: trophies(s).map(t => t.kind), merchant, props: true, cat: catAt(index, def.checkpoints.length - 1) };
   const plan = planCamp(setup);
   const fed = mealShared(r, index);
   if (campWin === 'shop' && !merchant) campWin = null;
@@ -1639,7 +1648,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
       const hp = Math.ceil(Math.min(rh.hp, st.maxHp));
       const seat = plan.seats[h];
       return `<button class="nameplate ${seat.plate.grow}" style="${at(seat.plate.x, seat.plate.y)}" data-act="win" data-win="trade" title="Open the party's packs">
-        <i class="np-face" style="background-image:url(${portraitUrl(p.color)})"></i>
+        <i class="np-face" style="background-image:url(${portraitUrl(p.color, hasScarf(p))})"></i>
         <span class="np-who"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? '<span class="good small">up next</span>' : ''}</span>
         <span class="np-hp" title="Health"><span class="np-bar"><i style="width:${Math.round((hp / st.maxHp) * 100)}%"></i></span>${hp}/${st.maxHp}</span>
         <span class="np-stats"><span class="campstat" title="Gold">${ico(IC.GoldUI, 'sm')}${rh.gold}</span>${renown(h)}</span>
@@ -1667,7 +1676,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     const rh = r.heroes[h];
     const p = s.heroes[rh.profile];
     const st = heroStats(s, rh);
-    return `<div class="win-who"><i class="np-face" style="background-image:url(${portraitUrl(p.color)})"></i><div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
+    return `<div class="win-who"><i class="np-face" style="background-image:url(${portraitUrl(p.color, hasScarf(p))})"></i><div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
       <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div></div>`;
   };
   let win = '';
@@ -1807,7 +1816,7 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
       },
     },
   );
-  tendScene(false, { biome: campBiome(r.checkpoint), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), merchant: false, props: false, cat: catAt(r.checkpoint, getMap(r.mapId, r.tier).checkpoints.length - 1) }, false);
+  tendScene(false, { biome: campBiome(r.checkpoint), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), scarves: r.heroes.map(rh => hasScarf(s.heroes[rh.profile])), trophies: trophies(s).map(t => t.kind), merchant: false, props: false, cat: catAt(r.checkpoint, getMap(r.mapId, r.tier).checkpoints.length - 1) }, false);
   const shown = ++storyShown;
   const lines = [...modal.querySelectorAll('.storylines p')];
   const foot = modal.querySelector('.storyfoot') as HTMLElement;
