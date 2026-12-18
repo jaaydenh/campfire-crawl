@@ -133,7 +133,7 @@ function makeCanvas(cls: string): [HTMLCanvasElement, CanvasRenderingContext2D] 
 }
 
 /** Lights the fire inside `host`. It burns until the host leaves the page or a new fire is lit. */
-export function mountCampfire(host: HTMLElement): void {
+export function mountCampfire(host: HTMLElement, onFrame?: (tick: number, warmth: number) => void): void {
   if (!hearth.base) {
     hearth.base = buildBase();
     // the coal bed fills the gap under the crossed logs
@@ -155,6 +155,7 @@ export function mountCampfire(host: HTMLElement): void {
   const px = new Uint32Array(image.data.buffer);
   paint(ctx, image, px);
 
+  onFrame?.(fire.time, fireGlow());
   const mine = claimFire();
   // For anyone who has asked for less motion the fire is a still picture: one frame, a steady glow, no loop.
   if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -172,6 +173,7 @@ export function mountCampfire(host: HTMLElement): void {
       }
       paint(ctx, image, px);
       const g = fireGlow();
+      onFrame?.(fire.time, g);
       glowCv.style.opacity = (0.72 + 0.28 * g).toFixed(3);
       light.style.opacity = (0.78 + 0.22 * g).toFixed(3);
       // whatever holds the fire now: a screen that redraws itself moves the fire into its new drawing
