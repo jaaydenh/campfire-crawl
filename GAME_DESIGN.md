@@ -1040,6 +1040,12 @@ upgrades, so map 2 is close to impossible on a first run.
   hit, spinning, and bursts where it stops. A burning monster carries a flame over its head and
   a glow on the ground, sheds embers and crackles at each tick; one that dies burning falls to
   ash, and a puff of smoke rises when a fire goes out. A poisoned one gives off green bubbles.
+- **Attack warnings.** A pale ring closes inside the danger circle, a glint moves out
+  across a swing and a bar travels along a rush in the final quarter-second. For jumps
+  that time runs down to landing. Stuns hold the warning with the attack. Two lines
+  appear when the Chief stops steering his charge. Each shot in a volley has its own
+  line. Bubbles mark geysers and bony fingers mark rising hands. Each screen gets the
+  warnings of the monsters visible to its own hero.
 - **Overheard:** monsters talk to each other while they think nobody is listening. Built as a
   trial on map 1, with first-draft words **(default)**. A huddle (section 5) starts a
   conversation when a hero first has it in sight, so it is heard from its first line: two to
