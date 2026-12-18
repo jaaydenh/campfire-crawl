@@ -1243,7 +1243,20 @@ const PRIEST_ENRAGED = { u: 'p', U: 'P', n: '0', c: 'q', H: 'R', y: 'o' };
 
 export function buildPriest(): Img[] {
   const base = [priestFrame(PRIEST_ARMS_DOWN, PRIEST_HEM_A, 0), priestFrame(PRIEST_ARMS_DOWN, PRIEST_HEM_B, 1), priestFrame(PRIEST_ARMS_UP, PRIEST_HEM_A, 0)];
-  return [...base, ...base.map((f) => recolour(f, PRIEST_ENRAGED))];
+  // Water shines through widening tears in the robe. Keep the bright edge of each tear.
+  const drowned = (src: Img, phase: number) => {
+    const img = recolour(src, phase === 1 ? { u: 'l', U: 'c' } : PRIEST_ENRAGED);
+    for (let y = 19; y < 31; y++) {
+      for (let x = 6; x <= 25; x++) {
+        if (!['u', 'U', 'n'].includes(get(src, x, y))) continue;
+        const seam = (x + Math.floor(y / 3)) % 7;
+        if (seam < phase && y > 24 - phase * 2) set(img, x, y, '.');
+        else if (seam === phase) set(img, x, y, phase === 1 ? 'c' : 'q');
+      }
+    }
+    return img;
+  };
+  return [...base, ...base.map((f) => drowned(f, 1)), ...base.map((f) => drowned(f, 2))];
 }
 
 // ================================================================ NPCs

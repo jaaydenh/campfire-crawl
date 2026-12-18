@@ -255,6 +255,11 @@ here. The numbers are first guesses and have not been tuned by play.
   more phases and a larger arena.
 - Bosses have 3 phases (full bosses 4-5). When the active hero dies, the boss
   resets to the start of the phase it was in, not to full.
+- When the hall seals the boss speaks during the existing 1.4 seconds of protection.
+  Dust rises at the Chief's door, splashes spiral towards the Priest and souls circle the Sexton.
+  The party can move throughout. With each phase the Chief's helm cracks then comes off,
+  the Priest's robes dissolve and the Sexton's scythe turns spectral. Returning heroes see
+  the appearance of the phase they reached.
 
 ## 4. Hero and controls
 
@@ -379,6 +384,12 @@ or from the pause menu, so players passing the keyboard never have to change it 
   notices they all notice at once, and from then on each behaves as any other of its kind.
 - **Traps:** spikes, arrow slits, flame jets, pits, collapsing floors. Some trap
   placements are re-rolled per run.
+
+- **Road encounters.** One traveller waits in a clearing in the first or second section.
+  The run seed fixes the person and place. Help the trader by clearing nearby monsters for
+  eight gold, receive up to six health from the herbalist or get up to ten arrows from the fletcher.
+  The party shares one reward per run. A visitor waits if the hero cannot use their help.
+  Travellers leave paths open and the party can pass by without talking.
 
 ### Equipment
 
@@ -1039,6 +1050,11 @@ upgrades, so map 2 is close to impossible on a first run.
   trail in the air. Heroes kick up dust on dry ground and leaves in long grass. A screen's
   panels ease in when it opens. The gold count jumps when gold is gained, the health bar jolts
   when health is lost, and an ability's slot dips when it is used.
+- **Finding your hero.** Each screen draws a small mark at its hero's feet and a one-pixel
+  outline in the hero's colour. It grows clearer at night or when a visible monster overlaps.
+  Losing health, including comeback health, briefly brightens the outline. While protected,
+  the hero stays nearly opaque with a steady gold edge. An ally watching a downed hero sees
+  the usual fallen pose. The marks are local and never show through the fog.
 - **Hurt monsters:** a blow shows on what it lands on. The monster is held white for the
   hit-stop, then reels back from the blow and tips over for a fifth of a second. It sheds
   something in the direction it was struck, by its kind: blood from beasts and bandits, goo from
@@ -1049,6 +1065,12 @@ upgrades, so map 2 is close to impossible on a first run.
   hit, spinning, and bursts where it stops. A burning monster carries a flame over its head and
   a glow on the ground, sheds embers and crackles at each tick; one that dies burning falls to
   ash, and a puff of smoke rises when a fire goes out. A poisoned one gives off green bubbles.
+- **Attack warnings.** A pale ring closes inside the danger circle, a glint moves out
+  across a swing and a bar travels along a rush in the final quarter-second. For jumps
+  that time runs down to landing. Stuns hold the warning with the attack. Two lines
+  appear when the Chief stops steering his charge. Each shot in a volley has its own
+  line. Bubbles mark geysers and bony fingers mark rising hands. Each screen gets the
+  warnings of the monsters visible to its own hero.
 - **Overheard:** monsters talk to each other while they think nobody is listening. Built as a
   trial on map 1, with first-draft words **(default)**. A huddle (section 5) starts a
   conversation when a hero first has it in sight, so it is heard from its first line: two to
@@ -1149,6 +1171,12 @@ upgrades, so map 2 is close to impossible on a first run.
   wavering, fading with distance. A reflection lies on the water only, under its banks, so a
   hero on the north bank of a pond is seen in it and one on the south bank is not; fires
   reflect brighter. A raft covers its own water. Each screen draws its own.
+- **Moving light.** Firebolts and burning enemies carry dithered pools of amber light.
+  A chest throws gold light for just over half a second when opened in sight. Heroes,
+  trees and temple stone cast short shadows away from nearby flames, lit soul lamps and
+  opening chests. A shadow needs a clear line to the light. Each screen draws its own,
+  using at most twelve extra pools at once. Sight, exploration and soul-light rules
+  stay the same. With reduced motion the chest glow is skipped and flame light is steady.
 - **Time of day:** each map is played at an hour of its own, laid over its outdoor half only.
   Away from any light the open ground takes the map's colour; around every lit campfire and
   brazier, and around the hero, warm light opens up again in dithered bands, and around every
