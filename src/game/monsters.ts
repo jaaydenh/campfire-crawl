@@ -819,7 +819,7 @@ function updateBoss(s: GameScene, m: Mon, h: Hero, dt: number, dist: number, toH
       break;
   }
   const wind = b.mode === 'cleaveWind' || b.mode === 'chargeWind' || b.mode === 'throwWind' || b.mode === 'whirlWind' || b.mode === 'charge' || b.mode === 'slamWind' || b.mode === 'leapWind' || b.mode === 'leap';
-  const base = enraged ? 3 : 0;
+  const base = b.phase * 3;
   m.spr.setFrame(wind ? base + 2 : base + (b.mode === 'walk' ? Math.floor(m.anim / 220) % 2 : 0));
   if (b.mode !== 'charge' && b.mode !== 'leap' && Math.abs(h.x - m.x) > 3) m.face = h.x < m.x ? -1 : 1;
 }

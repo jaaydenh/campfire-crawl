@@ -1276,7 +1276,21 @@ const SEXTON_ENRAGED = { c: 'k', U: 'm', w: 'q' }; // the lantern and his eyes b
 
 export function buildSexton(): Img[] {
   const base = [sextonWalk(0), sextonWalk(1), sextonWindup()];
-  return [...base, ...base.map((f) => recolour(f, SEXTON_ENRAGED))];
+  // The coat frays as the scythe turns spectral, including its raised pose.
+  const spectral = (src: Img, raised: boolean, phase: number) => {
+    const img = phase === 1 ? clone(src) : recolour(src, SEXTON_ENRAGED);
+    for (let y = 0; y < 32; y++) {
+      for (let x = 0; x < 32; x++) {
+        const ink = get(src, x, y);
+        if ((raised ? y < 6 : x >= 24 && y < 14) && (ink === '5' || ink === '4')) {
+          set(img, x, y, phase === 1 ? (ink === '5' ? 'c' : 'U') : (ink === '5' ? 'T' : 'P'));
+        }
+        if (y >= 26 - phase && x >= 8 && x <= 19 && x % 4 < phase && ink === '1') set(img, x, y, '.');
+      }
+    }
+    return img;
+  };
+  return [...base, ...base.map((f, i) => spectral(f, i === 2, 1)), ...base.map((f, i) => spectral(f, i === 2, 2))];
 }
 
 // ================================================================ NPCs

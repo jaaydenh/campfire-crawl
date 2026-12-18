@@ -255,6 +255,11 @@ here. The numbers are first guesses and have not been tuned by play.
   more phases and a larger arena.
 - Bosses have 3 phases (full bosses 4-5). When the active hero dies, the boss
   resets to the start of the phase it was in, not to full.
+- When the hall seals the boss speaks during the existing 1.4 seconds of protection.
+  Dust rises at the Chief's door, splashes spiral towards the Priest and souls circle the Sexton.
+  The party can move throughout. With each phase the Chief's helm cracks then comes off,
+  the Priest's robes dissolve and the Sexton's scythe turns spectral. Returning heroes see
+  the appearance of the phase they reached.
 
 ## 4. Hero and controls
 

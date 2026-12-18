@@ -212,7 +212,7 @@ export function updatePriest(s: GameScene, m: Mon, h: Hero, dt: number, dist: nu
   }
 
   const cast = b.mode === 'boltWind' || b.mode === 'geyserWind' || b.mode === 'surgeWind' || b.mode === 'poolWind' || b.mode === 'waveWind';
-  const base = enraged ? 3 : 0;
+  const base = b.phase * 3;
   m.spr.setFrame(cast ? base + 2 : base + (Math.floor(m.anim / 260) % 2));
   // under the floor he cannot be seen or hurt
   const under = b.mode === 'sink' ? Math.max(0, b.t / SINK.down) : b.mode === 'rise' ? 1 - Math.max(0, b.t / (SINK.up * fast)) : 1;
