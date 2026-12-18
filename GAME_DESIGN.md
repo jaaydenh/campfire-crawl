@@ -1030,6 +1030,11 @@ upgrades, so map 2 is close to impossible on a first run.
   trail in the air. Heroes kick up dust on dry ground and leaves in long grass. A screen's
   panels ease in when it opens. The gold count jumps when gold is gained, the health bar jolts
   when health is lost, and an ability's slot dips when it is used.
+- **Tracks and debris.** Grass and reeds bend away from moving boots and spring back.
+  Mud holds footprints for a few seconds, and walking out of shallow water leaves four
+  fading wet prints. Each screen draws tracks locally. Arrows stick briefly in tree trunks,
+  sparing the marked tree. Bombs scatter leaves and leave soot. Broken pots leave chips.
+  All of these marks fade without altering terrain or dropping recoverable items.
 - **Hurt monsters:** a blow shows on what it lands on. The monster is held white for the
   hit-stop, then reels back from the blow and tips over for a fifth of a second. It sheds
   something in the direction it was struck, by its kind: blood from beasts and bandits, goo from
