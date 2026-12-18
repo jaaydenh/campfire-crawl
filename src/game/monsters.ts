@@ -213,7 +213,7 @@ export function spawnMonsters(s: GameScene): void {
     if (!type) continue;
     const m = makeMon(s, type, center(sp.x), center(sp.y), sp.id, null);
     m.role = sp.role;
-    if (m.role) m.doze = m.role !== 'quarrel';
+    if (m.role) m.doze = m.role === 'sleep';
     s.mons.push(m);
   }
   if (!hasFlag(r, 'boss:dead')) {

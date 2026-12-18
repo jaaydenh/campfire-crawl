@@ -144,8 +144,9 @@ export interface Huddle {
   spots: { x: number; y: number }[];
   /** What each is called, for the ones that have names. */
   names: Map<Mon, string>;
-  /** The conversation they are in the middle of, and who is speaking each part. */
+  /** Pending first conversation, consumed once by pickChat. */
   opening?: Chat;
+  /** The conversation they are in the middle of, and who is speaking each part. */
   chat: Chat | null;
   cast: Mon[];
   /** The line being said, and the ms until the next one. */

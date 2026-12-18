@@ -1395,23 +1395,21 @@ for (const id of ['map1', 'map2', 'map3']) {
 // Run-specific extras must never change the authored routes, even if an encounter is ignored.
 for (const id of ['map1', 'map2', 'map3']) {
   const seen = new Set<string>();
-  for (let seed = 0; seed < 300; seed++) {
+  let secondStops = 0;
+  const samples = 300;
+  for (let seed = 0; seed < samples; seed++) {
     const road = roadEvents(id, seed);
     assert.deepEqual(roadEvents(id, seed), road);
     assert([1, 2].includes(road.objects.length));
     const [early, late] = road.objects;
     assert.deepEqual(early, visitor(id, seed));
     assert.equal(road.spawns.some(sp => sp.role === 'wolf'), early.encounter === 'rescue');
-    if (!late) {
-      seen.add('solo');
-      continue;
+    if (late) {
+      secondStops++;
+      assert(early.section < late.section);
     }
-    assert(early.section < late.section);
-    const key = late.encounter + '/' + late.section;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    assert.equal(road.spawns.filter(sp => sp.role === 'quarrel').length, late.encounter === 'quarrel' ? 2 : 0);
-    assert.equal(road.spawns.some(sp => sp.role === 'sleep'), late.encounter === 'hoard');
+    assert.equal(road.spawns.filter(sp => sp.role === 'quarrel').length, late?.encounter === 'quarrel' ? 2 : 0);
+    assert.equal(road.spawns.some(sp => sp.role === 'sleep'), late?.encounter === 'hoard');
     for (const tier of [1, 2, 3]) {
       const m = getMap(id, tier);
       const r = { ...run, mapId: id, seed, tier, flags: [] };
@@ -1419,7 +1417,7 @@ for (const id of ['map1', 'map2', 'map3']) {
       assert.deepEqual(world.objs.slice(m.objects.length).map(o => o.def), road.objects);
       assert.deepEqual(world.spawns.slice(m.spawns.length), road.spawns);
       assert.equal(new Set(world.spawns.map(s => s.id)).size, world.spawns.length);
-      for (const p of [late, ...road.spawns]) {
+      for (const p of [...road.objects, ...road.spawns]) {
         const dist = (o: { x: number; y: number }) => Math.hypot(o.x - p.x, o.y - p.y);
         assert(world.walkable(p.x, p.y) && !world.bog(p.x, p.y));
         assert(m.checkpoints.every(o => dist(o) >= 6));
@@ -1430,9 +1428,15 @@ for (const id of ['map1', 'map2', 'map3']) {
           assert(!ch.flood.includes(i) && !ch.float.includes(i));
         }
       }
-      for (let y = late.y - 1; y <= late.y + 1; y++) for (let x = late.x - 1; x <= late.x + 1; x++) assert(world.walkable(x, y));
+      if (late) {
+        for (let y = late.y - 1; y <= late.y + 1; y++) for (let x = late.x - 1; x <= late.x + 1; x++) assert(world.walkable(x, y));
+      }
       assert.deepEqual(world.blocked, new World(m, { ...r, seed: seed + 1 }, save).blocked);
     }
+    const key = late ? late.encounter + '/' + late.section : 'solo';
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!late) continue;
     const offer = offerOf(late);
     if (!offer) continue;
     assert(offer.memory.length <= REMARK_MAX);
@@ -1459,6 +1463,7 @@ for (const id of ['map1', 'map2', 'map3']) {
     assert(new World(getMap(id), loaded, save).objs.find(o => o.def.id === late.id)?.open);
     assert.equal(loaded.memory?.text, offer.memory);
   }
+  assert(Math.abs(secondStops / samples - 0.75) < 0.07, `${id} had ${secondStops} second stops in ${samples} runs`);
   assert.equal(seen.size, 11); // one stop only, or each of five surprises at each of two sites
 }
 

@@ -75,7 +75,8 @@ export interface MonsterSpawn {
   y: number;
   section: number;
   options: string[]; // one is chosen per run
-  role?: 'quarrel' | 'sleep' | 'wolf'; // roadside monsters have a fixed starting behaviour
+  /** Roadside guards have a fixed starting behaviour, skip random chatter and stay dead for the run. */
+  role?: 'quarrel' | 'sleep' | 'wolf';
   /** The lowest difficulty tier this monster appears on. Missing means every tier. */
   minTier?: number;
 }
