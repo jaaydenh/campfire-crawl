@@ -400,13 +400,13 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
 
   const { sweep, after, lunge, head } = PACE[move];
   const total = sweep + after;
-  // a blade that goes all the way round starts and ends behind the hero
   const wide = look === SWING_LOOKS.longsword;
   // A waist-high sweep looks flatter from the side than it does looking along the blade.
   const level = look === SWING_LOOKS.sword && sw.beat === 1;
   const projection = level ? 1 - 0.55 * Math.abs(c) : 1;
   const diagonal = look === SWING_LOOKS.sword && sw.beat === 2;
   const tilt = diagonal ? -0.32 : 0;
+  // A blade that goes all the way round starts and ends behind the hero.
   const arc = look.round ? Math.PI : wide ? sw.half : sw.half * 0.92;
   const size = (range - 1) / SWEEP.r;
   // the smear is drawn for the widest arc there is: a narrower one is the same picture, pressed in at the sides
