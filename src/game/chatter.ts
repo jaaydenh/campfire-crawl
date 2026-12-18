@@ -4,7 +4,7 @@
 //
 // Only two things here touch a rule. A huddle is busy, so it hears less far than its monsters would alone: near
 // enough that it can be seen, and overheard, first. And what one of them notices, all of them notice at once.
-// The host runs it; a guest is sent the bubbles (see `speak` in the scene).
+// The host runs it. Guests get bubbles through speak and moving props through sprite snapshots.
 import { F } from '../art/manifest';
 import { CHAT_MAPS, CHEST, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf, type Chat } from '../data/chatter';
 import { run } from '../core';
@@ -222,7 +222,7 @@ export function heardChest(s: GameScene, x: number, y: number): void {
   let nearest: Mon | undefined;
   let reach = 7 * TILE;
   for (const hd of s.huddles) {
-    if (hd.shock > 0 || !gathered(hd) || !watched(s, hd)) continue;
+    if (hd.shock > 0 || !gathered(hd)) continue;
     for (const m of hd.mons) {
       const d = Math.hypot(m.x - x, m.y - y);
       if (m.dead || d > reach || !s.world.los(tile(m.x), tile(m.y), tile(x), tile(y))) continue;

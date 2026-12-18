@@ -526,6 +526,7 @@ export const SHEETS = {
   swing: { w: 48, h: 48, frames: SW.COUNT },
   icons: { w: 16, h: 16, frames: IC.COUNT },
   // Heroes: see HERO for the frame order. Side faces RIGHT.
+  heroRim: { w: 18, h: 18, frames: HERO.FRAMES * 5, cols: HERO.FRAMES }, // one row per look, padded by a pixel
   hero0: { w: 16, h: 16, frames: HERO.FRAMES }, // blue tunic
   hero1: { w: 16, h: 16, frames: HERO.FRAMES }, // red tunic
   hero2: { w: 16, h: 16, frames: HERO.FRAMES }, // green tunic
@@ -565,11 +566,11 @@ export const SHEETS = {
   banshee: { w: 16, h: 16, frames: 2 }, // Banshee: a bone-white wraith with a red mouth
   prelate: { w: 16, h: 16, frames: 2 }, // Bone Prelate: a gravecaller in black and gold
   // Mini-boss: frames [walk0, walk1, windup (axe raised), enraged walk0, enraged walk1, enraged windup]
-  chief: { w: 32, h: 32, frames: 6 }, // the Bandit Chief: burly, horned helm, big axe
+  chief: { w: 32, h: 32, frames: 9 }, // the Bandit Chief: burly, horned helm, big axe
   // Mini-boss of map 2, same frame layout: [drift0, drift1, casting (arms raised), then the three again, enraged]
-  priest: { w: 32, h: 32, frames: 6 }, // the Drowned Priest: robed, mitred, weed-hung, holding a censer
+  priest: { w: 32, h: 32, frames: 9 }, // the Drowned Priest: robed, mitred, weed-hung, holding a censer
   // Mini-boss of map 3, same frame layout: [walk0, walk1, scythe raised, then the three again, enraged]
-  sexton: { w: 32, h: 32, frames: 6 }, // the Pale Sexton: a gaunt gravedigger in a long black coat and a wide hat, with a scythe and a lantern
+  sexton: { w: 32, h: 32, frames: 9 }, // the Pale Sexton: a gaunt gravedigger in a long black coat and a wide hat, with a scythe and a lantern
   // NPCs: frames [hermit, merchant, ferryman, penitent, gravedigger, mourner]
   npc: { w: 16, h: 16, frames: 6 },
   // Damage-number digits 0-9, tiny bold white digits with a dark outline

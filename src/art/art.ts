@@ -3,7 +3,7 @@
 //   buildArtCanvases() the same, as canvases ready to hand to Phaser
 
 import { SHEETS, sheetCols, type ArtPixels, type SheetKey, type SheetPixels } from './manifest';
-import { type Img, artWarnings, toSheet } from './draw';
+import { type Img, artWarnings, blank, outline, over, toSheet } from './draw';
 import { buildShade } from './edges';
 import { buildBoughs, buildCanopy, buildDetail, buildMirror, buildTiles } from './tiles';
 import { buildObjects } from './objects';
@@ -17,6 +17,7 @@ export { artWarnings };
 
 export function buildArtFrames(): Record<SheetKey, Img[]> {
   const monsters = buildMonsters();
+  const heroes = [0, 1, 2, 3, 4].map(buildHero);
   return {
     ...buildMireMonsters(),
     priest: buildPriest(),
@@ -32,11 +33,18 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     fx: buildFx(),
     swing: buildSwing(),
     icons: buildIcons(),
-    hero0: buildHero(0),
-    hero1: buildHero(1),
-    hero2: buildHero(2),
-    hero3: buildHero(3),
-    hero4: buildHero(4),
+    heroRim: heroes.flat().map((hero) => {
+      // Only the edge goes over other sprites. Leave the hero's status colours visible inside.
+      const body = over(blank(18, 18), hero, 1, 1);
+      const rim = outline(body, 'w');
+      body.px.forEach((c, i) => { if (c !== '.') rim.px[i] = '.'; });
+      return rim;
+    }),
+    hero0: heroes[0],
+    hero1: heroes[1],
+    hero2: heroes[2],
+    hero3: heroes[3],
+    hero4: heroes[4],
     slime: monsters.slime,
     wolf: monsters.wolf,
     bandit: monsters.bandit,
