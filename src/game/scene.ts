@@ -2198,8 +2198,9 @@ export class GameScene extends Phaser.Scene {
       const wasDown = m.state === 'down';
       // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
       damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn);
-      jolt(m, stop, sw.look === SWING_LOOKS.club);
+      jolt(m, stop);
       struck.add(m);
+      if (sw.look === SWING_LOOKS.club && m.stopT === stop) m.flatten = true;
       if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);
       // sparks fly from the side of it the blow came in on, the way the blow was going
       showHit(this, m.x - Math.cos(a) * m.r * 0.5, m.y - 4 - Math.sin(a) * m.r * 0.5, a, sw.look.sparks, (sw.heavy ? 7 : 5) + (sw.full ? 4 : 0), sw.look.blunt);

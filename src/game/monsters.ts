@@ -103,9 +103,9 @@ function spray(s: GameScene, m: Mon, ux: number, uy: number, n: number): void {
  * Holds a monster still for a moment under the blow that has just landed on it, before the knock carries it off.
  * Bosses and generators are not held: nothing stuns them either.
  */
-export function jolt(m: Mon, ms: number, club = false): void {
+export function jolt(m: Mon, ms: number): void {
   if (m.dead || m.boss || m.state === 'down' || m.def.ai === 'generator') return;
-  if (ms >= m.stopT) m.flatten = club;
+  if (ms >= m.stopT) m.flatten = false;
   m.stopT = Math.max(m.stopT, ms);
 }
 
