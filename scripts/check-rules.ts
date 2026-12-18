@@ -1,5 +1,7 @@
 // Headless checks of the run rules and puzzle logic. Run with: npx tsx scripts/check-rules.ts
 import assert from 'node:assert/strict';
+import { buildArtFrames } from '../src/art/art';
+import { get } from '../src/art/draw';
 import { T } from '../src/art/manifest';
 import { MAPS, getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
@@ -1742,6 +1744,20 @@ for (const midi of [43, 60, 79, 93]) {
     assert.ok(stages.some((v) => v >= CAT.reach), `${def.id}: the cat can be stroked before the run is over`);
   }
   assert.equal(catAt(0, 5), 0);
+}
+
+// Each rim must follow the outside of its pose without painting over the hero or clipping the edges.
+{
+  const art = buildArtFrames();
+  const looks = [art.hero0, art.hero1, art.hero2, art.hero3, art.hero4];
+  assert.equal(art.heroRim.length, SHEETS.heroRim.frames);
+  looks.flat().forEach((hero, frame) => {
+    const rim = art.heroRim[frame];
+    for (let y = -1; y <= hero.h; y++) for (let x = -1; x <= hero.w; x++) {
+      const edge = get(hero, x, y) === '.' && [get(hero, x-1, y), get(hero, x+1, y), get(hero, x, y-1), get(hero, x, y+1)].some(c => c !== '.');
+      assert.equal(get(rim, x + 1, y + 1), edge ? 'w' : '.', `hero rim ${frame} at ${x},${y}`);
+    }
+  });
 }
 
 // a hero at rest: the sheet has the frames, and the signs of home are on every tier without renumbering anything
