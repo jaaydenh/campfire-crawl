@@ -12,6 +12,7 @@ import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
+import { Guard } from '../src/game/guard';
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
@@ -97,6 +98,31 @@ save.heroes[1].kit = [null, null, null, null];
 save.heroes[1].kit[1] = save.pool.find((id) => !kitOffer(save, 1).includes(id) && ITEMS[id].slot === 'active')!;
 trimKit(save, 1);
 assert.deepEqual(save.heroes[1].kit, [null, null, null, null], 'items that are not on offer are removed');
+
+// A held shield never refreshes the perfect block, even through a forced drop or bunched inputs.
+{
+  const guard = new Guard();
+  guard.update(0, true, true);
+  assert(guard.take(179));
+  assert(!guard.take(179));
+  guard.update(200, false, false);
+  guard.update(499, true, true);
+  assert(!guard.take(499));
+  guard.update(900, true, true);
+  assert(!guard.take(900));
+  guard.update(900, false, false);
+  guard.update(900, true, true);
+  assert(!guard.take(1080));
+  guard.update(1400, false, false);
+  guard.update(1400, true, true);
+  guard.update(1401, true, false);
+  assert(!guard.take(1402));
+  guard.update(2000, true, true);
+  assert(!guard.take(2000));
+  guard.update(2001, false, false);
+  guard.update(2001, true, true);
+  assert(guard.take(2001));
+}
 
 // starting a run
 const run = createRun(save, [0, 1], 'map1');

@@ -11,6 +11,7 @@ export type SfxName =
   | 'frost' // frost nova
   | 'explode' // bomb
   | 'dash' // dash boots
+  | 'parry' // perfect block
   | 'block' // shield blocks a hit
   | 'hit' // hero hits a monster
   | 'thud' // the same, with a heavy weapon: lower, with a crunch under it

@@ -3,6 +3,7 @@ import type { Chat } from '../data/chatter';
 import type { MonsterDef } from '../data/monsters';
 import type { HeroCmd, HeroInput } from '../input';
 import type { HeroStats } from '../run';
+import type { Guard } from './guard';
 import type { ShotLook } from './arms';
 import type { ControlMode, GroundItem } from '../types';
 import type { Obj } from './world';
@@ -70,6 +71,7 @@ export interface Hero {
   safeX: number; // the last sound ground the hero stood on, to climb back to after a fall
   safeY: number;
   blocking: boolean;
+  guard: Guard;
   dash: { x0: number; y0: number; x1: number; y1: number; t: number; dur: number } | null;
   wind: Wind | null; // the blow they are winding up or the charge they are holding
   moving: boolean;
@@ -217,6 +219,7 @@ export interface Proj {
   r: number;
   dmg: number;
   owner: Hero | null; // the hero who fired it; null for a monster's or a trap's
+  archer?: Mon; // only arrows fired by an archer can be turned back by a shield
   trap: boolean; // an arrow trap's: how hard it hits depends on who it hits
   life: number; // ms
   pierce: boolean; // passes through monsters, hitting each once
