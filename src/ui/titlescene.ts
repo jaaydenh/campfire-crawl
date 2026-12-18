@@ -166,10 +166,11 @@ function woods(g: Pen) {
     }
   }
   // A shallow, dappled pool of light and long shadows stretching away from the hearth.
+  const ramp = ['#18192b', '#242037', '#382538', '#573039', '#874134', '#b45a35', '#ec873b', '#ffa552'];
   for (let y = 83; y < 123; y++) for (let x = 79; x <= 305; x++) {
     const r = Math.hypot((x - 192) / 105, (y - 101) / 19);
-    const shade = Math.floor((1 - r) * 7 + rand() * 0.9);
-    if (shade > 0) dot(g, x, y, ['#18192b','#242037','#382538','#573039','#874134','#b45a35','#ec873b','#ffa552'][shade - 1]);
+    const shade = Math.floor((1 - r) * ramp.length + rand() * 0.9);
+    if (shade > 0) dot(g, x, y, ramp[shade - 1]);
   }
   for (let i = 0; i < 340; i++) {
     const x = 62 + rand() * 258, y = 88 + rand() * 33;
