@@ -1,7 +1,7 @@
 // The live state of a map during a run: what is open, solved, explored and visible.
 // No rendering here, so the rules can be reasoned about (and tested) on their own.
 import { T } from '../art/manifest';
-import { visitor } from '../data/encounters';
+import { roadEvents } from '../data/encounters';
 import { tierDef } from '../data/tiers';
 import { hasFlag, setFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
@@ -44,6 +44,7 @@ export class World {
   visible: Uint8Array;
   flow: Int16Array; // walking distance to the hero, FLOW_MAX+ = unknown
   objs: Obj[] = [];
+  spawns: MapDef['spawns'];
   /** Seconds left on timed gates, by puzzle. */
   timers: Record<string, number> = {};
   bossLocked = false;
@@ -72,10 +73,11 @@ export class World {
         this.tiles[y * this.w + x] = (wallKind(this.tiles[y * this.w + x]) ?? ROCK).rubble;
       }
     }
-    const extra = visitor(def.id, run.seed);
-    for (const d of extra ? [...def.objects, extra] : def.objects) {
+    const road = roadEvents(def.id, run.seed);
+    this.spawns = [...def.spawns, ...road.spawns];
+    for (const d of [...def.objects, ...road.objects]) {
       const o: Obj = { def: d, x: d.x, y: d.y, open: false, lit: false, on: false, pressed: false, exists: true, up: false, timer: 0 };
-      if (d.type === 'chest' || d.type === 'pot' || d.type === 'door' || d.type === 'shrine' || d.type === 'pedestal') o.open = hasFlag(run, 'o:' + d.id);
+      if (d.encounter || d.type === 'chest' || d.type === 'pot' || d.type === 'door' || d.type === 'shrine' || d.type === 'pedestal') o.open = hasFlag(run, 'o:' + d.id);
       if (d.type === 'pedestal') o.item = pedestalItem(run, save, d);
       // a secret's prize is won once per save: in later runs its pedestal stands empty
       if (d.type === 'pedestal' && d.secret && prizeTaken(save, def.id, d.secret)) o.open = true;

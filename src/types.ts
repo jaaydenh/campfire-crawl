@@ -73,7 +73,7 @@ export interface RunHero {
   passive: ItemStack | null;
   pack: (ItemStack | null)[]; // PACK_SIZE
   gold: number;
-  charmHp: number; // one-run charms bought from merchants
+  charmHp: number; // one-run charms from merchants or the travelling smith
   charmDmg: number;
   deaths: number;
   earned: number; // renown bonuses earned this run

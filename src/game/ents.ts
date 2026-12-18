@@ -9,6 +9,7 @@ import type { Guard } from './guard';
 import type { ShotLook } from './arms';
 import type { ControlMode, GroundItem } from '../types';
 import type { Obj } from './world';
+import type { MonsterSpawn } from '../world/mapdef';
 
 type Img = Phaser.GameObjects.Image;
 type Arc = Phaser.GameObjects.Arc;
@@ -52,6 +53,7 @@ export interface Hero {
   sniffed: Set<string>; // secrets the Treasure Nose has already chimed for this turn
   prompt: string; // what the interact key would do here
   promptObj: Obj | null;
+  offer?: Obj; // this hero heard the terms and has not walked away
   promptGround: GroundItem | null;
   x: number;
   y: number;
@@ -143,6 +145,7 @@ export interface Huddle {
   /** What each is called, for the ones that have names. */
   names: Map<Mon, string>;
   /** The conversation they are in the middle of, and who is speaking each part. */
+  opening?: Chat;
   chat: Chat | null;
   cast: Mon[];
   /** The line being said, and the ms until the next one. */
@@ -157,6 +160,7 @@ export interface Huddle {
 }
 
 export interface Mon extends Marked {
+  role?: MonsterSpawn['role'];
   spawnId: string | null; // null for hatched and summoned monsters
   def: MonsterDef;
   x: number;

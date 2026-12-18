@@ -48,6 +48,13 @@ export const VOICE_OF: Record<string, { voice: Voice; pitch: number }> = {
 /** The maps monsters talk on. Elsewhere nobody gathers, so nobody's hearing changes. */
 export const CHAT_MAPS = ['map1', 'map2', 'map3'];
 
+/** First words when the party finds a pair guarding the wayside chest. */
+export const QUARRELS: Record<string, Chat> = {
+  map1: { id: 'split', voice: 'outlaw', lines: [[0, 'Half the chest is mine!'], [1, 'Fine. Take the lid.'], [0, 'I meant the gold, {1}.']] },
+  map2: { id: 'sunk', voice: 'marsh', lines: [[0, 'I fished it out. Mine.'], [1, 'I sank it first!'], [0, 'Then take the water.']] },
+  map3: { id: 'inherit', voice: 'bones', lines: [[0, 'Over my dead body.'], [1, 'We’ve done that bit.'], [0, 'The chest stays shut.']] },
+};
+
 /** What the outlaws call each other. One is a monster's own for the whole run. */
 export const NAMES = ['Gus', 'Mab', 'Odo', 'Pell', 'Wren', 'Tam', 'Hob', 'Nan', 'Brin', 'Ivo', 'Dag', 'Sal'];
 

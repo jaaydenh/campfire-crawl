@@ -12,7 +12,7 @@ import { buildPriest } from '../src/art/mire';
 import { buildGraveMonsters, buildSexton } from '../src/art/graves';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
-import { visitor } from '../src/data/encounters';
+import { ERRANDS, visitor, roadEvents, offerOf } from '../src/data/encounters';
 import { MUSIC, variation } from '../src/audio/audio';
 import { activeMark, FROST_MS, frost, shatter, soak, type Marked } from '../src/game/combinations';
 import { SCAPES } from '../src/audio/scape';
@@ -41,7 +41,7 @@ import { CHATS, CHAT_MAPS, CHEST, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chats
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { HERO, IC, O } from '../src/art/manifest';
 import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
-import { campOffer, makeRemark, markCamp, remember, spendActivity, takeActivity } from '../src/run';
+import { campOffer, makeRemark, markCamp, remember, spendActivity, takeActivity, takeRoadOffer } from '../src/run';
 import { BASE_LIGHT } from '../src/run';
 import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
@@ -1372,6 +1372,9 @@ for (const id of ['map1', 'map2', 'map3']) {
   for (let seed = 0; seed < 100; seed++) {
     const v = visitor(id, seed)!;
     assert.deepEqual(visitor(id, seed), v);
+    const [request, memory] = ERRANDS[id][v.encounter!];
+    assert.deepEqual(v.lines, [request]);
+    assert(memory.length <= REMARK_MAX);
     const key = v.encounter + '/' + v.section;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -1382,11 +1385,95 @@ for (const id of ['map1', 'map2', 'map3']) {
       assert(m.checkpoints.every(o => dist(o) >= 6));
       assert(m.spawns.every(o => dist(o) >= 2.5));
       const world = new World(m, { ...run, mapId: id, seed, tier, flags: [] }, save);
-      assert.deepEqual(world.objs.at(-1)!.def, v);
+      assert.deepEqual(world.objs[m.objects.length].def, v);
       for (let y = v.y - 1; y <= v.y + 1; y++) for (let x = v.x - 1; x <= v.x + 1; x++) assert(world.walkable(x, y));
     }
   }
   assert.equal(seen.size, 6);
+}
+
+// Run-specific extras must never change the authored routes, even if an encounter is ignored.
+for (const id of ['map1', 'map2', 'map3']) {
+  const seen = new Set<string>();
+  for (let seed = 0; seed < 300; seed++) {
+    const road = roadEvents(id, seed);
+    assert.deepEqual(roadEvents(id, seed), road);
+    assert([1, 2].includes(road.objects.length));
+    const [early, late] = road.objects;
+    assert.deepEqual(early, visitor(id, seed));
+    assert.equal(road.spawns.some(sp => sp.role === 'wolf'), early.encounter === 'rescue');
+    if (!late) {
+      seen.add('solo');
+      continue;
+    }
+    assert(early.section < late.section);
+    const key = late.encounter + '/' + late.section;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    assert.equal(road.spawns.filter(sp => sp.role === 'quarrel').length, late.encounter === 'quarrel' ? 2 : 0);
+    assert.equal(road.spawns.some(sp => sp.role === 'sleep'), late.encounter === 'hoard');
+    for (const tier of [1, 2, 3]) {
+      const m = getMap(id, tier);
+      const r = { ...run, mapId: id, seed, tier, flags: [] };
+      const world = new World(m, r, save);
+      assert.deepEqual(world.objs.slice(m.objects.length).map(o => o.def), road.objects);
+      assert.deepEqual(world.spawns.slice(m.spawns.length), road.spawns);
+      assert.equal(new Set(world.spawns.map(s => s.id)).size, world.spawns.length);
+      for (const p of [late, ...road.spawns]) {
+        const dist = (o: { x: number; y: number }) => Math.hypot(o.x - p.x, o.y - p.y);
+        assert(world.walkable(p.x, p.y) && !world.bog(p.x, p.y));
+        assert(m.checkpoints.every(o => dist(o) >= 6));
+        assert(m.spawns.every(o => dist(o) >= 2));
+        assert(m.objects.every(o => dist(o) >= (o.puzzle || o.type === 'door' || o.type === 'campfire' ? 3 : 2)));
+        for (const ch of Object.values(m.water)) {
+          const i = world.idx(p.x, p.y);
+          assert(!ch.flood.includes(i) && !ch.float.includes(i));
+        }
+      }
+      for (let y = late.y - 1; y <= late.y + 1; y++) for (let x = late.x - 1; x <= late.x + 1; x++) assert(world.walkable(x, y));
+      assert.deepEqual(world.blocked, new World(m, { ...r, seed: seed + 1 }, save).blocked);
+    }
+    const offer = offerOf(late);
+    if (!offer) continue;
+    assert(offer.memory.length <= REMARK_MAX);
+    const r = createRun(save, [0, 1], id, 1, 'coop');
+    r.seed = seed;
+    const [a, b] = r.heroes;
+    a.hp = offer.hp || 20;
+    a.gold = 14;
+    assert(!takeRoadOffer(r, a, late));
+    assert.equal(a.gold, 14);
+    const lives = r.lives;
+    a.hp = 20;
+    a.gold = 15;
+    assert(takeRoadOffer(r, a, late));
+    assert.equal(a.hp, late.encounter === 'wounded' ? 15 : late.encounter === 'bargain' ? 12 : 20);
+    assert.equal(a.gold, late.encounter === 'smith' ? 0 : late.encounter === 'wounded' ? 27 : 15);
+    assert.equal(a.charmDmg, Number(late.encounter === 'smith'));
+    assert.equal(r.lives, lives + Number(late.encounter === 'bargain'));
+    b.gold = 50;
+    assert(!takeRoadOffer(r, b, late));
+    assert.equal(b.gold, 50);
+    const loaded = parseSave(JSON.stringify({ ...save, run: r })).run!;
+    assert(!takeRoadOffer(loaded, loaded.heroes[1], late));
+    assert(new World(getMap(id), loaded, save).objs.find(o => o.def.id === late.id)?.open);
+    assert.equal(loaded.memory?.text, offer.memory);
+  }
+  assert.equal(seen.size, 11); // one stop only, or each of five surprises at each of two sites
+}
+
+// A favour is remembered once at the next camp, even across a save and reload.
+{
+  const r = { ...run, said: [] };
+  remember(r, 'visitor', ERRANDS.map2.herbs[1]);
+  remember(r, 'rescue', 'This can wait.');
+  const resumed = parseSave(JSON.stringify({ ...save, run: r })).run!;
+  makeRemark(save, resumed, 1, 6, { wet: true, heard: 0 });
+  assert.equal(resumed.remark?.text, ERRANDS.map2.herbs[1]);
+  assert.equal(resumed.memory, undefined);
+  remember(resumed, 'rescue', 'Ash waited for Bo.');
+  makeRemark(save, resumed, 2, 6, { wet: false, heard: 0 });
+  assert.equal(resumed.remark?.id, 'rescue');
 }
 
 // Floor cues follow the actual collapse clock, including Wading Boots and guest visibility.
