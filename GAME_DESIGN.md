@@ -1140,6 +1140,12 @@ upgrades, so map 2 is close to impossible on a first run.
   wavering, fading with distance. A reflection lies on the water only, under its banks, so a
   hero on the north bank of a pond is seen in it and one on the south bank is not; fires
   reflect brighter. A raft covers its own water. Each screen draws its own.
+- **Moving light.** Firebolts and burning enemies carry dithered pools of amber light.
+  A chest throws gold light for just over half a second when opened in sight. Heroes,
+  trees and temple stone cast short shadows away from nearby flames, lit soul lamps and
+  opening chests. A shadow needs a clear line to the light. Each screen draws its own,
+  using at most twelve extra pools at once. Sight, exploration and soul-light rules
+  stay the same. With reduced motion the chest glow is skipped and flame light is steady.
 - **Time of day:** each map is played at an hour of its own, laid over its outdoor half only.
   Away from any light the open ground takes the map's colour; around every lit campfire and
   brazier, and around the hero, warm light opens up again in dithered bands, and around every
