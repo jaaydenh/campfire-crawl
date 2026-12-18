@@ -500,12 +500,12 @@ export class CampPainter {
       const img = campCat(catPose(cat));
       this.spots.push({ sprite: toSprite(mirrorIf(img, CAT_AT[cat].x > FIRE.x)), x: Math.round(CAT_AT[cat].x - img.w / 2), y: CAT_AT[cat].y - img.h, band: 0, lx: 0, ly: 0, spot: 'cat' });
     }
-    if (!this.setup.props) return;
-    prop(packPile(), PACKS_AT, 'packs');
     this.setup.trophies?.forEach((kind, i) => {
       const x = 64 + i * 13;
       this.flat(trophyArt(kind), x, 77, 4 + i * 0.5);
     });
+    if (!this.setup.props) return;
+    prop(packPile(), PACKS_AT, 'packs');
     // the pot, keeping warm on the stones at the fire's edge: bright on the side turned to the flames
     const pot = cookPot();
     this.front.push({ sprite: toSprite(pot), x: POT_AT.x - pot.w / 2, y: POT_AT.y - pot.h, band: 4.6, lx: -1.8, ly: 0.4, spot: 'pot' });
