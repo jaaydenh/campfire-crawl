@@ -7,12 +7,12 @@ import { dressTile } from '../src/world/dress';
 import { MAPS, getMap } from '../src/data/maps';
 import { buildChief } from '../src/art/sprites';
 import { buildPriest } from '../src/art/mire';
-import { buildSexton } from '../src/art/graves';
+import { buildGraveMonsters, buildSexton } from '../src/art/graves';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { visitor } from '../src/data/encounters';
 import { MUSIC, variation } from '../src/audio/audio';
-import { FROST_MS, frost, shatter, soak, type Marked } from '../src/game/combinations';
+import { activeMark, FROST_MS, frost, shatter, soak, type Marked } from '../src/game/combinations';
 import { SCAPES } from '../src/audio/scape';
 import { pluckWave } from '../src/audio/voices';
 import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
@@ -21,7 +21,9 @@ import { buildFx, buildSwing } from '../src/art/fx';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
-import { urgency } from '../src/game/warnings';
+import { controlSign } from '../src/input';
+import { chargePath, drawTraps, urgency } from '../src/game/warnings';
+import { boneFrame, flameScale } from '../src/game/status';
 import { Guard } from '../src/game/guard';
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
@@ -1246,6 +1248,41 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
   assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [3223898162, 2051764979, 1295805428], "map 1's tiles are as they were on each tier"); // every tier last changed for the pools on the cave floor: they turn bare floor to water you walk through, take nothing from the seeded stream, and without them the tiles are as they were for the marked tree's grove
 }
 
+// The first sign belongs to the reader, including the hero on the second set of keys.
+assert.match(controlSign('mouse', false), /L-click.*R-click/);
+assert.match(controlSign('facing', false), /Face.*J.*K.*Space/);
+assert.match(controlSign('mouse', true), /Arrow keys.*Right Shift/);
+assert(getMap('map1').objects.some(o => o.type === 'sign' && o.controls));
+
+// Locking a timed gate open removes the shared countdown immediately.
+for (const id of ['map1', 'map3']) {
+  const world = new World(getMap(id), { ...run, mapId: id, flags: [] }, save);
+  const lever = world.objs.find(o => o.def.timed)!.def;
+  const puzzle = lever.puzzle!;
+  world.timers[puzzle] = lever.timed!;
+  assert(world.gateOpen(puzzle));
+  world.solve(puzzle);
+  assert.equal(world.timers[puzzle], undefined);
+  assert(world.gateOpen(puzzle));
+  world.resetPuzzlePieces();
+  assert(world.gateOpen(puzzle));
+}
+
+// A charge into the western pillar stops short by the Chief's half-width.
+// Occluding the pillar removes its impact mark from that player's warning.
+{
+  const world = new World(getMap('map1'), { ...run, flags: [] }, save);
+  const hits = (x: number, y: number, r: number) =>
+    [x - r, x + r].some(px => [y - r, y + r].some(py => !world.walkable(Math.floor(px / 16), Math.floor(py / 16))));
+  const path = (y: number) => chargePath({ world, hits }, world.visible, 14 * 16 + 8, y, Math.PI, 100);
+  world.visible.fill(1);
+  assert.equal(path(76 * 16).length, 48);
+  assert(path(77 * 16 + 7).hit, 'a glancing blow clips the corner');
+  assert.equal(path(77 * 16 + 9).length, 100, 'clear of the corner');
+  world.visible[world.idx(10, 76)] = world.visible[world.idx(10, 75)] = 0;
+  assert(!path(76 * 16).hit);
+}
+
 // Each traveller is stable for a run and stays clear of authored content, even on a different tier.
 for (const id of ['map1', 'map2', 'map3']) {
   const seen = new Set<string>();
@@ -1267,6 +1304,46 @@ for (const id of ['map1', 'map2', 'map3']) {
     }
   }
   assert.equal(seen.size, 6);
+}
+
+// Floor cues follow the actual collapse clock, including Wading Boots and guest visibility.
+for (const duration of [600, 960]) {
+  const world = new World(getMap('map2'), { ...run, mapId: 'map2', flags: [] }, save);
+  const i = world.idx(82, 20);
+  assert(world.stepCrumble(82, 20, duration));
+  let ink = 0;
+  const pen = { fillStyle() { return this; }, fillRect() { ink++; return this; } };
+  const count = () => {
+    ink = 0;
+    drawTraps(pen as unknown as Parameters<typeof drawTraps>[0], world, world.visible);
+    return ink;
+  };
+  assert.equal(count(), 0);
+  world.visible[i] = 1;
+  const first = count();
+  world.updateCrumble(duration / 2);
+  const second = count();
+  world.updateCrumble(duration / 2 - 1);
+  assert(first > 0 && first < second && second < count());
+  world.updateCrumble(1);
+  assert.equal(count(), 0);
+  world.updateCrumble(CRUMBLE.gone);
+  assert.equal(count(), 0);
+}
+
+for (const tier of [1, 2, 3]) {
+  const hall = getMap('map2', tier).objects.filter(o => o.section === 4);
+  assert.deepEqual(hall.filter(o => o.type === 'valve').map(o => o.channel).sort(), ['moat', 'moat', 'weir']);
+  assert(hall.some(o => o.text?.includes('THREE WHEELS')));
+  const graves = getMap('map3', tier);
+  assert.equal(graves.objects.filter(o => o.epilogue && o.type === 'lamp').length, 1);
+  for (const sp of graves.spawns.filter(sp => sp.section === 2 && (sp.minTier ?? 1) <= tier)) {
+    for (const type of sp.options) {
+      const variant = tierDef(tier).variants[type]?.[0];
+      const reach = Math.max(MONSTERS[type].aggro, variant ? MONSTERS[variant].aggro : 0);
+      assert(Math.hypot(sp.x - 122, sp.y - 24) >= reach, 'no patrol starts within hearing of the Yew Walk fork');
+    }
+  }
 }
 
 // ---------------------------------------------------------------- map 2: the Drowned Mire
@@ -1526,9 +1603,12 @@ for (const id of ['map1', 'map2', 'map3']) {
 {
   const foe: Marked & { slowT: number } = { slowT: 0 };
   assert(!shatter(foe, 0));
+  assert.equal(activeMark(foe, 0), undefined);
   assert(!frost(foe, 0));
+  assert.equal(activeMark(foe, 1), 'ice');
   assert.equal(foe.slowT, FROST_MS);
   assert(shatter(foe, FROST_MS - 1));
+  assert.equal(activeMark(foe, FROST_MS - 1), undefined);
   assert.equal(foe.slowT, FROST_MS);
   assert(!shatter(foe, FROST_MS - 1));
   soak(foe, 4000, 2600);
@@ -1537,6 +1617,8 @@ for (const id of ['map1', 'map2', 'map3']) {
   assert(!frost(foe, 6600));
   assert(!shatter(foe, 6600 + FROST_MS));
   soak(foe, 10000, 2600);
+  assert.equal(activeMark(foe, 12599), 'water');
+  assert.equal(activeMark(foe, 12600), undefined);
   assert(!frost(foe, 12600));
 }
 
@@ -1885,6 +1967,29 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
     assert.ok(stages.some((v) => v >= CAT.reach), `${def.id}: the cat can be stroked before the run is over`);
   }
   assert.equal(catAt(0, 5), 0);
+}
+
+// The expiry cues use the same remaining time as the combat rules.
+{
+  assert.deepEqual([3000, 600, 300, 60, 0].map(flameScale), [1, 1, 0.5, 0.1, 0]);
+  const graves = buildGraveMonsters();
+  const poses = [1000, 540, 360, 180].map(boneFrame);
+  assert.deepEqual(poses, [2, 3, 4, 5]);
+  for (const sheet of ['skeleton', 'boneknight'] as const) {
+    const frames = graves[sheet];
+    assert.equal(frames.length, SHEETS[sheet].frames);
+    const height = [...poses, 0].map(i => Math.floor(frames[i].px.findIndex(c => c !== '.') / 16));
+    assert.ok(height.slice(1).every((top, i) => top <= height[i]), sheet + ' assembles upwards');
+    assert.equal(new Set(frames.map(f => f.px.join(''))).size, frames.length);
+  }
+  for (const i of [0, 1]) {
+    const dark = graves.gloom[i];
+    const lit = graves.gloom[i + 2];
+    assert.ok(dark.px.includes('p') && !dark.px.includes('c'));
+    dark.px.forEach((c, j) => {
+      if (c !== '.') assert.equal(lit.px[j], c === 'p' ? 'c' : c, 'the icy rim follows the shade without covering it');
+    });
+  }
 }
 
 // Each rim must follow the outside of its pose without painting over the hero or clipping the edges.

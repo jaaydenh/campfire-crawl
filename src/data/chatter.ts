@@ -58,6 +58,7 @@ const pic = (p: IC, text?: string): Said => ({ pic: p, text });
 
 export const CHATS: Chat[] = [
   // ---- bandits: the first layer. Everyday talk
+  { id: 'dogkey', voice: 'outlaw', back: 1, lines: [[0, 'Who gave the dog a key?'], [1, 'You did.'], [0, 'Again?']] },
   { id: 'fires', voice: 'outlaw', lines: [[0, 'Chief says no fires.'], [1, 'Chief has a fire.'], [0, 'Chief has a hall.']] },
   { id: 'baker', voice: 'outlaw', lines: [[0, 'What did you do, before?'], [1, 'Baker.'], [0, 'Miss it?'], [1, 'Every morning.']] },
   { id: 'wind', voice: 'outlaw', lines: [[0, 'Hear that?'], [1, "It's the wind."], [0, "It's always the wind."]] },

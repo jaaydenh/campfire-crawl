@@ -8,17 +8,19 @@ import { G, andList, profileOf, run, seatOf } from '../core';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
-import { SECOND_KEYS, SLOT_KEYS, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
-import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
+import { SECOND_KEYS, SLOT_KEYS, controlSign, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
+import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, remember, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
-import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
+import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, pullWisps, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
 import { angDiff, type Bomb, type Hero, type Huddle, type Mon, type Pickup, type Proj, type Wind } from './ents';
+import { drawPoison } from './status';
 import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
 import { heardChest } from './chatter';
 import { Scenery } from './scenery';
+import { lampTeeth } from './warnings';
 import { Guard } from './guard';
 import { stripVeil } from './sexton';
 import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
@@ -81,6 +83,7 @@ const FOOTING: Partial<Record<T, SfxName>> = {
 };
 const REMOTE_SLACK = 250; // co-op: ms of a guest hero's time the host will play ahead of its own clock
 const REMOTE_QUEUE = 90; // co-op: the most frames of a guest's controls the host keeps waiting
+const OSSUARY_BELLS = ['bellEast', 'bellNorth', 'bellWest', 'bellSouth'] as const;
 const CAMP_REACH = 22; // how close (px) a hero must come to a campfire to reach it
 const CAMP_GATHER = 44; // co-op: how close the rest of the party must be for the camp to open
 const REVIVE_SAFE = 2000; // co-op: ms of safety for a hero who has just been helped up
@@ -1604,6 +1607,13 @@ export class GameScene extends Phaser.Scene {
       let vx = (m.x - v.x) / s;
       let vy = (m.y - v.y) / s;
       const sp = Math.hypot(vx, vy);
+      // Sample actual steps so the trail stays on the path, even around a corner.
+      const trail = m.slowTrail;
+      while (trail?.length && this.clock - trail[0].at >= 360) trail.shift();
+      if ((m.slowT > 0 || m.dragT > 0) && sp > 1 && m.state !== 'down' && (!trail?.length || this.clock - trail[trail.length - 1].at >= 80)) {
+        const back = m.r + 1;
+        (m.slowTrail ??= []).push({ x: Math.round(v.x - vx / sp * back), y: Math.round(v.y + 3 - vy / sp * back), at: this.clock });
+      }
       if (sp > cap) {
         vx *= cap / sp;
         vy *= cap / sp;
@@ -1705,6 +1715,7 @@ export class GameScene extends Phaser.Scene {
         if (!k.secrets.includes(o.def.secret!)) k.secrets.push(o.def.secret!);
         const name = this.def.secrets.find((x) => x.id === o.def.secret)?.name ?? 'A secret';
         this.sfx('secret');
+        remember(r, 'secret:' + o.def.secret, `“${name}.” They try to draw it in the ashes.`);
         // the pedestal of a secret whose prize was won on an earlier run stands empty from the start
         const won = w.objs.some((p) => p.def.type === 'pedestal' && p.def.secret === o.def.secret && p.open);
         this.toast(`Secret found: ${name}  (+10 renown)${won ? '. Its prize was won on an earlier run.' : ''}`, 'good');
@@ -2299,6 +2310,7 @@ export class GameScene extends Phaser.Scene {
       return d < 5 || angDiff(Math.atan2(y - h.y, x - h.x), h.aim) <= half;
     };
     const struck = new Set<Mon>();
+    let passed = 0;
     const felled: Mon[] = []; // what this swing killed, or laid out in a heap
     for (const m of this.mons) {
       if (m.dead || !inArc(m.x, m.y, m.r)) continue;
@@ -2306,9 +2318,14 @@ export class GameScene extends Phaser.Scene {
       const a = Math.atan2(m.y - h.y, m.x - h.x);
       const wasDown = m.state === 'down';
       // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
-      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
+      const result = damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
+      struck.add(m); // keep a follow-up wave or quake from hitting the same target twice
+      if (result === 'through') {
+        passed++;
+        if (sw.edge) pullWisps(this, h, m.x, m.y, a);
+        continue;
+      }
       jolt(m, stop);
-      struck.add(m);
       if (sw.look === SWING_LOOKS.club && m.stopT === stop) m.flatten = true;
       if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);
       // sparks fly from the side of it the blow came in on, the way the blow was going
@@ -2333,14 +2350,15 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (sw.quake) this.quake(h, h.x + c * (range - 6), h.y + s * (range - 6), sw.quake, dmg * 0.6, sw.stun * 0.6, struck, felled);
-    if (struck.size) {
+    const landed = struck.size > passed;
+    if (landed) {
       // a light blade cracks, a heavy weapon thuds, and a full charge lands like a falling door
       this.sfx(sw.burn ? 'torch' : sw.full ? 'slam' : sw.heft >= 0.7 ? 'thud' : 'hit');
       // the blade hangs in what it has struck. A guest's own screen drew its own hero's blade, and is told to hold it
       hitPause(this, h, stop);
       if (shown) this.net?.event({ k: 'stop', ms: stop, seat: h.idx });
     }
-    if (struck.size && (sw.heavy || sw.full)) this.shake(sw.full ? 170 : 80, sw.full ? 0.005 : 0.0025, h);
+    if (landed && (sw.heavy || sw.full)) this.shake(sw.full ? 170 : 80, sw.full ? 0.005 : 0.0025, h);
     // the wave leaves from the end of the slash and spares what the slash itself just hit
     if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, look: SHOT_LOOKS.wave, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
     if (sw.look.echo) for (const m of felled) {
@@ -2724,7 +2742,7 @@ export class GameScene extends Phaser.Scene {
 
   private solvePuzzle(puzzle: string, msg: string): void {
     if (this.world.solved(puzzle)) return;
-    setFlag(run(), 'pz:' + puzzle);
+    this.world.solve(puzzle);
     this.sfx('solved');
     this.toast(msg, 'good');
     for (const o of this.world.objs) {
@@ -2802,6 +2820,7 @@ export class GameScene extends Phaser.Scene {
         return;
       }
       this.ambushed.add(o);
+      if (p === 'riddle') setFlag(run(), 'brothers:woken');
       o.def.ambush.forEach((type, n) => summon(this, type, center(o.x) + [0, 18, -18, 34, -34][n % 5], center(o.y) + 20, null));
       this.sfx('rise');
       this.shake(160, 0.004);
@@ -2818,7 +2837,7 @@ export class GameScene extends Phaser.Scene {
         const k = knowledgeOf(G.save!, this.def.id);
         if (!k.shortcuts.includes(p)) k.shortcuts.push(p);
         this.solvePuzzle(p, 'Shortcut opened. It will stay open on every future run.');
-      } else this.solvePuzzle(p, 'Something unlocks nearby.');
+      } else this.solvePuzzle(p, p === 'riddle' ? 'The gate opens. Three small handprints gleam on the central lamp.' : 'Something unlocks nearby.');
     }
     this.applyGateChanges(w.syncGates());
   }
@@ -2848,9 +2867,10 @@ export class GameScene extends Phaser.Scene {
     const litCount = all.filter((b) => b.lit).length;
     if (o.def.order === litCount) {
       o.lit = true;
-      this.sfx('torch');
+      this.sfx(p === 'fires' ? OSSUARY_BELLS[litCount] : 'torch');
       this.refreshObjSprite(o);
       if (litCount + 1 === all.length) {
+        if (p === 'fires') remember(run(), 'bells', 'Four bells rang in the temple. Nobody agrees on who rang the fifth.');
         this.solvePuzzle(p, w.ofPuzzle(p, 'hidden').length ? 'The fire catches. Stone grinds somewhere close.' : 'The fires burn steady. The vault gate opens.');
         this.applyGateChanges(w.syncGates());
       }
@@ -2953,6 +2973,7 @@ export class GameScene extends Phaser.Scene {
       else if (t === 'npc') label = `Talk to ${o.def.name}`;
       else if (t === 'lever' && !this.world.solved(o.def.puzzle!)) label = 'Pull lever';
       else if (t === 'brazier' && !o.lit) label = 'Light brazier';
+      else if (t === 'lamp' && o.def.epilogue && this.world.solved('riddle')) label = 'Tend the lamp and read the scratches';
       else if (t === 'lamp' && !(o.def.puzzle && this.world.solved(o.def.puzzle))) label = !o.lit ? 'Light the lamp' : o.timer < (o.def.burn ?? LAMP.burn) * 1000 - 2000 ? 'Tend the lamp' : '';
       else if (t === 'shrine' && !o.open) label = 'Pray at the shrine';
       else if (t === 'pedestal' && !o.open) label = `Take ${ITEMS[o.item!].name}`;
@@ -3073,7 +3094,7 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case 'sign':
-        this.say(h, '', [d.text ?? '']);
+        this.say(h, '', [d.controls ? controlSign(this.facingOf(h) ? 'facing' : 'mouse', h.keys) : d.text ?? '']);
         break;
       case 'npc':
         if (d.encounter) this.meetVisitor(h, d);
@@ -3090,6 +3111,12 @@ export class GameScene extends Phaser.Scene {
         break;
       case 'lamp':
         this.kindle(o);
+        if (d.epilogue && this.world.solved('riddle')) {
+          const crossed = hasFlag(r, 'brothers:woken');
+          this.say(h, 'Three small handprints', ['The light joins three scratches across the tombs. “We took turns being the eldest.”',
+            ...(crossed ? ['Someone has scratched out “turns.”'] : [])]);
+          remember(r, 'brothers', 'For a while they try to work out which brother was the eldest.');
+        }
         break;
       case 'shrine':
         o.open = true;
@@ -3310,21 +3337,24 @@ export class GameScene extends Phaser.Scene {
       return out;
     };
     // soul light: the pool round every burning lamp, and round a hero who carries some
-    const soul = (x: number, y: number, r: number, k: number) => {
+    const soul = (x: number, y: number, r: number, k: number, fixed = false) => {
       for (const g of pens(x, y)) {
         g.fillStyle(0xbfe8ff, 0.07 * k);
         g.fillCircle(x, y, r);
         g.lineStyle(1, 0xcfe8ff, 0.4 * k);
         g.strokeCircle(x, y, r);
+        if (fixed) lampTeeth(g, x, y, r, k);
       }
     };
     for (const o of w.objs) {
       if (o.def.type !== 'lamp' || !o.lit) continue;
       const k = o.def.puzzle && w.solved(o.def.puzzle) ? 1 : Math.min(1, o.timer / (LAMP.gutter * 1000));
-      soul(center(o.x), center(o.y), LAMP.r, 0.35 + 0.65 * k);
+      soul(center(o.x), center(o.y), LAMP.r, 0.35 + 0.65 * k, true);
     }
     for (const h of this.heroes) {
-      if (h.dead || !h.stats.soul) continue;
+      if (h.dead) continue;
+      if (h.poisonT > 0) for (const g of pens(h.x, h.y)) drawPoison(g, h.x, h.y, this.clock + h.idx * 430, 6);
+      if (!h.stats.soul) continue;
       soul(h.x, h.y, h.stats.soul, 0.7);
       // the Pale Lantern's light is cold: what walks in it walks slowly
       if (h.stats.pale) for (const m of this.mons) if (!m.dead && !m.boss && Math.hypot(m.x - h.x, m.y - h.y) < PALE_LIGHT + m.r) m.dragT = 250;
@@ -3729,6 +3759,10 @@ export class GameScene extends Phaser.Scene {
 
   /** Short-lived tracks and spent arrows, cleared on a restart even mid-fade. */
   private traces = new Set<Img>();
+
+  chipStone(x: number, y: number, angle: number): void {
+    this.trace(this.add.image(x, y, 'fx', F.Furrow).setDepth(DEPTH.fx).setRotation(angle), 3200);
+  }
 
   private trace(mark: Img, hold: number): void {
     if (this.traces.size >= 48) {

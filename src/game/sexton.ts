@@ -1,11 +1,11 @@
 // The Pale Sexton, mini-boss of the crypt. He comes on steadily with his scythe, throws bones, and calls dead hands
 // up through the floor. From his second phase he draws the dark round himself: nothing hurts him in it, and only
 // the light of a soul lamp strips it off. He puts the hall's lamps out as he does it, so one has to be lit again.
-import { urgency, warnCircle, warnVolley, warnSwing } from './warnings';
+import { lampTeeth, urgency, warnCircle, warnVolley, warnSwing } from './warnings';
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { TILE } from '../types';
-import { angDiff, type Hero, type Mon } from './ents';
+import { angDiff, exposeBoss, type Hero, type Mon } from './ents';
 import { steer } from './monsters';
 import { DEPTH, type GameScene } from './scene';
 
@@ -34,8 +34,7 @@ export function stripVeil(s: GameScene, m: Mon): void {
   const b = m.boss!;
   if (b.veil <= 0 || b.mode === 'break') return;
   b.veil = 0;
-  b.mode = 'stun';
-  b.t = VEIL.burnt;
+  exposeBoss(b, VEIL.burnt);
   b.marks = [];
   const ring = s.add.circle(m.x, m.y - 6, 30, 0xcfe8ff, 0.3).setStrokeStyle(2, 0xffffff).setDepth(DEPTH.fx).setScale(0.3);
   s.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 280, onComplete: () => ring.destroy() });
@@ -249,6 +248,10 @@ export function drawSexton(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon)
   const b = m.boss!;
   const k = urgency(b.t);
   const flash = 0.18 + 0.22 * k;
+  if (b.mode === 'stun' && b.opening) {
+    const fade = Math.max(0, 1 - (b.opening - b.t) / 500);
+    if (fade) lampTeeth(g, m.x, m.y - 6, 23 - Math.round(10 * fade), fade);
+  }
   if (b.veil > 0) {
     // smoke turning round him, thinning as it runs out
     const k = Math.min(1, b.veil / 1500);

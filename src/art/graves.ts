@@ -1133,19 +1133,46 @@ const PRELATE = { '3': '1', '2': '0', '4': 'O', c: 'R' }; // Bone Prelate: black
 
 export type GraveMonster = 'skeleton' | 'ghoul' | 'wraith' | 'gloom' | 'caller' | 'boneknight' | 'rotghoul' | 'banshee' | 'prelate';
 
+/** Keep the feet on the floor while the ribs, skull and sword lift out of the heap in turn. */
+function knitting(standing: Img, heap: Img, step: number): Img {
+  const out = blank();
+  // Loose bones scatter to either side, then tuck in under the legs.
+  if (step < 3) {
+    for (let y = 11; y <= 14; y++) for (let x = 1; x <= 14; x++) {
+      if (x > 5 && x < 11) continue;
+      const side = x < 6 ? -1 : 1;
+      set(out, x + side * (step === 1 ? 1 : -1), y + (y === 11 ? -1 : 0), get(heap, x, y));
+    }
+  }
+  // Draw back to front so the head covers the spine until the last stretch.
+  for (let y = 14; y >= 0; y--) for (let x = 0; x < 16; x++) {
+    const c = get(standing, x, y);
+    if (c === '.') continue;
+    const blade = x >= 12;
+    const lift = blade ? 4 - step : y >= 13 ? 0 : y >= 8 ? 3 - step : 5 - 2 * (step - 1);
+    const dx = blade ? (7 - y) * (3 - step) / 9 : y < 8 ? step - 3 : 0;
+    set(out, x + Math.round(dx), y + lift, c);
+  }
+  return out;
+}
+
 export function buildGraveMonsters(): Record<GraveMonster, Img[]> {
   const skeleton = [spr('Skeleton0', SKELETON), stride('Skeleton1', SKELETON, '5'), spr('SkeletonHeap', SKELETON_HEAP)];
   const gear = spr('KnightGear', KNIGHT_GEAR);
   const knight = [over(skeleton[0], gear), over(skeleton[1], gear, 0, 1), over(skeleton[2], spr('KnightHeapGear', KNIGHT_HEAP_GEAR))];
+  for (const frames of [skeleton, knight]) {
+    for (let step = 1; step <= 3; step++) frames.push(knitting(frames[0], frames[2], step));
+  }
   const ghoul = [spr('Ghoul0', GHOUL), stride('Ghoul1', GHOUL, 'F')];
   const wraith = [ghost('Wraith0', WRAITH0, 11, 'n'), ghost('Wraith1', WRAITH1, 11, 'n')];
   const shade = spr('Shade0', SHADE);
+  const shadows = [shade, sway(shade, 10, -1)];
   const caller = [spr('Caller0', CALLER), stride('Caller1', CALLER, '2')];
   return {
     skeleton: skeleton.map((f) => outline(f)),
     ghoul: ghoul.map((f) => outline(f)),
     wraith,
-    gloom: [outline(shade, 'p'), outline(sway(shade, 10, -1), 'p')],
+    gloom: [...shadows.map(f => outline(f, 'p')), ...shadows.map(f => outline(f, 'c', true))],
     caller: caller.map((f) => outline(f)),
     boneknight: knight.map((f) => outline(recolour(f, KNIGHT))),
     rotghoul: ghoul.map((f, i) => outline(recolour(over(f, spr('RotBelly', ROT_BELLY), 0, i), ROT))),

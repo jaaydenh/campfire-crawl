@@ -402,6 +402,11 @@ or from the pause menu, so players passing the keyboard never have to change it 
   The party shares one reward per run. A visitor waits if the hero cannot use their help.
   Travellers leave paths open and the party can pass by without talking.
 
+- **Route clues.** Torn red cord leads to the stolen key in the Woods. In the Mire,
+  chalk marks trace the high ground and single or double waves pair wheels with waterways.
+  On the Yew Walk a procession reveals the effect of soul light. A jay in the Woods
+  and a pale frog in the Mire appear on some runs. Following them is optional.
+
 ### Equipment
 
 | Category | Examples |
@@ -693,7 +698,7 @@ asks. Map 1's are x1.
 | 2 | Leechwater | A lake crossed on boardwalks and rotten planks. The lever for the reed gate is on an islet reached by wading through leech water |
 | 3 | The Lizard Village | Gas vents on the way in. The blue key is in the witch-doctor's hut; the temple door needs it |
 | 4 | The Sunken Gate | The first wheel: drain the court to cross it. Drowned dead lie under the puddles. A lever at the far end opens a shortcut back to the temple gate for good |
-| 5 | The Sluice Halls | Two waters, two wheels each, and an order to find: the rafts to the first wheel ride the water that bars the way out. Then a gallery of cracked slabs over a drop |
+| 5 | The Sluice Halls | Two waters, two moat wheels and one weir wheel. Match the carved waves to the channels and find the order. The rafts to the first wheel ride the water that bars the way out. Then a gallery of cracked slabs over a drop |
 | 6 | The Ossuary | A corridor of vents, then four fires to light in the order the Penitent gives as a riddle (east, then against the sun) |
 | 7 | The Drowned Sanctum | A guard room, then the Priest |
 

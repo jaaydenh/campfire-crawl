@@ -90,7 +90,14 @@ export interface Hero {
   shield: Img;
 }
 
+/** A counterattack opening is distinct from recovery after an ordinary attack. */
+export function exposeBoss(b: BossState, ms: number): void {
+  b.mode = 'stun';
+  b.t = b.opening = ms;
+}
+
 export interface BossState {
+  opening?: number; // duration of the current stun, for the broken guard above the boss
   phase: number;
   mode:
     | 'idle' | 'walk' | 'stun' | 'recover' | 'break'
@@ -167,6 +174,7 @@ export interface Mon extends Marked {
   poisonBy: Hero | null;
   lostT: number;
   slowT: number;
+  slowTrail?: { x: number; y: number; at: number }[];
   stunT: number; // ms left stunned by a melee hit: it cannot walk, attack or wind up, but knockback still shoves it
   chain: number; // lunges already made in the current run of lunges
   burnT: number; // ms left burning: it takes a little damage every tick
@@ -187,7 +195,7 @@ export interface Mon extends Marked {
   reelX: number; // the way that blow was going
   reelY: number;
   dripT: number; // ms until a badly hurt one next drips
-  shedT: number; // ms until one that is burning or poisoned next sheds an ember or a bubble
+  shedT: number; // ms until a burning monster sheds another ember
   flame: Img | null; // the flame that stands on it while it burns
   glow: Arc | null; // and the firelight it throws on the ground
   face: number; // 1 right, -1 left

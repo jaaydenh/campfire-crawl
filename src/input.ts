@@ -70,6 +70,12 @@ export function readHeroInput(mode: ControlMode, camX: number, camY: number, key
 /** What the keys of a second hero sharing this keyboard are called, for the menus. */
 export const SECOND_KEYS = { move: 'Arrow keys', slots: [',', '.', '/'], interact: 'Right Shift' };
 
+export function controlSign(mode: ControlMode, second: boolean): string {
+  const slots = second ? SECOND_KEYS.slots : SLOT_KEYS[mode];
+  const aim = second || mode === 'facing' ? 'Face your target to aim.' : 'Aim with the mouse.';
+  return `${second ? SECOND_KEYS.move : 'WASD'} to move. ${aim} Use your three slots with ${slots.join('  ·  ')}. ${second ? SECOND_KEYS.interact : 'E'} interacts. Tab opens the pack. M shows the map.`;
+}
+
 /**
  * Co-op on one keyboard, until each player has their own browser: the controls of a second hero sharing this keyboard. Arrow keys move; the three slots are on the numpad's 1, 2 and 3
  * or on comma, full stop and slash; interact is the numpad's 0 or the right Shift. There is no cursor: (x, y) is where the hero stands.

@@ -39,12 +39,14 @@ export interface MapObject {
   merchant?: boolean; // campfire
   loot?: string; // chest: 'weapon' | 'common' | 'good' | 'rare' | 'chance' (rolled on the table of odds) | 'key:<colour>'
   text?: string; // sign
+  controls?: boolean; // show the reader’s own controls
   encounter?: 'rescue' | 'herbs' | 'arrows'; // optional traveller, never blocks a path
   name?: string; // npc
   sprite?: number; // npc frame
   lines?: string[]; // npc
   key?: string; // door colour
   puzzle?: string; // gate, hidden, tree, plate, block, lever, brazier, sconce, lamp
+  epilogue?: boolean; // the brothers' lamp in the Charnel Vault
   burn?: number; // lamp: seconds it stays lit
   ambush?: string[]; // lever: a wrong one. Pulling it opens nothing and brings these monsters
   meta?: boolean; // lever/gate: a shortcut that stays open in later runs

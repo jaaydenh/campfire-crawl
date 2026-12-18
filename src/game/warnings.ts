@@ -1,6 +1,10 @@
 // All warnings use the attack's remaining time. A stun or hit-stop holds the drawing too.
 // Eight steps keep repeated frames identical for guests receiving the graphics commands.
 import type Phaser from 'phaser';
+import { TILE } from '../types';
+import type { BossState } from './ents';
+import type { World } from './world';
+import type { GameScene } from './scene';
 
 type Pen = Phaser.GameObjects.Graphics;
 const RED = 0xff3020;
@@ -63,5 +67,119 @@ export function warnVolley(g: Pen, x: number, y: number, a: number, n: number, s
   if (k > 0.5) {
     const cx = Math.round(x + Math.cos(a) * 9), cy = Math.round(y + Math.sin(a) * 9);
     g.fillStyle(EDGE, 1).fillRect(cx - 2, cy, 5, 1).fillRect(cx, cy - 2, 1, 5);
+  }
+}
+
+/** Find the closest point on the obstacle, including a pillar grazed at a corner. */
+export function chargeContact(w: World, x: number, y: number) {
+  let hit: { x: number; y: number } | undefined;
+  let best = Infinity;
+  for (const cx of [x - 8, x + 8]) for (const cy of [y - 8, y + 8]) {
+    const tx = Math.floor(cx / TILE), ty = Math.floor(cy / TILE);
+    if (w.walkable(tx, ty)) continue;
+    const px = Math.max(tx * TILE, Math.min(Math.round(x), (tx + 1) * TILE - 1));
+    const py = Math.max(ty * TILE, Math.min(Math.round(y), (ty + 1) * TILE - 1));
+    const d = Math.hypot(px - x, py - y);
+    if (d < best) {
+      best = d;
+      hit = { x: px, y: py };
+    }
+  }
+  return hit;
+}
+
+/** Trace the Chief's eight-pixel half-width against the same solids as his dash.
+ * Cut off at the edge of sight without advertising an unseen obstacle. */
+export function chargePath(s: Pick<GameScene, 'world' | 'hits'>, visible: Uint8Array, x: number, y: number, a: number, max: number) {
+  const dx = Math.cos(a), dy = Math.sin(a);
+  const w = s.world;
+  for (let d = 1; d <= max; d++) {
+    const px = x + dx * d, py = y + dy * d;
+    if (!visible[w.idx(Math.floor(px / TILE), Math.floor(py / TILE))]) return { length: d - 1 };
+    if (!s.hits(px, py, 8, false)) continue;
+    const hit = chargeContact(w, px, py);
+    if (hit && visible[w.idx(Math.floor(hit.x / TILE), Math.floor(hit.y / TILE))]) return { length: d - 1, hit };
+    return { length: d - 1 };
+  }
+  return { length: max };
+}
+
+/** The broken halves of a shield come back together as the extra-damage window runs out. */
+export function drawOpening(g: Pen, x: number, y: number, b: BossState): void {
+  if (!b.opening) return;
+  const remaining = b.t / b.opening;
+  const gap = Math.round(3 * remaining);
+  x = Math.round(x);
+  y = Math.round(y) - 32;
+  for (const side of [-1, 1]) {
+    const edge = x + side * gap;
+    g.fillStyle(0x381c24).fillRect(edge + (side < 0 ? -5 : -1), y - 1, 6, 8);
+    g.fillStyle(0xffbc39).fillRect(edge + (side < 0 ? -4 : 0), y, 4, 5)
+      .fillRect(edge + (side < 0 ? -2 : 0), y + 5, 2, 2);
+    g.fillStyle(0xfffaac).fillRect(edge + (side < 0 ? -4 : 0), y, 4, 2);
+  }
+  const width = Math.ceil(8 * remaining);
+  g.fillStyle(0xffda71).fillRect(x - width, y + 9, width * 2, 1);
+}
+
+export function drawMark(g: Pen, x: number, y: number, mark: 'water' | 'ice'): void {
+  g.fillStyle(0x13264a, 0.92).fillCircle(x, y, 4);
+  if (mark === 'water') {
+    g.fillStyle(0x46bbff).fillRect(x - 2, y, 5, 2).fillRect(x - 1, y - 2, 3, 5).fillRect(x, y - 3, 1, 1);
+    g.fillStyle(0xe4faff).fillRect(x - 1, y, 1, 2);
+  } else {
+    g.fillStyle(0xd3ffff).fillRect(x - 3, y - 1, 7, 3).fillRect(x - 1, y - 3, 3, 7);
+    g.fillStyle(0x274489).fillRect(x, y - 3, 1, 3).fillRect(x - 1, y, 2, 1).fillRect(x - 1, y + 1, 1, 3);
+  }
+}
+
+/** A hand rising out of the chosen heap or a leaf opening above the patient. */
+export function drawAid(g: Pen, x: number, y: number, raise: boolean, lost: boolean, remaining: number): void {
+  x = Math.round(x);
+  y = Math.round(y) - (raise ? 6 : 17) - Math.round(5 * (1 - remaining));
+  if (raise) {
+    g.fillStyle(0x442057).fillRect(x - 4, y - 4, 9, 7);
+    g.fillStyle(0xdcb4ff).fillRect(x - 3, y - 1, 7, 3).fillRect(x - 1, y + 2, 3, 2);
+    for (const i of [-3, -1, 1, 3]) {
+      const h = lost ? 1 : 3 + Number(Math.abs(i) === 1);
+      g.fillRect(x + i, y - 1 - h, 1, h);
+    }
+  } else if (!lost) {
+    g.fillStyle(0x143525).fillRect(x - 4, y - 3, 9, 6);
+    g.fillStyle(0xb8ff81).fillRect(x - 3, y - 1, 3, 2).fillRect(x, y - 2, 4, 2).fillRect(x, y, 1, 3);
+  }
+}
+
+/** Only fixed lamps carry these marks. The same four fly off the stripped veil. */
+export function lampTeeth(g: Pen, x: number, y: number, r: number, k: number): void {
+  for (const [dx, dy] of DIRS) {
+    const cx = Math.round(x + dx * r), cy = Math.round(y + dy * r);
+    g.fillStyle(0x546499, k).fillRect(cx - 2, cy - 2, 5, 5);
+    g.fillStyle(0xe0fcff, k).fillRect(cx - 1, cy - 1, 3, 3).fillRect(cx - dx * 3, cy - dy * 3, 1, 1);
+  }
+}
+
+const DIRS = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+export function drawTraps(g: Pen, w: World, visible: Uint8Array): void {
+  for (const [i, c] of w.crumbling) {
+    if (c.gone || !visible[i]) continue;
+    const x = (i % w.w) * TILE, y = Math.floor(i / w.w) * TILE;
+    const stage = Math.min(3, 1 + Math.floor(3 * (1 - c.t / c.duration)));
+    for (let n = 0; n < stage; n++) {
+      // Break from the edges inward, leaving the hero's silhouette clear.
+      const sx = x + (n === 0 ? 1 : n === 1 ? 12 : 6), sy = y + (n === 2 ? 10 : 2);
+      g.fillStyle(0xffde8b).fillRect(sx, sy, stage + 1, 4).fillRect(sx + 1, sy + 3, 3, 2);
+      g.fillStyle(0x271626).fillRect(sx + 1, sy, stage, 3).fillRect(sx + 2, sy + 3, 2, 1);
+    }
+  }
+  for (const o of w.objs) {
+    if (o.def.type !== 'arrowtrap' || !o.exists || !visible[w.idx(o.x, o.y)]) continue;
+    const k = urgency((o.def.period ?? 1500) - o.timer);
+    if (!k) continue;
+    const [dx, dy] = DIRS[o.def.dir ?? 0];
+    const d = 5 + Math.round(k * 6);
+    const x = o.x * TILE + 8 + dx * d, y = o.y * TILE + 8 + dy * d;
+    g.fillStyle(0x391625).fillRect(x - 2, y - 2, 5, 5);
+    g.fillStyle(0xff8645).fillRect(x - 1, y - 1, 3, 3).fillRect(x + dx * 2, y + dy * 2, 1, 1);
   }
 }
