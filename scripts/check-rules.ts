@@ -12,7 +12,6 @@ import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
-import { urgency } from '../src/game/warnings';
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
@@ -20,6 +19,7 @@ import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
 import { CHATS, CHAT_MAPS, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
+import { urgency } from '../src/game/warnings';
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { HERO, IC, O } from '../src/art/manifest';
 import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
@@ -28,9 +28,6 @@ import { BASE_LIGHT } from '../src/run';
 import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
-
-// Attack cues count down the final 240 ms of the attack timer, including short follow-ups.
-assert.deepEqual([900, 240, 210, 120, 30, 1, 0, -10].map(urgency), [0, 0, 1/8, 0.5, 7/8, 1, 1, 1]);
 
 const save = newSave();
 save.created = 1764000000000; // fixed, so the starter kit offers below are the same on every run of this script
@@ -1142,6 +1139,9 @@ assert.equal(controlsOf({ name: 'Gi', color: 0, renown: 0, upgrades: {}, kit: []
 const styled = newSave();
 styled.heroes.push({ name: 'Hu', color: 2, renown: 0, upgrades: {}, kit: [null, null, null, null], controls: 'facing' });
 assert.equal(controlsOf(parseSave(JSON.stringify(styled)).heroes[0]), 'facing');
+
+// Attack cues count down the final 240 ms of the attack timer, including short follow-ups.
+assert.deepEqual([900, 240, 210, 120, 30, 1, 0, -10].map(urgency), [0, 0, 1/8, 0.5, 7/8, 1, 1, 1]);
 
 // aim assist, hero at the origin facing right (+x); y grows downward
 const mon = (x: number, y: number, r = 5) => ({ x, y, r });
