@@ -1118,7 +1118,7 @@ upgrades, so map 2 is close to impossible on a first run.
   tint, drawn under the red circles that warn of a blow. Lightning lights only ground the hero already
   sees: all weather is drawn under the fog of war. Birds fly off and fireflies stay away while it
   rains. `?weather=storm` (or any other weather's name) in the address forces one, for looking at it.
-- **Tracks and debris.** Grass and reeds bend away from moving boots and spring back.
+- **Tracks and debris.** Tufts of grass and reeds bend away from moving boots and spring back.
   Mud holds footprints for a few seconds, and walking out of shallow water leaves four
   fading wet prints. Each screen draws tracks locally. Arrows stick briefly in tree trunks,
   sparing the marked tree. Bombs scatter leaves and leave soot. Broken pots leave chips.
