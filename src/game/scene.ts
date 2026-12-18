@@ -2116,8 +2116,7 @@ export class GameScene extends Phaser.Scene {
           this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 350, onComplete: () => ring.destroy() });
           for (const m of this.mons) {
             if (m.dead || Math.hypot(m.x - h.x, m.y - h.y) > 46 + m.r) continue;
-            m.slowT = 3000;
-            damageMon(this, m, 2 * mult, 0, 0, 0, h);
+            damageMon(this, m, 2 * mult, 0, 0, 0, h, false, 'frost');
             this.fx(F.Frost, m.x, m.y - 6, 400);
           }
           break;
@@ -2176,8 +2175,8 @@ export class GameScene extends Phaser.Scene {
             const a = Math.atan2(m.y - h.y, m.x - h.x);
             if (d > 6 && angDiff(a, h.aim) > TIDE.half) continue;
             if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
-            damageMon(this, m, TIDE.dmg * mult, Math.cos(a) * TIDE.knock, Math.sin(a) * TIDE.knock, 400, h);
-            if (!m.dead) m.slowT = TIDE.slow;
+            m.slowT = TIDE.slow;
+            damageMon(this, m, TIDE.dmg * mult, Math.cos(a) * TIDE.knock, Math.sin(a) * TIDE.knock, 400, h, false, 'tide');
           }
           break;
         }
@@ -2302,7 +2301,7 @@ export class GameScene extends Phaser.Scene {
       const a = Math.atan2(m.y - h.y, m.x - h.x);
       const wasDown = m.state === 'down';
       // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
-      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn);
+      damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
       jolt(m, stop);
       struck.add(m);
       if (sw.look === SWING_LOOKS.club && m.stopT === stop) m.flatten = true;
@@ -2365,7 +2364,7 @@ export class GameScene extends Phaser.Scene {
       if (m.dead || struck.has(m) || d > r + m.r) continue;
       if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
       const wasDown = m.state === 'down';
-      damageMon(this, m, dmg, ((m.x - x) / (d || 1)) * 220, ((m.y - y) / (d || 1)) * 220, stun, h, true);
+      damageMon(this, m, dmg, ((m.x - x) / (d || 1)) * 220, ((m.y - y) / (d || 1)) * 220, stun, h, true, 'heavy');
       jolt(m, 60);
       struck.add(m);
       if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);
@@ -2486,6 +2485,7 @@ export class GameScene extends Phaser.Scene {
           this.fx(F.Spark, p.x, p.y, 120);
         } else gone = true;
       }
+      if (!gone && h && p.fire && this.clouds.length) this.igniteGas(p, h);
       if (!gone && h) {
         for (const m of this.mons) {
           if (m.dead || p.hit.has(m) || Math.hypot(m.x - p.x, m.y - 3 - p.y) > p.r + m.r + 1) continue;
@@ -3249,6 +3249,24 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ------------------------------------------------------------------ clouds and whirlpools
+
+  /** A firebolt burns through gas without losing the shot. The flash cannot light a puzzle or break a wall. */
+  private igniteGas(p: Proj, h: Hero): void {
+    const w = this.world;
+    for (let i = this.clouds.length - 1; i >= 0; i--) {
+      const c = this.clouds[i];
+      if (c.t <= 0 || Math.hypot(c.x - p.x, c.y - p.y) > c.r + p.r || !w.los(tx(p.x), tx(p.y), tx(c.x), tx(c.y))) continue;
+      this.clouds.splice(i, 1);
+      this.sfxAt('explode', c.x, c.y);
+      const ring = this.add.circle(c.x, c.y, c.r, 0xf8cb3a, 0.25).setStrokeStyle(2, 0xec7a26).setDepth(DEPTH.fx).setScale(0.3);
+      this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 250, onComplete: () => ring.destroy() });
+      this.fx(F.Explosion0, c.x, c.y, 200);
+      for (const m of this.mons) {
+        if (m.dead || Math.hypot(m.x - c.x, m.y - c.y) > c.r + m.r || !w.los(tx(c.x), tx(c.y), tx(m.x), tx(m.y))) continue;
+        damageMon(this, m, p.dmg * 0.8, 0, 0, 0, h);
+      }
+    }
+  }
 
   /** Hangs a cloud of poison in the air. */
   addCloud(x: number, y: number, r: number, ms: number): void {

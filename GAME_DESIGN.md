@@ -329,6 +329,17 @@ or from the pause menu, so players passing the keyboard never have to change it 
   thin with every cooldown upgrade bought (about 0.03 s for the spade and 0.06 s
   for the cleaver), so a longer stun or a shorter hold or cooldown would let a
   hero stun-lock a monster. The Bandit Chief and monster generators cannot be stunned.
+- **Combinations.** Heroes can share these attacks, with either hero setting up the other.
+  - Tidecaller soaks a foe for 2.6 s. Frost Nova freezes soaked foes for 1.1 s,
+    including heavy foes. A toad in midair takes the ice mark but skips the stun.
+  - Frost Nova slows and marks even dry foes for 3 s. The first Club, Cleaver or
+    Spade hit, including the Spade's outer shockwave, shatters the ice for 3 extra
+    base damage. The slow continues. Bosses and generators take the spell's damage
+    but are immune to its slow, freeze and shatter effects.
+  - A Fire Bolt passing through poison gas consumes the cloud and deals 80% of the shot's
+    damage to monsters in the cloud with a clear line to its centre, even those hidden
+    from the hero. The bolt flies on.
+    The flash leaves heroes and puzzles alone. It does not cure existing poison.
 - **Wind-up:** a heavy weapon is not let go the moment the button goes down. It is
   drawn back first, for long enough to see and to be hit in: club 0.14 s,
   Gravedigger's Spade 0.15 s, Chief's Cleaver 0.19 s. The spear (0.09 s) and the War

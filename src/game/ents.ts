@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import type { Chat } from '../data/chatter';
+import type { Marked } from './combinations';
 import type { MonsterDef } from '../data/monsters';
 import type { HeroCmd, HeroInput } from '../input';
 import type { HeroStats } from '../run';
@@ -146,7 +147,7 @@ export interface Huddle {
   id: number;
 }
 
-export interface Mon {
+export interface Mon extends Marked {
   spawnId: string | null; // null for hatched and summoned monsters
   def: MonsterDef;
   x: number;
