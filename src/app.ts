@@ -329,10 +329,18 @@ export function canDress(idx: number): boolean {
   return seat >= 0 && (G.role === 'guest' ? seat === G.seat : !S.guests.has(seat));
 }
 
+/** Local saves and incoming looks use the same live texture update. */
+function applyAppearance(idx: number, look: HeroLook): boolean {
+  const p = G.save?.heroes[idx];
+  if (!p || !setLook(p, look)) return false;
+  if (scene.loaded) scene.refreshAppearance(idx);
+  return true;
+}
+
 /** At a checkpoint, a look belongs to the profile and isn't part of the run snapshots. */
 export function saveAppearance(idx: number, look: HeroLook): boolean {
   if (ui.showing() !== (scene.loaded ? 'camp' : 'hub')) return false;
-  if (!canDress(idx) || !setLook(G.save!.heroes[idx], look)) return false;
+  if (!canDress(idx) || !applyAppearance(idx, look)) return false;
   if (G.role === 'guest') send({ t: 'look', idx, look });
   else publishAppearance(idx);
   return true;
@@ -612,8 +620,7 @@ function hostMessage(seat: number, m: FlowMsg | sync.SyncMsg): void {
   } else if (f.t === 'look') {
     const idx = scene.loaded ? G.save?.run?.heroes[seat]?.profile : S.seats[seat];
     if (idx === undefined || idx !== f.idx || (scene.loaded && S.screen?.s !== 'camp')) return;
-    const p = G.save?.heroes[idx];
-    if (!p || !setLook(p, f.look)) return;
+    if (!applyAppearance(idx, f.look)) return;
     publishAppearance(idx);
     if (scene.loaded) ui.runChanged();
     else ui.campChanged();
@@ -779,8 +786,7 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
     // a player reading the summary of the run goes to the camp from there
     if (ui.showing() !== 'summary') ui.hubScreen();
   } else if (f.t === 'look') {
-    const p = G.save?.heroes[f.idx];
-    if (scene.loaded && p && setLook(p, f.look)) ui.runChanged();
+    if (scene.loaded && applyAppearance(f.idx, f.look)) ui.runChanged();
   } else if (f.t === 'camp') {
     // Something changed at the host's camp. This player's own hero is theirs to set up: what they have chosen and
     // not yet heard back about is kept, and the host puts them back in step with `setup` if it disagrees.

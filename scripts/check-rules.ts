@@ -1971,6 +1971,10 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   const file = newSave();
   file.heroes = ['Ada', 'Bo'].map(name => ({ name, color: 2, renown: 7, upgrades: {}, kit: [null, null, null, null] }));
   const [ada, bo] = file.heroes;
+  for (const [feats, scarf] of [[42, 0], [[null, 7], 0], [[false, 'deathless:map1'], GOLD]] as const) {
+    const imported = parseSave(JSON.stringify({ ...file, heroes: [{ ...ada, feats }] }));
+    assert.equal(heroLook(imported.heroes[0]).scarf, scarf);
+  }
   const before = heroLook(ada);
   assert.deepEqual(before, heroLook(bo));
   for (const bad of [{ skin: -1 }, { style: 2 }, { beard: 0.1 }, { color: 5 }, { hair: 99 }, { scarf: GOLD }]) {

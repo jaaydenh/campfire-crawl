@@ -904,6 +904,14 @@ export class GameScene extends Phaser.Scene {
     return key;
   }
 
+  /** Keep the current pose when a hero changes clothes at a checkpoint. */
+  refreshAppearance(profile: number): void {
+    for (const h of this.heroes) {
+      const rh = this.rh(h);
+      if (rh.profile === profile) h.spr.setTexture(this.heroSheet(rh), h.spr.frame.name);
+    }
+  }
+
   /** Puts one of the run's heroes into the world at (x, y). */
   addHero(idx: number, x: number, y: number): Hero {
     const rh = run().heroes[idx];

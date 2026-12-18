@@ -39,7 +39,7 @@ export type CampSpot = 'packs' | 'merchant' | 'pot' | 'cat';
 
 export interface CampSetup {
   biome: Biome;
-  /** Each hero's sheet index, in the party's order. */
+  /** Heroes in party order, each given as a preset sheet index or a custom look. */
   heroes: (number | HeroLook)[];
   scarves?: boolean[]; // by seat, since two heroes can wear the same colour
   trophies?: Trophy[];
@@ -546,7 +546,7 @@ export class CampPainter {
       }
       if (items.includes('shield')) this.flat(itemArt('shield'), seat.x - side * 14 - 8, seat.y - 13, 4.5);
       const find = items.find(id => id !== sword && id !== 'shield' && id !== bow) ?? sword;
-      if (find) this.finds[n] = toSprite(itemArt(find));
+      if (find) this.finds[n] = toSprite(mirrorIf(itemArt(find), side > 0));
     });
     prop(packPile(), PACKS_AT, 'packs');
     // the pot, keeping warm on the stones at the fire's edge: bright on the side turned to the flames

@@ -6,7 +6,7 @@ export const HAIR = ['BbD', '213', 'OaY', 'Rro', 'Ppk', '435'];
 export const SKIN = ['sS', 'ÀÁ', 'ÂÃ', 'ÄÅ', 'ÆÇ'];
 export const SCARVES = ['', 'Rro', 'unU', 'HGy', 'OaY'];
 export const GOLD = SCARVES.length - 1;
-export const goldEarned = (p: HeroProfile): boolean => !!p.feats?.some(f => f.startsWith('deathless:'));
+export const goldEarned = (p: HeroProfile): boolean => Array.isArray(p.feats) && p.feats.some(f => typeof f === 'string' && f.startsWith('deathless:'));
 
 export function preset(color: number, gold = false): HeroLook {
   return { color, style: Number(color === 4), hair: color === 4 ? 4 : 0, skin: 0, beard: 0, scarf: gold ? GOLD : 0 };
