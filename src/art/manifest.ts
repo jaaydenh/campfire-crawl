@@ -243,6 +243,8 @@ export enum F {
   Owl0, // an owl in flight seen from the side, facing right: wings up
   Owl1, // wings down
   Drop, // a drop of water falling from a roof
+  Furrow, // scuff left by the spade
+  Slipstream, // two streaks either side of a spear
   COUNT,
 }
 
@@ -256,6 +258,8 @@ export enum SW {
   Sweep2, // the whole arc, its tail already thinning
   Sweep3, // the blade has stopped: what is left of the far end
   Sweep4, // a last wisp
+  Silver0, Silver1, Silver2, Silver3, Silver4,
+  Heavy0, Heavy1, Heavy2, Heavy3, Heavy4,
   COUNT,
 }
 export const SWEEP = { cx: 8, cy: 24, r: 23.5, half: 1.3 };

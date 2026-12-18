@@ -29,6 +29,9 @@ export interface SwingLook {
   sparks: number[]; // the colours that fly from what it strikes
   blunt?: boolean; // it lands with a thump, not a cut: a bigger, warmer star where it strikes
   shed?: number[]; // colours it sheds as it swings: an enchanted blade's embers or motes of light
+  sweepFrame?: SW; // first of five smear frames, in order from the start of the cut
+  glint?: boolean;
+  echo?: boolean;
   round?: boolean; // it goes all the way round the hero, and a ring opens out along its path
 }
 
@@ -38,6 +41,7 @@ export interface Trail {
   tints: number[];
   ms: number; // how long each one lasts
   rise?: number; // pixels each drifts up as it fades
+  spin?: boolean; // follows a rotating axe head
   twinkle?: boolean; // it sheds sparkles instead
 }
 
@@ -68,15 +72,15 @@ const BONE = [0xffffff, 0xe8e0c8, 0xb8ae94];
 export const SWING_LOOKS = {
   fists: { held: { sheet: 'fx', frame: F.Fist, ox: 0.5, oy: 0.5, tilt: 0, scale: 1 }, move: 'jab', sparks: KNUCKLE, blunt: true },
   club: { held: icon(IC.Club, 0.16, 0.72, 1), move: 'chop', sparks: WOOD, blunt: true },
-  sword: { held: icon(IC.Sword, 0.28, 0.66, 1), move: 'slash', sparks: STEEL },
-  longsword: { held: icon(IC.Longsword, 0.16, 0.78, 1.15), move: 'slash', sparks: STEEL },
-  cleaver: { held: { sheet: 'icons', frame: IC.Cleaver, ox: 0.62, oy: 0.78, tilt: Math.PI / 2, scale: 1.2, sided: true }, move: 'chop', sparks: STEEL },
+  sword: { held: icon(IC.Sword, 0.28, 0.66, 1), sweepFrame: SW.Silver0, glint: true, move: 'slash', sparks: STEEL },
+  longsword: { held: icon(IC.Longsword, 0.16, 0.78, 1.15), glint: true, move: 'slash', sparks: STEEL },
+  cleaver: { held: { sheet: 'icons', frame: IC.Cleaver, ox: 0.62, oy: 0.78, tilt: Math.PI / 2, scale: 1.2, sided: true }, sweepFrame: SW.Heavy0, move: 'chop', sparks: STEEL },
   spear: { held: icon(IC.Spear, 0.22, 0.78, 1.25), move: 'thrust', sparks: STEEL },
   ember: { held: icon(IC.Ember, 0.25, 0.69, 1.1), move: 'slash', sparks: EMBER, shed: EMBER },
   dawn: { held: icon(IC.Dawn, 0.19, 0.72, 1.15), move: 'slash', sparks: LIGHT, shed: LIGHT },
   spade: { held: icon(IC.Spade, 0.22, 0.72, 1.15), move: 'chop', sparks: STEEL, blunt: true },
   sickle: { held: icon(IC.Sickle, 0.38, 0.84, 1), move: 'slash', sparks: SOUL, shed: SOUL },
-  scythe: { held: icon(IC.Scythe, 0.28, 0.81, 1.25), move: 'slash', sparks: SOUL, round: true },
+  scythe: { held: icon(IC.Scythe, 0.28, 0.81, 1.25), move: 'slash', sparks: SOUL, round: true, echo: true },
 } satisfies Record<string, SwingLook>;
 
 export const SHOT_LOOKS = {
@@ -89,7 +93,7 @@ export const SHOT_LOOKS = {
   blowpipe: { held: icon(IC.Blowpipe, 0.2, 0.8, 1), kick: -1, sparks: VENOM, trail: { every: 46, tints: VENOM, ms: 200 }, puff: [0xe4e9ee, 0xc6e066] },
   javelin: { kick: 2, sparks: BONE, trail: { every: 30, tints: [0xffffff, 0xe8e0c8], ms: 130 } },
   /** Kingsplitter, thrown. */
-  axe: { kick: 2, sparks: STEEL, trail: { every: 40, tints: [0xfff3a8, 0xf8cb3a], ms: 260 } },
+  axe: { kick: 2, sparks: STEEL, trail: { spin: true, every: 40, tints: [0xfff3a8, 0xec7a26], ms: 210 } },
   /** Dawnbreaker's wave of light. */
   wave: { kick: 0, sparks: LIGHT, trail: { every: 45, tints: LIGHT, ms: 280, twinkle: true } },
 } satisfies Record<string, ShotLook>;
@@ -321,7 +325,12 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     const streak = s.add.image(h.x, h.y, 'fx', F.Thrust).setRotation(aim).setScale(1.6 * long, sw.full ? 1.6 : 1).setDepth(DEPTH.fx).setAlpha(0);
     if (sw.tint) streak.setTint(sw.tint);
     else if (sw.full) streak.setTint(0xfff3a8);
-    play(s, h, total, [blade, streak], own, (t) => {
+    const rails = s.add.image(h.x, h.y, 'fx', F.Slipstream).setRotation(aim).setScale(long, 1).setDepth(DEPTH.fx);
+    const point = s.add.image(h.x, h.y, 'fx', F.Spark).setDepth(DEPTH.fx).setScale(sw.full ? 0.95 : 0.6);
+    play(s, h, total, [blade, streak, rails, point], own, (t) => {
+      const at = range * lerp(0.35, 0.72, Math.min(1, t / out));
+      rails.setPosition(h.x + c * at, h.y + HAND + sn * at).setAlpha(Math.max(0, 1 - t / (out + hold)));
+      point.setPosition(h.x + c * range, h.y + HAND + sn * range).setAlpha(Math.max(0, 1 - Math.abs(t - out) / 42));
       const d = t < out ? lerp(-2, reach, Cubic.Out(t / out)) : t < out + hold ? reach : lerp(reach, 2, Quad.InOut((t - out - hold) / back));
       place(aim, d, Math.min(1, (total - t) / 70));
       streak.setPosition(h.x + c * (range - 10.4 * long), h.y + HAND + sn * (range - 10.4 * long)).setAlpha(t < 20 ? 0 : Math.max(0, 1 - (t - 20) / (sw.full ? 200 : 130)));
@@ -356,9 +365,11 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
   if (sw.tint) smear.setTint(sw.tint);
   else if (sw.full) smear.setTint(0xfff3a8);
   const ring = look.round ? s.add.circle(h.x, h.y + HAND, range, sw.tint ?? 0xffffff, 0.12).setStrokeStyle(2, sw.tint ?? 0xffffff, 0.9).setDepth(DEPTH.fx) : null;
+  const flash = look.glint ? s.add.image(h.x, h.y, 'fx', F.Sparkle).setDepth(DEPTH.fx) : null;
+  const echo = look.echo ? holdImage(s, h, held).setTintFill(0xbfe8ff).setDepth(DEPTH.fx) : null;
   let shedAt = 12;
   let landed = false;
-  play(s, h, total, ring ? [blade, smear, ring] : [blade, smear], own, (t) => {
+  play(s, h, total, [blade, smear, ring, flash, echo].filter((o) => !!o), own, (t) => {
     ring?.setPosition(h.x, h.y + HAND).setScale(lerp(0.45, 1, Cubic.Out(Math.min(1, t / 170)))).setAlpha(Math.max(0, 1 - t / 170));
     const k = Math.min(1, t / sweep);
     // a heavy weapon swings past the end of its arc and settles back; a light one carries on a little and stops
@@ -366,17 +377,24 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     const on = t > sweep ? Quad.Out(Math.min(1, (t - sweep) / after)) : 0;
     const ang = aim + dir * (arc * (2 * p - 1) + (move === 'chop' ? 0 : 0.22 * on));
     place(ang, 3, Math.min(1, (total - t) / 70));
+    flash?.setPosition(h.x + Math.cos(ang) * (range - 2), h.y + HAND + Math.sin(ang) * (range - 2))
+      .setScale(range / 32).setAlpha(Math.max(0, 1 - Math.abs(t - 46) / 38));
+    if (echo) {
+      const behind = ang - dir * 0.85;
+      echo.setPosition(h.x + Math.cos(behind) * 3, h.y + HAND + Math.sin(behind) * 3)
+        .setRotation(behind + held.tilt).setAlpha(0.45 * (1 - t / total));
+    }
     // the smear follows the blade: each frame of it ends where the blade has just been
     const fading = t < sweep + 25 ? SW.Sweep2 : t < sweep + 60 ? SW.Sweep3 : SW.Sweep4;
     const frame = look.round ? (p < 0.15 ? -1 : fading) : p < 0.3 ? -1 : p < 0.6 ? SW.Sweep0 : p < 0.85 ? SW.Sweep1 : fading;
     smear.setVisible(frame >= 0).setPosition(h.x, h.y + HAND);
     // a blade that goes all the way round outruns one picture of an arc: the whole smear turns with it, trailing behind
     if (look.round) smear.setRotation(ang - dir * SWEEP.half);
-    if (frame >= 0) smear.setFrame(frame).setAlpha(frame === SW.Sweep4 ? 0.5 : frame === SW.Sweep3 ? 0.75 : 1);
+    if (frame >= 0) smear.setFrame((look.sweepFrame ?? SW.Sweep0) + frame).setAlpha(frame === SW.Sweep4 ? 0.5 : frame === SW.Sweep3 ? 0.75 : 1);
     leanIn(t, sw.full ? lunge * 1.8 : lunge);
     for (; look.shed && shedAt <= t && shedAt < sweep; shedAt += 15) {
       const r = range * (0.5 + Math.random() * 0.45);
-      s.fleck(h.x + Math.cos(ang) * r, h.y + HAND + Math.sin(ang) * r, pick(look.shed), { dx: Math.cos(ang) * 3 + spread(2), dy: Math.sin(ang) * 3 - 6 - Math.random() * 4, ms: 300 + Math.random() * 160, own });
+      s.fleck(h.x + Math.cos(ang) * r, h.y + HAND + Math.sin(ang) * r, pick(look.shed), { dx: Math.cos(ang) * 3 + spread(2), dy: Math.sin(ang) * 3 - 6 - Math.random() * 4, ms: (look === SWING_LOOKS.ember ? 520 : 300) + Math.random() * 160, own });
     }
     if (move === 'chop' && !landed && k >= 1) {
       // the head comes down: it knocks a little dust out of the ground where the swing ends
@@ -384,6 +402,11 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
       const end = aim + dir * arc;
       const x = h.x + Math.cos(end) * (range - 5);
       const y = h.y + Math.sin(end) * (range - 5);
+      if (held.frame === IC.Cleaver || held.frame === IC.Spade) {
+        for (let i = 0; i < 4; i++) {
+          s.fleck(x, y, pick(WOOD), { dx: spread(9), dy: 3 + spread(3), rise: 5 + Math.random() * 5, size: i % 2 + 1, ms: 340, own });
+        }
+      }
       const tint = s.dustOf(x, y) ?? 0xcdd6c0;
       for (let i = 0; i < (sw.full ? 7 : 3); i++) s.fleck(x + spread(sw.full ? 6 : 3), y + 2, tint, { dx: spread(sw.full ? 14 : 7), dy: -3 - Math.random() * (sw.full ? 5 : 2), ms: 300 + Math.random() * 80, puff: sw.full ? 0.42 : 0.3, grow: 1.8, alpha: 0.65, own });
     }
@@ -398,7 +421,13 @@ export function showShot(s: GameScene, h: Hero, look: ShotLook, own?: number): v
   const sn = Math.sin(aim);
   const held = look.held;
   const img = held ? holdImage(s, h, held) : null;
-  play(s, h, SHOT_MS, img ? [img] : [], own, (t) => {
+  const war = held?.frame === F.WarBowHeld;
+  const air = war ? s.add.circle(h.x, h.y, 8).setStrokeStyle(1, look.sparks[1]).setDepth(DEPTH.fx) : null;
+  play(s, h, SHOT_MS, [img, air].filter((o) => !!o), own, (t) => {
+    const release = Math.min(1, t / 130);
+    const radius = 6 + release * 9;
+    air?.setPosition(h.x + c * radius, h.y + HAND + sn * radius)
+      .setScale(0.35 + release).setAlpha(0.85 * (1 - release));
     h.lx = c * look.kick * lean(t);
     h.ly = sn * look.kick * lean(t);
     if (!img || !held) return;
@@ -410,7 +439,7 @@ export function showShot(s: GameScene, h: Hero, look: ShotLook, own?: number): v
       .setRotation(aim + held.tilt)
       .setAlpha(Math.min(1, (SHOT_MS - t) / 70))
       .setDepth(entDepth(h.y + sn * 6));
-    if (!held.tilt) img.setScale(held.scale * lerp(0.75, 1, k), held.scale);
+    if (!held.tilt) img.setScale(held.scale * lerp(0.75, 1, k) + (war ? 0.1 * Math.sin(t / 9) * (1 - release) : 0), held.scale);
   });
   for (let i = 0; look.puff && i < 5; i++) {
     const a = aim + spread(0.7);
@@ -439,11 +468,18 @@ export function showHit(s: GameScene, x: number, y: number, ang: number, tints: 
  * One frame of what a missile leaves in the air behind it. `p.trail` counts down to its next fleck. `seen` is
  * false where nobody who could be shown it is looking, and then nothing is made, though the count goes on.
  */
-export function shedTrail(s: GameScene, p: { x: number; y: number; vx: number; vy: number; trail?: number }, look: Trail, dt: number, seen: boolean, own?: number): void {
+export function shedTrail(s: GameScene, p: { x: number; y: number; vx: number; vy: number; spr: Img; trail?: number }, look: Trail, dt: number, seen: boolean, own?: number): void {
   if ((p.trail = (p.trail ?? 0) - dt) > 0) return;
   p.trail = look.every;
   if (!seen) return;
+  if (look.spin) {
+    const a = p.spr.rotation;
+    s.fleck(p.x + 5 * Math.cos(a), p.y + 5 * Math.sin(a), pick(look.tints), { size: 2, ms: look.ms, own });
+    return;
+  }
   if (look.twinkle) {
+    const light = s.add.circle(p.x, p.y + 4, 10, 0xffcd54, 0.23).setDepth(DEPTH.floor + 0.5).setScale(1, 0.55);
+    s.tweens.add({ targets: light, alpha: 0, duration: 135, onComplete: () => light.destroy() });
     s.fx(F.Sparkle, p.x + spread(4), p.y + spread(4), look.ms);
     return;
   }

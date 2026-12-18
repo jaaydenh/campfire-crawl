@@ -103,8 +103,9 @@ function spray(s: GameScene, m: Mon, ux: number, uy: number, n: number): void {
  * Holds a monster still for a moment under the blow that has just landed on it, before the knock carries it off.
  * Bosses and generators are not held: nothing stuns them either.
  */
-export function jolt(m: Mon, ms: number): void {
+export function jolt(m: Mon, ms: number, club = false): void {
   if (m.dead || m.boss || m.state === 'down' || m.def.ai === 'generator') return;
+  if (ms >= m.stopT) m.flatten = club;
   m.stopT = Math.max(m.stopT, ms);
 }
 
@@ -916,7 +917,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.stopT -= dt;
       const shake = Math.floor(s.clock / 28) % 2 ? 1 : -1;
       m.spr.setPosition(Math.round(m.x + m.reelX * 2) - m.reelY * shake, Math.round(m.y + m.reelY * 2) + m.reelX * shake).setTintFill(0xffffff);
-      if (m.spr.texture.key === m.def.sheet) m.spr.setScale((m.def.scale ?? 1) * 1.22, (m.def.scale ?? 1) * 0.82);
+      if (m.spr.texture.key === m.def.sheet) m.spr.setScale((m.def.scale ?? 1) * (m.flatten ? 1.34 : 1.22), (m.def.scale ?? 1) * (m.flatten ? 0.68 : 0.82));
       continue;
     }
     m.flashT -= dt;

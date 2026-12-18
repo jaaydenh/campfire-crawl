@@ -2,7 +2,7 @@
 // Directional sprites point RIGHT.
 
 import { F, SHEETS, SW, SWEEP } from './manifest';
-import { type Img, blank, ol, outline, over, recolour, set, spr } from './draw';
+import { type Img, blank, ol, outline, over, recolour, runs, set, spr } from './draw';
 import { addGraveFx } from './graves';
 import { addMireFx } from './mire';
 
@@ -933,11 +933,13 @@ function sweep(tail: number, blade: number, width: number): Img {
 export function buildSwing(): Img[] {
   const a = SWEEP.half;
   const f: Img[] = [];
-  f[SW.Sweep0] = sweep(-a, -a / 3, 5);
-  f[SW.Sweep1] = sweep(-a, a / 3, 6);
-  f[SW.Sweep2] = sweep(-a * 0.7, a, 6);
-  f[SW.Sweep3] = sweep(a * 0.1, a, 4);
-  f[SW.Sweep4] = sweep(a * 0.6, a, 2);
+  for (const [start, weight] of [[SW.Sweep0, 1], [SW.Silver0, 0.55], [SW.Heavy0, 1.45]]) {
+    f[start] = sweep(-a, -a / 3, 5 * weight);
+    f[start + 1] = sweep(-a, a / 3, 6 * weight);
+    f[start + 2] = sweep(-a * 0.7, a, 6 * weight);
+    f[start + 3] = sweep(a * 0.1, a, 4 * weight);
+    f[start + 4] = sweep(a * 0.6, a, 2 * weight);
+  }
   return f;
 }
 
@@ -994,6 +996,13 @@ export function buildFx(): Img[] {
   f[F.Owl0] = ol('Owl0', OWL0);
   f[F.Owl1] = ol('Owl1', OWL1);
   f[F.Drop] = spr('Drop', DROP);
+  f[F.Furrow] = runs('Furrow', 16, 16, [
+    [[3, '1'], [11, '1']], [[4, '1'], [10, '1']], [[5, '01..1']], [[1, '11..10001']],
+    [[3, '110001.00111']], [[5, '10.01...11']], [[4, '1...10']], [[2, '11....1']], [[9, '1']],
+  ], 4);
+  f[F.Slipstream] = runs('Slipstream', 16, 16, [
+    [[2, 'cc55www']], [], [], [], [], [], [[5, 'ccc55wwww']],
+  ], 5);
   addGraveFx(f);
   return f;
 }
