@@ -29,6 +29,11 @@ export const PALETTE_HEX: Record<string, string> = {
   D: '#dab274', // light tan
   S: '#c9855f', // skin shadow / terracotta
   s: '#f2bd92', // skin
+  // Additional pairs for hero skin and its shadow.
+  'À': '#ffdfc6', 'Á': '#e9a582',
+  'Â': '#cf8a62', 'Ã': '#9c5542',
+  'Ä': '#99583e', 'Å': '#663632',
+  'Æ': '#693c34', 'Ç': '#432333',
   // warm
   r: '#7c1d2e', // dark red
   R: '#cf3438', // red

@@ -113,6 +113,8 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 /* the buttons keep one height, the tallest one's, and stay at the bottom while the description grows to fit its text */
 .campacts { display: flex; align-items: stretch; align-self: flex-end; gap: 10px; flex: none; }
 .campbar .btn { white-space: nowrap; flex: none; }
+.campactivity { position: absolute; top: 64px; right: 16px; width: 236px; display: grid; gap: 6px; padding: 10px; background: rgba(22, 15, 11, 0.9); border: 2px solid var(--line); box-shadow: 0 0 0 2px #000; font-size: 16px; line-height: 1.2; text-align: center; }
+.campactivity button { color: var(--gold); }
 
 /* A hero's plate, hung beside them in the scene: their face, name, health, gold, renown, and what they have in hand. */
 .nameplate { position: absolute; z-index: 1; width: 206px; display: grid; grid-template-columns: 60px 1fr; column-gap: 8px; row-gap: 2px; align-items: center; padding: 5px 7px 6px 5px; font: inherit; font-size: 16px; line-height: 1.15; color: var(--text); text-align: left; background: rgba(22, 15, 11, 0.88); border: 2px solid var(--line); box-shadow: 0 0 0 2px #000; cursor: pointer; }
@@ -174,11 +176,13 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .campwinbox p { margin: 0; }
 
 /* a hero behind a log, seen from the waist up, lit by the fire as it flickers */
-.seat { position: relative; width: 48px; height: 46px; overflow: hidden; }
-.seat .heroico { background-position: -576px 0; /* the side, standing: frame HERO.SIDE + HERO.STAND */ filter: brightness(calc(0.9 + 0.16 * var(--fire, 0.5))); animation: breathe 2.8s ease-in-out infinite; animation-delay: calc(var(--n) * -0.9s); }
+.seat { position: relative; width: 48px; height: 46px; overflow: hidden; background: none; padding: 0; border: 0; }
+.seat:enabled { cursor: pointer; }
+.seat:enabled:hover { box-shadow: inset 0 0 0 2px var(--gold); }
+.seat .heroico { filter: brightness(calc(0.9 + 0.16 * var(--fire, 0.5))); animation: breathe 2.8s ease-in-out infinite; animation-delay: calc(var(--n) * -0.9s); }
 .seat.r .heroico { transform: scaleX(-1); }
 .seat::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 0; height: 12px; background: #6a4028; border: 3px solid #000; border-radius: 5px; box-shadow: inset 0 3px 0 #9a6c40; }
-.seatmark .fedmark { position: absolute; left: -12px; top: -24px; margin: 0; animation: fed 1.8s ease-out infinite; animation-delay: calc(var(--n) * -0.45s); }
+.seatmark .fedmark { position: absolute; left: -12px; top: -24px; margin: 0; animation: fed 1.8s ease-out both; animation-delay: calc(var(--n) * 0.12s); }
 @keyframes breathe { 50% { margin-top: 1px; } }
 @keyframes fed { from { transform: translateY(8px); opacity: 0; } 30% { opacity: 1; } to { transform: translateY(-4px); opacity: 0; } }
 /* What the rest and the meal gave a hero rises over their head: a mark pinned to the top of it in the scene. */
@@ -315,6 +319,25 @@ button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-st
 .tiers .pick.on .cost { color: var(--gold); }
 .colorpick { background: #000; border: 3px solid var(--line); padding: 4px; cursor: pointer; }
 .colorpick:hover { border-color: var(--gold); }
+
+/* A full-size firelight portrait and the two smaller walking views. */
+.wardrobe-box { width: 680px; display: grid; gap: 16px; }
+.wardrobe-box [data-profile-pick] { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wardrobe-box h3 { margin: 0; color: var(--gold); }
+.wardrobe-body { display: grid; grid-template-columns: 220px 1fr; gap: 20px; }
+.outfit-view { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; background: radial-gradient(ellipse at 50% 70%, #693917, #21151a 74%); border: 3px solid #100c0c; }
+.outfit-view img { image-rendering: pixelated; }
+.outfit-view b { font-size: 24px; text-shadow: 2px 2px #161016; }
+.dyes { display: flex; align-items: center; gap: 7px; min-height: 46px; }
+.dyes span { width: 112px; font-size: 18px; }
+.dyes button { position: relative; padding: 6px 10px; height: 40px; cursor: pointer; color: var(--text); background: var(--quiet); border: 2px solid #110d0d; font: inherit; font-size: 17px; }
+.dyes button:has(i) { width: 39px; padding: 3px; }
+.dyes i { display: block; height: 100%; background: var(--dye); box-shadow: inset 0 -6px var(--shade), inset 0 3px #ffffff35; }
+.dyes button:hover:enabled { border-color: var(--muted); }
+.dyes button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+.dyes button[aria-pressed="true"]:has(i)::after { content: '✓'; position: absolute; right: 4px; bottom: 1px; color: white; font-weight: bold; text-shadow: 1px 1px 2px #000, -1px -1px 2px #000; }
+.dyes button:disabled { cursor: help; opacity: 0.45; }
+.wardrobe-box button:focus-visible { outline: 2px solid white; outline-offset: 1px; }
 .picker { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin-top: 6px; align-items: center; }
 .picks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; align-items: center; }
 .picks .btn { justify-self: start; }

@@ -121,6 +121,16 @@ they are my proposals and the first things to change if they feel wrong.
   at the camp, a meal is saved when the party breaks camp: close the game before that and
   the save is from the moment of arrival, so the meal and its health are both still to come.
 
+- A shared meal takes about three seconds on screen. Heroes take two bites from steaming
+  bowls, hearts rise and the cat sits up. Trading, changing appearance and leaving remain available.
+  The party sets out gear from its packs and dries clothing after rain or wading.
+- **Optional camp activity.** Each fire has a seeded 70% chance to offer one activity.
+  Anyone can accept for the party or leave it alone. Sharpening gives the first three blade
+  hits one extra damage each. Tending the fire blocks the next hit. Studying the map sketches
+  nearby terrain ahead, listening identifies an enemy and its direction, and recovering arrows
+  refills up to ten. Telling a story lets a hero hear the fire’s reply for three gold after
+  breaking camp. Unused hits, protection and the reply expire at the next fire.
+
 ### Lives
 
 - Start: 2 per participating hero, pooled (solo 2, four players 8), plus any
@@ -1169,8 +1179,11 @@ upgrades, so map 2 is close to impossible on a first run.
 - **Camp keepsakes.** Clearing the Woods earns the Chief's dented helm, the Mire the
   Priest's bell and the Graves the Sexton's soul lamp. These trophies appear by the hub
   title and beside the party's packs at campfires. A hero who clears any map without
-  falling wears a gold scarf at the fire and in camp portraits. These are cosmetic
-  rewards drawn from existing clear records and achievements.
+  falling unlocks a gold scarf.
+- **Appearance.** Select a hero at The Camp or open Appearance at a checkpoint to
+  preview hairstyles, hair colours, skin tones, beards, outfits and scarves. Save
+  updates the seated hero and portrait immediately. Heroes keep the same look on
+  the road and in future runs. A guest edits their own hero in the host’s save.
 - **Signs of home:** bandits live where they stand. On map 1, at four of the places a pack of
   them waits, there are bedrolls by where they stand, and at three of them a cook pot or a
   washing line. Bedrolls are walked over; the pot and the line stand in the way like a crate.

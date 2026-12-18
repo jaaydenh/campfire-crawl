@@ -6,7 +6,11 @@
 // CampPainter is pure: it paints game pixels into an array, so a script can make the same picture. mountCampScene
 // puts it on the page and keeps it burning.
 
-import { BARK, type Trophy, trophyArt, type CampView, type Face, RING, bigTrunk, campCamel, campCat, campHeart, campHero, campLantern, campMerchant, campPortrait, cookPot, hearthLogs, hearthRing, packPile, railings, seatLog, seatStump } from '../art/camp';
+import type { HeroLook } from '../types';
+import { dressedHero } from '../art/sprites';
+import { buildIcons } from '../art/icons';
+import { ITEMS } from '../data/items';
+import { dryingRack, dressing, supperBowl, BARK, type Trophy, trophyArt, type CampView, type Face, RING, bigTrunk, campCamel, campCat, campHeart, campHero, campLantern, campMerchant, campPortrait, cookPot, hearthLogs, hearthRing, packPile, railings, seatLog, seatStump } from '../art/camp';
 import { type Img, mirror, rng } from '../art/draw';
 import { O, T } from '../art/manifest';
 import { CAT } from '../data/camp';
@@ -36,9 +40,12 @@ export type CampSpot = 'packs' | 'merchant' | 'pot' | 'cat';
 export interface CampSetup {
   biome: Biome;
   /** Each hero's sheet index, in the party's order. */
-  heroes: number[];
+  heroes: (number | HeroLook)[];
   scarves?: boolean[]; // by seat, since two heroes can wear the same colour
   trophies?: Trophy[];
+  gear?: string[][];
+  injured?: boolean[];
+  wet?: boolean;
   merchant: boolean;
   /** The packs and the cook pot: left out of a story piece, where nothing is pressed. */
   props: boolean;
@@ -230,9 +237,14 @@ const toSprite = (img: Img): Sprite => {
 
 let tileArt: Img[] | null = null;
 let objectArt: Img[] | null = null;
+let icons: Img[] | null = null;
+const itemArt = (id: string) => (icons ??= buildIcons())[ITEMS[id].icon];
+const bowls = [toSprite(supperBowl(false)), toSprite(supperBowl(true))];
+const wrap = toSprite(dressing());
+const MEAL_STEPS = 42;
 const heroArt = new Map<string, Sprite>();
-function heroSprite(index: number, view: CampView, flip: boolean, face: Face, blink: boolean, scarf: boolean): Sprite {
-  const key = `${index} ${view} ${flip} ${face} ${blink} ${scarf}`;
+function heroSprite(index: number | HeroLook, view: CampView, flip: boolean, face: Face, blink: boolean, scarf: boolean): Sprite {
+  const key = `${JSON.stringify(index)} ${view} ${flip} ${face} ${blink} ${scarf}`;
   let s = heroArt.get(key);
   if (!s) {
     const img = campHero(index, view, face, blink, scarf);
@@ -255,6 +267,8 @@ export interface CampFrame {
   hot?: CampSpot | null;
   /** The meal has been eaten: the pot is empty. */
   fed?: boolean;
+  meal?: number; // steps since the bowls were served
+  elapsed?: number; // steps since this fire opened
   /** The cat's eyes are shut: a blink. */
   catBlink?: boolean;
   /** Steps of the fire since the cat was stroked, while that still shows. */
@@ -284,6 +298,8 @@ export class CampPainter {
   private crisp = new Uint8Array(CAMP_W * CAMP_H);
   private front: Prop[] = [];
   private spots: Prop[] = [];
+  private treasures: { x: number; y: number; sprite: Sprite }[] = [];
+  private finds: (Sprite | undefined)[] = [];
   private coals: { i: number; phase: number; rate: number }[] = [];
   private motes: { x: number; y: number; rx: number; ry: number; rate: number; phase: number; c: number }[] = [];
   private halo: { i: number; a: number }[] = [];
@@ -505,6 +521,33 @@ export class CampPainter {
       this.flat(trophyArt(kind), x, 77, 4 + i * 0.5);
     });
     if (!this.setup.props) return;
+    const gear = this.setup.gear ?? [];
+    const bow = gear.flat().find(id => ITEMS[id]?.ammo);
+    if (bow || this.setup.wet) {
+      this.flat(dryingRack(!!bow, !!this.setup.wet), 26, 35, 3.8);
+      if (bow) this.flat(itemArt(bow), 34, 44, 4.3);
+    }
+    gear.forEach((items, n) => {
+      const seat = this.plan.seats[n];
+      const side = seat.x > FIRE.x ? 1 : -1;
+      const sword = items.find(id => ['sword', 'longsword', 'ember', 'dawn'].includes(id));
+      const relic = items.find(id => ITEMS[id]?.rarity === 3);
+      // The side nameplates hang beside the stumps. Lean the sword against the foot of those seats.
+      const x = seat.x + side * 15 - 8;
+      const y = seat.y - (seat.view === 'front' ? 15 : 4);
+      if (sword && sword !== relic) {
+        const art = itemArt(sword);
+        this.flat(side > 0 ? mirror(art) : art, x, y, 5);
+      }
+      if (relic) {
+        const img = itemArt(relic);
+        const spare = sword && sword !== relic;
+        this.treasures.push({ x: spare ? 24 + n * 14 : x, y: spare ? 89 : y, sprite: toSprite(side > 0 ? mirror(img) : img) });
+      }
+      if (items.includes('shield')) this.flat(itemArt('shield'), seat.x - side * 14 - 8, seat.y - 13, 4.5);
+      const find = items.find(id => id !== sword && id !== 'shield' && id !== bow) ?? sword;
+      if (find) this.finds[n] = toSprite(itemArt(find));
+    });
     prop(packPile(), PACKS_AT, 'packs');
     // the pot, keeping warm on the stones at the fire's edge: bright on the side turned to the flames
     const pot = cookPot();
@@ -564,14 +607,19 @@ export class CampPainter {
     const stage = this.setup.cat ?? 0;
     if (!stage) return;
     const px = this.px;
-    if (stage <= CAT.eyes) {
+    const curious = f.meal !== undefined && f.meal > 2 && f.meal < 38;
+    if (stage <= CAT.eyes && !curious) {
       // nothing of it but its eyes, and they are their own light
       const at = BIOMES[this.setup.biome].wall ? CAT_EYES_INDOORS : CAT_AT[CAT.eyes];
       if (!f.catBlink) px[at.y * CAMP_W + at.x] = px[at.y * CAMP_W + at.x + 2] = CAT_EYE;
       return;
     }
-    const at = CAT_AT[stage];
-    const pose = catPose(stage);
+    const at = stage === CAT.eyes ? { x: 20, y: 64 } : CAT_AT[stage];
+    const pose = curious ? 'sit' : catPose(stage);
+    if (curious) {
+      const i = (at.y - 25 - Math.round(Math.sin(f.meal! * 0.4))) * CAMP_W + at.x + 5;
+      for (const dy of [0, 1, 2, 4]) px[i + dy * CAMP_W] = GOLD;
+    }
     const stroked = f.pet !== undefined;
     const sp = catSprite(pose, !!f.catBlink || stroked, at.x > FIRE.x);
     const dx = FIRE.x - at.x;
@@ -580,7 +628,7 @@ export class CampPainter {
     // asleep, its back rises and falls
     const breath = pose === 'curl' && Math.sin(f.time * 0.09) > 0.2 ? 4 : 0;
     const x0 = Math.round(at.x - sp.w / 2);
-    this.sprite(sp, x0, at.y - sp.h, this.reach(at.x, at.y) + 0.5, (dx / d) * 1.5, 0.5 * (dy / d), flick, breath);
+    this.sprite(sp, x0, at.y - sp.h, Math.max(curious ? 4 : 0, this.reach(at.x, at.y) + 0.5), (dx / d) * 1.5, 0.5 * (dy / d), flick, breath);
     if (stroked) {
       const heart = (heartArt ??= toSprite(campHeart()));
       const up = Math.floor((f.pet! / PET_STEPS) * 9);
@@ -597,6 +645,39 @@ export class CampPainter {
     }
   }
 
+  private hands(seat: Seat, n: number, f: CampFrame): void {
+    const side = seat.flip ? -1 : 1;
+    const x = seat.x + (seat.view === 'front' ? 0 : side * 4);
+    const y = seat.y - 10;
+    if (f.meal !== undefined) {
+      const t = f.meal - n * 2;
+      if (t < 0 || t > 35) return;
+      const bite = t < 24 ? Math.sin(Math.PI * (t % 12) / 12) ** 2 : 0;
+      const by = y - Math.round(5 * bite);
+      this.sprite(bowls[Number(t >= 21)], x - 5, by, 5, 0, 0.4, 1);
+      for (const dx of [-2, 2]) {
+        const i = (by + 2) * CAMP_W + x + dx * 2;
+        this.px[i] = this.px[i + CAMP_W] = rgba('s');
+        if (t < 21) {
+          const step = (t + dx + 8) % 8;
+          this.px[(by - 1 - step) * CAMP_W + x + dx + Math.round(Math.sin(step))] = STEAM[Math.floor(step / 3)];
+        }
+      }
+      if (t >= 20) this.sprite(heartArt ??= toSprite(campHeart()), x + 7, y - t + 9, TOP, 0, 0, 1);
+      return;
+    }
+    const t = (f.time + n * 39) % 158;
+    if (t >= 40) return;
+    const bandage = this.setup.injured?.[n] && Math.floor((f.time + n * 39) / 158) % 2 === 0;
+    const img = bandage ? wrap : this.finds[n];
+    if (!img) return;
+    const lift = Math.round(Math.sin(Math.PI * t / 40) * 4);
+    const offset = bandage ? Math.round(2 * Math.sin(t * 0.5)) : side * 10;
+    this.sprite(img, x + offset - Math.floor(img.w / 2), y + 3 - lift - Math.floor(img.h / 2), 5, 0, 0.6, 1);
+    const hand = (y + 3 - lift) * CAMP_W + x + offset - side * 2;
+    this.px[hand] = this.px[hand + side] = this.px[hand + CAMP_W] = rgba('s');
+  }
+
   paint(f: CampFrame): Uint32Array {
     const { px, base, light, crisp } = this;
     const flick = 0.9 + 0.2 * f.glow;
@@ -608,15 +689,44 @@ export class CampPainter {
       px[i] = tint(base[i], b < 0 ? 0 : b > TOP ? TOP : b);
     }
 
+    if (this.setup.wet) {
+      // The cloth lightens from the shoulders down, leaving the hem to dry last.
+      const age = f.elapsed ?? 0;
+      const dryRows = Math.min(12, Math.floor(age / 12));
+      for (let y = 39; y < 38 + dryRows; y++) for (let x = 58; x <= 72; x++) {
+        const i = y * CAMP_W + x;
+        if (base[i] === rgba('U') || base[i] === rgba('u') || base[i] === rgba('c')) px[i] = tint(base[i], 5);
+      }
+      const drop = age % 19;
+      if (age < 144 && drop < 12) px[(50 + drop) * CAMP_W + 63] = rgba('c');
+    }
+    for (const t of this.treasures) {
+      const pulse = Math.sin(f.time * 0.16 + t.x);
+      for (let dy = -11; dy <= 11; dy++) for (let dx = -11; dx <= 11; dx++) {
+        const a = (1 - (dx * dx + dy * dy) / 121) * (0.32 + pulse * 0.09);
+        if (a <= 0) continue;
+        const i = (t.y + 8 + dy) * CAMP_W + t.x + 8 + dx;
+        const c = px[i];
+        const red = (c & 255) + (255 - (c & 255)) * a;
+        const green = ((c >>> 8) & 255) + (178 - ((c >>> 8) & 255)) * a;
+        px[i] = (c & 0xffff0000) | (green << 8) | red;
+      }
+      this.sprite(t.sprite, t.x, t.y, TOP, 0, 0, 1);
+      if (pulse > -0.5) this.sprite(t.sprite, t.x, t.y, 0, 0, 0, 1, 0, true);
+      const i = (t.y - 1 + Math.round(pulse * 2)) * CAMP_W + t.x + 12;
+      px[i] = rgba('Y');
+      if (pulse > 0.5) for (const delta of [-1, 1, -CAMP_W, CAMP_W]) px[i + delta] = GOLD;
+    }
     const heroes = this.plan.seats.map((s, n) => ({ s, n })).sort((a, b) => a.s.y - b.s.y);
     const hero = ({ s, n }: { s: Seat; n: number }): void => {
-      const sp = heroSprite(this.setup.heroes[n], s.view, s.flip, f.faces?.[n] ?? 'neutral', !!f.blink?.[n], !!this.setup.scarves?.[n]);
+      const sp = heroSprite(this.setup.heroes[n], s.view, s.flip, f.faces?.[n] ?? 'neutral', !!f.blink?.[n] || (f.meal !== undefined && [6, 18].includes(f.meal - n * 2)), !!this.setup.scarves?.[n]);
       const dx = FIRE.x - s.x;
       const dy = (FIRE.y - s.y) / SQUASH;
       const d = Math.hypot(dx, dy) || 1;
       const breath = Math.sin(f.time * 0.15 + n * 1.9) > 0.55 ? 19 : 0;
       // the fire is below a hero sat behind it, and beside one sat at its side
       this.sprite(sp, Math.round(s.x - sp.w / 2), s.y - sp.h, this.reach(s.x, s.y) + 0.4 + 0.5 * (dy / d), (dx / d) * 1.5, 0.9 + 0.5 * (dy / d), flick, breath);
+      this.hands(s, n, f);
     };
     for (const h of heroes) if (h.s.y < FIRE.y) hero(h);
 
@@ -731,12 +841,17 @@ function picture(key: string, make: () => Img): string {
     const image = ctx.createImageData(img.w, img.h);
     img.px.forEach((k, i) => image.data.set(PALETTE[k], i * 4));
     ctx.putImageData(image, 0, 0);
+    // Trying many combinations in the editor shouldn't retain every preview forever.
+    if (pictures.size >= 256) pictures.delete(pictures.keys().next().value!);
     pictures.set(key, (url = cv.toDataURL()));
   }
   return url;
 }
-/** A hero's head and shoulders, for their nameplate: 22 pixels wide and 19 high. */
-export const portraitUrl = (index: number, scarf = false): string => picture(`hero${index}-${scarf}`, () => campPortrait(index, 'neutral', scarf));
+/** The same seated and walking art used in play, for the appearance preview. */
+export const seatedUrl = (look: HeroLook): string => picture(`seat${JSON.stringify(look)}`, () => campHero(look, 'front'));
+export const heroUrl = (look: HeroLook, side = false): string => picture(`icon${JSON.stringify(look)}-${side}`, () => dressedHero(look)[side ? 12 : 0]);
+/** A hero's head and shoulders for their nameplate. */
+export const portraitUrl = (index: number | HeroLook, scarf = false): string => picture(`hero${JSON.stringify(index)}-${scarf}`, () => campPortrait(index, 'neutral', scarf));
 export const trophyUrl = (kind: Trophy): string => picture(kind, () => trophyArt(kind));
 /** The merchant as he stands in the scene, unlit: 20 pixels wide and 31 high. */
 export const merchantUrl = (): string => picture('merchant', campMerchant);
@@ -751,6 +866,7 @@ export interface CampScene {
   /** What only the page knows: the thing under the pointer, and whether the meal has been eaten. */
   hot: CampSpot | null;
   fed: boolean;
+  eat(): void;
   /** Strokes the cat: its eyes shut and a heart rises off it. */
   pet(): void;
 }
@@ -779,12 +895,15 @@ export function mountCampScene(host: HTMLElement, setup: CampSetup, onPop: () =>
   let nextCatBlink = 0;
   /** The step of the fire at which the cat was last stroked. */
   let petAt = -Infinity;
+  let mealAt = -Infinity;
+  const opened = fire.time;
   let pets = 0;
   const scene: CampScene = {
     host,
     plan: painter.plan,
     hot: null,
     fed: false,
+    eat() { mealAt = fire.time; },
     pet() {
       petAt = fire.time;
       pets++;
@@ -801,7 +920,8 @@ export function mountCampScene(host: HTMLElement, setup: CampSetup, onPop: () =>
   const draw = (): void => {
     // with less motion asked for, a stroke shows for as long as the pointer stays on the cat
     const pet = still() ? (pets && scene.hot === 'cat' ? PET_STEPS * 0.3 : undefined) : fire.time - petAt < PET_STEPS ? fire.time - petAt : undefined;
-    out.set(painter.paint({ glow: still() ? 0.5 : fireGlow(fire), time: fire.time, blink, hot: scene.hot, fed: scene.fed, catBlink, pet }));
+    const meal = !still() && fire.time - mealAt < MEAL_STEPS ? fire.time - mealAt : undefined;
+    out.set(painter.paint({ meal, elapsed: fire.time - opened, glow: still() ? 0.5 : fireGlow(fire), time: fire.time, blink, hot: scene.hot, fed: scene.fed, catBlink, pet }));
     ctx.putImageData(image, 0, 0);
   };
   draw();

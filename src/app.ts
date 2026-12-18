@@ -1,4 +1,5 @@
 // Turn flow: what happens between the hub, the world and the screens in between.
+import { heroLook, setLook } from './art/looks';
 import { audio } from './audio/audio';
 import { G, andList, profileOf, run, seatOf } from './core';
 import { getMap } from './data/maps';
@@ -11,7 +12,7 @@ import { UPGRADE } from './data/upgrades';
 import * as sync from './net/sync';
 import { hostRoom, joinRoom, newCode, type Opening, type Transport } from './net/transport';
 import { loadSlot, newSave, writeSlot } from './save';
-import { MAX_HEROES, type ControlMode, type HeroProfile, type RunMode, type SaveFile } from './types';
+import { MAX_HEROES, type ControlMode, type HeroLook, type HeroProfile, type RunMode, type SaveFile } from './types';
 import type { MapDef } from './world/mapdef';
 import type { RunSummary } from './run';
 import { showHud } from './ui/hud';
@@ -212,7 +213,7 @@ export function wireHooks(): void {
 // room, and keeping every browser on the same screen between attempts.
 
 /** Every browser must speak the same version of the messages below and in `net/sync`. Raise it when they change. */
-const NET_VERSION = 5;
+const NET_VERSION = 6;
 
 /** What the party will set out for next, as the camp shows it: the map, its tier, and the heroes, in seat order. */
 export interface CampChoice {
@@ -243,6 +244,7 @@ type FlowMsg =
   | { t: 'heard'; piece: string }
   | { t: 'act'; act: ui.Act }
   | { t: 'pause'; on: boolean; by: string }
+  | { t: 'look'; idx: number; look: HeroLook }
   | { t: 'controls'; m: ControlMode }
   | { t: 'bye'; why: string };
 
@@ -317,6 +319,28 @@ export function playedBy(idx: number): 'here' | 'browser' | 'keys' | 'nobody' {
   if (idx === seatOf()) return 'here';
   if (G.role !== 'solo' && online(idx)) return 'browser';
   return idx === (G.role === 'guest' ? S.keys : scene.keysHero()) ? 'keys' : 'nobody';
+}
+
+/** Local players can share the keyboard. A remote seat owns only its assigned hero. */
+export function canDress(idx: number): boolean {
+  if (!G.save?.heroes[idx]) return false;
+  if (!scene.loaded) return G.role === 'guest' ? idx === S.guestHero : !heroTaken(idx);
+  const seat = G.save.run?.heroes.findIndex(h => h.profile === idx) ?? -1;
+  return seat >= 0 && (G.role === 'guest' ? seat === G.seat : !S.guests.has(seat));
+}
+
+/** At a checkpoint, a look belongs to the profile and isn't part of the run snapshots. */
+export function saveAppearance(idx: number, look: HeroLook): boolean {
+  if (ui.showing() !== (scene.loaded ? 'camp' : 'hub')) return false;
+  if (!canDress(idx) || !setLook(G.save!.heroes[idx], look)) return false;
+  if (G.role === 'guest') send({ t: 'look', idx, look });
+  else publishAppearance(idx);
+  return true;
+}
+
+function publishAppearance(idx: number): void {
+  saveNow();
+  if (scene.loaded) send({ t: 'look', idx, look: heroLook(G.save!.heroes[idx]) });
 }
 
 /** Host: tells every guest which seats are played on a browser and which on the second keys, so their screens can say who plays whom. */
@@ -585,6 +609,14 @@ function hostMessage(seat: number, m: FlowMsg | sync.SyncMsg): void {
     else if (!tryBegin()) ui.closeScreen();
   } else if (f.t === 'heard') {
     if (S.screen?.s === 'story' && f.piece === S.screen.piece) S.heard.add(seat);
+  } else if (f.t === 'look') {
+    const idx = scene.loaded ? G.save?.run?.heroes[seat]?.profile : S.seats[seat];
+    if (idx === undefined || idx !== f.idx || (scene.loaded && S.screen?.s !== 'camp')) return;
+    const p = G.save?.heroes[idx];
+    if (!p || !setLook(p, f.look)) return;
+    publishAppearance(idx);
+    if (scene.loaded) ui.runChanged();
+    else ui.campChanged();
   } else if (f.t === 'profile') takeProfile(seat, f.idx, f.p);
   else if (f.t === 'choose') {
     // a guest at the camp chose a map or a tier: the host's camp takes it if it can, and otherwise puts them back in step
@@ -746,6 +778,9 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
     if (typeof f.note === 'string' && f.note) ui.toast(f.note.slice(0, 200), 'info');
     // a player reading the summary of the run goes to the camp from there
     if (ui.showing() !== 'summary') ui.hubScreen();
+  } else if (f.t === 'look') {
+    const p = G.save?.heroes[f.idx];
+    if (scene.loaded && p && setLook(p, f.look)) ui.runChanged();
   } else if (f.t === 'camp') {
     // Something changed at the host's camp. This player's own hero is theirs to set up: what they have chosen and
     // not yet heard back about is kept, and the host puts them back in step with `setup` if it disagrees.

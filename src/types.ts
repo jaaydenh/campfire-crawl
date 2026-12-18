@@ -21,10 +21,20 @@ export interface ItemStack {
  */
 export type ControlMode = 'mouse' | 'facing';
 
+export interface HeroLook {
+  color: number;
+  style: number;
+  hair: number;
+  skin: number;
+  beard: number;
+  scarf: number;
+}
+
 /** A hero that persists between runs inside a save file. */
 export interface HeroProfile {
   name: string;
-  color: number; // 0..4, selects sheet hero0..hero4 (4 is the heroine)
+  color: number; // outfit and HUD colour, also the original preset on older saves
+  cosmetics?: Omit<HeroLook, 'color' | 'scarf'> & { scarf?: number };
   renown: number; // meta currency: buys permanent upgrades and starter kit re-rolls
   upgrades: Record<string, number>;
   /** Starter kit chosen for the next run: 3 active slots then the passive slot. Paid for with Prowess, which is full again every run. */
@@ -91,7 +101,11 @@ export interface GroundItem {
   item: ItemStack;
 }
 
+export type CampActivity = 'sharpen' | 'study' | 'arrows' | 'tend' | 'listen' | 'story';
+
 export interface RunState {
+  /** Shared by the party until the next fire. A result means the activity has been taken. */
+  campLife?: { index: number; wet: boolean; offer?: CampActivity; result?: string; left?: number; sketch?: { x: number; y: number } };
   mapId: string;
   /** Difficulty tier, 1 to 3. Missing on older saves, which means tier 1. */
   tier?: number;

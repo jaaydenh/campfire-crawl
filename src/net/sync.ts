@@ -537,6 +537,7 @@ function playEvent(e: WorldEvent): void {
   }
   else if (e.k === 'toast') G.hooks.toast(e.msg, e.kind);
   else if (e.k === 'shake') scene.cameras.main.shake(e.ms, e.n);
+  else if (e.k === 'rescue') scene.lifeFlights.push({ x: e.x, y: e.y });
   else if (e.k === 'stop') scene.me && hitPause(scene, scene.me, e.ms);
   else if (e.k === 'flash') scene.cameras.main.flash(e.ms, e.r, e.g, e.b);
   else if (e.k === 'dialog') G.hooks.dialog(e.name, e.lines);
