@@ -371,6 +371,12 @@ or from the pause menu, so players passing the keyboard never have to change it 
 - **Traps:** spikes, arrow slits, flame jets, pits, collapsing floors. Some trap
   placements are re-rolled per run.
 
+- **Road encounters.** One traveller waits in a clearing in the first or second section.
+  The run seed fixes the person and place. Help the trader by clearing nearby monsters for
+  eight gold, receive up to six health from the herbalist or get up to ten arrows from the fletcher.
+  The party shares one reward per run. A visitor waits if the hero cannot use their help.
+  Travellers leave paths open and the party can pass by without talking.
+
 ### Equipment
 
 | Category | Examples |

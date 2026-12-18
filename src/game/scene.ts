@@ -2825,6 +2825,50 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** The whole party shares one favour. A visitor waits if nobody can use it yet. */
+  private meetVisitor(h: Hero, d: Obj['def']): void {
+    const r = run();
+    const rh = this.rh(h);
+    const name = d.name!;
+    const flag = 'met:' + d.id;
+    if (hasFlag(r, flag)) {
+      this.say(h, name, ['Safe travels. I will take the road behind you.']);
+      return;
+    }
+    if (!this.isSafe(h)) {
+      this.toast('Lose the monsters first. The traveller will wait.', 'info', h);
+      return;
+    }
+    if (d.encounter === 'rescue') {
+      if (this.mons.some(m => !m.dead && !m.def.lurks && m.def.ai !== 'generator' && Math.hypot(m.x - center(d.x), m.y - center(d.y)) < 5 * TILE && this.world.los(d.x, d.y, tx(m.x), tx(m.y)))) {
+        this.say(h, name, ['Help me clear a path. Get those monsters away from me!']);
+        return;
+      }
+      rh.gold += 8;
+      this.sfx('coin');
+    } else if (d.encounter === 'herbs') {
+      const heal = Math.min(6, h.stats.maxHp - rh.hp);
+      if (heal <= 0) {
+        this.say(h, name, ['One bandage left. Come back if you get hurt.']);
+        return;
+      }
+      rh.hp += heal;
+      this.number(h.x, h.y - 10, heal, 0x7be06a);
+      this.sfx('heart');
+    } else {
+      const got = addArrows(rh, ARROW_PILE);
+      if (!got) {
+        this.say(h, name, ['Bring a bow with room for arrows. I can wait.']);
+        return;
+      }
+      this.toast('+' + got + ' arrows', 'good', h);
+      this.sfx('pickup');
+    }
+    setFlag(r, flag);
+    this.fx(F.Sparkle, center(d.x), center(d.y) - 8, 400);
+    this.say(h, name, d.lines!);
+  }
+
   private interact(h: Hero): void {
     const r = run();
     const rh = this.rh(h);
@@ -2884,7 +2928,8 @@ export class GameScene extends Phaser.Scene {
         this.say(h, '', [d.text ?? '']);
         break;
       case 'npc':
-        this.say(h, d.name ?? '', d.lines ?? []);
+        if (d.encounter) this.meetVisitor(h, d);
+        else this.say(h, d.name ?? '', d.lines ?? []);
         break;
       case 'lever':
         this.pullLever(o);

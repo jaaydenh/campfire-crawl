@@ -4,6 +4,7 @@ import { T } from '../src/art/manifest';
 import { MAPS, getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
+import { visitor } from '../src/data/encounters';
 import { MUSIC, variation } from '../src/audio/audio';
 import { SCAPES } from '../src/audio/scape';
 import { pluckWave } from '../src/audio/voices';
@@ -1171,6 +1172,29 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
     return h;
   };
   assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [3223898162, 2051764979, 1295805428], "map 1's tiles are as they were on each tier"); // every tier last changed for the pools on the cave floor: they turn bare floor to water you walk through, take nothing from the seeded stream, and without them the tiles are as they were for the marked tree's grove
+}
+
+// Each traveller is stable for a run and stays clear of authored content, even on a different tier.
+for (const id of ['map1', 'map2', 'map3']) {
+  const seen = new Set<string>();
+  for (let seed = 0; seed < 100; seed++) {
+    const v = visitor(id, seed)!;
+    assert.deepEqual(visitor(id, seed), v);
+    const key = v.encounter + '/' + v.section;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const tier of [1, 2, 3]) {
+      const m = getMap(id, tier);
+      const dist = (o: { x: number; y: number }) => Math.hypot(o.x - v.x, o.y - v.y);
+      assert(m.objects.every(o => dist(o) >= 3 && o.id !== v.id));
+      assert(m.checkpoints.every(o => dist(o) >= 6));
+      assert(m.spawns.every(o => dist(o) >= 2.5));
+      const world = new World(m, { ...run, mapId: id, seed, tier, flags: [] }, save);
+      assert.deepEqual(world.objs.at(-1)!.def, v);
+      for (let y = v.y - 1; y <= v.y + 1; y++) for (let x = v.x - 1; x <= v.x + 1; x++) assert(world.walkable(x, y));
+    }
+  }
+  assert.equal(seen.size, 6);
 }
 
 // ---------------------------------------------------------------- map 2: the Drowned Mire
