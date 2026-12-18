@@ -61,10 +61,10 @@ export interface HeroCmd {
 /** A frame with nothing pressed and the cursor at (cx, cy). */
 export const idleInput = (cx: number, cy: number): HeroInput => ({ mx: 0, my: 0, cx, cy, slots: [false, false, false], interact: false });
 
-/** Reads the keyboard and mouse into one frame of hero input. (camX, camY) is the camera's top-left corner in world pixels. */
-export function readHeroInput(mode: ControlMode, camX: number, camY: number, keys: 'both' | 'wasd' = 'both'): HeroInput {
+/** The cursor has already been projected into world pixels by this player's camera. */
+export function readHeroInput(mode: ControlMode, cursor: { x: number; y: number }, keys: 'both' | 'wasd' = 'both'): HeroInput {
   const { x, y } = moveKeys(keys);
-  return { mx: x, my: y, cx: input.mx + camX, cy: input.my + camY, slots: [slotHeld(0, mode), slotHeld(1, mode), slotHeld(2, mode)], interact: input.pressed.has('KeyE') };
+  return { mx: x, my: y, cx: cursor.x, cy: cursor.y, slots: [slotHeld(0, mode), slotHeld(1, mode), slotHeld(2, mode)], interact: input.pressed.has('KeyE') };
 }
 
 /** What the keys of a second hero sharing this keyboard are called, for the menus. */

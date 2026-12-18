@@ -882,9 +882,14 @@ Gravedigger, the Mourner), and the soul lamp as a new kind of puzzle piece (`lam
 ### Inside a section
 
 - **Scrolling:** the area is larger than the screen and the camera follows the hero.
-- **Fog of war:** unexplored is black; explored stays drawn but dimmed; monsters
-  show only inside the light radius with a clear line of sight. Light gear widens
-  the radius.
+- **Fog of war.** Visible ground keeps its colours. Explored ground fades to a cool,
+  muted picture with warm embers at discovered, burning fires. Unexplored ground
+  stays dark. The edge drifts and wisps clear as new ground comes into view.
+  Reduced motion holds the edge still and clears it immediately. Monsters still
+  require sight and light gear still widens the radius.
+- **Wide daylight view.** The pause menu offers each player a camera that shows
+  12.5% more width and height under the open sky by day. It starts off. Interiors,
+  dusk and night keep the usual framing. The setting never changes sight or exploration.
 - **Puzzles on the main path:** switches and pressure plates (pushed blocks,
   timed doors, ranged switches), coloured keys and locked doors, pattern and
   riddle rooms (torch order, floor patterns, NPC riddles). Solved puzzles stay

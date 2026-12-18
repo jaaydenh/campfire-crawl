@@ -6,7 +6,7 @@ import { T } from '../art/manifest';
 import { audio } from '../audio/audio';
 import { run } from '../core';
 import { seeded } from '../rng';
-import { TILE, VIEW_H, VIEW_W } from '../types';
+import { TILE } from '../types';
 import { weatherOf, type Weather } from '../world/mapdef';
 import { gradeOf } from './dusk';
 import { DEPTH, type GameScene } from './scene';
@@ -441,8 +441,8 @@ export class WeatherLayer {
         // a drop the rain has no use for just now waits out of sight
         d.shown = false;
         if (i < falling) {
-          const lx = cam.scrollX + between(-16, VIEW_W + 16);
-          const ly = cam.scrollY + between(-8, VIEW_H + 16);
+          const lx = cam.worldView.x + between(-16, cam.worldView.width + 16);
+          const ly = cam.worldView.y + between(-8, cam.worldView.height + 16);
           d.left = between(130, 240);
           d.x = lx - (vx * d.left) / 1000;
           d.y = ly - (RAIN_SPEED * d.left) / 1000;
@@ -465,14 +465,14 @@ export class WeatherLayer {
       l.y += (l.sink + Math.sin(l.age / 280 + l.seed) * 16) * sec;
       l.img.setPosition(Math.round(l.x), Math.round(l.y)).setAngle((Math.floor(l.age / 150 + l.seed) % 4) * 90).setVisible(this.open(l.x, l.y));
     }
-    const gone = (l: Leaf): boolean => (l.x - cam.scrollX - VIEW_W / 2) * this.dir > VIEW_W / 2 + 24 || Math.abs(l.y - cam.scrollY - VIEW_H / 2) > VIEW_H / 2 + 40 || (l.x - cam.scrollX - VIEW_W / 2) * this.dir < -VIEW_W / 2 - 60;
+    const gone = (l: Leaf): boolean => (l.x - cam.worldView.centerX) * this.dir > cam.worldView.width / 2 + 24 || Math.abs(l.y - cam.worldView.centerY) > cam.worldView.height / 2 + 40 || (l.x - cam.worldView.centerX) * this.dir < -cam.worldView.width / 2 - 60;
     if (this.leaves.some(gone)) {
       for (const l of this.leaves) if (gone(l)) l.img.destroy();
       this.leaves = this.leaves.filter((l) => !gone(l));
     }
     if (this.leaves.length >= Math.round(o.max * gust * gust) || Math.random() > dt / 90) return;
-    const x = cam.scrollX + (this.dir > 0 ? -8 : VIEW_W + 8);
-    const y = cam.scrollY + between(-20, VIEW_H - 10);
+    const x = cam.worldView.x + (this.dir > 0 ? -8 : cam.worldView.width + 8);
+    const y = cam.worldView.y + between(-20, cam.worldView.height - 10);
     const img = s.add.image(x, y, 'leaf').setTint(o.tints[Math.floor(Math.random() * o.tints.length)]).setDepth(DEPTH.fog - 2.5).setVisible(false);
     s.localOnly.add(img);
     this.leaves.push({ img, x, y, speed: between(0.7, 1.3), sink: between(3, 16), age: 0, seed: Math.random() * 100 });
@@ -494,14 +494,14 @@ export class WeatherLayer {
       b.open = clamp01(b.open + (this.open(b.x, b.y) ? 1 : -1) * (dt / 500));
       b.img.setPosition(Math.round(b.x), Math.round(b.y)).setAlpha(b.peak * b.open * Math.sin(Math.PI * clamp01(b.age / b.life)));
     }
-    const gone = (b: Bank): boolean => b.age >= b.life || Math.abs(b.x - cam.scrollX - VIEW_W / 2) > VIEW_W / 2 + 110 || Math.abs(b.y - cam.scrollY - VIEW_H / 2) > VIEW_H / 2 + 70;
+    const gone = (b: Bank): boolean => b.age >= b.life || Math.abs(b.x - cam.worldView.centerX) > cam.worldView.width / 2 + 110 || Math.abs(b.y - cam.worldView.centerY) > cam.worldView.height / 2 + 70;
     if (this.banks.some(gone)) {
       for (const b of this.banks) if (gone(b)) b.img.destroy();
       this.banks = this.banks.filter((b) => !gone(b));
     }
     if (this.banks.length >= o.max || Math.random() > dt / 300) return;
-    const x = cam.scrollX + between(-40, VIEW_W + 40);
-    const y = cam.scrollY + between(-20, VIEW_H + 20);
+    const x = cam.worldView.x + between(-40, cam.worldView.width + 40);
+    const y = cam.worldView.y + between(-20, cam.worldView.height + 20);
     const half = 26 * o.scale;
     if (!this.open(x, y) || !this.open(x - half, y) || !this.open(x + half, y)) return;
     // only over ground the party has seen: the rest is black, and a bank there would be one fewer in sight

@@ -93,6 +93,7 @@ export class Foreground {
     const near = this.near;
     const midX = cam.scrollX + VIEW_W / 2;
     const midY = cam.scrollY + VIEW_H / 2;
+    const view = cam.worldView;
     const seen = new Set<number>();
     // whoever a bough must not hide: every hero standing, and every monster this screen shows
     const under: { x: number; y: number }[] = [];
@@ -102,8 +103,8 @@ export class Foreground {
     if (G.role === 'guest') for (const m of s.net?.bodies() ?? []) under.push({ x: m.x, y: m.y - 6 });
     if (this.out > 0) {
       // a bough stands further from the middle of the view than its tree does, so only trees in view can have one in view
-      for (let y = tx(cam.scrollY) - 1; y <= tx(cam.scrollY + VIEW_H) + 2; y++) {
-        for (let x = tx(cam.scrollX) - 2; x <= tx(cam.scrollX + VIEW_W) + 2; x++) {
+      for (let y = tx(view.y) - 1; y <= tx(view.bottom) + 2; y++) {
+        for (let x = tx(view.x) - 2; x <= tx(view.right) + 2; x++) {
           if (!w.inside(x, y)) continue;
           const frames = BOUGHS.get(w.tile(x, y));
           if (!frames) continue;
@@ -115,8 +116,10 @@ export class Foreground {
           // the crown is over the trunk, a little up the screen from the tree's foot, and no two sit quite alike
           const wx = x * TILE + TILE / 2 + (((h >>> 8) % 9) - 4);
           const wy = y * TILE + (((h >>> 12) % 7) - 3);
-          const sx = VIEW_W / 2 + (wx - midX) * near;
-          const sy = VIEW_H / 2 + (wy - midY) * near;
+          const bx = midX + (wx - midX) * near;
+          const by = midY + (wy - midY) * near;
+          const sx = VIEW_W / 2 + (bx - midX) * cam.zoom;
+          const sy = VIEW_H / 2 + (by - midY) * cam.zoom;
           if (sx < -HALF_W || sx > VIEW_W + HALF_W || sy < -HALF_H || sy > VIEW_H + HALF_H) continue;
           const inset = Math.min(sx, VIEW_W - sx, sy, VIEW_H - sy);
           const alpha = clamp01(1 - inset / REACH) * this.out * SOLID;
@@ -139,9 +142,6 @@ export class Foreground {
             this.live.set(i, (b = { img, grown: this.fresh || inset < 0 ? 1 : 0, thin: 0 }));
           }
           b.grown = Math.min(1, b.grown + dt / GROW_MS);
-          // where it is drawn, in the world's own pixels
-          const bx = cam.scrollX + sx;
-          const by = cam.scrollY + sy;
           const hides = under.some((u) => Math.abs(u.x - bx) < UNDER_X && Math.abs(u.y - by) < UNDER_Y);
           b.thin = clamp01(b.thin + ((hides ? 1 : -1) * dt) / THIN_MS);
           b.img.setAlpha(alpha * b.grown * (1 - b.thin * (1 - THIN)));

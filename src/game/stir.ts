@@ -4,7 +4,7 @@
 // world's own tiles are never touched, only the pictures of them, and each screen stirs its own.
 import type Phaser from 'phaser';
 import { RIPPLE_FRAMES, RIPPLING, SWAYING, hangFrame, hangingOf, rippleTile, swayTile, swayTop, treetopOf } from '../art/manifest';
-import { TILE, VIEW_H, VIEW_W } from '../types';
+import { TILE } from '../types';
 import type { Hero } from './ents';
 import type { GameScene } from './scene';
 import type { WeatherLayer } from './weather';
@@ -100,11 +100,11 @@ export class Stir {
     const frame = Math.floor(this.loop) % RIPPLE_FRAMES;
     this.ran += (DRAUGHT.pace * dt) / 1000;
     const crest = Math.max(TUFT.least, TUFT.calm - force);
-    const cam = this.scene.cameras.main;
-    const x0 = Math.max(0, Math.floor(cam.scrollX / TILE) - 1);
-    const x1 = Math.min(w.w - 1, Math.floor((cam.scrollX + VIEW_W) / TILE) + 1);
-    const y0 = Math.max(0, Math.floor(cam.scrollY / TILE) - 1);
-    const y1 = Math.min(w.h - 1, Math.floor((cam.scrollY + VIEW_H) / TILE) + 1);
+    const view = this.scene.cameras.main.worldView;
+    const x0 = Math.max(0, Math.floor(view.x / TILE) - 1);
+    const x1 = Math.min(w.w - 1, Math.floor(view.right / TILE) + 1);
+    const y0 = Math.max(0, Math.floor(view.y / TILE) - 1);
+    const y1 = Math.min(w.h - 1, Math.floor(view.bottom / TILE) + 1);
     const ground = this.ground.layer.data;
     const tops = this.canopy.layer.data;
     const hung = this.hangings.layer.data;

@@ -8,7 +8,7 @@ import { F, T } from '../art/manifest';
 import { RAINED_OFF } from '../audio/manifest';
 import { PALETTE } from '../art/palette';
 import { run } from '../core';
-import { TILE, VIEW_H, VIEW_W } from '../types';
+import { TILE } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
 import { Critters } from './critters';
 import { Firelight } from './firelight';
@@ -333,7 +333,8 @@ export class Scenery {
     const pools: Pool[] = [];
     for (const l of this.lights) {
       const d = l.obj.def;
-      const on = d.type === 'campfire' ? d.index! <= run().checkpoint : l.obj.lit;
+      const discovered = !!s.world.explored[s.world.idx(l.obj.x, l.obj.y)];
+      const on = discovered && (d.type === 'campfire' ? d.index! <= run().checkpoint : l.obj.lit);
       l.img.setVisible(on);
       if (!on) continue;
       const f = 0.78 + 0.22 * flicker(l.seed);
@@ -387,7 +388,7 @@ export class Scenery {
       // a bird is seen only where the hero can see the ground it stands on
       b.img.setPosition(Math.round(b.x), Math.round(b.y)).setFlipX(b.face < 0).setVisible(w.inside(tx(b.x), tx(b.y)) && !!w.visible[w.idx(tx(b.x), tx(b.y))]);
     }
-    const gone = (b: Bird): boolean => (b.flying ? b.t >= BIRD_FLIGHT : Math.abs(b.x - cam.midPoint.x) > VIEW_W || Math.abs(b.y - cam.midPoint.y) > VIEW_H);
+    const gone = (b: Bird): boolean => (b.flying ? b.t >= BIRD_FLIGHT : Math.abs(b.x - cam.midPoint.x) > cam.worldView.width || Math.abs(b.y - cam.midPoint.y) > cam.worldView.height);
     if (this.birds.some(gone)) {
       for (const b of this.birds) if (gone(b)) b.img.destroy();
       this.birds = this.birds.filter((b) => !gone(b));
@@ -397,8 +398,8 @@ export class Scenery {
     if (this.still || this.weather.rain > RAINED_OFF || this.birds.length >= BIRDS_MAX + (calm.length ? CALM_BIRDS : 0) || Math.random() > dt / (calm.length ? 700 : 1500)) return;
     // more often than not it comes down where the monsters were
     const spot = calm.length && (this.birds.length >= BIRDS_MAX || Math.random() < 0.6) ? calm[Math.floor(Math.random() * calm.length)] : null;
-    const x = spot ? spot.x + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollX + (Math.random() * 1.3 - 0.15) * VIEW_W;
-    const y = spot ? spot.y + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollY + (Math.random() * 1.3 - 0.15) * VIEW_H;
+    const x = spot ? spot.x + (Math.random() * 2 - 1) * CALM_REACH : cam.worldView.x + (Math.random() * 1.3 - 0.15) * cam.worldView.width;
+    const y = spot ? spot.y + (Math.random() * 2 - 1) * CALM_REACH : cam.worldView.y + (Math.random() * 1.3 - 0.15) * cam.worldView.height;
     if (!w.inside(tx(x), tx(y)) || w.indoor(tx(x), tx(y)) || !lands(x, y) || w.visible[w.idx(tx(x), tx(y))]) return;
     if (w.objAt(tx(x), tx(y))) return; // not on a tile with a fire, a chest or anything else standing on it
     if (s.heroes.some((h) => Math.hypot(h.x - x, h.y - y) < BIRD_SCARE * 2)) return;
@@ -410,8 +411,9 @@ export class Scenery {
 
   /** Where a beaten section's monsters stood, for the spots that are on the screen or a little way off it. */
   private calmSpots(): { x: number; y: number; section: number }[] {
-    const mid = this.scene.cameras.main.midPoint;
-    return this.scene.settledAt.filter((p) => Math.abs(p.x - mid.x) < VIEW_W * 0.65 && Math.abs(p.y - mid.y) < VIEW_H * 0.65);
+    const cam = this.scene.cameras.main;
+    const mid = cam.midPoint;
+    return this.scene.settledAt.filter((p) => Math.abs(p.x - mid.x) < cam.worldView.width * 0.65 && Math.abs(p.y - mid.y) < cam.worldView.height * 0.65);
   }
 
   /** Fireflies over the grass and sparks off the fires. */
@@ -453,8 +455,8 @@ export class Scenery {
     if (flies < 9 + (calm.length ? CALM_FLIES : 0) && this.weather.rain <= RAINED_OFF && Math.random() < dt / 420) {
       // over the grass anywhere, and over any open ground where a beaten section's monsters stood: not a pit or deep water
       const spot = calm.length && (flies >= 9 || Math.random() < 0.5) ? calm[Math.floor(Math.random() * calm.length)] : null;
-      const x = spot ? spot.x + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollX + Math.random() * VIEW_W;
-      const y = spot ? spot.y + (Math.random() * 2 - 1) * CALM_REACH : cam.scrollY + Math.random() * VIEW_H;
+      const x = spot ? spot.x + (Math.random() * 2 - 1) * CALM_REACH : cam.worldView.x + Math.random() * cam.worldView.width;
+      const y = spot ? spot.y + (Math.random() * 2 - 1) * CALM_REACH : cam.worldView.y + Math.random() * cam.worldView.height;
       if (w.inside(tx(x), tx(y)) && !w.indoor(tx(x), tx(y)) && (spot ? w.walkable(tx(x), tx(y)) && !w.opaque(tx(x), tx(y)) : GRASSY.has(w.tile(tx(x), tx(y))))) add(x, y, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4 - 1, 4500 + Math.random() * 4000, false, spot?.section);
     }
     this.emberT -= dt;
