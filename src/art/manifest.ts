@@ -2,6 +2,8 @@
 // Every sheet holds equally sized frames in enum order: a horizontal strip, or rows of `cols` frames for a
 // sheet too long for one strip (see SHEETS).
 
+import { HERO_COLORS } from './palette';
+
 /** Terrain tiles (sheet 'tiles', 16x16). The numeric value is the frame index. The sheet goes on past them: see SWAYING and RIPPLING. */
 export enum T {
   Void = 0, // solid black, outside the map
@@ -526,7 +528,7 @@ export const SHEETS = {
   swing: { w: 48, h: 48, frames: SW.COUNT },
   icons: { w: 16, h: 16, frames: IC.COUNT },
   // Heroes: see HERO for the frame order. Side faces RIGHT.
-  heroRim: { w: 18, h: 18, frames: HERO.FRAMES * 5, cols: HERO.FRAMES }, // one row per look, padded by a pixel
+  heroRim: { w: 18, h: 18, frames: HERO.FRAMES * HERO_COLORS.length, cols: HERO.FRAMES }, // one row per look, padded by a pixel
   hero0: { w: 16, h: 16, frames: HERO.FRAMES }, // blue tunic
   hero1: { w: 16, h: 16, frames: HERO.FRAMES }, // red tunic
   hero2: { w: 16, h: 16, frames: HERO.FRAMES }, // green tunic

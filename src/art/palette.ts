@@ -1,7 +1,7 @@
 // The single shared palette. Every sprite and tile is authored as a grid of
 // these one-character keys, so nothing can drift off-palette.
 
-/** Name colour per hero look; its length is the number of looks on offer. */
+/** One colour per hero sheet. Each new look also needs a matching hero sheet. */
 export const HERO_COLORS = ['#5aa2ff', '#ff6a5a', '#6fd36a', '#f2c84b', '#ff7fc0'];
 
 export const PALETTE_HEX: Record<string, string> = {

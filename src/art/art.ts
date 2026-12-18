@@ -4,6 +4,7 @@
 
 import { SHEETS, sheetCols, type ArtPixels, type SheetKey, type SheetPixels } from './manifest';
 import { type Img, artWarnings, blank, outline, over, toSheet } from './draw';
+import { HERO_COLORS } from './palette';
 import { buildShade } from './edges';
 import { buildBoughs, buildCanopy, buildDetail, buildMirror, buildTiles } from './tiles';
 import { buildObjects } from './objects';
@@ -17,7 +18,7 @@ export { artWarnings };
 
 export function buildArtFrames(): Record<SheetKey, Img[]> {
   const monsters = buildMonsters();
-  const heroes = [0, 1, 2, 3, 4].map(buildHero);
+  const heroes = HERO_COLORS.map((_, i) => buildHero(i));
   return {
     ...buildMireMonsters(),
     priest: buildPriest(),

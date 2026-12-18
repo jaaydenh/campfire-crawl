@@ -1,7 +1,5 @@
 // Headless checks of the run rules and puzzle logic. Run with: npx tsx scripts/check-rules.ts
 import assert from 'node:assert/strict';
-import { buildArtFrames } from '../src/art/art';
-import { get } from '../src/art/draw';
 import { T } from '../src/art/manifest';
 import { MAPS, getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
@@ -18,6 +16,8 @@ import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
+import { buildArtFrames } from '../src/art/art';
+import { get } from '../src/art/draw';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
 import { CHATS, CHAT_MAPS, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
@@ -1751,6 +1751,7 @@ for (const midi of [43, 60, 79, 93]) {
   const art = buildArtFrames();
   const looks = [art.hero0, art.hero1, art.hero2, art.hero3, art.hero4];
   assert.equal(art.heroRim.length, SHEETS.heroRim.frames);
+  assert.equal(art.heroRim.length, looks.length * HERO.FRAMES);
   looks.flat().forEach((hero, frame) => {
     const rim = art.heroRim[frame];
     for (let y = -1; y <= hero.h; y++) for (let x = -1; x <= hero.w; x++) {
