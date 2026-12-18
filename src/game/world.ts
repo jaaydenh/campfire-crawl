@@ -1,6 +1,7 @@
 // The live state of a map during a run: what is open, solved, explored and visible.
 // No rendering here, so the rules can be reasoned about (and tested) on their own.
 import { T } from '../art/manifest';
+import { visitor } from '../data/encounters';
 import { tierDef } from '../data/tiers';
 import { hasFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
@@ -71,7 +72,8 @@ export class World {
         this.tiles[y * this.w + x] = (wallKind(this.tiles[y * this.w + x]) ?? ROCK).rubble;
       }
     }
-    for (const d of def.objects) {
+    const extra = visitor(def.id, run.seed);
+    for (const d of extra ? [...def.objects, extra] : def.objects) {
       const o: Obj = { def: d, x: d.x, y: d.y, open: false, lit: false, on: false, pressed: false, exists: true, up: false, timer: 0 };
       if (d.type === 'chest' || d.type === 'pot' || d.type === 'door' || d.type === 'shrine' || d.type === 'pedestal') o.open = hasFlag(run, 'o:' + d.id);
       if (d.type === 'pedestal') o.item = pedestalItem(run, save, d);
@@ -336,6 +338,7 @@ export class World {
     for (const o of this.objs) {
       const t = o.def.type;
       let solid = SOLID_OBJECTS.has(t) || (t === 'decor' && !!o.def.solid);
+      if (o.def.encounter) solid = false;
       if ((t === 'door' || t === 'gate' || t === 'pot') && o.open) solid = false;
       if (solid) this.blocked[this.idx(o.x, o.y)] = 1;
     }
