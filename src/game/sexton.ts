@@ -236,7 +236,7 @@ export function updateSexton(s: GameScene, m: Mon, h: Hero, dt: number, dist: nu
   }
 
   const raised = b.mode === 'sweepWind' || b.mode === 'bonesWind' || b.mode === 'handsWind' || b.mode === 'veilWind' || b.mode === 'reap' || b.mode === 'stormWind' || b.mode === 'storm';
-  const base = enraged ? 3 : 0;
+  const base = b.phase * 3;
   m.spr.setFrame(raised ? base + 2 : base + (b.mode === 'walk' ? Math.floor(m.anim / 240) % 2 : 0));
   // going into the dark to reap he thins to almost nothing; veiled, he is a shape in smoke
   const fade = b.mode === 'reapWind' ? 0.2 + 0.6 * Math.max(0, b.t / (REAP.wind * fast)) : b.veil > 0 ? 0.72 : 1;

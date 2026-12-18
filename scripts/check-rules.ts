@@ -4,6 +4,9 @@ import { buildArtFrames } from '../src/art/art';
 import { get } from '../src/art/draw';
 import { T } from '../src/art/manifest';
 import { MAPS, getMap } from '../src/data/maps';
+import { buildChief } from '../src/art/sprites';
+import { buildPriest } from '../src/art/mire';
+import { buildSexton } from '../src/art/graves';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { MUSIC, variation } from '../src/audio/audio';
@@ -1527,6 +1530,16 @@ for (const midi of [43, 60, 79, 93]) {
     assert.ok(def.indoor.some((v) => v === 1) && def.indoor.some((v) => v === 0), `${id} has open sky for its weather and a roof to end it`);
   }
   assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
+}
+
+// Each phase has its own idle, walk and attack poses, even when resuming after a lost turn.
+for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], ['sexton', buildSexton()]] as const) {
+  assert.equal(frames.length, BOSS_PHASES[id].length * 3);
+  assert.equal(frames.length, SHEETS[id].frames);
+  for (let pose = 0; pose < 3; pose++) {
+    const looks = new Set([0, 1, 2].map((phase) => frames[phase * 3 + pose].px.join('')));
+    assert.equal(looks.size, 3, id + ' changes at both phase breaks');
+  }
 }
 
 // the camp's world map: what a save knows of each place, and what is painted for it

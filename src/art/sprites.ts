@@ -802,10 +802,26 @@ const CHIEF_FRONT_ARM_UP: Rows = [
   [[24, 'SSS']],
 ];
 
-function chiefWalk(step: 0 | 1): Img {
+// The first break splits the helm. The second knocks it clean off, exposing a shock of hair.
+function chiefBody(img: Img, dy: number, phase: number): void {
+  if (phase < 2) {
+    stampRuns('ChiefCore', img, CHIEF_CORE, dy);
+    if (phase === 1) stampRuns('CrackedHelm', img, [
+      [[15, '1']], [[14, '12']], [[13, '1']], [[14, '1']], [[13, '12']], [[12, '1']],
+    ], dy + 3);
+    return;
+  }
+  stampRuns('BareHead', img, [
+    [[11, 'B'], [15, 'BB']], [[10, 'BdBBdBB']], [[9, 'BdBBdBdBB']], [[9, 'BBSSSSSSB']],
+    [[9, 'BSSSSSSSB']], [[9, 'BSSSSSSSSB']], [[9, 'BssbbsbbsB']], [[9, 'Bssw0sw0sB']], [[9, 'BsssssSSsB']],
+  ], dy + 4);
+  stampRuns('ChiefCoat', img, CHIEF_CORE.slice(13), dy + 13);
+}
+
+function chiefWalk(step: 0 | 1, phase: number): Img {
   const img = blank(32, 32);
   const dy = step;
-  stampRuns('ChiefCore', img, CHIEF_CORE, dy);
+  chiefBody(img, dy, phase);
   stampRuns('ChiefBackArm', img, CHIEF_BACK_ARM_DOWN, dy);
   stampRuns('ChiefAxe', img, CHIEF_AXE, dy);
   stampRuns('ChiefFrontArm', img, CHIEF_FRONT_ARM_DOWN, dy);
@@ -813,9 +829,9 @@ function chiefWalk(step: 0 | 1): Img {
   return outline(img);
 }
 
-function chiefWindup(): Img {
+function chiefWindup(phase: number): Img {
   const img = blank(32, 32);
-  stampRuns('ChiefCore', img, CHIEF_CORE, 1);
+  chiefBody(img, 1, phase);
   stampRuns('ChiefBackArmUp', img, CHIEF_BACK_ARM_UP);
   // axe hoisted: only the upper part of it, lifted 2px, gripped just under the blade
   stampRuns('ChiefAxeUp', img, CHIEF_AXE.slice(0, 21), -2);
@@ -827,8 +843,10 @@ function chiefWindup(): Img {
 const ENRAGED = { s: 'o', S: 'R', w: 'Y' };
 
 export function buildChief(): Img[] {
-  const base = [chiefWalk(0), chiefWalk(1), chiefWindup()];
-  return [...base, ...base.map((f) => recolour(f, ENRAGED))];
+  return [0, 1, 2].flatMap((phase) => {
+    const poses = [chiefWalk(0, phase), chiefWalk(1, phase), chiefWindup(phase)];
+    return phase === 2 ? poses.map((f) => recolour(f, ENRAGED)) : poses;
+  });
 }
 
 // ---------------------------------------------------------------- NPCs

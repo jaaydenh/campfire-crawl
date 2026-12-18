@@ -1710,9 +1710,35 @@ export class GameScene extends Phaser.Scene {
       this.boss.boss!.t = 1400;
       this.sfx('bossRoar');
       this.shake(400, 0.006);
-      this.toast(this.boss.def.name, 'bad');
+      this.bossArrival(this.boss, h);
     }
     if (h === this.eye) this.ambience();
+  }
+
+  /** Use the hall's existing protected entrance. A guest joining late gets the remaining line. */
+  private bossArrival(m: Mon, first: Hero): void {
+    const chief = m.def.id === 'chief';
+    const priest = m.def.id === 'priest';
+    const line = chief ? 'My hall. My rules.' : priest ? 'The bell tolls below.' : 'I kept a place for you.';
+    // The Chief's hall is unlit. His voice carries to the doorway without giving away his position.
+    this.toast(chief ? m.def.name + ' — “' + line + '”' : m.def.name, 'bad');
+    if (!chief) this.speak(-1, m.x, m.y, 25, line, -1, 1380, priest ? 0.82 : 0.7);
+    const entryX = first.x, entryY = first.y;
+    for (let i = 0; i < 8; i++) {
+      this.time.delayedCall(i * 115, () => {
+        if (this.boss !== m || m.dead || m.boss?.mode !== 'break') return;
+        const a = i * Math.PI / 4;
+        if (chief) {
+          const side = i % 2 ? -1 : 1;
+          this.fleck(entryX + side * 6, entryY + 5, 0xdab274, { dx: side * (10 + i * 2), dy: -2, puff: 0.45, grow: 2, ms: 420 });
+        } else if (priest) {
+          const r = 32 - i * 3;
+          this.fx(F.Splash, m.x + r * Math.cos(a), m.y + 0.6 * r * Math.sin(a), 370);
+        } else {
+          this.fx(F.Soul, m.x + Math.cos(a) * 22, m.y - 6 + Math.sin(a) * 13, 460);
+        }
+      });
+    }
   }
 
   /**
