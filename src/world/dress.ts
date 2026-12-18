@@ -64,6 +64,8 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     return shape ? fringeFrame(kind, shape) : -1;
   };
 
+  // A fixed scatter, independent of the run seed and of the wind through the foliage.
+  const scatter = ((Math.imul(x, 73856093) ^ Math.imul(y, 83492791)) >>> 0) % 31;
   if (TREES.has(t)) {
     const deep = TREES.has(below);
     if (t === T.Tree2) out.under = deep ? D.PineDeep : -1;
@@ -73,6 +75,16 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     else if (t === T.BareTree) out.under = deep ? D.BareDeep : -1;
     else if (second(x, y)) out.under = deep ? D.Leaf2Deep : D.Leaf2;
     else out.under = deep ? D.LeafDeep : -1;
+    if (!deep) {
+      if (t === T.Tree && x === 11 && y === 45) out.over = D.HollowDoor;
+      else if (t === T.MireTree && x === 13 && y === 11) out.over = D.FishingNet;
+      else if (t === T.BareTree && x === 11 && y === 100) out.over = D.Wreath;
+      else if (scatter < 5 && (t === T.Tree2 || t === T.MireTree || t === T.YewTree)) out.over = D.Brackets;
+    }
+  } else if (t === T.Grass || t === T.Mud || t === T.Sod) {
+    if (scatter < 3) out.over = t === T.Grass ? D.Toadstools : t === T.Mud ? D.Rushes : D.FallenLeaves;
+  } else if (t === T.CaveFloor || t === T.TempleFloor || t === T.CryptFloor) {
+    if (scatter < 4) out.over = t === T.CaveFloor ? D.CaveSeam : t === T.TempleFloor ? D.TempleSeam : D.CryptSeam;
   } else if (PATH.has(t)) {
     out.under = fringe('grassDirt', GRASS);
     out.over = fringe('mudDirt', MUD);
@@ -104,7 +116,9 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
       out.under = first + (WALL_TOPS.has(t) ? 0 : 3) + (w && e ? 2 : e ? 1 : 0);
     }
     // roots through the rock of a cave, a cobweb on the wall of a crypt. A cracked face is left plain, to be seen.
-    if (hung(x, y)) out.over = t === T.CaveWallFace ? D.Roots : t === T.CryptWallFace ? D.Web : -1;
+    if (!w && !e && scatter < 4) {
+      out.over = t === T.CaveWallFace ? D.Crystal : t === T.TempleWallFace ? D.Mask : t === T.CryptWallFace ? D.Ossuary : -1;
+    } else if (hung(x, y)) out.over = t === T.CaveWallFace ? D.Roots : t === T.CryptWallFace ? D.Web : -1;
   }
 
   // the shadow of the walls to the north and west

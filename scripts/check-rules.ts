@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { buildArtFrames } from '../src/art/art';
 import { get } from '../src/art/draw';
-import { T } from '../src/art/manifest';
+import { D, T, hangingOf } from '../src/art/manifest';
+import { dressTile } from '../src/world/dress';
 import { MAPS, getMap } from '../src/data/maps';
 import { buildChief } from '../src/art/sprites';
 import { buildPriest } from '../src/art/mire';
@@ -786,6 +787,28 @@ assert.equal(tierDef(9).tier, 1);
   assert.deepEqual(['ember', 'dawn', 'kingsplitter', 'berserk'].map((id) => kitRole(ITEMS[id])), ['weapon', 'weapon', 'weapon', 'passive']);
   assert.ok(['dawn', 'kingsplitter'].every((id) => ITEMS[id].kit === 8), 'a hero with every feat of map 1 can start with one of its legendaries');
   assert.ok(ITEM_LIST.filter((d) => d.rarity === 3).every((d) => d.kit >= 8 && d.kit <= 10), 'a legendary costs 8 to 10 Prowess');
+}
+
+// Landmarks stay visible across the tier-specific maps and leave puzzle art alone.
+for (const tier of [1, 2, 3]) {
+  for (const [id, x, y, landmark, niche, seam] of [
+    ['map1', 11, 45, D.HollowDoor, D.Crystal, D.CaveSeam],
+    ['map2', 13, 11, D.FishingNet, D.Mask, D.TempleSeam],
+    ['map3', 11, 100, D.Wreath, D.Ossuary, D.CryptSeam],
+  ] as const) {
+    const m = getMap(id, tier);
+    const tile = (x: number, y: number) => x < 0 || x >= m.w ? T.Void : m.tiles[y * m.w + x] ?? T.Void;
+    assert.equal(dressTile(tile, x, y).over, landmark);
+    assert.equal(hangingOf(landmark), -1);
+    const frames = new Set<number>();
+    for (let i = 0; i < m.tiles.length; i++) {
+      const frame = dressTile(tile, i % m.w, Math.floor(i / m.w)).over;
+      if ([T.Cracked, T.TempleCracked, T.CryptCracked].includes(m.tiles[i])) assert.equal(frame, -1);
+      frames.add(frame);
+    }
+    assert(frames.has(niche) && frames.has(seam));
+    if (id === 'map1') assert.equal(dressTile(tile, 92, 17).over, -1);
+  }
 }
 
 // the marked tree: a wall of two trees until it is felled, then open ground into the grove, for the rest of the run
