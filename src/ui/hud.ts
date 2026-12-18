@@ -10,8 +10,8 @@ import { TILE, UI_SCALE, VIEW_H, VIEW_W, controlsOf } from '../types';
 import { bubbleFrame } from './bubbles';
 import { musicIcon, toggleMusic } from './sound';
 
-/** Name colour per hero look; its length is the number of looks on offer. */
-export const HERO_COLORS = ['#5aa2ff', '#ff6a5a', '#6fd36a', '#f2c84b', '#ff7fc0'];
+import { HERO_COLORS } from '../art/palette';
+export { HERO_COLORS };
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const ico = (i: number, cls = '') => `<i class="ico ${cls}" style="--i:${i}"></i>`;
 /** An item's icon. Rare items glint and legendary ones glow. */

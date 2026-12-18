@@ -1,6 +1,7 @@
 // The world scene: draws the map and runs the real-time simulation for the active hero.
 import Phaser from 'phaser';
 import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
+import { HERO_COLORS } from '../art/palette';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { G, andList, profileOf, run, seatOf } from '../core';
@@ -433,6 +434,11 @@ export class GameScene extends Phaser.Scene {
   vortices: { x: number; y: number; t: number; tick: number; dmg: number }[] = [];
   /** Facing controls: the facing tick and the brackets around what the aim assist would pick. */
   private aimMark!: Phaser.GameObjects.Graphics;
+  /** Drawn locally above overlapping actors, below attack warnings. */
+  private heroRim!: Img;
+  private footMark!: Phaser.GameObjects.Graphics;
+  private lastHealth: number | null = null;
+  private hitUntil = 0;
   /** Smoothed monster velocities in pixels per second, so assisted shots can lead a moving target. */
   private drift = new WeakMap<Mon, { x: number; y: number; vx: number; vy: number }>();
 
@@ -485,7 +491,9 @@ export class GameScene extends Phaser.Scene {
     this.scenery = new Scenery(this);
     this.tele = this.add.graphics().setDepth(DEPTH.fx - 1);
     this.aimMark = this.add.graphics().setDepth(DEPTH.fx - 1);
-    this.localOnly.add(this.tele).add(this.aimMark);
+    this.heroRim = this.add.image(0, 0, 'heroRim', 0).setDisplayOrigin(9, 1 + 16 * 0.7).setDepth(DEPTH.fx - 2).setVisible(false);
+    this.footMark = this.add.graphics().setDepth(DEPTH.ent - 1);
+    this.localOnly.add(this.tele).add(this.aimMark).add(this.heroRim).add(this.footMark);
     this.cameras.main.setRoundPixels(true);
     this.events.emit('ready');
   }
@@ -563,6 +571,10 @@ export class GameScene extends Phaser.Scene {
 
   clearActors(): void {
     this.calmMoods();
+    this.heroRim?.setVisible(false);
+    this.footMark?.clear();
+    this.lastHealth = null;
+    this.hitUntil = 0;
     this.aimMark?.clear();
     for (const h of this.heroes) {
       dropHand(h);
@@ -990,10 +1002,39 @@ export class GameScene extends Phaser.Scene {
     return this.still && frame < HERO.REST && frame % (HERO.WALK + HERO.STEPS) === HERO.BREATH ? frame - HERO.BREATH + HERO.STAND : frame;
   }
 
-  /** What this screen works out for itself once the heroes stand where this frame puts them: the camera's lead. */
+  /** Each screen follows its own hero's final pose, including a guest's predicted steps. */
   private dressHeroes(dt: number): void {
     this.still = stillness();
     this.leadCamera(dt);
+    this.markHero();
+  }
+
+  private markHero(): void {
+    const h = this.me;
+    this.footMark.clear();
+    if (!h || h.dead || !h.spr.visible) {
+      this.heroRim.setVisible(false);
+      this.lastHealth = null;
+      this.hitUntil = 0;
+      return;
+    }
+
+    const rh = this.rh(h);
+    const health = rh.hp + (rh.bonusHp ?? 0);
+    if (this.lastHealth !== null && health < this.lastHealth) this.hitUntil = this.clock + 140;
+    this.lastHealth = health;
+    const hit = this.clock < this.hitUntil;
+    const look = profileOf(rh).color;
+    const colour = parseInt(HERO_COLORS[look].slice(1), 16);
+    const near = (p: { x: number; y: number }) => Math.abs(p.x - h.x) < 15 && Math.abs(p.y - h.y) < 17;
+    const crowded = G.role === 'guest' ? this.net?.bodies().some(near) : this.mons.some(m => !m.dead && m.spr.visible && near(m));
+    const safe = h.iframes > 0;
+    const alpha = hit ? 1 : safe ? 0.85 : crowded ? 0.78 : this.def.grade === 'night' ? 0.5 : 0.3;
+    this.heroRim.setVisible(true).setFrame(look * HERO.FRAMES + Number(h.spr.frame.name))
+      .setFlipX(h.spr.flipX).setPosition(h.spr.x, h.spr.y)
+      .setTint(hit ? 0xffede0 : safe ? 0xffe6a3 : colour).setAlpha(alpha);
+    const x = Math.round(h.x), y = Math.round(h.y) + 4;
+    this.footMark.fillStyle(colour, 0.85).fillRect(x - 6, y, 3, 1).fillRect(x + 3, y, 3, 1).fillRect(x - 3, y + 1, 6, 1);
   }
 
   /**
@@ -1348,7 +1389,7 @@ export class GameScene extends Phaser.Scene {
     const c = Math.cos(h.aim);
     const sn = Math.sin(h.aim);
     this.poseHero(h);
-    h.spr.setAlpha(h.iframes > 0 && Math.floor(this.clock / 70) % 2 ? 0.35 : 1);
+    h.spr.setAlpha(h.iframes > 0 ? 0.85 : 1);
     const rage = this.raging(h);
     if (rage && !h.wasRaging) {
       this.sfx('bossRoar');

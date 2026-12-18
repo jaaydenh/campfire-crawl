@@ -1030,6 +1030,11 @@ upgrades, so map 2 is close to impossible on a first run.
   trail in the air. Heroes kick up dust on dry ground and leaves in long grass. A screen's
   panels ease in when it opens. The gold count jumps when gold is gained, the health bar jolts
   when health is lost, and an ability's slot dips when it is used.
+- **Finding your hero.** Each screen draws a small mark at its hero's feet and a one-pixel
+  outline in the hero's colour. It grows clearer at night or when a visible monster overlaps.
+  Losing health, including comeback health, briefly brightens the outline. While protected,
+  the hero stays nearly opaque with a steady gold edge. An ally watching a downed hero sees
+  the usual fallen pose. The marks are local and never show through the fog.
 - **Hurt monsters:** a blow shows on what it lands on. The monster is held white for the
   hit-stop, then reels back from the blow and tips over for a fifth of a second. It sheds
   something in the direction it was struck, by its kind: blood from beasts and bandits, goo from

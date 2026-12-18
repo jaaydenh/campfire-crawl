@@ -526,6 +526,7 @@ export const SHEETS = {
   swing: { w: 48, h: 48, frames: SW.COUNT },
   icons: { w: 16, h: 16, frames: IC.COUNT },
   // Heroes: see HERO for the frame order. Side faces RIGHT.
+  heroRim: { w: 18, h: 18, frames: HERO.FRAMES * 5, cols: HERO.FRAMES }, // one row per look, padded by a pixel
   hero0: { w: 16, h: 16, frames: HERO.FRAMES }, // blue tunic
   hero1: { w: 16, h: 16, frames: HERO.FRAMES }, // red tunic
   hero2: { w: 16, h: 16, frames: HERO.FRAMES }, // green tunic
