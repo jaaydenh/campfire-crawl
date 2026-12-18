@@ -905,6 +905,14 @@ export class GameScene extends Phaser.Scene {
     return key;
   }
 
+  /** Keep the current pose when a hero changes clothes at a checkpoint. */
+  refreshAppearance(profile: number): void {
+    for (const h of this.heroes) {
+      const rh = this.rh(h);
+      if (rh.profile === profile) h.spr.setTexture(this.heroSheet(rh), h.spr.frame.name);
+    }
+  }
+
   /** Puts one of the run's heroes into the world at (x, y). */
   addHero(idx: number, x: number, y: number): Hero {
     const rh = run().heroes[idx];
@@ -2401,7 +2409,8 @@ export class GameScene extends Phaser.Scene {
       if (m.dead || !inArc(m.x, m.y, m.r)) continue;
       if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
       // The forward step can put a very close target behind the hero's centre.
-      const a = sw.look === SWING_LOOKS.sword && sw.beat === 3 ? h.aim : Math.atan2(m.y - h.y, m.x - h.x);
+      const closeFinisher = sw.look === SWING_LOOKS.sword && sw.beat === 3 && Math.hypot(m.x - h.x, m.y - h.y) - m.r < SWORD_STEP;
+      const a = closeFinisher ? h.aim : Math.atan2(m.y - h.y, m.x - h.x);
       const wasDown = m.state === 'down';
       // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
       const camp = run().campLife;
@@ -3357,6 +3366,8 @@ export class GameScene extends Phaser.Scene {
   refreshStats(): void {
     for (const h of this.heroes) {
       const rh = this.rh(h);
+      // Picking up an active item can replace the fists in a previously empty slot.
+      if (h.combo && (rh.slots[h.combo.slot]?.id ?? 'fists') !== h.combo.id) h.combo = undefined;
       h.stats = heroStats(G.save!, rh);
       rh.hp = Math.min(rh.hp, h.stats.maxHp);
     }

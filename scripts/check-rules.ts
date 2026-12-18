@@ -25,7 +25,7 @@ import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newSta
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { controlSign } from '../src/input';
 import { chargePath, drawTraps, urgency } from '../src/game/warnings';
-import { afterStrike, attackCooldown, nextBeat, sequenceSwing } from '../src/game/sequence';
+import { afterStrike, attackCooldown, COMBO_MS, nextBeat, sequenceSwing } from '../src/game/sequence';
 import { boneFrame, flameScale } from '../src/game/status';
 import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
@@ -2063,6 +2063,10 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   const file = newSave();
   file.heroes = ['Ada', 'Bo'].map(name => ({ name, color: 2, renown: 7, upgrades: {}, kit: [null, null, null, null] }));
   const [ada, bo] = file.heroes;
+  for (const [feats, scarf] of [[42, 0], [[null, 7], 0], [[false, 'deathless:map1'], GOLD]] as const) {
+    const imported = parseSave(JSON.stringify({ ...file, heroes: [{ ...ada, feats }] }));
+    assert.equal(heroLook(imported.heroes[0]).scarf, scarf);
+  }
   const before = heroLook(ada);
   assert.deepEqual(before, heroLook(bo));
   for (const bad of [{ skin: -1 }, { style: 2 }, { beard: 0.1 }, { color: 5 }, { hair: 99 }, { scarf: GOLD }]) {
@@ -2189,9 +2193,12 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
 {
   for (const id of ['fists', 'sword', 'longsword', 'spear', 'club']) {
     const first = afterStrike(id, 0, nextBeat(undefined, id, 0));
+    assert(first);
+    assert.equal(first.left, COMBO_MS);
+    assert.equal(nextBeat({ ...first, left: first.left - 899 }, id, 0), 2);
+    assert.equal(nextBeat({ ...first, left: first.left - 900 }, id, 0), 1);
     assert.equal(nextBeat(first, id, 0), 2);
     assert.equal(nextBeat(first, id, 1), 1);
-    assert.equal(nextBeat({ ...first!, left: 0 }, id, 0), 1);
     const second = afterStrike(id, 0, nextBeat(first, id, 0));
     assert.equal(nextBeat(second, id, 0), 3);
     const base = Object.freeze({ range: 36, half: 1.3, knock: 100, dmg: 4, heft: 0.5 });
