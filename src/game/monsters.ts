@@ -1086,8 +1086,8 @@ export function updateMonsters(s: GameScene, dt: number): void {
               s.sfx('swing');
               const spr = s.add.image(m.x + m.dirX * th.reach * 0.55, m.y - 3 + m.dirY * th.reach * 0.55, 'fx', F.Thrust).setRotation(a).setScale(th.reach / 17, 1).setTint(0xffb0a0).setDepth(DEPTH.fx);
               s.tweens.add({ targets: spr, alpha: 0, duration: 150, onComplete: () => spr.destroy() });
-              if (dist < th.reach && angDiff(toHero, a) < th.half) s.hurtHero(h, m.def.dmg, m.x, m.y, { poison: m.def.poison });
-              if (m.chain + 1 < (th.combo ?? 1)) {
+              if (dist < th.reach && angDiff(toHero, a) < th.half) s.hurtHero(h, m.def.dmg, m.x, m.y, { melee: m, poison: m.def.poison });
+              if (m.stunT <= 0 && m.chain + 1 < (th.combo ?? 1)) {
                 // a stalker turns and thrusts again at once
                 m.chain++;
                 m.t = th.windup * 0.62;
@@ -1104,7 +1104,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
               const heavy = !!m.def.heavy;
               const spr = s.add.image(m.x + m.dirX * (heavy ? 17 : 12), m.y - 3 + m.dirY * (heavy ? 17 : 12), 'fx', F.Slash0).setRotation(a).setScale(heavy ? 1.5 : 1).setTint(0xffb0a0).setDepth(DEPTH.fx);
               s.tweens.add({ targets: spr, alpha: 0, duration: 150, onComplete: () => spr.destroy() });
-              if (dist < (heavy ? BRUTE.reach : 27) && angDiff(toHero, a) < (heavy ? BRUTE.half : 1.1)) s.hurtHero(h, m.def.dmg, m.x, m.y, { slow: m.def.slows, poison: m.def.poison, ...(heavy ? { knock: BRUTE.knock } : {}) });
+              if (dist < (heavy ? BRUTE.reach : 27) && angDiff(toHero, a) < (heavy ? BRUTE.half : 1.1)) s.hurtHero(h, m.def.dmg, m.x, m.y, { melee: m, slow: m.def.slows, poison: m.def.poison, ...(heavy ? { knock: BRUTE.knock } : {}) });
               m.state = 'recover';
               m.t = heavy ? BRUTE.recover : 600;
             }
@@ -1146,7 +1146,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
               const sp = bolt?.speed ?? ARROW_SPEED;
               for (let i = 0; i < n; i++) {
                 const a = toHero + (i - (n - 1) / 2) * VOLLEY_SPREAD;
-                s.addProj(m.x + Math.cos(a) * 8, m.y - 3 + Math.sin(a) * 8, Math.cos(a) * sp, Math.sin(a) * sp, { frame: bolt?.frame ?? F.EnemyArrow, dmg: m.def.dmg, life: ((bolt?.reach ?? ARROW_REACH) / sp) * 1000, owner: null, poison: bolt ? m.def.poison : 0, web: !!m.def.chill, spin: bolt ? 5 : 0 });
+                s.addProj(m.x + Math.cos(a) * 8, m.y - 3 + Math.sin(a) * 8, Math.cos(a) * sp, Math.sin(a) * sp, { frame: bolt?.frame ?? F.EnemyArrow, dmg: m.def.dmg, life: ((bolt?.reach ?? ARROW_REACH) / sp) * 1000, owner: null, archer: bolt ? undefined : m, poison: bolt ? m.def.poison : 0, web: !!m.def.chill, spin: bolt ? 5 : 0 });
               }
               s.sfx(bolt ? 'fire' : 'shoot');
               m.cd = bolt ? 2300 : 1900;

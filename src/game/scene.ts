@@ -19,6 +19,7 @@ import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updat
 import { TREES } from '../world/dress';
 import { heardChest } from './chatter';
 import { Scenery } from './scenery';
+import { Guard } from './guard';
 import { stripVeil } from './sexton';
 import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
 
@@ -873,7 +874,7 @@ export class GameScene extends Phaser.Scene {
       idx, stats, input: idleInput(x, y), keys: false, remote: false, cmds: [], seq: 0, ctl: null, shown: 0, shownAt: [-9, -9, -9], credit: 0, visible: new Uint8Array(n), flow: new Int16Array(n).fill(999), lastTile: -1, campHold: false, visionKey: -1,
       pushT: 0, wadeT: 0, lanternT: 0, lantern: null, wasRaging: false, rageTold: false, sniffed: new Set(), prompt: '', promptObj: null, promptGround: null,
       x, y, kx: 0, ky: 0, aim: Math.PI / 2, face: Math.PI / 2, faceX: 0, faceY: 1, faceT: 0, aimHold: 0, cd: [0, 0, 0], cdMax: [1, 1, 1], iframes: 1000,
-      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, dash: null, wind: null, moving: false, walkT: 0, walkSeen: 0, walkedAt: -Infinity, quietAt: this.clock, cdSeen: [0, 0, 0], aimSeen: Math.PI / 2, fire: undefined, lx: 0, ly: 0, dead: false, spr, shield,
+      slowT: 0, poisonT: 0, poisonTick: 0, stoneT: 0, safeX: x, safeY: y, blocking: false, guard: new Guard(), dash: null, wind: null, moving: false, walkT: 0, walkSeen: 0, walkedAt: -Infinity, quietAt: this.clock, cdSeen: [0, 0, 0], aimSeen: Math.PI / 2, fire: undefined, lx: 0, ly: 0, dead: false, spr, shield,
     };
     this.localOnly.add(spr).add(shield).add(this.scenery.shadow(spr, 'mid', h, 4));
     this.heroes.push(h);
@@ -1316,11 +1317,10 @@ export class GameScene extends Phaser.Scene {
       if (k >= 1) h.dash = null;
       return { mx: 0, my: 0, free: true };
     }
-    const rh = this.rh(h);
     const mx = inp.mx;
     const my = inp.my;
     // both hands are on a weapon that is being wound up: the shield stays down, and the feet slow
-    h.blocking = !winding && [0, 1, 2].some((i) => rh.slots[i]?.id === 'shield' && inp.slots[i]);
+    h.blocking = !winding && this.shieldHeld(h, inp);
     const len = Math.hypot(mx, my) || 1;
     const wading = this.world.bog(tx(h.x), tx(h.y));
     const sp = h.stats.speed * (h.blocking ? 0.5 : 1) * (winding ? WIND_SLOW : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !h.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1);
@@ -1332,6 +1332,10 @@ export class GameScene extends Phaser.Scene {
     if (Math.abs(h.kx) < 0.01) h.kx = 0;
     if (Math.abs(h.ky) < 0.01) h.ky = 0;
     return { mx, my, free };
+  }
+
+  private shieldHeld(h: Hero, inp: HeroInput): boolean {
+    return this.rh(h).slots.some((slot, i) => slot?.id === 'shield' && inp.slots[i]);
   }
 
   private updateHero(h: Hero, dt: number): void {
@@ -1376,6 +1380,7 @@ export class GameScene extends Phaser.Scene {
     // a blow being wound up is let go when its time comes, and a charge when the button is
     const loosed = this.stepWind(h, inp, dt);
     if (loosed) this.fire(h, loosed.slot, WINDS[loosed.id].charge ? chargeAt(loosed.t, WINDS[loosed.id].ms) : 0);
+    h.guard.update(this.clock, this.shieldHeld(h, inp), h.blocking && !dashing && !h.dash);
     this.hintGear(h);
     h.moving = mx !== 0 || my !== 0 || !!h.dash;
 
@@ -1798,8 +1803,35 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(700, () => G.hooks.onCheckpoint(o.def.index!));
   }
 
+  /** A timely guard interrupts an ordinary melee blow or turns an archer's shot back on them. */
+  private counter(h: Hero, a: number, melee?: Mon, arrow?: Proj): void {
+    if (melee) {
+      melee.stunT = Math.max(melee.stunT, melee.def.heavy ? 180 : 450);
+    } else if (arrow?.archer) {
+      const shooter = arrow.archer;
+      const direction = shooter.dead ? Math.atan2(-arrow.vy, -arrow.vx) : Math.atan2(shooter.y - 3 - arrow.y, shooter.x - arrow.x);
+      const speed = Math.hypot(arrow.vx, arrow.vy);
+      arrow.vx = Math.cos(direction) * speed;
+      arrow.vy = Math.sin(direction) * speed;
+      arrow.owner = h;
+      arrow.archer = undefined;
+      arrow.life = 1500;
+      arrow.look = SHOT_LOOKS.bow;
+      arrow.spr.setFrame(F.Arrow).setRotation(direction).setTint(0xffdb68);
+    }
+    const x = h.x + Math.cos(a) * 9;
+    const y = h.y - 3 + Math.sin(a) * 9;
+    this.sfx('parry');
+    const star = this.add.image(x, y, 'fx', F.Spark).setTint(0xf8cb3a).setDepth(DEPTH.fx);
+    this.tweens.add({ targets: star, scale: 1.8, alpha: 0, duration: 180, onComplete: () => star.destroy() });
+    for (let i = -2; i <= 2; i++) {
+      const dir = a + i * 0.7;
+      this.fleck(x, y, i % 2 ? 0xfff3a8 : 0xf8cb3a, { dx: Math.cos(dir) * 12, dy: Math.sin(dir) * 12, ms: 260, size: i ? 1 : 2 });
+    }
+  }
+
   /** Damages the hero unless dodged or blocked. Returns true if it landed. */
-  hurtHero(h: Hero, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number } = {}): boolean {
+  hurtHero(h: Hero, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number; melee?: Mon; arrow?: Proj } = {}): boolean {
     if (h.dead || h.dash || h.iframes > 0 || this.ending) return false;
     const a = Math.atan2(sy - h.y, sx - h.x);
     if (h.stoneT > 0) {
@@ -1810,6 +1842,11 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     if (h.blocking && angDiff(a, h.aim) < 1.15) {
+      if ((opts.melee || opts.arrow?.archer) && h.guard.take(this.clock)) {
+        this.counter(h, a, opts.melee, opts.arrow);
+        h.iframes = 150;
+        return false;
+      }
       this.sfx('block');
       this.fx(F.Spark, h.x + Math.cos(a) * 9, h.y - 3 + Math.sin(a) * 9, 140);
       h.kx = -Math.cos(a) * 60;
@@ -2396,12 +2433,12 @@ export class GameScene extends Phaser.Scene {
     y: number,
     vx: number,
     vy: number,
-    o: { frame: F; dmg: number; life: number; owner: Hero | null; trap?: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; look?: ShotLook; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back']; knock?: number; heavy?: boolean },
+    o: { frame: F; dmg: number; life: number; owner: Hero | null; archer?: Mon; trap?: boolean; fire?: boolean; web?: boolean; poison?: number; spin?: number; r?: number; pierce?: boolean; look?: ShotLook; tint?: number; scale?: number; skip?: Set<Mon>; back?: Proj['back']; knock?: number; heavy?: boolean },
   ): Proj {
     const spr = this.add.image(x, y, 'fx', o.frame).setRotation(Math.atan2(vy, vx)).setDepth(DEPTH.fx);
     if (o.tint) spr.setTint(o.tint);
     if (o.scale) spr.setScale(o.scale);
-    const p: Proj = { x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, trap: !!o.trap, life: o.life, pierce: !!o.pierce, look: o.look, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr, knock: o.knock ?? 80, heavy: !!o.heavy };
+    const p: Proj = { x, y, vx, vy, r: o.r ?? 3, dmg: o.dmg, owner: o.owner, archer: o.archer, trap: !!o.trap, life: o.life, pierce: !!o.pierce, look: o.look, back: o.back, fire: !!o.fire, web: !!o.web, poison: o.poison ?? 0, spin: o.spin ?? 0, hit: new Set(o.skip), spr, knock: o.knock ?? 80, heavy: !!o.heavy };
     this.projs.push(p);
     return p;
   }
@@ -2472,8 +2509,8 @@ export class GameScene extends Phaser.Scene {
         // a monster's shot or a trap's: it stops at the first hero in its way
         const v = this.heroes.find((v) => !v.dead && Math.hypot(v.x - p.x, v.y - 3 - p.y) < p.r + HERO_R + 1);
         if (v) {
-          this.hurtHero(v, p.dmg + (p.trap ? v.stats.trapDmg : 0), p.x - p.vx * 0.05, p.y - p.vy * 0.05, { slow: p.web, knock: 90, poison: p.poison });
-          gone = true;
+          this.hurtHero(v, p.dmg + (p.trap ? v.stats.trapDmg : 0), p.x - p.vx * 0.05, p.y - p.vy * 0.05, { slow: p.web, knock: 90, poison: p.poison, arrow: p });
+          gone = !p.owner; // a perfect block gave the arrow to the hero, already travelling back
         }
       }
       if (caught && b && h && !h.dead && this.rh(h).slots[b.slot]?.id === 'kingsplitter') {

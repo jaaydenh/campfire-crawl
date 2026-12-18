@@ -51,7 +51,7 @@ const defs: ItemDef[] = [
   { id: 'sickle', name: "Reaper's Sickle", desc: 'A quick, wide cut. What it kills bursts, hurting everything that stands near.', slot: 'active', cat: 'offensive', rarity: 2, icon: IC.Sickle, cooldown: 330, price: 115, kit: 6, starter: false },
   { id: 'scythe', name: 'Harrow', desc: "The Sexton's scythe. It cuts all the way round you, and every kill readies the next sweep at once.", slot: 'active', cat: 'offensive', rarity: 3, icon: IC.Scythe, cooldown: 700, price: 215, kit: 9, starter: false },
   // Defensive
-  { id: 'shield', name: 'Shield', desc: 'Hold to block attacks from the direction of the cursor. Slows you while raised.', slot: 'active', cat: 'defensive', rarity: 0, icon: IC.Shield, cooldown: 0, hold: true, price: 30, kit: 2, starter: true },
+  { id: 'shield', name: 'Shield', desc: 'Hold to block ahead and walk slowly. Raise just before a melee hit or archer’s shot to stagger the attacker or return the arrow.', slot: 'active', cat: 'defensive', rarity: 0, icon: IC.Shield, cooldown: 0, hold: true, price: 30, kit: 2, starter: true },
   { id: 'dash', name: 'Dash Boots', desc: 'A quick dash that passes through danger and over gaps.', slot: 'active', cat: 'defensive', rarity: 1, icon: IC.DashBoots, cooldown: 1500, price: 70, kit: 4, starter: false },
   { id: 'armour', name: 'Leather Armour', desc: 'Passive. Take a quarter less damage.', slot: 'passive', cat: 'defensive', rarity: 0, icon: IC.Armour, cooldown: 0, price: 40, kit: 2, starter: true },
   { id: 'vigor', name: 'Vigor Ring', desc: 'Passive. +8 maximum HP.', slot: 'passive', cat: 'defensive', rarity: 2, icon: IC.VigorRing, cooldown: 0, price: 100, kit: 5, starter: false },
