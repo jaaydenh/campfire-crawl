@@ -396,7 +396,7 @@ export class GameScene extends Phaser.Scene {
   /** Sounds made at places this frame: for each, how loud the nearest is on this screen, and on each guest's by seat. */
   private heard = new Map<SfxName, { mine: number; theirs: Map<number, number> }>();
   /** Where each hero last kicked up dust on this screen. */
-  private trod = new WeakMap<Hero, { x: number; y: number }>();
+  private trod = new WeakMap<Hero, { x: number; y: number; wet: number; side: number }>();
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
@@ -589,6 +589,11 @@ export class GameScene extends Phaser.Scene {
     this.netEyes.clear();
     this.teleNets.forEach((g) => g.clear());
     for (const m of this.mons) clearMon(m);
+    for (const mark of this.traces) {
+      this.tweens.killTweensOf(mark);
+      mark.destroy();
+    }
+    this.traces.clear();
     for (const st of this.stains) st.destroy();
     this.stains = [];
     for (const p of this.projs) p.spr.destroy();
@@ -2476,6 +2481,15 @@ export class GameScene extends Phaser.Scene {
       const pty = tx(p.y);
       if (!gone && this.world.solid(ptx, pty) && !b?.turned) {
         const o = this.world.objAt(ptx, pty);
+        const frame = Number(p.spr.frame.name);
+        if (TREES.has(this.world.tile(ptx, pty)) && o?.def.type !== 'tree' && (frame === F.Arrow || frame === F.EnemyArrow)) {
+          // Leave a separate shaft in the wood. The real shot still ends here.
+          const a = Math.atan2(p.vy, p.vx);
+          const shaft = this.add.image(p.x - Math.cos(a) * 3, p.y - Math.sin(a) * 3, 'fx', frame)
+            .setDepth(DEPTH.fx).setRotation(a).setAlpha(0.85);
+          this.trace(shaft, 3200);
+          for (let j = -1; j <= 1; j++) this.fleck(p.x, p.y, j ? 0x86bf4e : 0xdab274, { dx: 6 * j, dy: 4, rise: 6, ms: 400 });
+        }
         if (o && h && o.def.type === 'tree' && b) this.cutTree(o); // the thrown axe is a blade too
         else if (o && h) this.hitObject(o, p.fire);
         if (b) {
@@ -2565,6 +2579,17 @@ export class GameScene extends Phaser.Scene {
     }
     if (!bomb) return;
     this.shake(200, 0.006);
+    // Sample a ring instead of visiting the whole blast area. Only the blast's edge throws leaves.
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const px = x + dx * radius, py = y + dy * radius;
+      const t = this.world.tile(tx(px), tx(py));
+      if (TREES.has(t) || LEAFY.has(t) || t === T.Bush || t === T.Reeds) {
+        this.fleck(px, py, i % 2 ? 0x86bf4e : 0xc6e066, { dx: dx * 14, dy: dy * 10, rise: 9, size: 2, ms: 540 });
+      }
+      if (i % 2 === 0) this.stain(x + dx * 5, y + dy * 4, 0x1b1424, 180);
+    }
     for (const h of this.heroes) if (Math.hypot(h.x - x, h.y - y) < radius) this.hurtHero(h, 3, x, y);
     const w = this.world;
     const r = Math.ceil(radius / TILE) + 1;
@@ -2719,6 +2744,7 @@ export class GameScene extends Phaser.Scene {
       this.world.refreshBlocked();
       this.refreshObjSprite(o);
       this.bounce(this.objSpr.get(o), 0.2);
+      for (const dx of [-5, 3, 6]) this.stain(center(o.x) + dx, center(o.y) + (dx === 3 ? -2 : 4), 0xc9855f, 390);
       for (let i = 0; i < 5; i++) this.fleck(center(o.x) + spread(3), center(o.y), i % 2 ? 0xc9855f : 0x9a6c40, { dx: spread(10), dy: spread(4), rise: 5 + Math.random() * 3, ms: 420 });
       this.sfx('chest');
       const roll = Math.random();
@@ -3701,19 +3727,39 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** Short-lived tracks and spent arrows, cleared on a restart even mid-fade. */
+  private traces = new Set<Img>();
+
+  private trace(mark: Img, hold: number): void {
+    if (this.traces.size >= 48) {
+      const first = this.traces.values().next().value!;
+      this.tweens.killTweensOf(first);
+      first.destroy();
+      this.traces.delete(first);
+    }
+    this.traces.add(mark);
+    this.tweens.add({ targets: mark, alpha: 0, delay: hold, duration: 650, onComplete: () => {
+      this.traces.delete(mark);
+      mark.destroy();
+    } });
+  }
+
   /** Marks on the ground: blood, slime, soot. Each fades after a few seconds, and only so many are kept at once. */
   private stains: Img[] = [];
 
   /** Leaves a mark on the ground at (x, y), `after` ms from now: when the drop that makes it has landed. */
   stain(x: number, y: number, tint: number, after = 0): void {
-    if (!this.world.walkable(tx(x), tx(y)) || this.world.bog(tx(x), tx(y))) return;
+    const world = this.world;
+    const marks = this.stains;
+    if (!world.walkable(tx(x), tx(y)) || FOOTING[world.tile(tx(x), tx(y))] === 'stepWater') return;
     this.time.delayedCall(after, () => {
-      if (!this.loaded) return;
+      if (!this.loaded || this.world !== world || this.stains !== marks) return;
       const spr = this.add.image(Math.round(x), Math.round(y), 'mote').setTint(tint).setAlpha(0.8).setDepth(DEPTH.floor + 0.7).setScale(Math.random() < 0.35 ? 2 : 1, 1);
       this.stains.push(spr);
       if (this.stains.length > 70) this.stains.shift()!.destroy();
       this.tweens.add({ targets: spr, alpha: 0, delay: 4200, duration: 1600, onComplete: () => {
-        this.stains = this.stains.filter((o) => o !== spr);
+        const index = marks.indexOf(spr);
+        if (index >= 0) marks.splice(index, 1);
         spr.destroy();
       } });
     });
@@ -3726,14 +3772,32 @@ export class GameScene extends Phaser.Scene {
   private flourish(): void {
     for (const h of this.heroes) {
       let at = this.trod.get(h);
-      if (!at) this.trod.set(h, (at = { x: h.x, y: h.y }));
-      const d = Math.hypot(h.x - at.x, h.y - at.y);
+      if (!at) this.trod.set(h, (at = { x: h.x, y: h.y, wet: 0, side: 1 }));
+      const x = tx(h.x), y = tx(h.y);
+      const t = this.world.tile(x, y);
+      const visible = !h.dead && h.spr.visible && !!this.world.visible[this.world.idx(x, y)];
+      const water = FOOTING[t] === 'stepWater';
+      if (visible && water && !h.dash) at.wet = 4;
+      const dx = h.x - at.x, dy = h.y - at.y;
+      const d = Math.hypot(dx, dy);
       if (d < DUST_STRIDE) continue;
       at.x = h.x;
       at.y = h.y;
       // a hero set down somewhere new has not walked there, and one who is down raises nothing
-      if (d > DUST_STRIDE * 2 || h.dead || !h.spr.visible) continue;
-      const t = this.world.tile(tx(h.x), tx(h.y));
+      if (d > DUST_STRIDE * 2 || !visible || h.dash) {
+        at.wet = 0;
+        continue;
+      }
+      if (!water && (at.wet > 0 || FOOTING[t] === 'stepMud') && this.world.walkable(x, y)) {
+        const wet = at.wet > 0;
+        at.side *= -1;
+        const mark = this.add.image(Math.round(h.x - at.side * 2 * dy / d), Math.round(h.y + 3 + at.side * 2 * dx / d), 'mote')
+          .setRotation(Math.atan2(dy, dx)).setScale(3, 1.5).setTint(wet ? 0x132528 : 0x1b1424)
+          .setAlpha(wet ? 0.2 + at.wet * 0.14 : 0.68).setDepth(DEPTH.floor + 0.6);
+        this.localOnly.add(mark);
+        this.trace(mark, wet ? 950 : 2200);
+        if (wet) at.wet--;
+      }
       if (LEAFY.has(t)) {
         for (let i = 0; i < 2; i++) this.fleck(h.x + spread(3), h.y + 2, i ? 0x86bf4e : 0xc6e066, { dx: spread(6), dy: spread(2), rise: 4 + Math.random() * 3, ms: 380, local: true });
       } else if (DUST[t] !== undefined) this.fleck(h.x + spread(1), h.y + 3, DUST[t]!, { dy: -3, ms: 340, puff: 0.3, grow: 1.9, alpha: 0.7, local: true });

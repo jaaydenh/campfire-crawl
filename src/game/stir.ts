@@ -5,6 +5,7 @@
 import type Phaser from 'phaser';
 import { RIPPLE_FRAMES, RIPPLING, SWAYING, hangFrame, hangingOf, rippleTile, swayTile, swayTop, treetopOf } from '../art/manifest';
 import { TILE, VIEW_H, VIEW_W } from '../types';
+import type { Hero } from './ents';
 import type { GameScene } from './scene';
 import type { WeatherLayer } from './weather';
 import type { World } from './world';
@@ -43,6 +44,9 @@ export class Stir {
   private canopy: Layer | null = null;
   private hangings: Layer | null = null;
   private world: World | null = null;
+  // A brushed tuft leans away from the boot, then springs back before the wind takes it.
+  private lastStep = new WeakMap<Hero, { x: number; y: number }>();
+  private brushed = new Map<number, { dir: number; until: number }>();
   /** How far round its loop the water is, in frames. */
   private loop = 0;
   /** How far the draught has come through, in pixels. */
@@ -70,6 +74,27 @@ export class Stir {
   update(dt: number, weather: WeatherLayer): void {
     const w = this.world;
     if (!w || !this.ground || !this.canopy || !this.hangings) return;
+    const now = this.scene.clock;
+    for (const [i, brush] of this.brushed) if (brush.until <= now) this.brushed.delete(i);
+    for (const h of this.scene.heroes) {
+      // Remote heroes are interpolated on guests, where the host's movement flag is unavailable.
+      const last = this.lastStep.get(h);
+      if (!last) {
+        this.lastStep.set(h, { x: h.x, y: h.y });
+        continue;
+      }
+      const distance = Math.hypot(h.x - last.x, h.y - last.y);
+      last.x = h.x;
+      last.y = h.y;
+      if (h.dead || !h.spr.visible || h.dash || distance < 0.01 || distance > TILE) continue;
+      const cx = Math.floor(h.x / TILE), cy = Math.floor(h.y / TILE);
+      for (let x = cx - 1; x <= cx + 1; x++) {
+        const i = w.idx(x, cy);
+        const dx = x * TILE + TILE / 2 - h.x;
+        if (Math.abs(dx) > 12 || !w.visible[i] || !SWAYS.has(w.tiles[i])) continue;
+        this.brushed.set(i, { dir: dx < 0 ? -1 : 1, until: now + 220 });
+      }
+    }
     const force = weather.force;
     this.loop += dt / (RIPPLE_MS[0] + (RIPPLE_MS[1] - RIPPLE_MS[0]) * Math.min(1, force));
     const frame = Math.floor(this.loop) % RIPPLE_FRAMES;
@@ -93,7 +118,9 @@ export class Stir {
         // the wind stops at the dungeon door, and so does everything it bends
         const wave = (sways || kind >= 0) && !w.def.indoor[i] ? weather.wave(x * TILE + 8, y * TILE + 8) + (own(x, y) - 0.5) * OWN : -9;
         // any other tile is left as the scene drew it
-        const want = sways ? swayTile(t, wave > crest ? weather.dir : 0) : RIPPLES.has(t) ? rippleTile(t, frame) : -1;
+        const brush = sways ? this.brushed.get(i) : undefined;
+        const lean = brush ? (brush.until - now > 65 ? brush.dir : -brush.dir) : wave > crest ? weather.dir : 0;
+        const want = sways ? swayTile(t, lean) : RIPPLES.has(t) ? rippleTile(t, frame) : -1;
         const tile = ground[y][x];
         if (want >= 0 && tile && tile.index !== want) tile.index = want;
         const hang = hung[y][x];
@@ -113,5 +140,6 @@ export class Stir {
   clear(): void {
     this.ground = this.canopy = this.hangings = null;
     this.world = null;
+    this.brushed.clear();
   }
 }
