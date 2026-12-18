@@ -5,7 +5,8 @@
 // Only two things here touch a rule. A huddle is busy, so it hears less far than its monsters would alone: near
 // enough that it can be seen, and overheard, first. And what one of them notices, all of them notice at once.
 // The host runs it; a guest is sent the bubbles (see `speak` in the scene).
-import { CHAT_MAPS, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf, type Chat } from '../data/chatter';
+import { F } from '../art/manifest';
+import { CHAT_MAPS, CHEST, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf, type Chat } from '../data/chatter';
 import { run } from '../core';
 import { TILE } from '../types';
 import type { Huddle, Mon } from './ents';
@@ -39,7 +40,7 @@ const SHOCK_MS = 1100;
 /** The bob a speaker gives as a line starts, ms. */
 export const TALK_BOB = 240;
 /** How high over a monster's feet its bubble's tail ends, by voice, in pixels. */
-const HEAD = { outlaw: 15, slime: 10 };
+const HEAD = { outlaw: 15, slime: 10, marsh: 15, bones: 16 };
 
 const tile = (px: number): number => Math.floor(px / TILE);
 const between = ([lo, hi]: number[]): number => lo + Math.random() * (hi - lo);
@@ -195,6 +196,48 @@ function say(s: GameScene, hd: Huddle, m: Mon, said: { text?: string; pic?: numb
   return stay;
 }
 
+// A small prop passes between the two speakers. It is never a pickup or a projectile.
+function toss(s: GameScene, hd: Huddle, from: Mon, to: Mon, frame: F): void {
+  if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const prop = s.add.image(from.x, from.y - 5, 'fx', frame).setDepth(60).setScale(0.65);
+  s.tweens.addCounter({
+    from: 0, to: 1, duration: 570,
+    onUpdate: (tw) => {
+      if (!prop.active) return;
+      if (!s.loaded || !from.spr.active || from.chat !== hd || to.chat !== hd || hd.shock > 0) {
+        prop.destroy();
+        return;
+      }
+      const k = tw.getValue() ?? 1;
+      prop.setPosition(from.x + (to.x - from.x) * k, from.y - 5 + (to.y - from.y) * k - 24 * k * (1 - k));
+      if (frame === F.FrogHop) prop.setFlipX(to.x < from.x);
+      else prop.setRotation(k * 2 * Math.PI);
+    },
+    onComplete: () => { if (prop.active) prop.destroy(); },
+  });
+}
+
+/** The nearest group in earshot comments on a chest. It stays distracted until the party gets close. */
+export function heardChest(s: GameScene, x: number, y: number): void {
+  let nearest: Mon | undefined;
+  let reach = 7 * TILE;
+  for (const hd of s.huddles) {
+    if (hd.shock > 0 || !gathered(hd) || !watched(s, hd)) continue;
+    for (const m of hd.mons) {
+      const d = Math.hypot(m.x - x, m.y - y);
+      if (m.dead || d > reach || !s.world.los(tile(m.x), tile(m.y), tile(x), tile(y))) continue;
+      nearest = m;
+      reach = d;
+    }
+  }
+  if (!nearest?.chat) return;
+  const hd = nearest.chat;
+  nearest.face = x < nearest.x ? -1 : 1;
+  const stay = say(s, hd, nearest, CHEST[VOICE_OF[nearest.def.id].voice]) + BEAT_MS;
+  if (hd.chat) hd.t = stay;
+  else hd.rest = stay;
+}
+
 /** The next line of the conversation a huddle is in: its speaker says it, and the others turn to listen. */
 function nextLine(s: GameScene, hd: Huddle): void {
   const [who, what] = hd.chat!.lines[hd.line];
@@ -202,6 +245,10 @@ function nextLine(s: GameScene, hd: Huddle): void {
   for (const o of hd.mons) {
     const to = o === m ? hd.mons.find((x) => x !== m)! : m;
     if (Math.abs(to.x - o.x) > 2) o.face = to.x < o.x ? -1 : 1;
+  }
+  const id = hd.chat!.id;
+  if (hd.line === 0 && (id === 'coin' || id === 'elbow' || id === 'catch')) {
+    toss(s, hd, m, hd.cast[1], id === 'coin' ? F.Coin0 : id === 'elbow' ? F.Bone : F.FrogHop);
   }
   hd.t = say(s, hd, m, wordsOf(what, hd.cast.map((c) => hd.names.get(c) ?? ''))) + BEAT_MS;
 }

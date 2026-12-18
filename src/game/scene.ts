@@ -16,6 +16,7 @@ import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, shedTrail, showH
 import { angDiff, type Bomb, type Hero, type Huddle, type Mon, type Pickup, type Proj, type Wind } from './ents';
 import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
+import { heardChest } from './chatter';
 import { Scenery } from './scenery';
 import { stripVeil } from './sexton';
 import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
@@ -2853,6 +2854,7 @@ export class GameScene extends Phaser.Scene {
         this.refreshObjSprite(o);
         this.bounce(this.objSpr.get(o));
         this.sfx('chest');
+        heardChest(this, center(o.x), center(o.y));
         if (d.loot?.startsWith('key:')) {
           const key = d.loot.slice(4);
           r.keys.push(key);

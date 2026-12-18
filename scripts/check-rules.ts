@@ -18,7 +18,7 @@ import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
-import { CHATS, CHAT_MAPS, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
+import { CHATS, CHAT_MAPS, CHEST, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { HERO, IC, O } from '../src/art/manifest';
 import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
@@ -1666,8 +1666,11 @@ for (const midi of [43, 60, 79, 93]) {
   assert.ok(CHAT_HEARING < BASE_LIGHT - 1, 'a huddle is in sight, and overheard, before it notices anyone');
   assert.equal(CHAT_SHARE, 0.8);
   assert.equal(CHAT_REACH, 5);
-  // the trial is map 1 alone
-  assert.deepEqual(CHAT_MAPS, ['map1']);
+  assert.deepEqual(CHAT_MAPS, ['map1', 'map2', 'map3']);
+  for (const voice of voices) {
+    assert.ok(CHEST[voice].text && CHEST[voice].text!.length <= LINE_MAX);
+    assert.ok(LOSS[voice].text && LOSS[voice].text!.length <= LINE_MAX);
+  }
 }
 
 // the camp's remark: there is always one to make, it fits its line, and it is about what happened since the last fire

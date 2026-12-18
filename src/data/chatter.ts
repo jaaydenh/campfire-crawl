@@ -1,12 +1,12 @@
 // What monsters say to each other while they think nobody is listening (design document, section 10, "Overheard").
-// A trial on map 1: bandits talk in words, slimes in pictures. The words are a first draft.
+// The Woods, Mire and Graves each have their own voices. Slimes talk in pictures.
 //
 // Like the story (section 13), nothing here explains anything. A conversation reads as fantasy first; the deeper
 // layers read a second way as well, and never say which.
 import { IC } from '../art/manifest';
 
 /** Who can hold a conversation with whom: monsters of one voice talk among themselves. */
-export type Voice = 'outlaw' | 'slime';
+export type Voice = 'outlaw' | 'slime' | 'marsh' | 'bones';
 
 /** What one bubble holds: words, a picture off the icon sheet, or a picture with a mark after it. */
 export interface Said {
@@ -35,10 +35,18 @@ export const VOICE_OF: Record<string, { voice: Voice; pitch: number }> = {
   brute: { voice: 'outlaw', pitch: 0.62 },
   slime: { voice: 'slime', pitch: 2.05 },
   brood: { voice: 'slime', pitch: 1.6 },
+  lizard: { voice: 'marsh', pitch: 0.89 },
+  stalker: { voice: 'marsh', pitch: 0.76 },
+  shaman: { voice: 'marsh', pitch: 1.17 },
+  witch: { voice: 'marsh', pitch: 1.28 },
+  skeleton: { voice: 'bones', pitch: 1.25 },
+  boneknight: { voice: 'bones', pitch: 0.72 },
+  caller: { voice: 'bones', pitch: 0.96 },
+  prelate: { voice: 'bones', pitch: 0.66 },
 };
 
-/** The maps monsters talk on: the trial is map 1 alone. Elsewhere nobody gathers, so nobody's hearing changes. */
-export const CHAT_MAPS = ['map1'];
+/** The maps monsters talk on. Elsewhere nobody gathers, so nobody's hearing changes. */
+export const CHAT_MAPS = ['map1', 'map2', 'map3'];
 
 /** What the outlaws call each other. One is a monster's own for the whole run. */
 export const NAMES = ['Gus', 'Mab', 'Odo', 'Pell', 'Wren', 'Tam', 'Hob', 'Nan', 'Brin', 'Ivo', 'Dag', 'Sal'];
@@ -74,6 +82,22 @@ export const CHATS: Chat[] = [
   { id: 'angry', voice: 'outlaw', layer: 3, lines: [[0, "I'm not angry at them."], [1, 'No?'], [0, "I just can't stop."]] },
   { id: 'light', voice: 'outlaw', layer: 3, lines: [[0, 'Someone left a light on, once.'], [1, 'For you?'], [0, '...I think so.']] },
 
+  // ---- lizardfolk
+  { id: 'bait', voice: 'marsh', lines: [[0, 'Any bites?'], [1, 'Three.'], [0, 'Where?'], [1, 'Both ankles.']] },
+  { id: 'catch', voice: 'marsh', lines: [[0, 'Caught a frog.'], [1, 'Have you told him?'], [0, 'He disagrees.']] },
+  { id: 'ferry', voice: 'marsh', lines: [[0, 'The ferry is late.'], [1, 'The ferry is a reef.']] },
+  { id: 'tide', voice: 'marsh', back: 0, lines: [[0, 'I washed up here again.'], [1, 'Same tide as last time?']] },
+  { id: 'bell', voice: 'marsh', layer: 2, lines: [[0, 'Hear the bell under us?'], [1, 'Only when I hold my breath.']] },
+  { id: 'shore', voice: 'marsh', layer: 3, lines: [[0, 'I knew a dry road once.'], [1, 'Where did it lead?'], [0, 'To our kitchen.']] },
+
+  // ---- the dead
+  { id: 'elbow', voice: 'bones', lines: [[0, 'Is that my elbow?'], [1, 'I was keeping it warm.']] },
+  { id: 'wreath', voice: 'bones', lines: [[0, 'Someone left me flowers.'], [1, 'Who?'], [0, 'My handwriting.']] },
+  { id: 'knees', voice: 'bones', lines: [[0, 'Stop rattling.'], [1, 'Those are your knees.'], [0, 'Oh. Carry on.']] },
+  { id: 'assemble', voice: 'bones', back: 1, lines: [[0, 'All there this time?'], [1, 'Give me a minute.']] },
+  { id: 'names', voice: 'bones', layer: 2, lines: [[0, 'They changed my stone.'], [1, 'Better spelling?'], [0, 'Later date.']] },
+  { id: 'songbirds', voice: 'bones', layer: 3, lines: [[0, 'There were birds here.'], [1, 'You remember them too?']] },
+
   // ---- slimes: pictures
   { id: 'hearts', voice: 'slime', lines: [[0, pic(IC.HeartUI)], [1, pic(IC.HeartUI)], [0, pic(IC.HeartUI, '!')]] },
   { id: 'coin', voice: 'slime', lines: [[0, pic(IC.GoldUI, '?')], [1, '...'], [0, pic(IC.GoldUI, '!')]] },
@@ -83,7 +107,14 @@ export const CHATS: Chat[] = [
 ];
 
 /** What is said over one who was just felled beside them, before they look up: `{0}` is the fallen one's name. */
-export const LOSS: Record<Voice, Said> = { outlaw: { text: '...{0}?' }, slime: { text: '?' } };
+export const LOSS: Record<Voice, Said> = { outlaw: { text: '...{0}?' }, slime: { text: '?' }, marsh: { text: 'Under again?' }, bones: { text: 'Stay in one piece!' } };
+
+export const CHEST: Record<Voice, Said> = {
+  outlaw: { text: 'Did you hear that?' },
+  slime: pic(IC.GoldUI, '?!'),
+  marsh: { text: 'That was our bait money.' },
+  bones: { text: 'There goes my burial fund.' },
+};
 
 /** How many speakers a conversation needs. */
 export const castOf = (c: Chat): number => Math.max(...c.lines.map(([who]) => who)) + 1;
