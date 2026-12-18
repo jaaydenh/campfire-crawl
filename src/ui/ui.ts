@@ -170,7 +170,12 @@ function overlay(name: string, html: string, h: Record<string, Handler>, cls = '
 
 function onKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement | null;
-  if ((t?.dataset.act === 'wide') && (e.code === 'Enter' || e.code === 'Space')) return;
+  // The game captures Space before the browser can activate the focused button.
+  if (t?.dataset.act === 'wide' && (e.code === 'Enter' || e.code === 'Space')) {
+    e.preventDefault();
+    if (!e.repeat) t.click();
+    return;
+  }
   if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
   if (current) {
     if (current === 'hub' && hubKey(e)) return e.preventDefault();
