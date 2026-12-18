@@ -1140,12 +1140,6 @@ upgrades, so map 2 is close to impossible on a first run.
   wavering, fading with distance. A reflection lies on the water only, under its banks, so a
   hero on the north bank of a pond is seen in it and one on the south bank is not; fires
   reflect brighter. A raft covers its own water. Each screen draws its own.
-- **Moving light.** Firebolts and burning enemies carry dithered pools of amber light.
-  A chest throws gold light for just over half a second when opened in sight. Heroes,
-  trees and temple stone cast short shadows away from nearby flames, lit soul lamps and
-  opening chests. A shadow needs a clear line to the light. Each screen draws its own,
-  using at most twelve extra pools at once. Sight, exploration and soul-light rules
-  stay the same. With reduced motion the chest glow is skipped and flame light is steady.
 - **Time of day:** each map is played at an hour of its own, laid over its outdoor half only.
   Away from any light the open ground takes the map's colour; around every lit campfire and
   brazier, and around the hero, warm light opens up again in dithered bands, and around every
@@ -1163,6 +1157,12 @@ upgrades, so map 2 is close to impossible on a first run.
   `?grade=dusk` or `?grade=night` in the address forces that hour on every map, in the hour's
   own colour rather than the map's, for looking at it; `?grade=off` turns the hour off and
   leaves every map in daylight.
+- **Moving light.** Firebolts and burning enemies carry dithered pools of amber light.
+  A chest throws gold light for just over half a second when opened in sight. Heroes,
+  trees and temple stone cast short shadows away from nearby flames, lit soul lamps and
+  opening chests. A shadow needs a clear line to the light. Each screen draws its own,
+  using at most twelve extra pools at once. Sight, exploration and soul-light rules
+  stay the same. With reduced motion the chest glow is skipped and flame light is steady.
 - **Depth:** the view is from straight above, with no sky and no horizon, so depth comes from three
   layers that move apart from the ground. All are mood only: no rule reads them, each screen draws
   its own, and none is sent to a guest.
@@ -1187,8 +1187,8 @@ upgrades, so map 2 is close to impossible on a first run.
   still and reflections do not waver. No frog, moth, butterfly, owl or drip is drawn, a resting hero sits down without the glance about, and the camp's cat does not blink. Weather keeps its tint and
   its sound and loses everything that moves or flashes: no falling rain, leaves, drifting mist or
   lightning. Cloud shadows lie where they are, and the boughs at the edges of the view move with
-  the ground, no faster. Movement that answers
-  something happening in the world is drawn the same either way. That covers everything under
+  the ground, no faster. Opening a chest skips the pulse of gold light to avoid a sudden
+  change in brightness. Combat feedback stays the same. That covers everything under
   Feel that happens in the dungeon, a hero's swings, smears, sparks, lean and shot trails
   included, and the screen shakes.
 - **HUD:** HP (comeback health as a gold strip), the 3 active slots with cooldown
