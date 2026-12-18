@@ -1,6 +1,7 @@
 // The Pale Sexton, mini-boss of the crypt. He comes on steadily with his scythe, throws bones, and calls dead hands
 // up through the floor. From his second phase he draws the dark round himself: nothing hurts him in it, and only
 // the light of a soul lamp strips it off. He puts the hall's lamps out as he does it, so one has to be lit again.
+import { urgency, warnCircle, warnVolley, warnSwing } from './warnings';
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { TILE } from '../types';
@@ -246,13 +247,8 @@ export function updateSexton(s: GameScene, m: Mon, h: Hero, dt: number, dist: nu
 /** Red warnings for what the Sexton is about to do, and the dark he wears. */
 export function drawSexton(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon): void {
   const b = m.boss!;
-  const flash = Math.floor(s.clock / 110) % 2 ? 0.3 : 0.18;
-  const ring = (x: number, y: number, r: number, fill = 0.24) => {
-    g.fillStyle(0xff3020, fill);
-    g.fillCircle(x, y, r);
-    g.lineStyle(1, 0xff3020, 0.5);
-    g.strokeCircle(x, y, r);
-  };
+  const k = urgency(b.t);
+  const flash = 0.18 + 0.22 * k;
   if (b.veil > 0) {
     // smoke turning round him, thinning as it runs out
     const k = Math.min(1, b.veil / 1500);
@@ -265,26 +261,24 @@ export function drawSexton(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon)
     }
   }
   if (b.mode === 'sweepWind') {
-    g.fillStyle(0xff3020, 0.3);
-    g.slice(m.x, m.y - 4, SWEEP.reach, b.ang - SWEEP.half, b.ang + SWEEP.half, false);
-    g.fillPath();
+    warnSwing(g, m.x, m.y, b.ang, SWEEP.reach, SWEEP.half, b.t);
   } else if (b.mode === 'bonesWind') {
     const [n, spread] = fan(b.phase);
-    g.lineStyle(2, 0xff3020, 0.3);
-    for (let i = 0; i < n; i++) {
-      const a = b.ang + (i / (n - 1) - 0.5) * 2 * spread;
-      g.lineBetween(m.x, m.y - 6, m.x + Math.cos(a) * 130, m.y - 6 + Math.sin(a) * 130);
-    }
+    warnVolley(g, m.x, m.y - 6, b.ang, n, spread, 130, b.t);
   } else if (b.mode === 'handsWind') {
-    for (const k of b.marks) ring(k.x, k.y, k.r + 3);
+    for (const mark of b.marks) {
+      warnCircle(g, mark.x, mark.y, mark.r + 3, b.t);
+      const x = Math.round(mark.x), y = Math.round(mark.y) - Math.round(4 * k);
+      g.fillStyle(0xcfd8ff, 0.9).fillRect(x - 3, y, 1, 3).fillRect(x, y - 2, 1, 5).fillRect(x + 3, y, 1, 3);
+    }
   } else if (b.mode === 'veilWind') {
     g.fillStyle(0x8a6cff, flash);
     g.fillCircle(m.x, m.y - 6, 20);
   } else if (b.mode === 'reapWind') {
-    ring(b.tx, b.ty, REAP.r, 0.14);
+    warnCircle(g, b.tx, b.ty, REAP.r + 3, b.t + REAP.wait, b.t > REAP.lock);
   } else if (b.mode === 'reap') {
-    ring(m.x, m.y, REAP.r, 0.32);
+    warnCircle(g, m.x, m.y, REAP.r + 3, b.t);
   } else if (b.mode === 'stormWind') {
-    ring(m.x, m.y - 4, 24, flash);
+    warnCircle(g, m.x, m.y - 4, 24, b.t);
   }
 }
