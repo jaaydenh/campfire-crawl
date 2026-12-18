@@ -15,7 +15,6 @@ import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTa
 import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
 import { angDiff, type Bomb, type Hero, type Huddle, type Mon, type Pickup, type Proj, type Wind } from './ents';
 import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updateMonsters } from './monsters';
-import { FROST_MS } from './combinations';
 import { TREES } from '../world/dress';
 import { Scenery } from './scenery';
 import { stripVeil } from './sexton';
@@ -2012,7 +2011,6 @@ export class GameScene extends Phaser.Scene {
           this.tweens.add({ targets: ring, scale: 1, alpha: 0, duration: 350, onComplete: () => ring.destroy() });
           for (const m of this.mons) {
             if (m.dead || Math.hypot(m.x - h.x, m.y - h.y) > 46 + m.r) continue;
-            m.slowT = FROST_MS;
             damageMon(this, m, 2 * mult, 0, 0, 0, h, false, 'frost');
             this.fx(F.Frost, m.x, m.y - 6, 400);
           }
@@ -2249,7 +2247,7 @@ export class GameScene extends Phaser.Scene {
       if (m.dead || struck.has(m) || d > r + m.r) continue;
       if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
       const wasDown = m.state === 'down';
-      damageMon(this, m, dmg, ((m.x - x) / (d || 1)) * 220, ((m.y - y) / (d || 1)) * 220, stun, h, true);
+      damageMon(this, m, dmg, ((m.x - x) / (d || 1)) * 220, ((m.y - y) / (d || 1)) * 220, stun, h, true, 'heavy');
       jolt(m, 60);
       struck.add(m);
       if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);

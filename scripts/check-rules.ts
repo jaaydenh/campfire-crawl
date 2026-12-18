@@ -1429,10 +1429,12 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
 
 // Elemental combinations belong to the target. They expire and are consumed exactly once.
 {
-  const foe: Marked = {};
+  const foe: Marked & { slowT: number } = { slowT: 0 };
   assert(!shatter(foe, 0));
   assert(!frost(foe, 0));
+  assert.equal(foe.slowT, FROST_MS);
   assert(shatter(foe, FROST_MS - 1));
+  assert.equal(foe.slowT, FROST_MS);
   assert(!shatter(foe, FROST_MS - 1));
   soak(foe, 4000, 2600);
   assert(!shatter(foe, 4010));

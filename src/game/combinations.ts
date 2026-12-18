@@ -15,8 +15,9 @@ export function soak(m: Marked, now: number, duration: number): void {
 }
 
 /** Nova leaves ice even on a dry target. Only a wet target freezes in place. */
-export function frost(m: Marked, now: number): boolean {
+export function frost(m: Marked & { slowT: number }, now: number): boolean {
   const freeze = m.element === 'water' && now < (m.markUntil ?? 0);
+  m.slowT = FROST_MS;
   m.element = 'ice';
   m.markUntil = now + FROST_MS;
   return freeze;

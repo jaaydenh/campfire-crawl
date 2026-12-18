@@ -429,9 +429,16 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     s.toldShade = true;
     return;
   }
-  // Resolve combinations after immunity checks and before the usual resistance and kill rules.
+  if (m.def.heavy) {
+    // Heavy foes resist a blow's stun and shove. Freezing fixes them in place for the full duration.
+    kx *= 0.3;
+    ky *= 0.3;
+    stun *= 0.4;
+  }
+  // Resolve combinations after immunity checks and before the usual kill rules.
   if (effect && !m.boss && m.def.ai !== 'generator') {
     if (effect === 'tide') soak(m, s.clock, m.slowT);
+    // A leaping toad must finish its arc, but still gets the slow and the shatter mark.
     if (effect === 'frost' && frost(m, s.clock) && !(m.def.ai === 'leaper' && m.state === 'attack')) {
       stun = FREEZE_MS;
       // Stop the slide left over from Tidecaller as soon as the water freezes.
@@ -447,12 +454,6 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
         s.fleck(m.x, m.y - 4, i % 2 ? 0xb0e8f6 : 0xffffff, { dx: Math.cos(a) * 14, dy: Math.sin(a) * 10, rise: 5, size: 2, ms: 310 });
       }
     }
-  }
-  if (m.def.heavy) {
-    // a brute barely budges and shakes a stun off fast
-    kx *= 0.3;
-    ky *= 0.3;
-    stun *= 0.4;
   }
   if (by) {
     if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
