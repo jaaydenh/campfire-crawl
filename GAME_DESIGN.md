@@ -13,7 +13,7 @@ Co-op for three and four players, each on their own browser, was built on 2026-1
 Map 3, Hollow Graves, was built on 2026-12-06 on all three tiers: see "Map 3" in section 6.
 The story's direction was set on 2026-12-10: see section 13. One story piece is built, at a campfire
 on map 1, to try out how a piece is told. The rest of section 13 is not built.
-Monsters that talk to each other were built on 2026-12-15, as a trial on map 1: see "Overheard" in section 10.
+Monsters talk to each other on all three maps. See "Overheard" in section 10.
 More small life was built on 2026-12-15: frogs, moths, an owl and drips, a beaten section that settles, heroes who sit down when left alone, bandits' bedrolls on map 1, and at the campfire a remark and a cat. See "Small life", "A beaten section settles", "A hero left alone" and "Signs of home" in section 10, and "The campfire screen" in section 6.
 
 A top-down, pixel-art, classic-fantasy dungeon crawler for 1-4 players who take
@@ -367,7 +367,7 @@ or from the pause menu, so players passing the keyboard never have to change it 
   asleep. A sleeper stays where it is instead of wandering, and notices a hero only at
   60% of its usual distance, so it can be seen sleeping, walked round, or struck first.
   Once it has noticed anyone it behaves as any other of its kind.
-- **Huddles:** two or three bandits, or slimes, that start within 5 tiles of each other may walk
+- **Huddles:** two or three monsters of one voice starting within 5 tiles of each other may walk
   together and stand talking (see "Overheard" in section 10). Four such groups in five do in a
   run, and half as many of the groups with a sleeper in them, who is then awake **(default)**.
   A huddle is busy: it notices a hero only within 3.5 tiles **(default)**, however far its
@@ -1062,8 +1062,7 @@ upgrades, so map 2 is close to impossible on a first run.
   appear when the Chief stops steering his charge. Each shot in a volley has its own
   line. Bubbles mark geysers and bony fingers mark rising hands. Each screen gets the
   warnings of the monsters visible to its own hero.
-- **Overheard:** monsters talk to each other while they think nobody is listening. Built as a
-  trial on map 1, with first-draft words **(default)**. A huddle (section 5) starts a
+- **Overheard:** monsters talk to each other while they think nobody is listening. A huddle (section 5) starts a
   conversation when a hero first has it in sight, so it is heard from its first line: two to
   four short lines, one at a time, in a paper bubble over whoever is speaking. The words are
   written out a letter at a time, the speaker bobs once, the others turn to listen, and each
@@ -1071,8 +1070,11 @@ upgrades, so map 2 is close to impossible on a first run.
   seconds of being watched they find something else to say.
   - *Who talks.* Bandits of every kind talk in words, and each has a name of their own for the
     run. Slimes talk in pictures and marks: a heart, a coin, a sword, a note of music, a star,
-    and a "?", "!" or "...". Nothing else talks yet, and nobody gathers to talk on any map but
-    map 1.
+    and a "?", "!" or "...". Lizardfolk trade fishing stories in the Mire. Skeletons and
+    Gravecallers talk about their missing parts and the flowers on their graves. In a few
+    conversations a coin, frog or bone passes between speakers. The nearest group within
+    seven tiles and sight of an opening chest can comment without raising the alarm,
+    even in darkness. Each hero sees the reply only while the speaker is in view.
   - *What is said.* No line is longer than 30 letters. A conversation is not heard twice in a
     session until all of its kind have been. Like the story (section 13) nothing explains: the
     talk is funny or ordinary first, and belongs to a layer of the map. The first layer is
@@ -1092,8 +1094,6 @@ upgrades, so map 2 is close to impossible on a first run.
     player who joins in the middle of a line is sent it from where it has got to.
     With reduced motion a line appears whole and its bubble does not pop.
   - `?chat` in the address makes every group that could talk do so, for looking at it.
-  - Not built: talk on maps 2 and 3, any monster but bandits and slimes, monsters busy with
-    anything other than talking, and talk that answers what the party has done.
 - **Small life:** what the air of a place can be heard to hold can also be seen. Mood only: no
   rule reads any of it, each screen draws its own, and none of it is sent in co-op.
   - *Frogs* sit on mud at the water's edge in the mire, up to three in view. One puffs its
