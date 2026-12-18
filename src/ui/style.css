@@ -223,6 +223,10 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .screen.hub .hubhead > * { pointer-events: auto; }
 .screen.hub .hubhead h2 { text-shadow: 3px 3px 0 #000; }
 .hubhead .hint { pointer-events: none; }
+.hubhead .keepsake { align-self: center; image-rendering: pixelated; margin: -4px -5px; }
+@media (max-width: 1050px) {
+  .hubhead:has(.keepsake) .hint { display: none; }
+}
 .hubside { position: absolute; right: 12px; top: 56px; width: 336px; max-height: calc(100% - 56px - 124px); overflow-y: auto; z-index: 2; gap: 5px; padding: 12px; }
 .hubside p { margin: 0; }
 .hubside .btn.big { padding-top: 6px; padding-bottom: 6px; }

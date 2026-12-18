@@ -6,7 +6,7 @@
 // CampPainter is pure: it paints game pixels into an array, so a script can make the same picture. mountCampScene
 // puts it on the page and keeps it burning.
 
-import { BARK, type CampView, type Face, RING, bigTrunk, campCamel, campCat, campHeart, campHero, campLantern, campMerchant, campPortrait, cookPot, hearthLogs, hearthRing, packPile, railings, seatLog, seatStump } from '../art/camp';
+import { BARK, type Trophy, trophyArt, type CampView, type Face, RING, bigTrunk, campCamel, campCat, campHeart, campHero, campLantern, campMerchant, campPortrait, cookPot, hearthLogs, hearthRing, packPile, railings, seatLog, seatStump } from '../art/camp';
 import { type Img, mirror, rng } from '../art/draw';
 import { O, T } from '../art/manifest';
 import { CAT } from '../data/camp';
@@ -37,6 +37,8 @@ export interface CampSetup {
   biome: Biome;
   /** Each hero's sheet index, in the party's order. */
   heroes: number[];
+  scarves?: boolean[]; // by seat, since two heroes can wear the same colour
+  trophies?: Trophy[];
   merchant: boolean;
   /** The packs and the cook pot: left out of a story piece, where nothing is pressed. */
   props: boolean;
@@ -229,11 +231,11 @@ const toSprite = (img: Img): Sprite => {
 let tileArt: Img[] | null = null;
 let objectArt: Img[] | null = null;
 const heroArt = new Map<string, Sprite>();
-function heroSprite(index: number, view: CampView, flip: boolean, face: Face, blink: boolean): Sprite {
-  const key = `${index} ${view} ${flip} ${face} ${blink}`;
+function heroSprite(index: number, view: CampView, flip: boolean, face: Face, blink: boolean, scarf: boolean): Sprite {
+  const key = `${index} ${view} ${flip} ${face} ${blink} ${scarf}`;
   let s = heroArt.get(key);
   if (!s) {
-    const img = campHero(index, view, face, blink);
+    const img = campHero(index, view, face, blink, scarf);
     heroArt.set(key, (s = toSprite(flip ? mirror(img) : img)));
   }
   return s;
@@ -500,6 +502,10 @@ export class CampPainter {
     }
     if (!this.setup.props) return;
     prop(packPile(), PACKS_AT, 'packs');
+    this.setup.trophies?.forEach((kind, i) => {
+      const x = 64 + i * 13;
+      this.flat(trophyArt(kind), x, 77, 4 + i * 0.5);
+    });
     // the pot, keeping warm on the stones at the fire's edge: bright on the side turned to the flames
     const pot = cookPot();
     this.front.push({ sprite: toSprite(pot), x: POT_AT.x - pot.w / 2, y: POT_AT.y - pot.h, band: 4.6, lx: -1.8, ly: 0.4, spot: 'pot' });
@@ -604,7 +610,7 @@ export class CampPainter {
 
     const heroes = this.plan.seats.map((s, n) => ({ s, n })).sort((a, b) => a.s.y - b.s.y);
     const hero = ({ s, n }: { s: Seat; n: number }): void => {
-      const sp = heroSprite(this.setup.heroes[n], s.view, s.flip, f.faces?.[n] ?? 'neutral', !!f.blink?.[n]);
+      const sp = heroSprite(this.setup.heroes[n], s.view, s.flip, f.faces?.[n] ?? 'neutral', !!f.blink?.[n], !!this.setup.scarves?.[n]);
       const dx = FIRE.x - s.x;
       const dy = (FIRE.y - s.y) / SQUASH;
       const d = Math.hypot(dx, dy) || 1;
@@ -730,7 +736,8 @@ function picture(key: string, make: () => Img): string {
   return url;
 }
 /** A hero's head and shoulders, for their nameplate: 22 pixels wide and 19 high. */
-export const portraitUrl = (index: number): string => picture(`hero${index}`, () => campPortrait(index));
+export const portraitUrl = (index: number, scarf = false): string => picture(`hero${index}-${scarf}`, () => campPortrait(index, 'neutral', scarf));
+export const trophyUrl = (kind: Trophy): string => picture(kind, () => trophyArt(kind));
 /** The merchant as he stands in the scene, unlit: 20 pixels wide and 31 high. */
 export const merchantUrl = (): string => picture('merchant', campMerchant);
 
