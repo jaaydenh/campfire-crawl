@@ -298,8 +298,9 @@ or from the pause menu, so players passing the keyboard never have to change it 
 - Real-time, with contact and projectile damage and a brief invulnerability
   window after being hit **(default)**.
 - **Shield.** Hold to block within 1.15 radians either side of your aim at half walking speed.
-  A fresh press in the last 180 ms before a frontal sword, club, spear or archer hit earns a
-  perfect block. Gold sparks and a high ring signal the counter. It avoids the usual shove,
+  A fresh press in the last 180 ms before an ordinary melee strike or archer's arrow
+  hits from the front earns a perfect block. Gold sparks and a high ring signal the counter.
+  It avoids the usual shove,
   staggers an ordinary melee attacker for 450 ms (180 ms for heavy foes), interrupts follow-up
   thrusts or sends an arrow back towards its archer. The returned shot can hit another foe first.
   Each attempt opens one window, with at least 500 ms between windows. Holding or tapping early
