@@ -1,4 +1,5 @@
 // Monster behaviour, including generators and the Bandit Chief. The Drowned Priest and the Pale Sexton have their own files.
+import { warnCircle, warnRush, warnSwing, warnVolley } from './warnings';
 import { F, O } from '../art/manifest';
 import { G, run } from '../core';
 import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
@@ -16,6 +17,7 @@ const center = (t: number) => t * TILE + TILE / 2;
 const BODY = 4;
 
 // Attack reach, in pixels (a tile is 16).
+const CHARGE_LOCK = 180; // ms before the Chief runs straight ahead
 const LUNGE_SPEED = 250; // px per second
 const LUNGE_RANGE = 39; // ground a wolf covers in one lunge
 const LUNGE_FROM = 28; // a wolf crouches to lunge once the hero is this close
@@ -720,7 +722,7 @@ function updateBoss(s: GameScene, m: Mon, h: Hero, dt: number, dist: number, toH
       }
       break;
     case 'chargeWind':
-      if (b.t > 180) b.ang = toHero;
+      if (b.t > CHARGE_LOCK) b.ang = toHero;
       if (b.t <= 0) {
         b.mode = 'charge';
         b.t = 850;
@@ -820,7 +822,7 @@ function updateBoss(s: GameScene, m: Mon, h: Hero, dt: number, dist: number, toH
       break;
   }
   const wind = b.mode === 'cleaveWind' || b.mode === 'chargeWind' || b.mode === 'throwWind' || b.mode === 'whirlWind' || b.mode === 'charge' || b.mode === 'slamWind' || b.mode === 'leapWind' || b.mode === 'leap';
-  const base = enraged ? 3 : 0;
+  const base = b.phase * 3;
   m.spr.setFrame(wind ? base + 2 : base + (b.mode === 'walk' ? Math.floor(m.anim / 220) % 2 : 0));
   if (b.mode !== 'charge' && b.mode !== 'leap' && Math.abs(h.x - m.x) > 3) m.face = h.x < m.x ? -1 : 1;
 }
@@ -1348,7 +1350,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     else if (m.poisonT > 0) spr.setTint(0x9be06a);
     else if (mending) spr.setTint(Math.floor(s.clock / 90) % 2 ? 0x9be06a : 0xffffff);
     else if (m.slowT > 0) spr.setTint(0x8fc8ff);
-    else if (windup) spr.setTint(Math.floor(s.clock / 80) % 2 ? 0xff8a7a : 0xffffff);
+    else if (windup) spr.setTint(m.t <= 120 ? 0xff8a7a : 0xffc0a8);
     else spr.clearTint();
     if (m.burnT > 0 && !lurking && m.flashT <= 0 && !stunned) spr.setTint(Math.floor(s.clock / 110) % 2 ? 0xffa860 : 0xffd08a); // firelight flickers on it
     // it leans away from a blow and comes back
@@ -1406,28 +1408,19 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
     if (m.boss) {
       const b = m.boss;
       if (b.mode === 'cleaveWind') {
-        g.fillStyle(0xff3020, 0.3);
-        g.slice(m.x, m.y - 4, 38, b.ang - 1.2, b.ang + 1.2, false);
-        g.fillPath();
+        warnSwing(g, m.x, m.y, b.ang, 38, 1.2, b.t);
       } else if (b.mode === 'chargeWind') {
-        g.lineStyle(14, 0xff3020, 0.22);
-        g.lineBetween(m.x, m.y, m.x + Math.cos(b.ang) * 200, m.y + Math.sin(b.ang) * 200);
+        warnRush(g, m.x, m.y, b.ang, 200, 17, b.t, b.t <= CHARGE_LOCK);
       } else if (b.mode === 'whirlWind') {
-        g.fillStyle(0xff3020, 0.25);
-        g.fillCircle(m.x, m.y - 4, 30);
+        warnVolley(g, m.x, m.y - 6, Math.atan2(h.y - m.y, h.x - m.x), 10, Math.PI * 0.9, 38, b.t);
       } else if (b.mode === 'slamWind') {
-        g.fillStyle(0xff3020, 0.25);
-        g.fillCircle(m.x, m.y, SLAM.r);
-        g.lineStyle(1, 0xff3020, 0.5);
-        g.strokeCircle(m.x, m.y, SLAM.r);
+        warnCircle(g, m.x, m.y, SLAM.r + 4, b.t);
       } else if (b.mode === 'leapWind' || b.mode === 'leap') {
-        g.fillStyle(0xff3020, b.mode === 'leap' ? 0.35 : 0.22);
-        g.fillCircle(b.tx, b.ty, LEAP.r);
-        g.lineStyle(1, 0xff3020, 0.5);
-        g.strokeCircle(b.tx, b.ty, LEAP.r);
+        const aiming = b.mode === 'leapWind';
+        warnCircle(g, b.tx, b.ty, LEAP.r + 4, b.t + (aiming ? LEAP.air : 0), aiming && b.t > LEAP.lock);
       } else if (b.mode === 'throwWind') {
-        g.lineStyle(2, 0xff3020, 0.35);
-        g.lineBetween(m.x, m.y - 6, m.x + Math.cos(b.ang) * 120, m.y - 6 + Math.sin(b.ang) * 120);
+        const enraged = b.phase >= 2;
+        warnVolley(g, m.x, m.y - 6, b.ang, enraged ? 5 : 3, enraged ? 0.55 : 0.32, 120, b.t);
       }
       continue;
     }
@@ -1439,33 +1432,27 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       }
     }
     if (m.def.ai === 'leaper' && (m.state === 'windup' || m.state === 'attack')) {
-      g.fillStyle(0xff3020, m.state === 'attack' ? 0.34 : 0.2);
-      g.fillCircle(m.wx, m.wy, TOAD.r);
-      g.lineStyle(1, 0xff3020, 0.5);
-      g.strokeCircle(m.wx, m.wy, TOAD.r);
+      const aiming = m.state === 'windup';
+      // On its first wind-up frame wx/wy still hold the last wander destination.
+      if (!aiming || m.t < TOAD.wind) warnCircle(g, m.wx, m.wy, TOAD.r + 3, m.t + (aiming ? TOAD.air : 0), aiming && m.t > TOAD.lock);
     }
     if (m.state !== 'windup') continue;
     if (m.def.ai === 'wisp') {
-      g.fillStyle(0xff3020, 0.22);
-      g.fillCircle(m.x, m.y - 3, WISP.r);
-      g.lineStyle(1, 0xff3020, 0.5);
-      g.strokeCircle(m.x, m.y - 3, WISP.r);
-    } else if (m.def.ai === 'melee' && m.def.thrust) {
-      const a = Math.atan2(m.dirY, m.dirX);
-      g.fillStyle(0xff3020, 0.28);
-      g.slice(m.x, m.y - 2, m.def.thrust.reach, a - m.def.thrust.half, a + m.def.thrust.half, false);
-      g.fillPath();
+      warnCircle(g, m.x, m.y, WISP.r + 3, m.t);
     } else if (m.def.ai === 'melee') {
-      const a = Math.atan2(m.dirY, m.dirX);
-      g.fillStyle(0xff3020, 0.28);
-      g.slice(m.x, m.y - 2, m.def.heavy ? BRUTE.reach : 27, a - (m.def.heavy ? BRUTE.half : 1.1), a + (m.def.heavy ? BRUTE.half : 1.1), false);
-      g.fillPath();
+      const swing = m.def.thrust ?? (m.def.heavy ? BRUTE : { reach: 27, half: 1.1 });
+      warnSwing(g, m.x, m.y, Math.atan2(m.dirY, m.dirX), swing.reach, swing.half, m.t);
     } else if (m.def.ai === 'lunger') {
-      g.lineStyle(6, 0xff3020, 0.22);
-      g.lineBetween(m.x, m.y, m.x + m.dirX * LUNGE_RANGE, m.y + m.dirY * LUNGE_RANGE);
-    } else if (m.def.ai === 'ranged' && !m.aid) {
-      g.lineStyle(1, 0xff3020, 0.4);
-      g.lineBetween(m.x, m.y - 3, h.x, h.y - 3);
+      const a = Math.atan2(h.y - m.y, h.x - m.x);
+      warnRush(g, m.x, m.y, a, LUNGE_RANGE, m.r + 5, m.t, false);
+      // A pair of flecks at the wolf's heels as it digs in.
+      const d = 8 + Math.round((1 - m.t / 300) * 5);
+      const x = Math.round(m.x - Math.cos(a) * d), y = Math.round(m.y - Math.sin(a) * d);
+      g.fillStyle(0xe7c08a, 0.9).fillRect(x - 2, y, 2, 1).fillRect(x + 1, y - 2, 1, 1);
+    } else if ((m.def.ai === 'ranged' || m.def.ai === 'spitter') && !m.aid) {
+      const n = m.def.volley ?? 1;
+      const a = Math.atan2(h.y - m.y, h.x - m.x);
+      warnVolley(g, m.x, m.y - 3, a, n, (n - 1) * VOLLEY_SPREAD / 2, Math.hypot(h.x - m.x, h.y - m.y), m.t);
     }
   }
 }

@@ -39,6 +39,7 @@ export interface MapObject {
   merchant?: boolean; // campfire
   loot?: string; // chest: 'weapon' | 'common' | 'good' | 'rare' | 'chance' (rolled on the table of odds) | 'key:<colour>'
   text?: string; // sign
+  encounter?: 'rescue' | 'herbs' | 'arrows'; // optional traveller, never blocks a path
   name?: string; // npc
   sprite?: number; // npc frame
   lines?: string[]; // npc

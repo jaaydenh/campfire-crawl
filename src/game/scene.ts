@@ -1,6 +1,7 @@
 // The world scene: draws the map and runs the real-time simulation for the active hero.
 import Phaser from 'phaser';
 import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
+import { HERO_COLORS } from '../art/palette';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { G, andList, profileOf, run, seatOf } from '../core';
@@ -433,6 +434,11 @@ export class GameScene extends Phaser.Scene {
   vortices: { x: number; y: number; t: number; tick: number; dmg: number }[] = [];
   /** Facing controls: the facing tick and the brackets around what the aim assist would pick. */
   private aimMark!: Phaser.GameObjects.Graphics;
+  /** Drawn locally above overlapping actors, below attack warnings. */
+  private heroRim!: Img;
+  private footMark!: Phaser.GameObjects.Graphics;
+  private lastHealth: number | null = null;
+  private hitUntil = 0;
   /** Smoothed monster velocities in pixels per second, so assisted shots can lead a moving target. */
   private drift = new WeakMap<Mon, { x: number; y: number; vx: number; vy: number }>();
 
@@ -485,7 +491,9 @@ export class GameScene extends Phaser.Scene {
     this.scenery = new Scenery(this);
     this.tele = this.add.graphics().setDepth(DEPTH.fx - 1);
     this.aimMark = this.add.graphics().setDepth(DEPTH.fx - 1);
-    this.localOnly.add(this.tele).add(this.aimMark);
+    this.heroRim = this.add.image(0, 0, 'heroRim', 0).setDisplayOrigin(9, 1 + 16 * 0.7).setDepth(DEPTH.fx - 2).setVisible(false);
+    this.footMark = this.add.graphics().setDepth(DEPTH.ent - 1);
+    this.localOnly.add(this.tele).add(this.aimMark).add(this.heroRim).add(this.footMark);
     this.cameras.main.setRoundPixels(true);
     this.events.emit('ready');
   }
@@ -563,6 +571,10 @@ export class GameScene extends Phaser.Scene {
 
   clearActors(): void {
     this.calmMoods();
+    this.heroRim?.setVisible(false);
+    this.footMark?.clear();
+    this.lastHealth = null;
+    this.hitUntil = 0;
     this.aimMark?.clear();
     for (const h of this.heroes) {
       dropHand(h);
@@ -990,10 +1002,39 @@ export class GameScene extends Phaser.Scene {
     return this.still && frame < HERO.REST && frame % (HERO.WALK + HERO.STEPS) === HERO.BREATH ? frame - HERO.BREATH + HERO.STAND : frame;
   }
 
-  /** What this screen works out for itself once the heroes stand where this frame puts them: the camera's lead. */
+  /** Each screen follows its own hero's final pose, including a guest's predicted steps. */
   private dressHeroes(dt: number): void {
     this.still = stillness();
     this.leadCamera(dt);
+    this.markHero();
+  }
+
+  private markHero(): void {
+    const h = this.me;
+    this.footMark.clear();
+    if (!h || h.dead || !h.spr.visible) {
+      this.heroRim.setVisible(false);
+      this.lastHealth = null;
+      this.hitUntil = 0;
+      return;
+    }
+
+    const rh = this.rh(h);
+    const health = rh.hp + (rh.bonusHp ?? 0);
+    if (this.lastHealth !== null && health < this.lastHealth) this.hitUntil = this.clock + 140;
+    this.lastHealth = health;
+    const hit = this.clock < this.hitUntil;
+    const look = profileOf(rh).color;
+    const colour = parseInt(HERO_COLORS[look].slice(1), 16);
+    const near = (p: { x: number; y: number }) => Math.abs(p.x - h.x) < 15 && Math.abs(p.y - h.y) < 17;
+    const crowded = G.role === 'guest' ? this.net?.bodies().some(near) : this.mons.some(m => !m.dead && m.spr.visible && near(m));
+    const safe = h.iframes > 0;
+    const alpha = hit ? 1 : safe ? 0.85 : crowded ? 0.78 : this.def.grade === 'night' ? 0.5 : 0.3;
+    this.heroRim.setVisible(true).setFrame(look * HERO.FRAMES + Number(h.spr.frame.name))
+      .setFlipX(h.spr.flipX).setPosition(h.spr.x, h.spr.y)
+      .setTint(hit ? 0xffede0 : safe ? 0xffe6a3 : colour).setAlpha(alpha);
+    const x = Math.round(h.x), y = Math.round(h.y) + 4;
+    this.footMark.fillStyle(colour, 0.85).fillRect(x - 6, y, 3, 1).fillRect(x + 3, y, 3, 1).fillRect(x - 3, y + 1, 6, 1);
   }
 
   /**
@@ -1348,7 +1389,7 @@ export class GameScene extends Phaser.Scene {
     const c = Math.cos(h.aim);
     const sn = Math.sin(h.aim);
     this.poseHero(h);
-    h.spr.setAlpha(h.iframes > 0 && Math.floor(this.clock / 70) % 2 ? 0.35 : 1);
+    h.spr.setAlpha(h.iframes > 0 ? 0.85 : 1);
     const rage = this.raging(h);
     if (rage && !h.wasRaging) {
       this.sfx('bossRoar');
@@ -1669,9 +1710,35 @@ export class GameScene extends Phaser.Scene {
       this.boss.boss!.t = 1400;
       this.sfx('bossRoar');
       this.shake(400, 0.006);
-      this.toast(this.boss.def.name, 'bad');
+      this.bossArrival(this.boss, h);
     }
     if (h === this.eye) this.ambience();
+  }
+
+  /** Use the hall's existing protected entrance. A guest joining late gets the remaining line. */
+  private bossArrival(m: Mon, first: Hero): void {
+    const chief = m.def.id === 'chief';
+    const priest = m.def.id === 'priest';
+    const line = chief ? 'My hall. My rules.' : priest ? 'The bell tolls below.' : 'I kept a place for you.';
+    // The Chief's hall is unlit. His voice carries to the doorway without giving away his position.
+    this.toast(chief ? m.def.name + ' — “' + line + '”' : m.def.name, 'bad');
+    if (!chief) this.speak(-1, m.x, m.y, 25, line, -1, 1380, priest ? 0.82 : 0.7);
+    const entryX = first.x, entryY = first.y;
+    for (let i = 0; i < 8; i++) {
+      this.time.delayedCall(i * 115, () => {
+        if (this.boss !== m || m.dead || m.boss?.mode !== 'break') return;
+        const a = i * Math.PI / 4;
+        if (chief) {
+          const side = i % 2 ? -1 : 1;
+          this.fleck(entryX + side * 6, entryY + 5, 0xdab274, { dx: side * (10 + i * 2), dy: -2, puff: 0.45, grow: 2, ms: 420 });
+        } else if (priest) {
+          const r = 32 - i * 3;
+          this.fx(F.Splash, m.x + r * Math.cos(a), m.y + 0.6 * r * Math.sin(a), 370);
+        } else {
+          this.fx(F.Soul, m.x + Math.cos(a) * 22, m.y - 6 + Math.sin(a) * 13, 460);
+        }
+      });
+    }
   }
 
   /**
@@ -2841,6 +2908,50 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** The whole party shares one favour. A visitor waits if nobody can use it yet. */
+  private meetVisitor(h: Hero, d: Obj['def']): void {
+    const r = run();
+    const rh = this.rh(h);
+    const name = d.name!;
+    const flag = 'met:' + d.id;
+    if (hasFlag(r, flag)) {
+      this.say(h, name, ['Safe travels. I will take the road behind you.']);
+      return;
+    }
+    if (!this.isSafe(h)) {
+      this.toast('Lose the monsters first. The traveller will wait.', 'info', h);
+      return;
+    }
+    if (d.encounter === 'rescue') {
+      if (this.mons.some(m => !m.dead && !m.def.lurks && m.def.ai !== 'generator' && Math.hypot(m.x - center(d.x), m.y - center(d.y)) < 5 * TILE && this.world.los(d.x, d.y, tx(m.x), tx(m.y)))) {
+        this.say(h, name, ['Help me clear a path. Get those monsters away from me!']);
+        return;
+      }
+      rh.gold += 8;
+      this.sfx('coin');
+    } else if (d.encounter === 'herbs') {
+      const heal = Math.min(6, h.stats.maxHp - rh.hp);
+      if (heal <= 0) {
+        this.say(h, name, ['One bandage left. Come back if you get hurt.']);
+        return;
+      }
+      rh.hp += heal;
+      this.number(h.x, h.y - 10, heal, 0x7be06a);
+      this.sfx('heart');
+    } else {
+      const got = addArrows(rh, ARROW_PILE);
+      if (!got) {
+        this.say(h, name, ['Bring a bow with room for arrows. I can wait.']);
+        return;
+      }
+      this.toast('+' + got + ' arrows', 'good', h);
+      this.sfx('pickup');
+    }
+    setFlag(r, flag);
+    this.fx(F.Sparkle, center(d.x), center(d.y) - 8, 400);
+    this.say(h, name, d.lines!);
+  }
+
   private interact(h: Hero): void {
     const r = run();
     const rh = this.rh(h);
@@ -2900,7 +3011,8 @@ export class GameScene extends Phaser.Scene {
         this.say(h, '', [d.text ?? '']);
         break;
       case 'npc':
-        this.say(h, d.name ?? '', d.lines ?? []);
+        if (d.encounter) this.meetVisitor(h, d);
+        else this.say(h, d.name ?? '', d.lines ?? []);
         break;
       case 'lever':
         this.pullLever(o);
