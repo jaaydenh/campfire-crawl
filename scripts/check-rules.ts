@@ -23,7 +23,7 @@ import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newSta
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { controlSign } from '../src/input';
 import { chargePath, drawTraps, urgency } from '../src/game/warnings';
-import { afterStrike, attackCooldown, nextBeat, sequenceSwing } from '../src/game/sequence';
+import { afterStrike, attackCooldown, COMBO_MS, nextBeat, sequenceSwing } from '../src/game/sequence';
 import { boneFrame, flameScale } from '../src/game/status';
 import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
@@ -2024,9 +2024,12 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
 {
   for (const id of ['fists', 'sword', 'longsword', 'spear', 'club']) {
     const first = afterStrike(id, 0, nextBeat(undefined, id, 0));
+    assert(first);
+    assert.equal(first.left, COMBO_MS);
+    assert.equal(nextBeat({ ...first, left: first.left - 899 }, id, 0), 2);
+    assert.equal(nextBeat({ ...first, left: first.left - 900 }, id, 0), 1);
     assert.equal(nextBeat(first, id, 0), 2);
     assert.equal(nextBeat(first, id, 1), 1);
-    assert.equal(nextBeat({ ...first!, left: 0 }, id, 0), 1);
     const second = afterStrike(id, 0, nextBeat(first, id, 0));
     assert.equal(nextBeat(second, id, 0), 3);
     const base = Object.freeze({ range: 36, half: 1.3, knock: 100, dmg: 4, heft: 0.5 });

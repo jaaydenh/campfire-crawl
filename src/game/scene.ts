@@ -2333,7 +2333,8 @@ export class GameScene extends Phaser.Scene {
       if (m.dead || !inArc(m.x, m.y, m.r)) continue;
       if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
       // The forward step can put a very close target behind the hero's centre.
-      const a = sw.look === SWING_LOOKS.sword && sw.beat === 3 ? h.aim : Math.atan2(m.y - h.y, m.x - h.x);
+      const closeFinisher = sw.look === SWING_LOOKS.sword && sw.beat === 3 && Math.hypot(m.x - h.x, m.y - h.y) - m.r < SWORD_STEP;
+      const a = closeFinisher ? h.aim : Math.atan2(m.y - h.y, m.x - h.x);
       const wasDown = m.state === 'down';
       // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
       const result = damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
@@ -3230,6 +3231,8 @@ export class GameScene extends Phaser.Scene {
   refreshStats(): void {
     for (const h of this.heroes) {
       const rh = this.rh(h);
+      // Picking up an active item can replace the fists in a previously empty slot.
+      if (h.combo && (rh.slots[h.combo.slot]?.id ?? 'fists') !== h.combo.id) h.combo = undefined;
       h.stats = heroStats(G.save!, rh);
       rh.hp = Math.min(rh.hp, h.stats.maxHp);
     }
