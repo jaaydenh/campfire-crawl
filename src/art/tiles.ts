@@ -1,7 +1,7 @@
 // Terrain tiles (sheet 'tiles'), in enum T order. All fully opaque and seamless.
 
 import { BO, C, D, D_COUNT, FRINGES, FRINGE_SHAPES, M, MIRROR_H, RIPPLE_FRAMES, SWAY_TOPS, T, rippleTile, swayTile, swayTop, type FringeKind } from './manifest';
-import { type Img, blank, get, lean, ol, outline, over, ripple, rng, set, setWrap, spr, stand, stillWater } from './draw';
+import { type Img, blank, runs, get, lean, ol, outline, over, ripple, rng, set, setWrap, spr, stand, stillWater } from './draw';
 import { CRYPT_WALL, type FringeStyle, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, grassAtWater, grassOnDirt, mudAtBog, mudAtMurk, mudOnDirt, rockAtPool, slabAtPool, sodAtPuddle, sodOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
 import { addGraveTiles, cobweb, cryptWallTop, sodBase } from './graves';
 import { addMireTiles, bogBase, mudBase, reeds, templeWallTop } from './mire';
@@ -399,6 +399,55 @@ export function buildDetail(): Img[] {
   const temple = TEMPLE_WALL(templeWallTop());
   const crypt = CRYPT_WALL(cryptWallTop());
   [...wallEdges(rock), ...faceEdges(rock), ...wallEdges(temple), ...faceEdges(temple), ...wallEdges(crypt), ...faceEdges(crypt)].forEach((img, i) => (d[D.CaveEdgeW + i] = img));
+  // The little door, the ferryman's drying net and the memorial wreath sit against exposed trunks.
+  d[D.HollowDoor] = runs('HollowDoor', 16, 16, [
+    [[5, 'gbbbbg']], [[4, 'bdeeedb']], [[3, 'bd0000eb']], [[3, 'be0YO0Bb']],
+    [[3, 'be0OO0Bb']], [[3, 'bd0000Bb']], [[3, 'bedBeOeb']], [[3, 'bedBebBb']],
+    [[2, 'gbbbbbbbbg']], [[2, 'gGGg..ggGGg']],
+  ], 5);
+  d[D.FishingNet] = runs('FishingNet', 16, 16, [
+    [[1, 'de'], [13, 'ed']], [[2, 'eDd'], [11, 'dDe']], [[3, 'd.eDsDdsD.d']],
+    [[3, 'e.d.e.e.d.e']], [[4, 'd.d.d.d.d']], [[4, 'dA.d.d.Ad']],
+    [[5, 'd.d.d.d']], [[5, 'e.e.e.e']], [[6, 'deded']], [[6, '23232']],
+  ], 4);
+  d[D.Wreath] = runs('Wreath', 16, 16, [
+    [[7, 'ee']], [[7, 'dd']], [[5, 'gAyHtg']], [[4, 'gHyGGAzg']], [[3, 'gHz....AIg']],
+    [[3, 'gy.....Hzg']], [[3, 'gIH....yGg']], [[4, 'gHyjHAtg']], [[5, 'gpTqPg']],
+    [[6, 'T..P']], [[5, 'pT..Tp']],
+  ], 3);
+  d[D.Brackets] = runs('Brackets', 16, 16, [
+    [[9, 'DD']], [[8, 'Seeb']], [[9, 'bb']], [[3, 'DDD']], [[2, 'eSeeb']], [[3, 'bbb']],
+  ], 7);
+  d[D.Toadstools] = runs('Toadstools', 16, 16, [
+    [[5, 'Ro']], [[4, 'RDRr'], [10, 'o']], [[4, 'rrrb'], [9, 'Ror']], [[5, 'D'], [10, 'D']], [[4, 'jGjj.jGj']],
+  ], 7);
+  d[D.Rushes] = runs('Rushes', 16, 16, [
+    [[7, 'e']], [[4, 'd..B']], [[4, 'e..Z..W']], [[5, 'Z.Z.Z']], [[5, 'WZWZ']], [[3, 'NNXXWNN']],
+  ], 5);
+  d[D.FallenLeaves] = runs('FallenLeaves', 16, 16, [
+    [[9, 'ez']], [[8, 'Mz']], [], [[4, 'zz'], [11, 'z']], [[3, 'Me'], [10, 'eM']],
+  ], 6);
+  // Broken joints, kept dimmer than breakable walls.
+  for (const [frame, dark, light] of [[D.CaveSeam, 'v', 'x'], [D.TempleSeam, 'f', 'I'], [D.CryptSeam, '7', '9']] as const) {
+    const joint = blank();
+    [10, 9, 9, 8, 7, 7, 8, 8, 7, 6, 6, 6, 5, 4, 4, 5].forEach((y, x) => {
+      set(joint, x, y, dark);
+      if (x % 3) set(joint, x, y + 1, light);
+    });
+    d[frame] = joint;
+  }
+  d[D.Crystal] = runs('Crystal', 16, 16, [
+    [[6, '4']], [[6, 'TP']], [[5, '4TPp'], [11, 'P']], [[5, 'TPPp.Pp']], [[3, 'PTPPpPpp']],
+    [[3, '2pPpPpp1']], [[4, '221121']],
+  ], 8);
+  d[D.Mask] = runs('Mask', 16, 16, [
+    [[5, 'IIIIII']], [[4, 'IAFFAIFC']], [[4, 'FCCIFCCf']], [[4, 'fllFFllC']],
+    [[5, 'fIAFfC']], [[5, 'ICCCCf']], [[5, 'IfIfFf']], [[6, 'fCfC']],
+  ], 5);
+  d[D.Ossuary] = runs('Ossuary', 16, 16, [
+    [[5, '666666']], [[4, '60000006']], [[3, '6000E99006']], [[3, '600E989806']],
+    [[3, '60E9890806']], [[3, '6096886986']], [[3, '6008908806']], [[3, '7999999987']], [[4, '67777776']],
+  ], 4);
   // what hangs down a wall under a roof: still, then blown left and right
   [0, -1, 1].forEach((bend, i) => {
     d[D.Roots + i] = roots(bend);

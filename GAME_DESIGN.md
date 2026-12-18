@@ -1140,6 +1140,9 @@ upgrades, so map 2 is close to impossible on a first run.
   wavering, fading with distance. A reflection lies on the water only, under its banks, so a
   hero on the north bank of a pond is seen in it and one on the south bank is not; fires
   reflect brighter. A raft covers its own water. Each screen draws its own.
+- **Landmarks.** Look for the little round-windowed door in the Woods, the Ferryman’s drying
+  net in the Mire and the wreath in the Graves. These are scenery only. Fungi, rushes, fallen
+  leaves, broken paving joints and wall details stay in the same places on repeat visits.
 - **Time of day:** each map is played at an hour of its own, laid over its outdoor half only.
   Away from any light the open ground takes the map's colour; around every lit campfire and
   brazier, and around the hero, warm light opens up again in dithered bands, and around every
