@@ -7,6 +7,7 @@ import { bowEquipped, hasFlag, setFlag } from '../run';
 import { TILE } from '../types';
 import { TALK_BOB, chatBreak, chatFelled, chatHearing, chatLoss, chatSpot, formHuddles, gatherSpeed, updateChatter } from './chatter';
 import { angDiff, type Hero, type Mon } from './ents';
+import { FREEZE_MS, SHATTER_BONUS, frost, shatter, soak } from './combinations';
 import { drawPriest, priestBreak, updatePriest } from './priest';
 import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
 import { DEPTH, type GameScene } from './scene';
@@ -389,7 +390,7 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
  * It is null for what no hero did: a floor giving way, rising water.
  * `final`: what this kills stays dead, bones and all.
  */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false): void {
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy'): void {
   if (m.dead) return;
   // the way the blow came, before anything too heavy to shove shrugs it off
   const push = Math.hypot(kx, ky);
@@ -427,6 +428,23 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     if (by && !s.toldShade) s.toast('Your blow passes through the shade. It can only be hurt in soul light: light a lamp.', 'info', by);
     s.toldShade = true;
     return;
+  }
+  // Resolve combinations after immunity checks and before the usual resistance and kill rules.
+  if (effect && !m.boss && m.def.ai !== 'generator') {
+    if (effect === 'tide') soak(m, s.clock, m.slowT);
+    if (effect === 'frost' && frost(m, s.clock) && !(m.def.ai === 'leaper' && m.state === 'attack')) {
+      stun = FREEZE_MS;
+      s.sfxAt('frost', m.x, m.y);
+      for (const dx of [-5, 5]) s.fx(F.Frost, m.x + dx, m.y - 2, 560);
+    }
+    if (effect === 'heavy' && shatter(m, s.clock)) {
+      dmg += SHATTER_BONUS;
+      s.sfxAt('shatter', m.x, m.y);
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        s.fleck(m.x, m.y - 4, i % 2 ? 0xb0e8f6 : 0xffffff, { dx: Math.cos(a) * 14, dy: Math.sin(a) * 10, rise: 5, size: 2, ms: 310 });
+      }
+    }
   }
   if (m.def.heavy) {
     // a brute barely budges and shakes a stun off fast
@@ -477,6 +495,7 @@ const isDown = (m: Mon): boolean => m.state === 'down';
 /** A skeleton goes down in a heap. It is not dead: it gets up again unless the bones are struck first. */
 function fall(s: GameScene, m: Mon): void {
   m.state = 'down';
+  m.element = undefined;
   m.downT = m.def.revives!.after;
   m.hp = 0;
   m.kx *= 0.4;
@@ -1338,6 +1357,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     if (m.def.shade) spr.setAlpha(dark ? 0.6 : 1);
     if (m.boss?.mode === 'leap') spr.y -= Math.sin((1 - Math.max(0, m.boss.t) / LEAP.air) * Math.PI) * 22; // in the air
     if (m.flashT > 0) spr.setTintFill(0xffffff);
+    else if (stunned && m.element === 'ice' && (m.markUntil ?? 0) > s.clock) spr.setTint(0xb0e8f6);
     else if (stunned || m.boss?.mode === 'stun') spr.setTint(0x9a9aa8);
     else if (m.boss?.mode === 'break') spr.setTint(Math.floor(s.clock / 90) % 2 ? 0xffe08a : 0xffffff);
     else if (m.boss && m.boss.veil > 0) spr.setTint(0x6a5aa8);

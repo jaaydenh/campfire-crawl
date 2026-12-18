@@ -9,6 +9,7 @@ export type SfxName =
   | 'shoot' // bow / knife release
   | 'fire' // fire bolt cast
   | 'frost' // frost nova
+  | 'shatter' // a heavy blow breaking ice
   | 'explode' // bomb
   | 'dash' // dash boots
   | 'block' // shield blocks a hit

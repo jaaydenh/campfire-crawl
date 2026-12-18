@@ -5,6 +5,7 @@ import { MAPS, getMap } from '../src/data/maps';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { MUSIC, variation } from '../src/audio/audio';
+import { FROST_MS, frost, shatter, soak, type Marked } from '../src/game/combinations';
 import { SCAPES } from '../src/audio/scape';
 import { pluckWave } from '../src/audio/voices';
 import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
@@ -1424,6 +1425,22 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
   const half = finishRun(s, false, [], 3);
   assert.deepEqual(s.heroes[0].feats, ['half:map3'], 'the crypt door is the halfway campfire');
   assert.deepEqual(half.rows[0].feats, [FEATS.half]);
+}
+
+// Elemental combinations belong to the target. They expire and are consumed exactly once.
+{
+  const foe: Marked = {};
+  assert(!shatter(foe, 0));
+  assert(!frost(foe, 0));
+  assert(shatter(foe, FROST_MS - 1));
+  assert(!shatter(foe, FROST_MS - 1));
+  soak(foe, 4000, 2600);
+  assert(!shatter(foe, 4010));
+  assert(frost(foe, 6599));
+  assert(!frost(foe, 6600));
+  assert(!shatter(foe, 6600 + FROST_MS));
+  soak(foe, 10000, 2600);
+  assert(!frost(foe, 12600));
 }
 
 // sound is hushed only where the game is tested: this computer, by any of its names
