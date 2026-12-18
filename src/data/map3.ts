@@ -210,11 +210,12 @@ export function buildMap3(tier = 1): MapDef {
     b.obj('pot', 106, 12);
     b.obj('secret', 101, 9, { secret: 'p2', w: 7, h: 5 });
   }
-  b.spawn(116, 25, 'wolf', 'bat');
+  // Leave a pause at the fork for the procession, even with a dire wolf.
+  b.spawn(113, 26, 'wolf', 'bat');
   b.blob(122, 24, 4, 3);
   // north-east, the Sexton's lodge and the key
   b.path([[122, 24], [132, 17], [144, 13]], 2);
-  b.spawn(131, 18, 'bat');
+  b.spawn(133, 16, 'bat');
   b.spawn(137, 15, 'wolf');
   b.blob(150, 12, 7, 4);
   stone(152, 9, O.Angel);
@@ -431,7 +432,7 @@ export function buildMap3(tier = 1): MapDef {
   b.obj('lever', 86, 92, { puzzle: 'riddle', ambush: ['skeleton', 'skeleton', 'ghoul'], text: liar });
   b.obj('sign', 89, 92, { text: 'HERE LIES ALDOUS. "The way is through my brother Bran\'s lever."' });
   b.obj('lever', 90, 92, { puzzle: 'riddle' });
-  b.obj('lamp', 86, 99);
+  b.obj('lamp', 86, 99, { epilogue: true });
   b.spawn(92, 102, 'skeleton');
   b.spawn(79, 103, 'skeleton', 'wraith');
   b.spawn(94, 95, 'caller');

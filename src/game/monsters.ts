@@ -1,5 +1,5 @@
 // Monster behaviour, including generators and the Bandit Chief. The Drowned Priest and the Pale Sexton have their own files.
-import { warnCircle, warnRush, warnSwing, warnVolley } from './warnings';
+import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, warnCircle, warnRush, warnSwing, warnVolley } from './warnings';
 import { F, O } from '../art/manifest';
 import { G, run } from '../core';
 import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
@@ -7,8 +7,9 @@ import { scaleBossHp, scaleDmg, spawnOn, tierMonster } from '../data/tiers';
 import { bowEquipped, hasFlag, setFlag } from '../run';
 import { TILE } from '../types';
 import { TALK_BOB, chatBreak, chatFelled, chatHearing, chatLoss, chatSpot, formHuddles, gatherSpeed, updateChatter } from './chatter';
-import { angDiff, type Hero, type Mon } from './ents';
-import { FREEZE_MS, SHATTER_BONUS, frost, shatter, soak } from './combinations';
+import { angDiff, exposeBoss, type Hero, type Mon } from './ents';
+import { boneFrame, drawFrost, drawPoison, drawStun, flameScale } from './status';
+import { activeMark, FREEZE_MS, SHATTER_BONUS, frost, shatter, soak } from './combinations';
 import { drawPriest, priestBreak, updatePriest } from './priest';
 import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
 import { DEPTH, type GameScene } from './scene';
@@ -18,6 +19,8 @@ const center = (t: number) => t * TILE + TILE / 2;
 const BODY = 4;
 
 // Attack reach, in pixels (a tile is 16).
+const CHARGE_SPEED = 235;
+const CHARGE_TIME = 850;
 const CHARGE_LOCK = 180; // ms before the Chief runs straight ahead
 const LUNGE_SPEED = 250; // px per second
 const LUNGE_RANGE = 39; // ground a wolf covers in one lunge
@@ -48,7 +51,6 @@ const PALE_DRAG = 0.6; // what the Pale Lantern's cold light does to a monster's
 const REEL_MS = 190; // how long a struck monster leans away from the blow
 const WOUNDED = 0.35; // below this share of its health a monster drips as it goes
 const EMBERS = [0xfff3a8, 0xf8cb3a, 0xec7a26, 0xcf3438];
-const VENOM = [0xc6e066, 0x86bf4e];
 
 /** What flies out of a monster when it is struck, and whether that leaves a mark on the ground. */
 interface Gore {
@@ -392,8 +394,9 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
  * `by` is the hero who dealt it: their damage bonuses apply, the monster turns on them, and a kill is theirs.
  * It is null for what no hero did: a floor giving way, rising water.
  * `final`: what this kills stays dead, bones and all.
+ * Returns 'through' when a shade offers no resistance to the blade.
  */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy'): void {
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy'): 'through' | void {
   if (m.dead) return;
   // the way the blow came, before anything too heavy to shove shrugs it off
   const push = Math.hypot(kx, ky);
@@ -430,7 +433,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     alert(s, m);
     if (by && !s.toldShade) s.toast('Your blow passes through the shade. It can only be hurt in soul light: light a lamp.', 'info', by);
     s.toldShade = true;
-    return;
+    return 'through';
   }
   if (m.def.heavy) {
     // Heavy foes resist a blow's stun and shove. Freezing fixes them in place for the full duration.
@@ -540,10 +543,15 @@ function updateDown(s: GameScene, m: Mon, dt: number): void {
     m.kx -= m.kx * damp;
     m.ky -= m.ky * damp;
   }
-  const soon = m.downT < 1000;
+  // A gravecaller's wind-up can bring the deadline forward. If interrupted, the bones settle back.
+  let left = m.downT;
+  for (const caster of s.mons) {
+    if (!caster.dead && caster.def.raises && caster.state === 'windup' && caster.aid === m) left = Math.min(left, caster.t);
+  }
+  const soon = left < 1000;
   const spr = m.spr;
   // its own size again: the blow that felled it had flattened it
-  spr.setFrame(2).setFlipX(m.face < 0).setScale(m.def.scale ?? 1).setAngle(0).setDepth(DEPTH.ent + m.y / 100);
+  spr.setFrame(boneFrame(left)).setFlipX(m.face < 0).setScale(m.def.scale ?? 1).setAngle(0).setDepth(DEPTH.ent + m.y / 100);
   if (m.flame) snuff(m);
   spr.setPosition(Math.round(m.x) + (soon ? Math.round(Math.sin(s.clock / 28)) : 0), Math.round(m.y));
   if (m.flashT > 0) spr.setTintFill(0xffffff);
@@ -747,18 +755,27 @@ function updateBoss(s: GameScene, m: Mon, h: Hero, dt: number, dist: number, toH
       if (b.t > CHARGE_LOCK) b.ang = toHero;
       if (b.t <= 0) {
         b.mode = 'charge';
-        b.t = 850;
+        b.t = CHARGE_TIME;
         s.sfx('dash');
       }
       break;
     case 'charge': {
-      const step = (235 * dt) / 1000;
-      const free = s.moveBody(m, Math.cos(b.ang) * step, Math.sin(b.ang) * step, 8, false);
-      m.face = Math.cos(b.ang) < 0 ? -1 : 1;
+      const step = (CHARGE_SPEED * dt) / 1000;
+      const dx = Math.cos(b.ang), dy = Math.sin(b.ang);
+      const x = m.x, y = m.y;
+      const free = s.moveBody(m, dx * step, dy * step, 8, false);
+      m.face = dx < 0 ? -1 : 1;
       b.chargeCd = 5200 * fast;
       if (!free) {
-        b.mode = 'stun';
-        b.t = 1500;
+        exposeBoss(b, 1500);
+        // moveBody tests the horizontal move first, then slides along the wall.
+        const hit = chargeContact(s.world, x + dx * step, m.x !== x + dx * step ? y : y + dy * step);
+        if (hit) s.chipStone(hit.x, hit.y, b.ang);
+        for (let i = -3; i <= 3; i++) {
+          s.fleck(m.x + dx * 8, m.y + dy * 8, i % 2 ? 0xcbbcae : 0x90869c,
+            { dx: -dx * 9 - dy * i * 4, dy: -dy * 9 + dx * i * 4, rise: 9 - Math.abs(i), ms: 380, size: 2 });
+          s.stain(m.x - dx * i * 2, m.y - dy * i * 2, 0x322938);
+        }
         s.shake(250, 0.007);
         s.sfx('explode');
         s.fx(F.Spark, m.x + Math.cos(b.ang) * 10, m.y - 6 + Math.sin(b.ang) * 10, 300);
@@ -865,8 +882,8 @@ function wounded(s: GameScene, m: Mon): Mon | null {
 }
 
 /**
- * What a monster's state shows on it beyond its tint: a flame and firelight while it burns, with embers rising; bubbles
- * of venom while it is poisoned; and drops falling from one that is badly hurt. None of it changes a rule.
+ * What a monster's state shows on it beyond its tint: a flame and firelight while it burns, with embers rising,
+ * and drops falling from one that is badly hurt. None of it changes a rule.
  */
 function dressStatus(s: GameScene, m: Mon, dt: number, lurking: boolean): void {
   const spr = m.spr;
@@ -878,24 +895,19 @@ function dressStatus(s: GameScene, m: Mon, dt: number, lurking: boolean): void {
     m.glow ??= s.add.circle(m.x, m.y, 11, 0xf8a13a, 0.16).setDepth(DEPTH.floor + 0.6);
     const beat = Math.floor((s.clock + m.seed * 37) / 90);
     // the last of it gutters
-    const low = m.burnT < 500 ? 0.55 + 0.45 * (m.burnT / 500) : 1;
+    const low = flameScale(m.burnT);
     m.flame
       .setFrame(beat % 2 ? F.Flame1 : F.Flame0)
       .setPosition(Math.round(spr.x), Math.round(top))
       .setScale(size * low * 1.15, size * low * (1.15 + 0.12 * Math.sin(s.clock / 70 + m.seed)))
       .setDepth(spr.depth + 0.001)
       .setVisible(spr.visible);
-    m.glow.setPosition(m.x, m.y + 1).setRadius(11 * size).setScale(1, 0.55).setFillStyle(0xf8a13a, (0.13 + 0.05 * Math.sin(s.clock / 60 + m.seed)) * low).setVisible(spr.visible);
+    m.glow.setPosition(m.x, m.y + 1).setRadius(11 * size).setScale(low, 0.55 * low).setFillStyle(0xf8a13a, (0.13 + 0.05 * Math.sin(s.clock / 60 + m.seed)) * low).setVisible(spr.visible);
   } else if (m.flame) snuff(m);
   m.shedT -= dt;
-  if (m.shedT <= 0 && seen) {
-    if (m.burnT > 0) {
-      m.shedT = 110 + Math.random() * 60;
-      s.fleck(m.x + spread(4 * size), m.y - 5 * size - Math.random() * 5, pick(EMBERS), { dx: spread(4), dy: -9 - Math.random() * 7, ms: 380 + Math.random() * 200, size: Math.random() < 0.3 ? 2 : 1 });
-    } else if (m.poisonT > 0) {
-      m.shedT = 240 + Math.random() * 120;
-      s.fleck(m.x + spread(4 * size), m.y - 6 * size, pick(VENOM), { dx: spread(2), dy: -7 - Math.random() * 4, ms: 420 + Math.random() * 160, size: Math.random() < 0.4 ? 2 : 1, alpha: 0.9 });
-    }
+  if (m.shedT <= 0 && seen && m.burnT > 150) {
+    m.shedT = 110 + Math.random() * 60;
+    s.fleck(m.x + spread(4 * size), m.y - 5 * size - Math.random() * 5, pick(EMBERS), { dx: spread(4), dy: -9 - Math.random() * 7, ms: 380 + Math.random() * 200, size: Math.random() < 0.3 ? 2 : 1 });
   }
   // badly hurt, and it shows: drops fall from it, and mark the ground it crosses
   m.dripT -= dt;
@@ -1360,10 +1372,13 @@ export function updateMonsters(s: GameScene, dt: number): void {
     if (ai === 'wisp') spr.y -= 3 + Math.round(Math.sin(s.clock / 240 + m.seed) * 2);
     if (m.def.phases) spr.setAlpha(0.85).y -= 2 + Math.round(Math.sin(s.clock / 300 + m.seed) * 1.5);
     const dark = !!m.def.shade && !bared(s, m);
-    if (m.def.shade) spr.setAlpha(dark ? 0.6 : 1);
+    if (m.def.shade) {
+      spr.setAlpha(dark ? 0.6 : 1);
+      if (!dark) spr.setFrame(Number(spr.frame.name) + 2);
+    }
     if (m.boss?.mode === 'leap') spr.y -= Math.sin((1 - Math.max(0, m.boss.t) / LEAP.air) * Math.PI) * 22; // in the air
     if (m.flashT > 0) spr.setTintFill(0xffffff);
-    else if (stunned && m.element === 'ice' && (m.markUntil ?? 0) > s.clock) spr.setTint(0xb0e8f6);
+    else if (stunned && activeMark(m, s.clock) === 'ice') spr.setTint(0xb0e8f6);
     else if (stunned || m.boss?.mode === 'stun') spr.setTint(0x9a9aa8);
     else if (m.boss?.mode === 'break') spr.setTint(Math.floor(s.clock / 90) % 2 ? 0xffe08a : 0xffffff);
     else if (m.boss && m.boss.veil > 0) spr.setTint(0x6a5aa8);
@@ -1415,11 +1430,32 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
   const me = s.me;
   if (!me) return;
   const w = s.world;
+  const visible = seen ?? w.visible;
+  drawTraps(g, w, visible);
   for (const m of s.mons) {
-    // on this screen a monster is warned of when it is drawn; for a guest's screen, when the guest's hero can see its tile
-    if (m.dead || !(seen ? seen[w.idx(Math.floor(m.x / TILE), Math.floor(m.y / TILE))] : m.spr.visible)) continue;
+    if (m.dead) continue;
+    // The patient or heap can be visible even when the caster is out of sight.
+    if (m.state === 'windup' && m.aid && visible[w.idx(tx(m.aid.x), tx(m.aid.y))]) {
+      const raise = !!m.def.raises;
+      const lost = m.aid.dead || (raise && m.aid.state !== 'down');
+      drawAid(g, m.aid.x - (raise ? 0 : 7), m.aid.y, raise, lost, m.t / (raise ? RAISE.wind : HEAL.wind));
+    }
+    if (!(seen ? seen[w.idx(tx(m.x), tx(m.y))] : m.spr.visible)) continue;
     const h = m.target ?? me;
     if (m.state === 'down') continue;
+    if (m.def.lurks && !m.alerted) continue;
+    if (m.slowTrail?.length) {
+      for (const p of m.slowTrail) {
+        if (!visible[w.idx(tx(p.x), tx(p.y))]) continue;
+        const age = s.clock - p.at;
+        const size = age < 150 ? 2 : 1;
+        g.fillStyle(0x95dfff, 0.9 - Math.floor(age / 90) * 0.2).fillRect(p.x, p.y - Math.floor(age / 120), size, size);
+      }
+    }
+    if (m.poisonT > 0) drawPoison(g, m.x, m.y, s.clock + m.seed * 37, m.r);
+    if (m.boss?.mode === 'stun') {
+      drawOpening(g, m.x, m.y, m.boss);
+    }
     if (m.boss && m.def.id === 'priest') {
       drawPriest(s, g, m);
       continue;
@@ -1433,7 +1469,12 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       if (b.mode === 'cleaveWind') {
         warnSwing(g, m.x, m.y, b.ang, 38, 1.2, b.t);
       } else if (b.mode === 'chargeWind') {
-        warnRush(g, m.x, m.y, b.ang, 200, 17, b.t, b.t <= CHARGE_LOCK);
+        const path = chargePath(s, visible, m.x, m.y, b.ang, CHARGE_SPEED * CHARGE_TIME / 1000);
+        warnRush(g, m.x, m.y, b.ang, path.length, 17, b.t, b.t <= CHARGE_LOCK);
+        if (path.hit && b.t <= CHARGE_LOCK) {
+          const { x, y } = path.hit;
+          g.fillStyle(0xffedba).fillRect(x - 3, y - 2, 3, 2).fillRect(x, y, 2, 2).fillRect(x - 1, y + 2, 2, 2);
+        }
       } else if (b.mode === 'whirlWind') {
         warnVolley(g, m.x, m.y - 6, Math.atan2(h.y - m.y, h.x - m.x), 10, Math.PI * 0.9, 38, b.t);
       } else if (b.mode === 'slamWind') {
@@ -1447,13 +1488,10 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       }
       continue;
     }
-    if (m.stunT > 0) {
-      g.fillStyle(0xffe08a, 1);
-      for (const k of [0, Math.PI]) {
-        const a = s.clock / 110 + k;
-        g.fillRect(Math.round(m.x + Math.cos(a) * 5) - 1, Math.round(m.y - 13 + Math.sin(a) * 2) - 1, 2, 2);
-      }
-    }
+    const mark = activeMark(m, s.clock);
+    if (mark) drawMark(g, Math.round(m.x) + 7, Math.round(m.y) - 16, mark);
+    if (mark === 'ice') drawFrost(g, m.x, m.y, m.markUntil! - s.clock, m.r);
+    if (m.stunT > 0) drawStun(g, m.x, m.y, s.clock, m.stunT);
     if (m.def.ai === 'leaper' && (m.state === 'windup' || m.state === 'attack')) {
       const aiming = m.state === 'windup';
       // On its first wind-up frame wx/wy still hold the last wander destination.

@@ -261,7 +261,8 @@ function nextLine(s: GameScene, hd: Huddle): void {
 function pickChat(s: GameScene, hd: Huddle): { chat: Chat; cast: Mon[] } | null {
   const voice = VOICE_OF[hd.mons[0].def.id].voice;
   const back = hd.mons.filter((m) => fellOnce.has(fellKey(m)));
-  const all = chatsFor(voice, hd.mons.length, s.tier.tier, back.length > 0);
+  const all = chatsFor(voice, hd.mons.length, s.tier.tier, back.length > 0)
+    .filter(c => c.id !== 'dogkey' || hd.mons.some(m => Math.hypot(tile(m.homeX) - 114, tile(m.homeY) - 24) < 7));
   if (!all.length) return null;
   let fresh = all.filter((c) => !overheard.has(c.id));
   if (!fresh.length) {

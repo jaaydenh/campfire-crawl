@@ -574,12 +574,12 @@ export const SHEETS = {
   stalker: { w: 16, h: 16, frames: 2 }, // Marsh Stalker: lizardfolk in dark scales with a red crest
   witch: { w: 16, h: 16, frames: 2 }, // Mire Witch: shaman in a bone-white mask
   // Map 3: the graveyard and the crypt
-  skeleton: { w: 16, h: 16, frames: 3 }, // skeleton with a rusty blade: [walk0, walk1, fallen: a heap of its own bones with the skull on top]
+  skeleton: { w: 16, h: 16, frames: 6 }, // walk pair, heap, three stages of reassembly
   ghoul: { w: 16, h: 16, frames: 2 }, // ghoul: a hunched grey corpse-eater with long claws, in profile
   wraith: { w: 16, h: 16, frames: 2 }, // wraith: a tattered pale-blue ghost with hollow eyes, trailing off to nothing
-  gloom: { w: 16, h: 16, frames: 2 }, // the Shade (a monster; 'shade' is the wall-shadow sheet): a tall figure of solid darkness with two white pinprick eyes
+  gloom: { w: 16, h: 16, frames: 4 }, // Shade: two dark poses, then the same poses rimmed in ice
   caller: { w: 16, h: 16, frames: 2 }, // gravecaller: a hooded cultist in grey with a bone staff
-  boneknight: { w: 16, h: 16, frames: 3 }, // Bone Knight: a skeleton in rusted mail and helm, same three frames
+  boneknight: { w: 16, h: 16, frames: 6 }, // the skeleton poses in rusted mail and helm
   rotghoul: { w: 16, h: 16, frames: 2 }, // Rot Ghoul: a bloated, sickly green ghoul
   banshee: { w: 16, h: 16, frames: 2 }, // Banshee: a bone-white wraith with a red mouth
   prelate: { w: 16, h: 16, frames: 2 }, // Bone Prelate: a gravecaller in black and gold

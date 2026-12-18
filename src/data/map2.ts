@@ -268,7 +268,7 @@ export function buildMap2(tier = 1): MapDef {
   b.channel('weir', 'float', 89, 72, 90, 73);
   b.obj('valve', 90, 69, { channel: 'moat' });
   b.obj('valve', 91, 87, { channel: 'weir' });
-  b.obj('sign', 88, 80, { text: 'TWO WATERS, TWO WHEELS EACH. The amber mark means the water is down. Mind which water carries you before you send it away.' });
+  b.obj('sign', 88, 80, { text: 'TWO WATERS. THREE WHEELS. Count the waves to match each wheel to its water. Amber means low water. Mind what carries you.' });
   // the middle: a second wheel for the moat, and a drop on its west side crossed by rafts that ride the moat's water
   b.obj('valve', 80, 88, { channel: 'moat' });
   b.rect(74, 68, 75, 90, T.Pit);

@@ -13,6 +13,7 @@ import { dressTile, isTreetop } from '../world/dress';
 import { Critters } from './critters';
 import { Firelight } from './firelight';
 import { Foreground } from './foreground';
+import { RouteDetails } from './routes';
 import { Reflections } from './reflect';
 import { DEPTH, type GameScene } from './scene';
 import { Stir } from './stir';
@@ -133,6 +134,7 @@ export class Scenery {
   private foreground: Foreground;
   /** Frogs, moths, an owl, drips: the small life of a place. */
   private critters: Critters;
+  private route?: RouteDetails;
 
   constructor(private scene: GameScene) {
     this.critters = new Critters(scene);
@@ -215,6 +217,7 @@ export class Scenery {
     this.castLight = new Firelight(this.scene, world);
     this.foreground.build(world);
     this.critters.build(world);
+    this.route = new RouteDetails(this.scene, world, run().seed);
     this.firelight();
   }
 
@@ -312,6 +315,7 @@ export class Scenery {
     if (!this.still) this.drift(dt, lit);
     this.flock(dt);
     this.critters.update(dt, this.weather, this.still);
+    this.route?.update(dt, this.still);
   }
 
   /** Firelight: a steady pool round the hero, and a breathing one round every fire that is lit. Returns the lit ones. */
@@ -477,6 +481,8 @@ export class Scenery {
     this.dusk.clear();
     this.foreground.clear();
     this.critters.clear();
+    this.route?.destroy();
+    this.route = undefined;
     this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();

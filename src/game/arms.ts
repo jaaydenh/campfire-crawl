@@ -447,6 +447,23 @@ export function showShot(s: GameScene, h: Hero, look: ShotLook, own?: number): v
   }
 }
 
+/** The wisps follow the cut across the shade, reversing with the backswing. */
+export function pullWisps(s: GameScene, h: Hero, x: number, y: number, angle: number): void {
+  const across = angle + handOf(h).dir * Math.PI / 2;
+  for (let i = -1; i <= 1; i++) {
+    const a = across + 0.32 * i;
+    const far = i ? 12 : 18;
+    const wisp = s.add.image(x + i * 3, y - 5 + i * 2, 'fx', F.Soul)
+      .setDepth(DEPTH.fx).setRotation(a + Math.PI / 2).setScale(0.55, 0.9).setTint(i ? 0xc9a8ff : 0xb0e8f6);
+    s.fxHome.set(wisp, { x, y });
+    s.tweens.add({
+      targets: wisp, x: x + Math.cos(a) * far, y: y - 8 + Math.sin(a) * far,
+      scaleX: 0.15, scaleY: 1.6, alpha: 0, duration: 340 + i * 50, ease: 'Quad.easeOut',
+      onComplete: () => wisp.destroy(),
+    });
+  }
+}
+
 /**
  * A blow has landed at (x, y), travelling along `ang`: a star where it struck, bigger and warmer for a `blunt`
  * blow, and `n` sparks thrown on the way the blow was going. Only the host knows what was struck, so these are never drawn ahead of it.

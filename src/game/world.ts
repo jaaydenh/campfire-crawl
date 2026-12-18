@@ -3,7 +3,7 @@
 import { T } from '../art/manifest';
 import { visitor } from '../data/encounters';
 import { tierDef } from '../data/tiers';
-import { hasFlag, pedestalItem, prizeTaken } from '../run';
+import { hasFlag, setFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
 import { TILE, type RunState, type SaveFile } from '../types';
 import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, OPAQUE_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
@@ -50,7 +50,7 @@ export class World {
   /** Water channels standing at low water. */
   low = new Set<string>();
   /** Floors that are giving way or gone: ms left in that state, by tile. */
-  crumbling = new Map<number, { t: number; gone: boolean }>();
+  crumbling = new Map<number, { t: number; gone: boolean; duration: number }>();
   /** How many of the boss arena's flood stages are under water. */
   flooded = 0;
 
@@ -166,7 +166,7 @@ export class World {
   stepCrumble(tx: number, ty: number, shake = CRUMBLE.shake): boolean {
     const i = this.idx(tx, ty);
     if (!CRUMBLE_TILES.has(this.tiles[i]) || this.crumbling.has(i)) return false;
-    this.crumbling.set(i, { t: shake, gone: false });
+    this.crumbling.set(i, { t: shake, gone: false, duration: shake });
     return true;
   }
 
@@ -244,6 +244,11 @@ export class World {
       if (Math.hypot((o.x + 0.5) * TILE - px, (o.y + 0.5) * TILE - py) < LAMP.r) return true;
     }
     return false;
+  }
+
+  solve(puzzle: string): void {
+    setFlag(this.run, 'pz:' + puzzle);
+    delete this.timers[puzzle];
   }
 
   solved(puzzle: string): boolean {

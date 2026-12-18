@@ -496,7 +496,12 @@ export function campRest(save: SaveFile, run: RunState): number[] {
   });
 }
 
-/** What a shared meal gives each hero back. */
+/** Keep a traveller’s promise first when several things happen before the next fire. */
+export function remember(run: RunState, id: string, text: string): void {
+  if (run.memory?.id === 'visitor' || run.said?.includes(id)) return;
+  run.memory = { id, text };
+}
+
 /**
  * Has the camp at campfire `index` make its remark: one line about how the party got here (see data/camp.ts), kept
  * in the run so every screen shows the same one. Call it as they arrive, before the rest heals anybody. `fires` is
@@ -518,7 +523,8 @@ export function makeRemark(save: SaveFile, run: RunState, index: number, fires: 
     heard: seen.heard,
     cat: catAt(index, fires),
   };
-  const said = pickRemark(facts, run.said);
+  const said = run.memory ?? pickRemark(facts, run.said);
+  delete run.memory;
   run.remark = { index, id: said.id, text: said.text };
   run.said = [...(run.said ?? []), said.id];
 }

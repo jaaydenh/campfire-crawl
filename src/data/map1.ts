@@ -30,12 +30,12 @@ export function buildMap1(tier = 1): MapDef {
   b.section(0);
   b.blob(12, 50, 6, 5);
   b.checkpoints[0] = { x: 10, y: 50 };
-  b.obj('sign', 9, 47, { text: 'WASD to move. Aim with the mouse. Left click, right click and Space use your three slots. E interacts. Tab opens your pack. M shows the map.' });
+  b.obj('sign', 9, 47, { controls: true });
   b.obj('npc', 15, 47, {
     name: 'Old Hermit',
     sprite: 0,
     lines: [
-      "Another one heading for the Chief's cave? With your bare hands?",
+      "A short sword for a long walk. Keep it handy.",
       "Listen. You will fall. Everyone does. But the gold you carried buys you something back at camp, and the next attempt goes further.",
       'Wolves crouch before they lunge. Step aside, then hit them while they catch their breath.',
       'And poke at anything that looks wrong: cracked rock, a crooked torch. The bandits hid their best loot.',

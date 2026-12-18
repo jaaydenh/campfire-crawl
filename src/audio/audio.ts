@@ -1062,6 +1062,14 @@ function B(x: Fx, f: number, at: number, d: number, v: number): void {
   tone(x.e, x.out, x.t + at, { w: 'sine', f: f * 3, d: Math.min(d, 0.12), v: v * 0.2, a: 0.002, s: 0 });
 }
 
+/** A muted strike under water, with two slightly out-of-tune partials fading together. */
+function submergedBell(x: Fx, f: number): void {
+  N(x, 'lowpass', 620, 0, 0.22, 0.23, { f2: 150 });
+  T(x, 'sine', f / 2, 0, 1.55, 0.22, { a: 0.04, s: 0.18, r: 0.55 });
+  T(x, 'sine', f, 0, 1.1, 0.31, { a: 0.01, s: 0.12, r: 0.4 });
+  for (const partial of [2, 2.014]) T(x, 'sine', f * partial, 0, 0.7, 0.08, { s: 0.07, r: 0.32 });
+}
+
 const phraseCache = new Map<string, NoteEv[]>();
 
 function phrase(src: string): NoteEv[] {
@@ -1294,6 +1302,10 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     T(x, 'sine', noteHz('E6'), 0, 0.16, 0.07, { f2: noteHz('E5'), s: 0.2 });
     N(x, 'highpass', 5200, 0.09, 0.4, 0.13, { f2: 3000, a: 0.02, s: 0.25 });
   },
+  bellEast: (x) => submergedBell(x, noteHz('D3')),
+  bellNorth: (x) => submergedBell(x, noteHz('F3')),
+  bellWest: (x) => submergedBell(x, noteHz('A3')),
+  bellSouth: (x) => submergedBell(x, noteHz('D4')),
   toll: (x) => {
     // a bell's partials: the hum an octave under the strike note, a minor third, a fifth and a beating octave over it
     const f = noteHz('G3');

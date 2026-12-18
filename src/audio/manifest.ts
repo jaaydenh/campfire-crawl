@@ -53,6 +53,7 @@ export type SfxName =
   | 'lamp' // a soul lamp catches: a soft, cold chime
   | 'snuff' // a soul lamp goes out: a breath and a hiss
   | 'toll' // a deep bell
+  | 'bellEast' | 'bellNorth' | 'bellWest' | 'bellSouth' // the four submerged bells
   | 'wail' // a ghost's cry
   | 'pop' // a log in the title screen's campfire pops and spits sparks
   // a footfall, by what is underfoot

@@ -121,6 +121,8 @@ export interface RunState {
   kills: number;
   /** What the camp said at the last campfire reached (see data/camp.ts). Missing on older saves, and before the first fire. */
   remark?: { index: number; id: string; text: string };
+  /** A specific event to recall once, at the next fire. */
+  memory?: { id: string; text: string };
   /** The remarks this run has heard, by id, so the camp does not say the same thing twice. */
   said?: string[];
   /** How things stood when the party last broke camp: the next camp's remark is about what has happened since. Missing means the start of the run. */

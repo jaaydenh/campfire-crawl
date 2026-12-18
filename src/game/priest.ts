@@ -4,12 +4,13 @@ import { urgency, warnCircle, warnVolley } from './warnings';
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { TILE } from '../types';
-import type { Hero, Mon } from './ents';
+import { exposeBoss, type Hero, type Mon } from './ents';
 import { DEPTH, VORTEX, type GameScene } from './scene';
 
 const tx = (px: number) => Math.floor(px / TILE);
 const center = (t: number) => t * TILE + TILE / 2;
 
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const DRIFT = { speed: 26, enraged: 34, near: 64, far: 112 }; // he glides to keep a spell's length away
 const BOLT = { wind: 480, speed: 125, life: 2400, cd: 2400 }; // a fan of water bolts
 const GEYSER = { wind: 880, r: 13, cd: 4800, spread: 56 }; // circles that burst: one under the hero, the rest around them
@@ -146,8 +147,7 @@ export function updatePriest(s: GameScene, m: Mon, h: Hero, dt: number, dist: nu
         }
         for (const v of s.heroes) if (w.bog(tx(v.x), tx(v.y)) && tiles.includes(w.idx(tx(v.x), tx(v.y)))) s.hurtHero(v, m.def.dmg + 1, v.x, v.y + 4, { knock: 0 });
         b.cd.surge = SURGE.cd * fast;
-        b.mode = 'stun'; // spent: he takes more for a moment
-        b.t = SURGE.spent;
+        exposeBoss(b, SURGE.spent);
       }
       break;
     case 'poolWind':
@@ -240,7 +240,18 @@ export function drawPriest(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon)
     }
   } else if (b.mode === 'surgeWind') {
     g.fillStyle(0xff3020, flash);
-    for (const i of floodedTiles(s)) g.fillRect((i % w.w) * TILE, Math.floor(i / w.w) * TILE, TILE, TILE);
+    const water = new Set(floodedTiles(s));
+    for (const i of water) g.fillRect((i % w.w) * TILE, Math.floor(i / w.w) * TILE, TILE, TILE);
+    // A chalk tide line only where the water meets walkable dry stone.
+    g.fillStyle(0xfff5d3, 0.92);
+    for (const i of water) {
+      const x = i % w.w, y = Math.floor(i / w.w);
+      for (const [dx, dy] of SIDES) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < ar.x0 || nx > ar.x1 || ny < ar.y0 || ny > ar.y1 || water.has(w.idx(nx, ny)) || !w.walkable(nx, ny)) continue;
+        g.fillRect(x * TILE + (dx > 0 ? TILE - 1 : 0), y * TILE + (dy > 0 ? TILE - 1 : 0), dx ? 1 : TILE, dy ? 1 : TILE);
+      }
+    }
   } else if (b.mode === 'poolWind') {
     warnCircle(g, b.tx, b.ty, VORTEX.r, b.t, b.t > POOL.lock);
   } else if (b.mode === 'rise') {
@@ -265,5 +276,10 @@ export function drawPriest(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon)
     g.fillStyle(0x60ff80, 0.2);
     if (along) g.fillRect(x0, lane, w, WAVE.gap * TILE);
     else g.fillRect(lane, y0, WAVE.gap * TILE, h);
+    g.fillStyle(0xfff5d3, 0.95);
+    for (const p of [lane, lane + WAVE.gap * TILE - 1]) {
+      if (along) g.fillRect(x0, p, w, 1);
+      else g.fillRect(p, y0, 1, h);
+    }
   }
 }
