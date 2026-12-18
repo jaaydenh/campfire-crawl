@@ -1038,7 +1038,13 @@ upgrades, so map 2 is close to impossible on a first run.
   it flashes. A full-charge blow leaves a gold smear, more dust and a shake of the screen. Sparks fly from whatever is struck, in the weapon's
   own colours: pale steel, wood chips, embers from Emberbrand, motes of light from Dawnbreaker.
   Those two also shed their colours as they swing, and every shot a hero looses leaves a thin
-  trail in the air. Heroes kick up dust on dry ground and leaves in long grass. A screen's
+  trail in the air. The Short Sword cuts a thin silver crescent, the Longsword a wider one.
+  Both glint at the leading edge. The Club flattens foes briefly, the Cleaver throws chips and
+  the Spade leaves a fading furrow on dusty ground. The Spear flashes at full reach. The War
+  Bow trembles and sends out a pressure ring. Emberbrand's embers linger and Dawnbreaker's
+  wave gilds the ground. Kingsplitter sheds orange sparks and flares on the catch. Harrow trails
+  a pale copy and draws wisps from the fallen. These effects leave reach and timing unchanged.
+  Heroes kick up dust on dry ground and leaves in long grass. A screen's
   panels ease in when it opens. The gold count jumps when gold is gained, the health bar jolts
   when health is lost, and an ability's slot dips when it is used.
 - **Finding your hero.** Each screen draws a small mark at its hero's feet and a one-pixel

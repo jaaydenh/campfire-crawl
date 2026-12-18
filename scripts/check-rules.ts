@@ -15,7 +15,8 @@ import { MUSIC, variation } from '../src/audio/audio';
 import { SCAPES } from '../src/audio/scape';
 import { pluckWave } from '../src/audio/voices';
 import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
-import { SHEETS } from '../src/art/manifest';
+import { F, SHEETS, SW } from '../src/art/manifest';
+import { buildFx, buildSwing } from '../src/art/fx';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
@@ -38,6 +39,17 @@ import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
 
 // Attack cues count down the final 240 ms of the attack timer, including short follow-ups.
 assert.deepEqual([900, 240, 210, 120, 30, 1, 0, -10].map(urgency), [0, 0, 1/8, 0.5, 7/8, 1, 1, 1]);
+
+// The three grades of arc share animation timings and differ in weight at the peak.
+{
+  const arcs = buildSwing();
+  const ink = (frame: number) => arcs[frame].px.filter((p) => p !== '.').length;
+  assert.equal(arcs.length, SHEETS.swing.frames);
+  for (let i = 0; i < arcs.length; i++) assert(ink(i) > 0);
+  assert(ink(SW.Silver2) < ink(SW.Sweep2) && ink(SW.Sweep2) < ink(SW.Heavy2));
+  const effects = buildFx();
+  for (const frame of [F.Furrow, F.Slipstream]) assert(effects[frame].px.some((p) => p !== '.'));
+}
 
 const save = newSave();
 save.created = 1764000000000; // fixed, so the starter kit offers below are the same on every run of this script

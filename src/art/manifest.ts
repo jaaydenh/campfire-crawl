@@ -234,6 +234,9 @@ export enum F {
   Flame1, // the same, leaning the other way
   // --- in a hero's hand ---
   WarBowHeld, // the War Bow, strung and empty, pointing right
+  // --- weapon effects ---
+  Furrow, // scuff left by the spade
+  Slipstream, // two streaks either side of a spear
   // --- small life, only to look at (see critters.ts): each screen has its own, and no rule reads them ---
   Frog0, // a small frog sat on the mud, facing right
   Frog1, // the same with its throat blown out: a croak
@@ -256,6 +259,8 @@ export enum SW {
   Sweep2, // the whole arc, its tail already thinning
   Sweep3, // the blade has stopped: what is left of the far end
   Sweep4, // a last wisp
+  Silver0, Silver1, Silver2, Silver3, Silver4,
+  Heavy0, Heavy1, Heavy2, Heavy3, Heavy4,
   COUNT,
 }
 export const SWEEP = { cx: 8, cy: 24, r: 23.5, half: 1.3 };

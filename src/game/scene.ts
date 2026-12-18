@@ -2268,6 +2268,7 @@ export class GameScene extends Phaser.Scene {
       damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn);
       jolt(m, stop);
       struck.add(m);
+      if (sw.look === SWING_LOOKS.club && m.stopT === stop) m.flatten = true;
       if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);
       // sparks fly from the side of it the blow came in on, the way the blow was going
       showHit(this, m.x - Math.cos(a) * m.r * 0.5, m.y - 4 - Math.sin(a) * m.r * 0.5, a, sw.look.sparks, (sw.heavy ? 7 : 5) + (sw.full ? 4 : 0), sw.look.blunt);
@@ -2282,6 +2283,14 @@ export class GameScene extends Phaser.Scene {
       if ((t === 'pot' && !o.open) || t === 'lever' || ((t === 'brazier' || t === 'lamp') && sw.burn)) if (inArc(center(o.x), center(o.y), 6)) this.hitObject(o, !!sw.burn);
       if (t === 'tree' && !o.open && sw.edge && inArc(center(o.x), center(o.y), 6)) this.cutTree(o);
     }
+    if (sw.look === SWING_LOOKS.spade) {
+      const x = h.x + c * (range - 6);
+      const y = h.y + s * (range - 6);
+      if (this.dustOf(x, y) !== undefined) {
+        const scar = this.add.image(x, y, 'fx', F.Furrow).setDepth(DEPTH.floor + 0.6).setRotation(h.aim).setScale(sw.full ? 1.5 : 1).setAlpha(0.7);
+        this.tweens.add({ targets: scar, alpha: 0, duration: 950, onComplete: () => scar.destroy() });
+      }
+    }
     if (sw.quake) this.quake(h, h.x + c * (range - 6), h.y + s * (range - 6), sw.quake, dmg * 0.6, sw.stun * 0.6, struck, felled);
     if (struck.size) {
       // a light blade cracks, a heavy weapon thuds, and a full charge lands like a falling door
@@ -2293,6 +2302,9 @@ export class GameScene extends Phaser.Scene {
     if (struck.size && (sw.heavy || sw.full)) this.shake(sw.full ? 170 : 80, sw.full ? 0.005 : 0.0025, h);
     // the wave leaves from the end of the slash and spares what the slash itself just hit
     if (sw.wave) this.addProj(h.x + c * range * 0.8, h.y - 3 + s * range * 0.8, c * WAVE.speed, s * WAVE.speed, { frame: F.Slash0, dmg: WAVE.dmg * mult, life: WAVE.life, owner: h, pierce: true, look: SHOT_LOOKS.wave, tint: 0xffe9a0, scale: 1.3, r: 7, skip: struck });
+    if (sw.look.echo) for (const m of felled) {
+      this.fleck(m.x, m.y - 4, 0xbfe8ff, { dx: h.x - m.x, dy: h.y - m.y, rise: 7, size: 2, ms: 320 });
+    }
     if (sw.burst) for (const m of felled) this.soulBurst(m.x, m.y, sw.burst * mult, h, m);
     return felled.length;
   }
@@ -2466,6 +2478,10 @@ export class GameScene extends Phaser.Scene {
       }
       if (caught && b && h && !h.dead && this.rh(h).slots[b.slot]?.id === 'kingsplitter') {
         // back in hand: ready to throw again almost at once
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
+          this.fleck(h.x, h.y - 2, i % 2 ? 0xec7a26 : 0xfff3a8, { dx: Math.cos(a) * 9, dy: Math.sin(a) * 9, ms: 200 });
+        }
         h.cd[b.slot] = Math.min(h.cd[b.slot], 120);
         this.sfx('pickup');
       }
@@ -3508,8 +3524,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** A short-lived effect sprite. */
-  fx(frame: F, x: number, y: number, ms: number): void {
+  fx(frame: F, x: number, y: number, ms: number, own?: number): void {
     const spr = this.add.image(x, y, 'fx', frame).setDepth(DEPTH.fx);
+    if (own !== undefined) this.ownFx.set(spr, own);
     if (frame === F.Poof0) this.time.delayedCall(ms / 2, () => spr.active && spr.setFrame(F.Poof1));
     this.tweens.add({ targets: spr, alpha: 0, y: y - 4, duration: ms, onComplete: () => spr.destroy() });
   }

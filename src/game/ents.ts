@@ -178,6 +178,7 @@ export interface Mon {
   sy: number;
   aid: Mon | null; // a spell in the making: the ally a shaman is about to mend, or the bones a gravecaller is about to raise
   flashT: number;
+  flatten?: boolean; // extra compression during a club hit
   stopT: number; // ms left held still by the blow that has just landed: the pause that gives a hit its weight
   reelT: number; // ms left reeling from a blow: it leans the way the blow was going. For the eye only
   reelX: number; // the way that blow was going
