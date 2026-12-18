@@ -1071,8 +1071,6 @@ upgrades, so map 2 is close to impossible on a first run.
     player who joins in the middle of a line is sent it from where it has got to.
     With reduced motion a line appears whole and its bubble does not pop.
   - `?chat` in the address makes every group that could talk do so, for looking at it.
-  - Not built: talk on maps 2 and 3, any monster but bandits and slimes, monsters busy with
-    anything other than talking, and talk that answers what the party has done.
 - **Small life:** what the air of a place can be heard to hold can also be seen. Mood only: no
   rule reads any of it, each screen draws its own, and none of it is sent in co-op.
   - *Frogs* sit on mud at the water's edge in the mire, up to three in view. One puffs its
