@@ -317,12 +317,14 @@ or from the pause menu, so players passing the keyboard never have to change it 
   hero stun-lock a monster. The Bandit Chief and monster generators cannot be stunned.
 - **Combinations.** Heroes can share these attacks, with either hero setting up the other.
   - Tidecaller soaks a foe for 2.6 s. Frost Nova on a soaked foe stuns it for 1.1 s,
-    subject to normal stun resistance. A toad already in midair finishes its leap.
+    or 0.44 s for a heavy foe. A toad in midair takes the ice mark but skips the stun.
   - Frost Nova leaves ice for 3 s even on dry foes. The first direct Club, Cleaver or
     Spade hit shatters the ice for 3 extra base damage. The movement slow continues.
-    Bosses and generators are immune to both ice combinations.
+    The Spade's outer shockwave cannot shatter ice. Bosses and generators keep the
+    spell's ordinary slowing effect but never freeze or take shatter damage.
   - A Fire Bolt passing through poison gas consumes the cloud and deals 80% of the shot's
-    damage to monsters in the cloud with a clear line to its centre. The bolt flies on.
+    damage to monsters in the cloud with a clear line to its centre, even those hidden
+    from the hero. The bolt flies on.
     The flash leaves heroes and puzzles alone. It does not cure existing poison.
 - **Wind-up:** a heavy weapon is not let go the moment the button goes down. It is
   drawn back first, for long enough to see and to be hit in: club 0.14 s,

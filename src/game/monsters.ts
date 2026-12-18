@@ -434,6 +434,8 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     if (effect === 'tide') soak(m, s.clock, m.slowT);
     if (effect === 'frost' && frost(m, s.clock) && !(m.def.ai === 'leaper' && m.state === 'attack')) {
       stun = FREEZE_MS;
+      // Stop the slide left over from Tidecaller as soon as the water freezes.
+      m.kx = m.ky = 0;
       s.sfxAt('frost', m.x, m.y);
       for (const dx of [-5, 5]) s.fx(F.Frost, m.x + dx, m.y - 2, 560);
     }
