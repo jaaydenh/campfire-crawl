@@ -1030,11 +1030,6 @@ upgrades, so map 2 is close to impossible on a first run.
   trail in the air. Heroes kick up dust on dry ground and leaves in long grass. A screen's
   panels ease in when it opens. The gold count jumps when gold is gained, the health bar jolts
   when health is lost, and an ability's slot dips when it is used.
-- **Tracks and debris.** Grass and reeds bend away from moving boots and spring back.
-  Mud holds footprints for a few seconds, and walking out of shallow water leaves four
-  fading wet prints. Each screen draws tracks locally. Arrows stick briefly in tree trunks,
-  sparing the marked tree. Bombs scatter leaves and leave soot. Broken pots leave chips.
-  All of these marks fade without altering terrain or dropping recoverable items.
 - **Hurt monsters:** a blow shows on what it lands on. The monster is held white for the
   hit-stop, then reels back from the blow and tips over for a fifth of a second. It sheds
   something in the direction it was struck, by its kind: blood from beasts and bandits, goo from
@@ -1123,6 +1118,11 @@ upgrades, so map 2 is close to impossible on a first run.
   tint, drawn under the red circles that warn of a blow. Lightning lights only ground the hero already
   sees: all weather is drawn under the fog of war. Birds fly off and fireflies stay away while it
   rains. `?weather=storm` (or any other weather's name) in the address forces one, for looking at it.
+- **Tracks and debris.** Grass and reeds bend away from moving boots and spring back.
+  Mud holds footprints for a few seconds, and walking out of shallow water leaves four
+  fading wet prints. Each screen draws tracks locally. Arrows stick briefly in tree trunks,
+  sparing the marked tree. Bombs scatter leaves and leave soot. Broken pots leave chips.
+  All of these marks fade without altering terrain or dropping recoverable items.
 - **Wind and water:** the outdoors never stands quite still, and none of it touches a rule. The
   wind crosses the map in waves, in the direction the run's weather blows: as a crest passes,
   the tops of leafy trees, pines and yews lean a pixel or two downwind, and tufts of grass,

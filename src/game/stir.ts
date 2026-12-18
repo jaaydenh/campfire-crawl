@@ -5,6 +5,7 @@
 import type Phaser from 'phaser';
 import { RIPPLE_FRAMES, RIPPLING, SWAYING, hangFrame, hangingOf, rippleTile, swayTile, swayTop, treetopOf } from '../art/manifest';
 import { TILE, VIEW_H, VIEW_W } from '../types';
+import type { Hero } from './ents';
 import type { GameScene } from './scene';
 import type { WeatherLayer } from './weather';
 import type { World } from './world';
@@ -44,6 +45,7 @@ export class Stir {
   private hangings: Layer | null = null;
   private world: World | null = null;
   // A brushed tuft leans away from the boot, then springs back before the wind takes it.
+  private lastStep = new WeakMap<Hero, { x: number; y: number }>();
   private brushed = new Map<number, { dir: number; until: number }>();
   /** How far round its loop the water is, in frames. */
   private loop = 0;
@@ -75,7 +77,16 @@ export class Stir {
     const now = this.scene.clock;
     for (const [i, brush] of this.brushed) if (brush.until <= now) this.brushed.delete(i);
     for (const h of this.scene.heroes) {
-      if (h.dead || !h.spr.visible || !h.moving || h.dash) continue;
+      // Remote heroes are interpolated on guests, where the host's movement flag is unavailable.
+      const last = this.lastStep.get(h);
+      if (!last) {
+        this.lastStep.set(h, { x: h.x, y: h.y });
+        continue;
+      }
+      const distance = Math.hypot(h.x - last.x, h.y - last.y);
+      last.x = h.x;
+      last.y = h.y;
+      if (h.dead || !h.spr.visible || h.dash || distance < 0.01 || distance > TILE) continue;
       const cx = Math.floor(h.x / TILE), cy = Math.floor(h.y / TILE);
       for (let x = cx - 1; x <= cx + 1; x++) {
         const i = w.idx(x, cy);
