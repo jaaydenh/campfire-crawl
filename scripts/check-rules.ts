@@ -1,10 +1,16 @@
 // Headless checks of the run rules and puzzle logic. Run with: npx tsx scripts/check-rules.ts
 import assert from 'node:assert/strict';
+import { buildArtFrames } from '../src/art/art';
+import { get } from '../src/art/draw';
 import { D, T, hangingOf } from '../src/art/manifest';
 import { dressTile } from '../src/world/dress';
 import { MAPS, getMap } from '../src/data/maps';
+import { buildChief } from '../src/art/sprites';
+import { buildPriest } from '../src/art/mire';
+import { buildSexton } from '../src/art/graves';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
+import { visitor } from '../src/data/encounters';
 import { MUSIC, variation } from '../src/audio/audio';
 import { SCAPES } from '../src/audio/scape';
 import { pluckWave } from '../src/audio/voices';
@@ -13,6 +19,7 @@ import { SHEETS } from '../src/art/manifest';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
+import { urgency } from '../src/game/warnings';
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
@@ -28,6 +35,9 @@ import { BASE_LIGHT } from '../src/run';
 import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
+
+// Attack cues count down the final 240 ms of the attack timer, including short follow-ups.
+assert.deepEqual([900, 240, 210, 120, 30, 1, 0, -10].map(urgency), [0, 0, 1/8, 0.5, 7/8, 1, 1, 1]);
 
 const save = newSave();
 save.created = 1764000000000; // fixed, so the starter kit offers below are the same on every run of this script
@@ -1196,6 +1206,29 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
   assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [3223898162, 2051764979, 1295805428], "map 1's tiles are as they were on each tier"); // every tier last changed for the pools on the cave floor: they turn bare floor to water you walk through, take nothing from the seeded stream, and without them the tiles are as they were for the marked tree's grove
 }
 
+// Each traveller is stable for a run and stays clear of authored content, even on a different tier.
+for (const id of ['map1', 'map2', 'map3']) {
+  const seen = new Set<string>();
+  for (let seed = 0; seed < 100; seed++) {
+    const v = visitor(id, seed)!;
+    assert.deepEqual(visitor(id, seed), v);
+    const key = v.encounter + '/' + v.section;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const tier of [1, 2, 3]) {
+      const m = getMap(id, tier);
+      const dist = (o: { x: number; y: number }) => Math.hypot(o.x - v.x, o.y - v.y);
+      assert(m.objects.every(o => dist(o) >= 3 && o.id !== v.id));
+      assert(m.checkpoints.every(o => dist(o) >= 6));
+      assert(m.spawns.every(o => dist(o) >= 2.5));
+      const world = new World(m, { ...run, mapId: id, seed, tier, flags: [] }, save);
+      assert.deepEqual(world.objs.at(-1)!.def, v);
+      for (let y = v.y - 1; y <= v.y + 1; y++) for (let x = v.x - 1; x <= v.x + 1; x++) assert(world.walkable(x, y));
+    }
+  }
+  assert.equal(seen.size, 6);
+}
+
 // ---------------------------------------------------------------- map 2: the Drowned Mire
 
 {
@@ -1546,6 +1579,16 @@ for (const midi of [43, 60, 79, 93]) {
   assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
 }
 
+// Each phase has its own idle, walk and attack poses, even when resuming after a lost turn.
+for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], ['sexton', buildSexton()]] as const) {
+  assert.equal(frames.length, BOSS_PHASES[id].length * 3);
+  assert.equal(frames.length, SHEETS[id].frames);
+  for (let pose = 0; pose < 3; pose++) {
+    const looks = new Set([0, 1, 2].map((phase) => frames[phase * 3 + pose].px.join('')));
+    assert.equal(looks.size, 3, id + ' changes at both phase breaks');
+  }
+}
+
 // the camp's world map: what a save knows of each place, and what is painted for it
 {
   assert.ok(PLACES.length - 1 >= 10, 'the sheet has room for at least ten areas besides the camp');
@@ -1765,6 +1808,20 @@ for (const midi of [43, 60, 79, 93]) {
     assert.ok(stages.some((v) => v >= CAT.reach), `${def.id}: the cat can be stroked before the run is over`);
   }
   assert.equal(catAt(0, 5), 0);
+}
+
+// Each rim must follow the outside of its pose without painting over the hero or clipping the edges.
+{
+  const art = buildArtFrames();
+  const looks = [art.hero0, art.hero1, art.hero2, art.hero3, art.hero4];
+  assert.equal(art.heroRim.length, SHEETS.heroRim.frames);
+  looks.flat().forEach((hero, frame) => {
+    const rim = art.heroRim[frame];
+    for (let y = -1; y <= hero.h; y++) for (let x = -1; x <= hero.w; x++) {
+      const edge = get(hero, x, y) === '.' && [get(hero, x-1, y), get(hero, x+1, y), get(hero, x, y-1), get(hero, x, y+1)].some(c => c !== '.');
+      assert.equal(get(rim, x + 1, y + 1), edge ? 'w' : '.', `hero rim ${frame} at ${x},${y}`);
+    }
+  });
 }
 
 // a hero at rest: the sheet has the frames, and the signs of home are on every tier without renumbering anything

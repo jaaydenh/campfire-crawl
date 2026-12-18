@@ -1,5 +1,6 @@
 // The Drowned Priest, mini-boss of the sunken temple. Where the Chief runs the hero down, the Priest keeps
 // his distance and fights with the water: bolts, geysers, and a sanctum that floods further with every phase.
+import { urgency, warnCircle, warnVolley } from './warnings';
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { TILE } from '../types';
@@ -212,7 +213,7 @@ export function updatePriest(s: GameScene, m: Mon, h: Hero, dt: number, dist: nu
   }
 
   const cast = b.mode === 'boltWind' || b.mode === 'geyserWind' || b.mode === 'surgeWind' || b.mode === 'poolWind' || b.mode === 'waveWind';
-  const base = enraged ? 3 : 0;
+  const base = b.phase * 3;
   m.spr.setFrame(cast ? base + 2 : base + (Math.floor(m.anim / 260) % 2));
   // under the floor he cannot be seen or hurt
   const under = b.mode === 'sink' ? Math.max(0, b.t / SINK.down) : b.mode === 'rise' ? 1 - Math.max(0, b.t / (SINK.up * fast)) : 1;
@@ -225,30 +226,25 @@ export function drawPriest(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon)
   const b = m.boss!;
   const ar = s.def.boss.arena;
   const w = s.world;
-  const flash = Math.floor(s.clock / 110) % 2 ? 0.3 : 0.18;
-  const ring = (x: number, y: number, r: number, fill = 0.24) => {
-    g.fillStyle(0xff3020, fill);
-    g.fillCircle(x, y, r);
-    g.lineStyle(1, 0xff3020, 0.5);
-    g.strokeCircle(x, y, r);
-  };
+  const k = urgency(b.t);
+  const flash = 0.18 + 0.22 * k;
   if (b.mode === 'boltWind') {
     const n = b.phase >= 2 ? 5 : 3;
     const spread = b.phase >= 2 ? 0.52 : 0.3;
-    g.lineStyle(2, 0xff3020, 0.3);
-    for (let i = 0; i < n; i++) {
-      const a = b.ang + (i / (n - 1) - 0.5) * 2 * spread;
-      g.lineBetween(m.x, m.y - 6, m.x + Math.cos(a) * 130, m.y - 6 + Math.sin(a) * 130);
-    }
+    warnVolley(g, m.x, m.y - 6, b.ang, n, spread, 130, b.t);
   } else if (b.mode === 'geyserWind') {
-    for (const k of b.marks) ring(k.x, k.y, k.r + 3);
+    for (const mark of b.marks) {
+      warnCircle(g, mark.x, mark.y, mark.r + 3, b.t);
+      const x = Math.round(mark.x), y = Math.round(mark.y) - Math.round(5 * k);
+      g.lineStyle(1, 0xb8fff0, 0.9).strokeCircle(x - 3, y, 2).strokeCircle(x + 3, y - 3, 1);
+    }
   } else if (b.mode === 'surgeWind') {
     g.fillStyle(0xff3020, flash);
     for (const i of floodedTiles(s)) g.fillRect((i % w.w) * TILE, Math.floor(i / w.w) * TILE, TILE, TILE);
   } else if (b.mode === 'poolWind') {
-    ring(b.tx, b.ty, VORTEX.r, 0.2);
+    warnCircle(g, b.tx, b.ty, VORTEX.r, b.t, b.t > POOL.lock);
   } else if (b.mode === 'rise') {
-    ring(m.x, m.y, SINK.r);
+    warnCircle(g, m.x, m.y, SINK.r + 3, b.t);
   } else if (b.mode === 'waveWind') {
     const { side, gap } = b.wave;
     const along = side < 2;

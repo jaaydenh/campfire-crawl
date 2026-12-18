@@ -11,6 +11,7 @@ import { run } from '../core';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
 import { Critters } from './critters';
+import { Firelight } from './firelight';
 import { Foreground } from './foreground';
 import { Reflections } from './reflect';
 import { DEPTH, type GameScene } from './scene';
@@ -114,6 +115,7 @@ export class Scenery {
   private kept = new Set<number>();
   private shadows: Shadow[] = [];
   private lights: Light[] = [];
+  private castLight: Firelight | null = null;
   private heroLight: Img | null = null;
   private motes: Mote[] = [];
   private birds: Bird[] = [];
@@ -210,6 +212,7 @@ export class Scenery {
     this.stir.build(ground, this.canopy, this.detail2, world);
     this.mirror.build(world);
     this.dusk.build(world);
+    this.castLight = new Firelight(this.scene, world);
     this.foreground.build(world);
     this.critters.build(world);
     this.firelight();
@@ -335,6 +338,7 @@ export class Scenery {
       const p = POOLS[d.type as keyof typeof POOLS];
       pools.push({ x: l.img.x, y: l.img.y, r: p.r, strength: p.peak * f, tint: p.tint });
     }
+    this.castLight?.update(pools, this.still);
     this.dusk.update(pools);
     return lit;
   }
@@ -468,6 +472,8 @@ export class Scenery {
     this.weather.clear();
     this.stir.clear();
     this.mirror.clear();
+    this.castLight?.clear();
+    this.castLight = null;
     this.dusk.clear();
     this.foreground.clear();
     this.critters.clear();
