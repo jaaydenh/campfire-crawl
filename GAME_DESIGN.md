@@ -329,6 +329,17 @@ or from the pause menu, so players passing the keyboard never have to change it 
   thin with every cooldown upgrade bought (about 0.03 s for the spade and 0.06 s
   for the cleaver), so a longer stun or a shorter hold or cooldown would let a
   hero stun-lock a monster. The Bandit Chief and monster generators cannot be stunned.
+- **Three-attack sequences** advance on each release, including a miss. Keep using the same
+  weapon in the same slot within 0.9 seconds of the last release. A different attack, a
+  longer gap or a completed sequence resets the count. Each hero has their own rhythm.
+  The third strike adds 10% damage and more knockback. Stun durations stay the same.
+  - The Short Sword cuts across, slashes back diagonally, then steps 5 pixels forward
+    with 70% more shove. Walls, pits and deep water stop the step.
+  - Fists alternate hands and finish with an uppercut. The Longsword sweeps wider on
+    its third swing. The Club finishes with an overhead slam.
+  - Two quick Spear jabs have 440 ms cooldowns. The third reaches 49 pixels and
+    recovers for 640 ms. Holding beyond 15% charge breaks the sequence and uses
+    the normal charged thrust instead. A full lunge still reaches 60 pixels.
 - **Combinations.** Heroes can share these attacks, with either hero setting up the other.
   - Tidecaller soaks a foe for 2.6 s. Frost Nova freezes soaked foes for 1.1 s,
     including heavy foes. A toad in midair takes the ice mark but skips the stun.

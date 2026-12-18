@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { F, IC, SHEETS, SW, SWEEP } from '../art/manifest';
 import type { Hero } from './ents';
+import { COMBO_MS, nextBeat, type Beat } from './sequence';
 import { DEPTH, entDepth, type GameScene } from './scene';
 
 type Img = Phaser.GameObjects.Image;
@@ -98,8 +99,6 @@ export const SHOT_LOOKS = {
   wave: { kick: 0, sparks: LIGHT, trail: { every: 45, tints: LIGHT, ms: 280, twinkle: true } },
 } satisfies Record<string, ShotLook>;
 
-/** A second swing within this long of the last comes back the other way. After a rest, the first always goes the same way. */
-const COMBO_MS = 900;
 /**
  * How long the blade takes to cross its arc (`sweep`), and how long it then carries on and fades (`after`).
  *
@@ -198,10 +197,11 @@ export function poseWind(s: GameScene, h: Hero, look: SwingLook | ShotLook, reac
   if (!held) return false;
   const st = handOf(h);
   const swing = 'move' in look;
+  const beat = h.wind ? nextBeat(h.combo, h.wind.id, h.wind.slot, k) : 0;
   let w = st.wind;
   if (!w) {
     st.stop?.();
-    const dir = s.time.now - st.at < COMBO_MS ? -st.dir : 1;
+    const dir = beat ? (beat === 2 ? -1 : 1) : s.time.now - st.at < COMBO_MS ? -st.dir : 1;
     const blade = holdImage(s, h, held, swing && !!held.sided && dir > 0);
     const arrow = swing ? null : s.add.image(h.x, h.y, 'fx', F.Arrow).setOrigin(0.5);
     const ring = k >= 0 ? s.add.circle(h.x, h.y, 15).setStrokeStyle(1, 0xffffff, 0.4).setDepth(DEPTH.fx).setVisible(false) : null;
@@ -232,6 +232,12 @@ export function poseWind(s: GameScene, h: Hero, look: SwingLook | ShotLook, reac
     w.blade.setPosition(h.x + c * d + jx, h.y + HAND + sn * d + jy).setRotation(aim + held.tilt).setDepth(entDepth(h.y + sn * 6));
     tipX = h.x + c * (d + 14);
     tipY = h.y + HAND + sn * (d + 14);
+  } else if (look === SWING_LOOKS.club && beat === 3) {
+    // Lift the head over the hero, then bring it straight down on release.
+    const ang = -Math.PI / 2 - c * 0.32 * back;
+    w.blade.setPosition(h.x, h.y + HAND - back * 4).setRotation(ang + held.tilt).setDepth(DEPTH.fx);
+    tipX = h.x;
+    tipY = h.y - reach;
   } else if (swing) {
     // raised behind the start of its arc, and further back the longer it is held
     const ang = aim - w.dir * (half * 0.92 + 0.35 * back + 0.45 * kk);
@@ -291,11 +297,13 @@ export function poseWind(s: GameScene, h: Hero, look: SwingLook | ShotLook, reac
  * Draws a hero swinging the weapon in their hand, the way they aim: the weapon itself crossing its arc, the smear
  * it leaves, and the hero leaning into it. `sw` is the swing as the rules know it, for its reach and its width.
  */
-export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: number; tint?: number; look: SwingLook; full?: boolean }, own?: number): void {
+export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: number; tint?: number; look: SwingLook; full?: boolean; beat?: Beat }, own?: number): void {
   const st = handOf(h);
   const now = s.time.now;
   // a blow that was wound up starts from the side it was raised on
-  const dir = (st.dir = st.next ?? (now - st.at < COMBO_MS ? -st.dir : 1));
+  const finisher = sw.beat === 3;
+  const dir = sw.beat ? (sw.beat === 2 ? -1 : 1) : st.next ?? (now - st.at < COMBO_MS ? -st.dir : 1);
+  st.dir = dir;
   st.next = null;
   st.at = now;
   const { look, range } = sw;
@@ -317,7 +325,10 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
   };
 
   if (move === 'thrust') {
-    const { out, hold, back, lunge, reach } = THRUST;
+    const quick = sw.beat === 1 || sw.beat === 2;
+    const { out, hold, back, lunge, reach } = quick
+      ? { out: 46, hold: 24, back: 72, lunge: 2, reach: 8 }
+      : finisher ? { out: 64, hold: 84, back: 108, lunge: 5, reach: 14 } : THRUST;
     const total = out + hold + back;
     // the streak of the point, from where the spear's own length ends to the end of its reach
     // a charged lunge reaches further, and its streak is as much longer and brighter
@@ -339,6 +350,20 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     return;
   }
 
+  if (move === 'jab' && finisher) {
+    const trail = s.add.image(h.x, h.y, 'fx', F.Slipstream).setDepth(DEPTH.fx).setRotation(-Math.PI / 2).setTint(0xffe08a);
+    play(s, h, 210, [blade, trail], own, (t) => {
+      const rise = Quad.Out(Math.min(1, t / 100));
+      const back = Math.max(0, (t - 100) / 110);
+      const d = (range - 5) * (1 - back);
+      place(aim - c * rise, d, 1 - back, 0, (5 - 12 * rise) * (1 - back)).setDepth(DEPTH.fx);
+      trail.setPosition(blade.x, blade.y + 6).setAlpha(0.8 * (1 - back));
+      leanIn(t, 3);
+      h.ly -= 3 * Math.sin(Math.PI * t / 210);
+    }, 24);
+    return;
+  }
+
   if (move === 'jab') {
     const { out, hold, back, lunge } = JAB;
     const total = out + hold + back;
@@ -354,14 +379,39 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     return;
   }
 
+  if (look === SWING_LOOKS.club && finisher) {
+    const start = -Math.PI / 2 - c * 0.32;
+    const arc = Phaser.Math.Angle.Wrap(aim - start);
+    const x = h.x + c * (range - 4), y = h.y + sn * (range - 4);
+    const trail = s.add.image(x, y - 7, 'fx', F.Slipstream).setDepth(DEPTH.fx).setRotation(Math.PI / 2).setTint(0xffdc94);
+    let landed = false;
+    play(s, h, 260, [blade, trail], own, (t) => {
+      const down = Math.min(1, t / 90);
+      const bounce = Math.sin(Math.PI * (t - 90) / 170);
+      place(start + arc * down, 5 * down, Math.min(1, (260 - t) / 80), 0, down < 1 ? -4 * (1 - down) : -3 * bounce).setDepth(DEPTH.fx);
+      trail.setAlpha(Math.max(0, 1 - Math.abs(t - 75) / 65));
+      leanIn(t, 4);
+      if (landed || down < 1) return;
+      landed = true;
+      for (let i = -3; i <= 3; i++) s.fleck(x, y, pick(WOOD), { dx: i * 4, dy: spread(3), rise: 4 + Math.abs(i), ms: 320, size: 2, own });
+    }, 56);
+    return;
+  }
+
   const { sweep, after, lunge, head } = PACE[move];
   const total = sweep + after;
   // a blade that goes all the way round starts and ends behind the hero
-  const arc = look.round ? Math.PI : sw.half * 0.92;
+  const wide = look === SWING_LOOKS.longsword;
+  // A waist-high sweep looks flatter from the side than it does looking along the blade.
+  const level = look === SWING_LOOKS.sword && sw.beat === 1;
+  const projection = level ? 1 - 0.55 * Math.abs(c) : 1;
+  const diagonal = look === SWING_LOOKS.sword && sw.beat === 2;
+  const tilt = diagonal ? -0.32 : 0;
+  const arc = look.round ? Math.PI : wide ? sw.half : sw.half * 0.92;
   const size = (range - 1) / SWEEP.r;
   // the smear is drawn for the widest arc there is: a narrower one is the same picture, pressed in at the sides
   const narrow = sw.half >= Math.PI / 2 ? 1 : Math.min(1, Math.sin(sw.half) / Math.sin(SWEEP.half));
-  const smear = s.add.image(h.x, h.y, 'swing', SW.Sweep0).setOrigin(SWEEP.cx / SHEETS.swing.w, SWEEP.cy / SHEETS.swing.h).setRotation(aim).setScale(size, size * narrow * dir).setDepth(DEPTH.fx).setVisible(false);
+  const smear = s.add.image(h.x, h.y, 'swing', SW.Sweep0).setOrigin(SWEEP.cx / SHEETS.swing.w, SWEEP.cy / SHEETS.swing.h).setRotation(aim + tilt).setScale(size, size * narrow * projection * dir).setDepth(DEPTH.fx).setVisible(false);
   if (sw.tint) smear.setTint(sw.tint);
   else if (sw.full) smear.setTint(0xfff3a8);
   const ring = look.round ? s.add.circle(h.x, h.y + HAND, range, sw.tint ?? 0xffffff, 0.12).setStrokeStyle(2, sw.tint ?? 0xffffff, 0.9).setDepth(DEPTH.fx) : null;
@@ -375,9 +425,12 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     // a heavy weapon swings past the end of its arc and settles back; a light one carries on a little and stops
     const p = move === 'chop' ? Back.Out(k, 1.3) : Cubic.Out(k);
     const on = t > sweep ? Quad.Out(Math.min(1, (t - sweep) / after)) : 0;
-    const ang = aim + dir * (arc * (2 * p - 1) + (move === 'chop' ? 0 : 0.22 * on));
-    place(ang, 3, Math.min(1, (total - t) / 70));
-    flash?.setPosition(h.x + Math.cos(ang) * (range - 2), h.y + HAND + Math.sin(ang) * (range - 2))
+    const lift = diagonal ? 5 - 10 * p : 0;
+    const turn = dir * (arc * (2 * p - 1) + (move === 'chop' ? 0 : 0.22 * on));
+    const ang = aim + tilt + (level ? Math.atan2(projection * Math.sin(turn), Math.cos(turn)) : turn);
+    const tip = (range - 2) * (level ? Math.hypot(projection * Math.sin(turn), Math.cos(turn)) : 1);
+    place(ang, finisher ? 5 : 3, Math.min(1, (total - t) / 70), 0, lift);
+    flash?.setPosition(h.x + Math.cos(ang) * tip, h.y + HAND + lift + Math.sin(ang) * tip)
       .setScale(range / 32).setAlpha(Math.max(0, 1 - Math.abs(t - 46) / 38));
     if (echo) {
       const behind = ang - dir * 0.85;
@@ -387,11 +440,12 @@ export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: numb
     // the smear follows the blade: each frame of it ends where the blade has just been
     const fading = t < sweep + 25 ? SW.Sweep2 : t < sweep + 60 ? SW.Sweep3 : SW.Sweep4;
     const frame = look.round ? (p < 0.15 ? -1 : fading) : p < 0.3 ? -1 : p < 0.6 ? SW.Sweep0 : p < 0.85 ? SW.Sweep1 : fading;
-    smear.setVisible(frame >= 0).setPosition(h.x, h.y + HAND);
+    smear.setVisible(frame >= 0).setPosition(h.x, h.y + HAND + lift);
+    if (wide) smear.setRotation(aim + dir * (arc - SWEEP.half) * (2 * p - 1));
     // a blade that goes all the way round outruns one picture of an arc: the whole smear turns with it, trailing behind
     if (look.round) smear.setRotation(ang - dir * SWEEP.half);
     if (frame >= 0) smear.setFrame((look.sweepFrame ?? SW.Sweep0) + frame).setAlpha(frame === SW.Sweep4 ? 0.5 : frame === SW.Sweep3 ? 0.75 : 1);
-    leanIn(t, sw.full ? lunge * 1.8 : lunge);
+    leanIn(t, sw.full || finisher ? lunge * 1.8 : lunge);
     for (; look.shed && shedAt <= t && shedAt < sweep; shedAt += 15) {
       const r = range * (0.5 + Math.random() * 0.45);
       s.fleck(h.x + Math.cos(ang) * r, h.y + HAND + Math.sin(ang) * r, pick(look.shed), { dx: Math.cos(ang) * 3 + spread(2), dy: Math.sin(ang) * 3 - 6 - Math.random() * 4, ms: (look === SWING_LOOKS.ember ? 520 : 300) + Math.random() * 160, own });

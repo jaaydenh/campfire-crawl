@@ -23,6 +23,7 @@ import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newSta
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { controlSign } from '../src/input';
 import { chargePath, drawTraps, urgency } from '../src/game/warnings';
+import { afterStrike, attackCooldown, nextBeat, sequenceSwing } from '../src/game/sequence';
 import { boneFrame, flameScale } from '../src/game/status';
 import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
@@ -2017,6 +2018,36 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
     assert.ok(stages.some((v) => v >= CAT.reach), `${def.id}: the cat can be stroked before the run is over`);
   }
   assert.equal(catAt(0, 5), 0);
+}
+
+// Attacks advance on release. Looking up reach for aim assist cannot spend a beat.
+{
+  for (const id of ['fists', 'sword', 'longsword', 'spear', 'club']) {
+    const first = afterStrike(id, 0, nextBeat(undefined, id, 0));
+    assert.equal(nextBeat(first, id, 0), 2);
+    assert.equal(nextBeat(first, id, 1), 1);
+    assert.equal(nextBeat({ ...first!, left: 0 }, id, 0), 1);
+    const second = afterStrike(id, 0, nextBeat(first, id, 0));
+    assert.equal(nextBeat(second, id, 0), 3);
+    const base = Object.freeze({ range: 36, half: 1.3, knock: 100, dmg: 4, heft: 0.5 });
+    const final = sequenceSwing(base, id, nextBeat(second, id, 0));
+    assert.equal(final.dmg, 4.4);
+    assert.ok(final.knock > base.knock);
+    if (id === 'longsword') assert.ok(final.half > Math.PI / 2);
+    if (id === 'sword') assert.equal(final.knock, 170);
+    if (id === 'spear') {
+      assert.equal(final.range, 49);
+      assert.equal(nextBeat(second, id, 0, 0.1), 3);
+      assert.equal(nextBeat(second, id, 0, 1), 0);
+      const jab = attackCooldown(ITEMS.spear.cooldown, id, 1);
+      assert.ok(90 + jab * 0.82 > 400, 'a fully upgraded jab leaves time to act');
+      assert.ok(jab < attackCooldown(ITEMS.spear.cooldown, id, 3));
+    }
+    assert.equal(nextBeat(afterStrike(id, 0, 3), id, 0), 1);
+  }
+  const sword = afterStrike('sword', 0, 1);
+  assert.equal(nextBeat(sword, 'club', 0), 1);
+  assert.equal(nextBeat(sword, 'cleaver', 0), 0);
 }
 
 // The expiry cues use the same remaining time as the combat rules.
