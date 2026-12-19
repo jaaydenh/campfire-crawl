@@ -37,6 +37,7 @@ export type SfxName =
   | 'solved' // puzzle solved jingle
   | 'secret' // secret found jingle
   | 'checkpoint' // campfire lit fanfare
+  | 'rescue' // gold thread between heroes
   | 'life' // extra life gained
   | 'bossRoar'
   | 'phase' // boss phase broken

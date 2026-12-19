@@ -1,4 +1,6 @@
 // Menu screens. Everything here is plain DOM layered over the game canvas.
+import { heroLook } from '../art/looks';
+import { wardrobe } from './wardrobe';
 import { IC } from '../art/manifest';
 import { audio } from '../audio/audio';
 import * as app from '../app';
@@ -9,17 +11,17 @@ import { MAPS, getMap } from '../data/maps';
 import { BOSS_LINES, MONSTERS } from '../data/monsters';
 import type { StoryPiece } from '../data/story';
 import type { MapDef } from '../world/mapdef';
-import { TIERS, TIER_COUNT, tierDef } from '../data/tiers';
+import { TIERS, TIER_COUNT, tierDef, spawnOn } from '../data/tiers';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../data/upgrades';
 import { scene } from '../game/scene';
 import { SECOND_KEYS, SLOT_KEYS } from '../input';
-import { KIT_ROLES, MEAL_HP, mealShared, shareMeal, buyUpgrade, everCleared, fallenOf, featsOpen, giveItem, isCoop, livesAtRisk, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
+import { ACTIVITIES, takeActivity, KIT_ROLES, MEAL_HP, mealShared, shareMeal, buyUpgrade, everCleared, fallenOf, featsOpen, giveItem, isCoop, livesAtRisk, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
 import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, writeSlot } from '../save';
-import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode, type SaveFile } from '../types';
+import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type CampActivity, type ControlMode, type ItemStack, type RunHero, type RunMode, type SaveFile } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
 import type { Trophy } from '../art/camp';
-import { trophyUrl, CAMP_SCALE, type Biome, type CampScene, type CampSetup, type CampSpot, type Seat, biomeAt, merchantUrl, mountCampScene, planCamp, portraitUrl } from './campscene';
+import { heroUrl, trophyUrl, CAMP_SCALE, type Biome, type CampScene, type CampSetup, type CampSpot, type Seat, biomeAt, merchantUrl, mountCampScene, planCamp, portraitUrl } from './campscene';
 import { paintAtlas } from '../art/worldmap';
 import { CAMP, PLACES, atlasOf, placeOf, placeState } from '../atlas';
 import { type MapMark, centreWorldMap, mountWorldMap, panWorldMap, zoomWorldMap } from './worldmap';
@@ -91,8 +93,11 @@ function show(name: string, html: string, h: Record<string, Handler>, cls = ''):
   current = name;
   handlers = h;
   modal.className = fresh ? `${cls} enter`.trim() : cls;
+  // A teammate can trade or save a look while this player is still trying colours.
+  const editor = !fresh && modal.querySelector<HTMLElement>('.wardrobe');
   modal.innerHTML = html;
   modal.hidden = false;
+  if (editor && app.canDress(Number(editor.dataset.profile))) attachWardrobe(editor);
   if (drag?.ghost) markDrops(drag.from); // a screen that redraws itself under a drag still shows where the item can go
 }
 
@@ -169,9 +174,17 @@ function overlay(name: string, html: string, h: Record<string, Handler>, cls = '
 }
 
 function onKey(e: KeyboardEvent): void {
+  const editor = modal.querySelector('.wardrobe');
+  if (editor) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      editor.querySelector<HTMLButtonElement>('[data-cancel]')?.click();
+    }
+    return;
+  }
   const t = e.target as HTMLElement | null;
   // The game captures Space before the browser can activate the focused button.
-  if (t?.dataset.act === 'wide' && (e.code === 'Enter' || e.code === 'Space')) {
+  if ((t?.dataset.act === 'appearance' || t?.dataset.act === 'wide') && (e.code === 'Enter' || e.code === 'Space')) {
     e.preventDefault();
     if (!e.repeat) t.click();
     return;
@@ -231,7 +244,33 @@ function describe(id: string, charges?: string): string {
   return `<b class="r${d.rarity}">${esc(d.name)}</b><span class="muted"> ${tags.join(' · ')}</span><br>${esc(d.desc)}`;
 }
 
-const heroIco = (color: number, cls = '') => `<i class="heroico ${cls}" style="--hero:var(--hero${color})"></i>`;
+const heroIco = (hero: number | SaveFile['heroes'][number], cls = '', side = false) => {
+  const image = typeof hero === 'number' ? `var(--hero${hero})` : `url(${heroUrl(heroLook(hero), side)})`;
+  return `<i class="heroico ${cls}" style="--hero:${image}"></i>`;
+};
+
+function attachWardrobe(editor: HTMLElement): void {
+  (modal.firstElementChild as HTMLElement).inert = true;
+  modal.append(editor);
+  editor.querySelector<HTMLButtonElement>('[data-field][aria-pressed="true"]')?.focus();
+}
+
+function editAppearance(idx: number, redraw: () => void): void {
+  if (!app.canDress(idx)) return;
+  const choices = current === 'camp' ? run().heroes.map(rh => rh.profile).filter(app.canDress) : [idx];
+  const editor = wardrobe(G.save!.heroes, choices, idx, changes => {
+    editor.remove();
+    (modal.firstElementChild as HTMLElement).inert = false;
+    if (!changes) return;
+    for (const [target, look] of changes) {
+      if (!app.saveAppearance(target, look)) toast('That hero is now being played elsewhere.', 'info');
+    }
+    audio.sfx('ui');
+    if (current === 'hub') setupOpen = false;
+    redraw();
+  });
+  attachWardrobe(editor);
+}
 
 /** The fire burning on the hub, and the screen it was lit on. */
 let litFire: { host: HTMLElement; screen: string } | null = null;
@@ -277,6 +316,7 @@ function tendScene(again: boolean, setup: CampSetup, fed: boolean): void {
     spot.replaceWith(litScene.scene.host);
     litScene.scene.set(setup);
   } else litScene = { scene: mountCampScene(spot, setup, () => audio.sfx('pop')), screen: current };
+  if (again && fed && !litScene.scene.fed) litScene.scene.eat();
   litScene.scene.fed = fed;
   litScene.scene.hot = null;
 }
@@ -499,7 +539,6 @@ const TROPHIES: { map: string; kind: Trophy; name: string }[] = [
   { map: 'map3', kind: 'lamp', name: 'The Pale Sexton’s soul lamp' },
 ];
 const trophies = (s: SaveFile) => TROPHIES.filter(t => tierClears(s, t.map, 1) > 0);
-const hasScarf = (p: SaveFile['heroes'][number]) => !!p.feats?.some(f => f.startsWith('deathless:'));
 
 export function hubScreen(): void {
   const s = G.save!;
@@ -563,7 +602,7 @@ export function hubScreen(): void {
     const yours = own(i);
     const isNew = yours && !s.run && kitOffer(s, i).some((id) => fresh.includes(id));
     return `<div class="herocard ${out ? 'out' : ''} ${setupOpen && i === selHero ? 'sel' : ''}">
-      <span class="seat ${side}" ${hasScarf(h) ? 'title="Gold scarf at camp for clearing a route without falling"' : ''} style="--n:${i}">${heroIco(h.color)}</span>
+      <button class="seat ${side}" data-act="appearance" data-i="${i}" ${yours ? '' : 'disabled'} title="${yours ? 'Change appearance' : esc(h.name)}" aria-label="Appearance for ${esc(h.name)}" style="--n:${i}">${heroIco(h, '', true)}</button>
       <div class="who"><b style="color:${HERO_COLORS[h.color]}">${esc(h.name)}</b><span class="nobr small"><span class="gold">${ico(IC.Renown, 'sm')}${h.renown}</span> <span class="prow">${ico(IC.Prowess, 'sm')}${prowess(h)}</span></span></div>
       ${tag}
       <div class="kitrow"><span class="muted small">${rh ? 'Gear' : 'Kit'}</span>${kit}<span class="grow"></span>${yours ? `<button class="btn tiny pick-up" data-act="setup" data-i="${i}" title="Starter kit, upgrades and controls">Set up${isNew ? '<span class="new">new</span>' : ''}</button>` : ''}</div>
@@ -621,9 +660,9 @@ export function hubScreen(): void {
     // a guest sets up their own hero only
     const tabs = guest ? '' : s.heroes.map((h, i) => (own(i) ? `<button class="btn tiny ${i === selHero ? '' : 'ghost'}" data-act="sel" data-i="${i}">${esc(h.name)}</button>` : '')).join('');
     windowHtml = `<div class="screen dim over"><div class="panel setup ${pop}">
-      <div class="row nowrap setuphead">${heroIco(p.color)}<h3 class="grow" style="color:${HERO_COLORS[p.color]}">${esc(p.name)} <span class="muted small">${ico(IC.Renown, 'sm')}${p.renown} renown to spend · <span class="prow">${ico(IC.Prowess, 'sm')}${pw} Prowess</span></span></h3>${tabs}<button class="btn" data-act="done" data-default>Done</button></div>
+      <div class="row nowrap setuphead">${heroIco(p)}<h3 class="grow" style="color:${HERO_COLORS[p.color]}">${esc(p.name)} <span class="muted small">${ico(IC.Renown, 'sm')}${p.renown} renown to spend · <span class="prow">${ico(IC.Prowess, 'sm')}${pw} Prowess</span></span></h3>${tabs}<button class="btn" data-act="done" data-default>Done</button></div>
       <div class="row"><button class="btn" data-act="upgrades">Open upgrade tree</button><span class="muted small">Permanent upgrades: ${levels} of ${levelsMax} levels bought · ${ready ? `${ready} within reach right now` : 'nothing affordable yet'}</span></div>
-      <div class="row"><button class="btn ghost tiny" data-act="settings">Hero settings</button><span class="muted small">Controls: ${CONTROLS[controlsOf(p)].name}</span></div>
+      <div class="row"><button class="btn ghost tiny" data-act="appearance" data-i="${selHero}">Appearance</button><button class="btn ghost tiny" data-act="settings">Hero settings</button><span class="muted small">Controls: ${CONTROLS[controlsOf(p)].name}</span></div>
       <h4>Starter kit <span class="muted small">${s.run ? 'for the next run: finish or abandon this one first' : `<span class="prow">${ico(IC.Prowess, 'sm')}${kc} of ${pw} Prowess used</span>`}</span>
         <button class="btn tiny ghost" data-act="reroll" ${block ? 'disabled' : ''} title="${rerollWhy}">Re-roll offer · ${rp ? `${ico(IC.Renown, 'sm')}${rp}` : 'free'}</button></h4>
       <div class="picker">${offers}</div>
@@ -741,7 +780,7 @@ export function hubScreen(): void {
       x: pl.x,
       y: pl.y,
       cls: `place ${st} ${pl.id === selArea ? 'sel' : ''} ${news.includes(pl.id) ? 'fresh' : ''}`,
-      html: `<span class="wm-ring"></span>${pl.id === going && pieces.length ? `<span class="wm-party">${pieces.map((i) => heroIco(s.heroes[i].color)).join('')}</span>` : ''}<span class="wm-label"><b>${esc(name)}</b>${sub}</span>`,
+      html: `<span class="wm-ring"></span>${pl.id === going && pieces.length ? `<span class="wm-party">${pieces.map((i) => heroIco(s.heroes[i])).join('')}</span>` : ''}<span class="wm-label"><b>${esc(name)}</b>${sub}</span>`,
       act: st === 'camp' ? undefined : { name: 'place', id: pl.id },
     });
   }
@@ -782,6 +821,7 @@ export function hubScreen(): void {
       zoomin: (el) => (zoomWorldMap(1), el.blur()),
       zoomout: (el) => (zoomWorldMap(-1), el.blur()),
       centre: (el) => (centreWorldMap(here.x, here.y), el.blur()),
+      appearance: el => editAppearance(Number(el.dataset.i), hubScreen),
       setup: (el) => {
         selHero = Number(el.dataset.i);
         setupOpen = true;
@@ -1051,7 +1091,7 @@ function heroSettingsScreen(heroIdx: number, back: () => void): void {
   show(
     'herosettings',
     `<div class="screen dim"><div class="panel mid">
-      <div class="row">${heroIco(p.color)}<h3 class="grow" style="color:${HERO_COLORS[p.color]}">${esc(p.name)}'s settings</h3></div>
+      <div class="row">${heroIco(p)}<h3 class="grow" style="color:${HERO_COLORS[p.color]}">${esc(p.name)}'s settings</h3></div>
       <h4>Control style</h4>
       <div class="choices">${choice('mouse')}${choice('facing')}</div>
       <p class="muted small">Each hero keeps their own control style, so players can pass the keyboard without changing it back.</p>
@@ -1095,6 +1135,7 @@ export type Act =
   | { a: 'move'; from: Loc; to: Loc }
   | { a: 'drop'; at: Loc }
   | { a: 'shop'; index: number; buyer: number; key: string }
+  | { a: 'activity'; index: number; offer: CampActivity }
   | { a: 'meal'; index: number };
 let sel: Loc | null = null;
 
@@ -1127,7 +1168,30 @@ export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boole
   const s = G.save!;
   const safe = (h: number) => scene.isSafe(scene.heroes.find((x) => x.idx === h) ?? null);
   const loc = (l: Loc) => !!l && !!r.heroes[l.h] && (l.where === 'passive' ? l.i === 0 : Number.isInteger(l.i) && l.i >= 0 && l.i < (l.where === 'slot' ? 3 : r.heroes[l.h].pack.length));
-  if (inWorld && (m.a === 'shop' || m.a === 'meal')) return false;
+  if (inWorld && (m.a === 'shop' || m.a === 'meal' || m.a === 'activity')) return false;
+  if (m.a === 'activity') {
+    if (showing() !== 'camp' || m.index !== campIndex) return false;
+    const def = getMap(r.mapId, r.tier);
+    const cp = def.checkpoints[m.index];
+    if (!cp) return false;
+    const tier = tierDef(r.tier);
+    const next = def.spawns.find(sp => sp.section === m.index && !r.dead.includes(sp.id) && spawnOn(sp, r.seed, tier));
+    const ok = takeActivity(r, m.index, m.offer, () => {
+      const foe = next ? spawnOn(next, r.seed, tier)! : def.boss.type;
+      const at = next ?? def.boss;
+      const dx = at.x - cp.x, dy = at.y - cp.y;
+      const direction = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north');
+      return `To the ${direction}, you hear the ${MONSTERS[foe].name.toLowerCase()}.`;
+    });
+    if (!ok) return false;
+    if (m.offer === 'study') {
+      const at = next ?? def.boss;
+      r.campLife!.sketch = { x: at.x, y: at.y };
+      scene.world.revealAround(at.x, at.y, 10);
+      scene.fogVersion++;
+    }
+    return true;
+  }
   if (m.a === 'meal') return shareMeal(s, r, m.index);
   if (m.a === 'move') {
     if (!loc(m.from) || !loc(m.to) || !canMove(m.from, m.to)) return false;
@@ -1460,7 +1524,7 @@ function partyReadyScreen(onGo: ReadyGo): void {
         : by === 'keys' ? `${G.role === 'guest' ? "On the host's keyboard: " : ''}${SECOND_KEYS.move} · slots on ${SECOND_KEYS.slots.join(' ')} · interact on ${SECOND_KEYS.interact}`
         : G.role === 'solo' ? 'nobody plays them: stands still' // one keyboard: nobody else can join
         : 'nobody yet: stands still until their player joins';
-      return `<div class="panel inset"><div class="row nowrap">${heroIco(p.color)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
+      return `<div class="panel inset"><div class="row nowrap">${heroIco(p)}<div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
         <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(rh.hp)}${rh.bonusHp ? ` <b class="bonus">+${Math.ceil(rh.bonusHp)}</b>` : ''} / ${st.maxHp}</span><br>
         <span class="muted small">${keys}</span></div><div class="row nowrap">${loadoutIcons(rh)}</div></div></div>`;
     })
@@ -1507,7 +1571,7 @@ export function readyScreen(onGo: ReadyGo): void {
     'ready',
     `<div class="screen dim"><div class="panel ready">
       ${r.heroes.length > 1 ? `<p class="muted">Pass the controls to</p><h4>Player ${r.active + 1}</h4>` : ''}
-      <div class="row center">${heroIco(p.color, 'big')}<h2 style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</h2></div>
+      <div class="row center">${heroIco(p, 'big')}<h2 style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</h2></div>
       <p>${esc(def.sectionNames[r.checkpoint])} <span class="muted">· section ${r.checkpoint + 1} of ${def.sectionNames.length} · ${tierDef(r.tier).name}</span></p>
       <p>${ico(IC.HeartUI, 'sm')} ${Math.ceil(rh.hp)}${rh.bonusHp ? ` <b class="bonus">+${Math.ceil(rh.bonusHp)}</b>` : ''} / ${st.maxHp} &nbsp; ${ico(IC.LifeUI, 'sm')} ${r.lives} shared ${r.lives === 1 ? 'life' : 'lives'}</p>
       ${rh.bonusHp ? `<p class="bonus small">Comeback: +${Math.ceil(rh.bonusHp)} health for this turn.</p>` : ''}
@@ -1653,7 +1717,13 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     const gain = fx && lag < COUNT_FROM + COUNT_MS ? `<b class="gain" style="animation-delay:${-lag}ms">+${fx.rest.gain}</b>` : '';
     return `<span class="campstat" title="Renown ${esc(s.heroes[r.heroes[h].profile].name)} has earned this run">${ico(IC.Renown, 'sm')}<b data-renown="${h}">${n}</b>${gain}</span>`;
   };
-  const setup: CampSetup = { biome: campBiome(index), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), scarves: r.heroes.map(rh => hasScarf(s.heroes[rh.profile])), trophies: trophies(s).map(t => t.kind), merchant, props: true, cat: catAt(index, def.checkpoints.length - 1) };
+  const life = r.campLife?.index === index ? r.campLife : undefined;
+  const offer = life?.offer;
+  const activity = offer ? `<div class="campactivity">${life.result ? `<span class="good">${esc(life.result)}</span>` :
+    `<button class="btn ghost tiny" data-act="activity">${ACTIVITIES[offer][0]}</button><span>${ACTIVITIES[offer][1]}</span>`}</div>` : '';
+  const setup: CampSetup = { biome: campBiome(index), heroes: r.heroes.map(rh => heroLook(s.heroes[rh.profile])),
+    gear: r.heroes.map(rh => [...rh.slots, rh.passive, ...rh.pack].flatMap(item => item ? [item.id] : [])),
+    injured: r.heroes.map(rh => rh.hp < heroStats(s, rh).maxHp), wet: life?.wet, trophies: trophies(s).map(t => t.kind), merchant, props: true, cat: catAt(index, def.checkpoints.length - 1) };
   const plan = planCamp(setup);
   const fed = mealShared(r, index);
   if (campWin === 'shop' && !merchant) campWin = null;
@@ -1668,7 +1738,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
       const hp = Math.ceil(Math.min(rh.hp, st.maxHp));
       const seat = plan.seats[h];
       return `<button class="nameplate ${seat.plate.grow}" style="${at(seat.plate.x, seat.plate.y)}" data-act="win" data-win="trade" title="Open the party's packs">
-        <i class="np-face" style="background-image:url(${portraitUrl(p.color, hasScarf(p))})"></i>
+        <i class="np-face" style="background-image:url(${portraitUrl(heroLook(p))})"></i>
         <span class="np-who"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? '<span class="good small">up next</span>' : ''}</span>
         <span class="np-hp" title="Health"><span class="np-bar"><i style="width:${Math.round((hp / st.maxHp) * 100)}%"></i></span>${hp}/${st.maxHp}</span>
         <span class="np-stats"><span class="campstat" title="Gold">${ico(IC.GoldUI, 'sm')}${rh.gold}</span>${renown(h)}</span>
@@ -1677,10 +1747,11 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     })
     .join('');
   // what the rest and the meal gave each hero rises over their head
+  const served = fed && (stillMotion() || (campAgain && !litScene?.scene.fed));
   const marks = plan.seats
     .map((seat: Seat, n) => {
       const healed = fx?.rest.healed[n] ? `<b class="healmark" style="animation-delay:${HEAL_DELAY + n * HEAL_STAGGER - lag}ms">+${fx.rest.healed[n]}${ico(IC.HeartUI, 'sm')}</b>` : '';
-      return healed || fed ? `<span class="seatmark" style="${at(seat.x, seat.top)};--n:${n}">${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}${healed}</span>` : '';
+      return healed || served ? `<span class="seatmark" style="${at(seat.x, seat.top)};--n:${n}">${served ? ico(IC.HeartUI, 'sm fedmark') : ''}${healed}</span>` : '';
     })
     .join('');
   // the things in the scene that can be pressed: each is also a button on the bar
@@ -1696,7 +1767,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     const rh = r.heroes[h];
     const p = s.heroes[rh.profile];
     const st = heroStats(s, rh);
-    return `<div class="win-who"><i class="np-face" style="background-image:url(${portraitUrl(p.color, hasScarf(p))})"></i><div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
+    return `<div class="win-who"><i class="np-face" style="background-image:url(${portraitUrl(heroLook(p))})"></i><div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
       <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div></div>`;
   };
   let win = '';
@@ -1735,12 +1806,12 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   show(
     'camp',
     `<div class="screen camp">
-      <div class="campview">${SCENE_SLOT}${spots}${marks}${plates}</div>
+      <div class="campview">${SCENE_SLOT}${spots}${marks}${plates}${activity}</div>
       <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
         <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
       <div class="campbar">${win ? `<div class="desc">${remark}<span class="muted">${next}</span></div>` : desc(`${remark}<span class="muted">${next}</span>`)}
-        <div class="campacts"><button class="btn ghost" data-act="win" data-win="trade" data-hot="packs">Trade</button>
+        <div class="campacts"><button class="btn ghost" data-act="appearance">Appearance</button><button class="btn ghost" data-act="win" data-win="trade" data-hot="packs">Trade</button>
         ${merchant ? '<button class="btn ghost" data-act="win" data-win="shop" data-hot="merchant">Shop</button>' : ''}
         <button class="btn ghost" data-act="meal" data-hot="pot" ${fed ? 'disabled' : ''} title="${mealTitle}">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
         <button class="btn big" data-act="leave" ${onLeave ? (win ? '' : 'data-default') : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div></div>
@@ -1749,6 +1820,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     {
       cell: (el) => clickCell(el, redraw),
       music: musicButton,
+      appearance: () => editAppearance(r.heroes[seatOf()].profile, redraw),
       win: (el) => {
         campWin = el.dataset.win as typeof campWin;
         redraw();
@@ -1769,10 +1841,16 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
         litScene.scene.pet();
         audio.sfx('purr');
       },
+      activity: () => {
+        if (!offer || life?.result) return;
+        if (!act({ a: 'activity', index, offer })) return toast('Check your gear before trying that.', 'info');
+        audio.sfx('pop');
+        redraw();
+      },
       meal: () => {
         if (fed || !act({ a: 'meal', index })) return;
         audio.sfx('heart');
-        toast(`The party shares a warm meal by the fire: ${MEAL_HP} health back for everyone.`, 'good');
+        toast('Everyone shares a warm meal.', 'good');
         redraw();
       },
       shop: (el) => {
@@ -1836,7 +1914,7 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
       },
     },
   );
-  tendScene(false, { biome: campBiome(r.checkpoint), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), scarves: r.heroes.map(rh => hasScarf(s.heroes[rh.profile])), trophies: trophies(s).map(t => t.kind), merchant: false, props: false, cat: catAt(r.checkpoint, getMap(r.mapId, r.tier).checkpoints.length - 1) }, false);
+  tendScene(false, { biome: campBiome(r.checkpoint), heroes: r.heroes.map(rh => heroLook(s.heroes[rh.profile])), trophies: trophies(s).map(t => t.kind), merchant: false, props: false, cat: catAt(r.checkpoint, getMap(r.mapId, r.tier).checkpoints.length - 1) }, false);
   const shown = ++storyShown;
   const lines = [...modal.querySelectorAll('.storylines p')];
   const foot = modal.querySelector('.storyfoot') as HTMLElement;
@@ -1864,7 +1942,7 @@ export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void):
   const next = MAPS.find((m) => m.number === def.number + 1);
   const onward = !next ? '' : next.build ? ` The way to ${next.name} is open.` : ' The next map is unlocked (it will be playable once it is built).';
   const rows = sum.rows
-    .map((row) => `<div class="uprow">${heroIco(row.color)}<div class="grow"><b style="color:${HERO_COLORS[row.color]}">${esc(row.name)}</b><br><span class="muted small">${row.gold} gold carried + ${row.bonus} bonus</span>${row.feats.length ? `<br><span class="prow small">${ico(IC.Prowess, 'sm')}+${row.feats.length} Prowess, now ${row.prowess}: ${row.feats.map(esc).join(' · ')}</span>` : ''}</div><b>${ico(IC.Renown, 'sm')}+${row.total}</b></div>`)
+    .map((row) => `<div class="uprow">${heroIco(G.save?.heroes[row.profile] ?? row.color)}<div class="grow"><b style="color:${HERO_COLORS[row.color]}">${esc(row.name)}</b><br><span class="muted small">${row.gold} gold carried + ${row.bonus} bonus</span>${row.feats.length ? `<br><span class="prow small">${ico(IC.Prowess, 'sm')}+${row.feats.length} Prowess, now ${row.prowess}: ${row.feats.map(esc).join(' · ')}</span>` : ''}</div><b>${ico(IC.Renown, 'sm')}+${row.total}</b></div>`)
     .join('');
   const unlocks =
     (sum.unlockedItems.length ? `<p class="good">New items join the pool: ${sum.unlockedItems.map((id) => `${itemIco(id, 'sm')}<span class="r${ITEMS[id].rarity}">${esc(ITEMS[id].name)}</span>`).join(', ')}</p>` : '') +

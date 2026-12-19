@@ -5,7 +5,9 @@ import { get } from '../src/art/draw';
 import { D, T, hangingOf } from '../src/art/manifest';
 import { dressTile } from '../src/world/dress';
 import { MAPS, getMap } from '../src/data/maps';
-import { buildChief } from '../src/art/sprites';
+import { buildChief, buildHero, dressedHero } from '../src/art/sprites';
+import { GOLD, heroLook, preset, setLook } from '../src/art/looks';
+import { PALETTE } from '../src/art/palette';
 import { buildPriest } from '../src/art/mire';
 import { buildGraveMonsters, buildSexton } from '../src/art/graves';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
@@ -39,7 +41,7 @@ import { CHATS, CHAT_MAPS, CHEST, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chats
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { HERO, IC, O } from '../src/art/manifest';
 import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
-import { makeRemark, markCamp } from '../src/run';
+import { campOffer, makeRemark, markCamp, remember, spendActivity, takeActivity } from '../src/run';
 import { BASE_LIGHT } from '../src/run';
 import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
@@ -292,6 +294,36 @@ assert.equal(run.active, 0);
   c.heroes[0].hp = 30; // more than their most just now, as after taking off a ring that raised it
   assert.ok(shareMeal(s, c, 2), 'the next campfire has its own');
   assert.equal(c.heroes[0].hp, 30, 'a meal never lowers a hero who holds more than their most');
+
+  // The party shares one optional activity at a fire. Reopening camp and replaying a request cannot stack it.
+  const visit = createRun(s, [0, 1], 'map1');
+  visit.checkpoint = 1;
+  const bow = { id: 'bow', charges: ARROW_MAX - 4 };
+  visit.heroes[0].slots[1] = bow;
+  const offers = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    visit.seed = seed;
+    const offer = campOffer(visit, 1);
+    assert.equal(campOffer(visit, 1), offer);
+    offers.add(offer);
+  }
+  assert.deepEqual(offers, new Set([undefined, 'sharpen', 'study', 'arrows', 'tend', 'listen', 'story']));
+  const clue = () => 'A wolf to the east.';
+  for (const offer of ['arrows', 'sharpen', 'study', 'tend', 'listen', 'story'] as const) {
+    visit.campLife = { index: 1, wet: true, offer };
+    assert.ok(!takeActivity(visit, 2, offer, clue));
+    assert.ok(!takeActivity(visit, 1, offer === 'study' ? 'tend' : 'study', clue));
+    assert.ok(takeActivity(visit, 1, offer, clue));
+    assert.ok(!takeActivity(visit, 1, offer, clue));
+    if (offer === 'arrows') assert.equal(bow.charges, ARROW_MAX);
+    if (offer === 'listen') assert.equal(visit.campLife.result, clue());
+    const uses = offer === 'sharpen' ? 3 : offer === 'story' || offer === 'tend' ? 1 : 0;
+    for (let i = 0; i < uses; i++) assert.ok(spendActivity(visit, offer));
+    assert.ok(!spendActivity(visit, offer));
+  }
+  visit.campLife = { index: 1, wet: true, offer: 'tend', left: 1, result: 'Ward' };
+  visit.checkpoint++;
+  assert.ok(!spendActivity(visit, 'tend'), 'a ward expires at the next fire');
 
   // ---- co-op: everyone is in the world at once
   const co = createRun(s, [0, 1], 'map1', 1, 'coop');
@@ -1928,6 +1960,51 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
     assert.ok(CHEST[voice].text && CHEST[voice].text!.length <= LINE_MAX);
     assert.ok(LOSS[voice].text && LOSS[voice].text!.length <= LINE_MAX);
   }
+}
+
+// Older presets retain their art. A new look belongs to its profile, including after a reload.
+{
+  for (let color = 0; color < 5; color++) {
+    assert.deepEqual(dressedHero(preset(color)), buildHero(color));
+    assert.deepEqual(campPortrait(preset(color)), campPortrait(color));
+  }
+  const file = newSave();
+  file.heroes = ['Ada', 'Bo'].map(name => ({ name, color: 2, renown: 7, upgrades: {}, kit: [null, null, null, null] }));
+  const [ada, bo] = file.heroes;
+  for (const [feats, scarf] of [[42, 0], [[null, 7], 0], [[false, 'deathless:map1'], GOLD]] as const) {
+    const imported = parseSave(JSON.stringify({ ...file, heroes: [{ ...ada, feats }] }));
+    assert.equal(heroLook(imported.heroes[0]).scarf, scarf);
+  }
+  const before = heroLook(ada);
+  assert.deepEqual(before, heroLook(bo));
+  for (const bad of [{ skin: -1 }, { style: 2 }, { beard: 0.1 }, { color: 5 }, { hair: 99 }, { scarf: GOLD }]) {
+    assert.equal(setLook(ada, { ...before, ...bad }), false);
+    assert.deepEqual(ada, { ...bo, name: 'Ada' });
+  }
+  const next = { ...before, style: 1, hair: 5, beard: 1, skin: 4, scarf: 2 };
+  assert(setLook(ada, next));
+  const [after, other] = parseSave(JSON.stringify(file)).heroes;
+  assert.deepEqual(heroLook(after), next);
+  assert.deepEqual(heroLook(other), before);
+  for (const change of [{ style: 1 }, { hair: 5 }, { beard: 1 }, { skin: 4 }, { scarf: 2 }, { color: 1 }]) {
+    const look = { ...before, ...change };
+    assert.notDeepEqual(campPortrait(look).px, campPortrait(before).px);
+    for (const view of ['front', 'quarter'] as const) assert.notDeepEqual(campHero(look, view).px, campHero(before, view).px);
+    assert.notDeepEqual(dressedHero(look)[0].px, dressedHero(before)[0].px);
+  }
+  for (const style of [0, 1]) {
+    const base = buildHero(style ? 4 : 0);
+    dressedHero({ ...next, style }).forEach((img, i) => {
+      assert(img.px.every(c => PALETTE[c]));
+      assert.deepEqual(img.px.map(c => c === '.'), base[i].px.map(c => c === '.'), 'the outline still fits every pose');
+    });
+  }
+  assert(setLook(bo, before));
+  bo.feats = ['deathless:map1'];
+  assert.equal(heroLook(bo).scarf, GOLD);
+  assert(setLook(bo, before));
+  assert.equal(heroLook(bo).scarf, 0);
+  assert(setLook(bo, { ...before, scarf: GOLD }));
 }
 
 // Camp rewards keep the same seat sizes and can distinguish two heroes with the same look.

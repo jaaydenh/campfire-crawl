@@ -1,6 +1,9 @@
 // The world scene: draws the map and runs the real-time simulation for the active hero.
 import Phaser from 'phaser';
 import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
+import { dressedHero } from '../art/sprites';
+import { heroLook } from '../art/looks';
+import { toSheet } from '../art/draw';
 import { HERO_COLORS } from '../art/palette';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
@@ -9,7 +12,7 @@ import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { SECOND_KEYS, SLOT_KEYS, controlSign, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
-import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, remember, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
+import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, spendActivity, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, remember, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
@@ -313,6 +316,7 @@ export type WorldEvent =
   | { k: 'sfx'; name: SfxName; seat?: number; not?: number; v?: number } // `v`: how loud, for one heard from a distance
   | { k: 'toast'; msg: string; kind?: 'good' | 'bad' | 'info' | 'tip'; seat?: number }
   | { k: 'shake'; ms: number; n: number; seat?: number }
+  | { k: 'rescue'; x: number; y: number }
   | { k: 'stop'; ms: number; seat: number } // a blow this hero's own screen drew has landed: the blade hangs still for a moment
   | { k: 'flash'; ms: number; r: number; g: number; b: number; seat?: number }
   | { k: 'tiles'; c: TileChange[] }
@@ -406,6 +410,7 @@ export class GameScene extends Phaser.Scene {
   /** Sounds made at places this frame: for each, how loud the nearest is on this screen, and on each guest's by seat. */
   private heard = new Map<SfxName, { mine: number; theirs: Map<number, number> }>();
   /** Where each hero last kicked up dust on this screen. */
+  private waded = false;
   private trod = new WeakMap<Hero, { x: number; y: number; wet: number; side: number }>();
   bombs: Bomb[] = [];
   boss: Mon | null = null;
@@ -577,6 +582,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   clearActors(): void {
+    this.lifeFlights.length = 0;
     this.calmMoods();
     this.heroRim?.setVisible(false);
     this.footMark?.clear();
@@ -650,8 +656,9 @@ export class GameScene extends Phaser.Scene {
 
   /** What only the world knows of how the party came to a campfire, for the camp's remark. Asking empties it. */
   campSeen(): { wet: boolean; heard: number } {
-    const seen = { wet: this.scenery.weather.rain > RAINED_OFF, heard: this.heardIn === this.runKey() ? this.heardHere : 0 };
+    const seen = { wet: this.waded || this.scenery.weather.rain > RAINED_OFF || this.heroes.some(h => (this.trod.get(h)?.wet ?? 0) > 0 || this.world.bog(tx(h.x), tx(h.y))), heard: this.heardIn === this.runKey() ? this.heardHere : 0 };
     this.heardHere = 0;
+    this.waded = false;
     return seen;
   }
 
@@ -682,6 +689,7 @@ export class GameScene extends Phaser.Scene {
     const coop = isCoop(r);
     this.clearActors();
     this.attemptKills = [];
+    this.waded = false;
     this.cuts = new WeakMap(); // a tree half cut through is whole again
     this.ambushed = new WeakSet();
     this.toldShade = this.toldBones = false;
@@ -730,6 +738,9 @@ export class GameScene extends Phaser.Scene {
     const changes: TileChange[] = [];
     for (let i = 0; i < tiles.length; i++) if (w.tiles[i] !== tiles[i]) changes.push({ i, t: tiles[i] });
     this.putTiles(changes);
+    // Guests keep independent exploration. Only add the shared sketch.
+    const sketch = run().campLife?.sketch;
+    if (sketch) w.revealAround(sketch.x, sketch.y, 10);
     heroes.forEach((p, i) => this.addHero(i, p.x, p.y));
     const me = (this.me = this.heroes[G.seat] ?? this.heroes[0]);
     this.eye = null;
@@ -872,12 +883,41 @@ export class GameScene extends Phaser.Scene {
     return { x, y };
   }
 
+  /** One reusable texture per profile. Heroes wearing the same colour can still look different. */
+  private heroSheet(rh: RunHero): string {
+    const p = profileOf(rh);
+    const look = heroLook(p);
+    if (!p.cosmetics && !look.scarf) return `hero${look.color}`;
+    const key = `outfit${rh.profile}`;
+    const frames = dressedHero(look);
+    const sheet = toSheet(key, frames, 16, 16, HERO.FRAMES);
+    let texture: Phaser.Textures.CanvasTexture;
+    if (this.textures.exists(key)) texture = this.textures.get(key) as Phaser.Textures.CanvasTexture;
+    else {
+      texture = this.textures.createCanvas(key, sheet.width, sheet.height)!;
+      for (let i = 0; i < HERO.FRAMES; i++) texture.add(i, 0, 16 * i, 0, 16, 16);
+    }
+    const image = texture.context.createImageData(sheet.width, sheet.height);
+    image.data.set(sheet.data);
+    texture.context.putImageData(image, 0, 0);
+    texture.refresh();
+    return key;
+  }
+
+  /** Keep the current pose when a hero changes clothes at a checkpoint. */
+  refreshAppearance(profile: number): void {
+    for (const h of this.heroes) {
+      const rh = this.rh(h);
+      if (rh.profile === profile) h.spr.setTexture(this.heroSheet(rh), h.spr.frame.name);
+    }
+  }
+
   /** Puts one of the run's heroes into the world at (x, y). */
   addHero(idx: number, x: number, y: number): Hero {
     const rh = run().heroes[idx];
     const stats = heroStats(G.save!, rh);
     rh.hp = Math.min(rh.hp, stats.maxHp);
-    const spr = this.add.image(0, 0, `hero${profileOf(rh).color}`, HERO.DOWN + HERO.STAND).setOrigin(0.5, 0.7);
+    const spr = this.add.image(0, 0, this.heroSheet(rh), HERO.DOWN + HERO.STAND).setOrigin(0.5, 0.7);
     const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
     const n = this.world.w * this.world.h;
     const h: Hero = {
@@ -1035,8 +1075,9 @@ export class GameScene extends Phaser.Scene {
     if (this.lastHealth !== null && health < this.lastHealth) this.hitUntil = this.clock + 140;
     this.lastHealth = health;
     const hit = this.clock < this.hitUntil;
-    const look = profileOf(rh).color;
-    const colour = parseInt(HERO_COLORS[look].slice(1), 16);
+    const p = profileOf(rh);
+    const look = p.cosmetics?.style ? 4 : p.cosmetics ? 0 : p.color;
+    const colour = parseInt(HERO_COLORS[p.color].slice(1), 16);
     const near = (p: { x: number; y: number }) => Math.abs(p.x - h.x) < 15 && Math.abs(p.y - h.y) < 17;
     const crowded = G.role === 'guest' ? this.net?.bodies().some(near) : this.mons.some(m => !m.dead && m.spr.visible && near(m));
     const safe = h.iframes > 0;
@@ -1369,6 +1410,7 @@ export class GameScene extends Phaser.Scene {
     if (!dashing) {
       if (facing) this.turnHero(h, mx, my, dt);
       if ((mx || my) && this.world.bog(tx(h.x), tx(h.y)) && (h.wadeT -= dt) <= 0) {
+        this.waded = true;
         h.wadeT = 260;
         this.fx(F.Ripple0, h.x, h.y + 3, 320);
       }
@@ -1456,8 +1498,7 @@ export class GameScene extends Phaser.Scene {
     const r = run();
     for (const f of fallenOf(r)) {
       if (this.fallenSpr.has(f.hero)) continue;
-      const color = G.save!.heroes[r.heroes[f.hero].profile].color;
-      const body = isCoop(r) ? null : this.add.image(f.x, f.y, `hero${color}`, 0).setOrigin(0.5, 0.7).setAngle(90).setAlpha(0.6).setDepth(DEPTH.floor + 3);
+      const body = isCoop(r) ? null : this.add.image(f.x, f.y, this.heroSheet(r.heroes[f.hero]), 0).setOrigin(0.5, 0.7).setAngle(90).setAlpha(0.6).setDepth(DEPTH.floor + 3);
       // above the fog, so it can be seen from across ground the party has already explored
       const token = f.life === false ? null : this.add.image(f.x, f.y - 14, 'icons', IC.LifeUI).setDepth(DEPTH.top);
       this.fallenSpr.set(f.hero, { body, token });
@@ -1487,6 +1528,30 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** The HUD draws these in its own camera coordinates, including on a guest's screen. */
+  lifeFlights: { x: number; y: number }[] = [];
+
+  private rescueLight(f: Fallen, by: Hero): void {
+    const { x, y } = f;
+    const shade = this.add.image(x, y, this.heroSheet(run().heroes[f.hero]), HERO.DOWN + HERO.STAND)
+      .setOrigin(0.5, 0.7).setTintFill(0xffdb80).setAlpha(0.85).setDepth(DEPTH.fx);
+    this.fxHome.set(shade, { x, y });
+    this.tweens.add({ targets: shade, y: y - 13, alpha: 0, duration: 780, onComplete: () => shade.destroy() });
+    const link = this.add.graphics().setDepth(DEPTH.fx).setData('ends', [x, y, by.x, by.y]);
+    link.lineStyle(3, 0xffaa30, 0.38).lineBetween(x, y - 8, by.x, by.y - 5);
+    link.lineStyle(1, 0xfff3a8).lineBetween(x, y - 8, by.x, by.y - 5);
+    this.tweens.add({ targets: link, alpha: 0, duration: 620, onComplete: () => link.destroy() });
+    for (let i = 0; i < 9; i++) {
+      const a = i * Math.PI * 2 / 9;
+      this.fleck(x, y - 12, i % 2 ? 0xffe08a : 0xf8cb3a, { dx: Math.cos(a) * 13, dy: Math.sin(a) * 10, size: 2, ms: 470 });
+    }
+    this.sfx('rescue');
+    if (f.life === false) return;
+    this.fx(F.Sparkle, x, y - 14, 420);
+    this.lifeFlights.push({ x, y });
+    this.net?.event({ k: 'rescue', x, y });
+  }
+
   /** Turns: the hero in play has reached the spot where a hero fell, and the life held there returns to the party. */
   private rescue(): void {
     const r = run();
@@ -1494,10 +1559,11 @@ export class GameScene extends Phaser.Scene {
     const saved = rescueFallen(r);
     if (saved === null) return;
     const name = G.save!.heroes[r.heroes[saved].profile].name;
-    this.fx(F.Poof0, f.x, f.y, 250);
+    this.rescueLight(f, this.me!);
     this.clearFallen(saved);
+    const rescuer = G.save!.heroes[r.heroes[r.active].profile].name;
+    remember(r, 'rescue', saved === r.active ? 'For a moment, there were two shadows beside the fire.' : `${rescuer} kept looking back until ${name} caught up.`);
     this.fogVersion++; // redraws the minimap without the marker
-    this.sfx('life');
     this.toast(saved === r.active ? 'You are back where you fell: +1 life.' : `${name} is back on their feet: +1 life.`, 'good');
   }
 
@@ -1523,10 +1589,10 @@ export class GameScene extends Phaser.Scene {
     h.lastTile = -1; // so the plates, gates and monsters notice them again
     this.tweens.killTweensOf(h.spr);
     h.spr.setAngle(0).setAlpha(1);
-    this.fx(F.Poof0, h.x, h.y, 250);
+    this.rescueLight(f, by);
     this.clearFallen(f.hero);
+    remember(r, 'rescue', `${profileOf(this.rh(by)).name} kept looking back until ${profileOf(this.rh(h)).name} caught up.`);
     this.fogVersion++; // redraws the minimap without the marker
-    this.sfx('life');
     this.toast(`${profileOf(this.rh(h)).name} is back on their feet${f.life === false ? '' : ': +1 life'}.`, 'good');
     this.watch();
   }
@@ -1868,6 +1934,13 @@ export class GameScene extends Phaser.Scene {
       h.kx = -Math.cos(a) * 60;
       h.ky = -Math.sin(a) * 60;
       h.iframes = 150;
+      return false;
+    }
+    if (spendActivity(run(), 'tend')) {
+      h.iframes = h.stats.iframes;
+      this.sfx('block');
+      this.fx(F.Sparkle, h.x, h.y - 6, 450);
+      this.toast('The ember ward held.', 'good', h);
       return false;
     }
     if (h.stats.armour) dmg = Math.max(1, Math.round(dmg * 0.75));
@@ -2337,7 +2410,11 @@ export class GameScene extends Phaser.Scene {
       const a = closeFinisher ? h.aim : Math.atan2(m.y - h.y, m.x - h.x);
       const wasDown = m.state === 'down';
       // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
-      const result = damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
+      const camp = run().campLife;
+      const sharp = sw.edge && !wasDown && camp?.offer === 'sharpen' && camp.index === run().checkpoint && camp.left;
+      const before = m.hp;
+      const result = damageMon(this, m, dmg + (sharp ? 1 : 0), Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
+      if (sharp && (m.hp < before || m.dead) && spendActivity(run(), 'sharpen')) this.fx(F.Sparkle, m.x, m.y - 8, 220);
       struck.add(m); // keep a follow-up wave or quake from hitting the same target twice
       if (result === 'through') {
         passed++;
@@ -3003,7 +3080,7 @@ export class GameScene extends Phaser.Scene {
       else if (t === 'block' && !this.world.solved(o.def.puzzle ?? '')) label = 'Send the stone back';
       else if (t === 'door' && !o.open) label = r.keys.includes(o.def.key!) ? `Unlock (${o.def.key} key)` : `Locked: needs the ${o.def.key} key`;
       else if (t === 'gate' && !o.open) label = 'Examine gate';
-      else if (t === 'campfire' && o.def.merchant && o.def.index! <= r.checkpoint) label = '';
+      else if (t === 'campfire' && o.def.index === r.checkpoint && r.campLife?.offer === 'story' && r.campLife.left) label = 'Hear the fire’s reply';
       if (!label) continue;
       const d = Math.hypot(center(o.x) - h.x, center(o.y) - h.y);
       if (d < best) {
@@ -3080,6 +3157,16 @@ export class GameScene extends Phaser.Scene {
     if (!o) return;
     const d = o.def;
     switch (d.type) {
+      case 'campfire': {
+        if (d.index !== r.checkpoint || !spendActivity(r, 'story')) break;
+        const reply = r.mapId === 'map1' ? 'A little fox carried the last coal through the woods in a walnut shell. Look under the shell.'
+          : r.mapId === 'map2' ? 'The ferryman took a story for the crossing. He left your fare beneath the lantern.'
+          : 'The last bell rang for the keeper. Someone had already paid for the candles.';
+        this.say(h, 'A voice in the embers', [reply, 'Three warm coins lie in the ash.']);
+        this.rh(h).gold += 3;
+        this.sfx('coin');
+        break;
+      }
       case 'chest': {
         o.open = true;
         setFlag(r, 'o:' + d.id);
