@@ -2051,6 +2051,9 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   const sword = afterStrike('sword', 0, 1);
   assert.equal(nextBeat(sword, 'club', 0), 1);
   assert.equal(nextBeat(sword, 'cleaver', 0), 0);
+  const ready = afterStrike('sword', 1, 2);
+  const bomb = afterStrike('bombs', 0, nextBeat(ready, 'bombs', 0));
+  assert.equal(nextBeat(bomb, 'sword', 1), 1, 'a bomb before the sword cancels its pending finisher');
 }
 
 // The expiry cues use the same remaining time as the combat rules.

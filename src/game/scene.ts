@@ -2259,6 +2259,16 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Predict only the combo reset and cooldown for instant items. The host creates the effect. */
+  predictItemRelease(h: Hero, i: number): boolean {
+    const id = this.rh(h).slots[i]?.id;
+    if (!id || h.dead || h.dash || h.wind || h.cd[i] > 0) return false;
+    if (ITEMS[id].hold || WINDS[id] || MELEE[id] || SHOTS[id]) return false;
+    const { cd } = this.releaseArm(h, i, id, 0);
+    h.cd[i] = h.cdMax[i] = cd;
+    return true;
+  }
+
   /**
    * Guest: this screen's hero swings the weapon in a slot here and now, for the eye and the ear only: the weapon
    * crossing its arc, the sound, and the cooldown starting. The host makes the same swing when it plays this frame

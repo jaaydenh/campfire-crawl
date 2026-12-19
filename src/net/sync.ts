@@ -722,7 +722,15 @@ function guestFrame(dt: number): void {
         }
         const swing = scene.predictSwing(me, i);
         const shot = swing ? null : scene.predictShot(me, i);
-        if (!swing && !shot) continue; // nothing this screen can show ahead of the host
+        if (!swing && !shot) {
+          // Process instant items in slot order, even when a later slot swings this frame.
+          // Replay the reset, but leave cmd.p clear so the host still sends the effect.
+          if (scene.predictItemRelease(me, i)) {
+            swung[i] = cmd.q;
+            local.release = {};
+          }
+          continue;
+        }
         if (shot) shots.set(`${cmd.q}:${i}`, shot);
         cmd.p = (cmd.p ?? 0) | (1 << i);
         swung[i] = cmd.q;
