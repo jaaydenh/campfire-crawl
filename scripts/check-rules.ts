@@ -505,9 +505,27 @@ assert.ok(w.flow[w.idx(14, 50)] === 4);
   assert.equal(sample(100, true)[center + 3], 0, 'reduced motion clears at once');
   fog.observe(1, 120);
   assert.equal(sample(120)[center + 3], 0, 'watching a partner clears old wisps');
+
+  // One tile opens in otherwise clear ground. Check both sides of all four seams.
+  const alpha = (pixels: Uint8ClampedArray, x: number, y: number) => pixels[(y * 40 + x) * 4 + 3];
+  map.visible[f] = 0;
+  fog.observe(1, 200);
+  map.visible[f] = 1;
+  fog.observe(1, 300);
+  const reveal = sample(300);
+  assert.notDeepEqual(reveal, sample(440), 'wisps drift during the reveal');
+  assert.equal(alpha(sample(780), 15, 20), 0, 'the blended wisp clears with the tile');
   map.visible[f] = map.explored[f] = 0;
   const grids = [map.visible.slice(), map.explored.slice()];
   const frame = sample(900);
+  for (let n = 16; n < 24; n++) {
+    for (const [x, y] of [[15, n], [24, n], [n, 15], [n, 24]]) {
+      assert(alpha(reveal, x, y) > 0, 'wisps cross the tile boundary');
+      assert(alpha(frame, x, y) >= 240, 'the fog feathers to opaque on the explored side');
+    }
+  }
+  assert(alpha(frame, 15, 15) >= 230, 'the feather wraps around unexplored corners');
+  assert(alpha(frame, 12, 20) < 100, 'the visible tile beside the fog stays readable');
   assert.notDeepEqual(frame, sample(1800), 'the rim moves between steps');
   assert.deepEqual(sample(900, true), sample(1800, true));
   for (let y = 16; y < 24; y++) for (let x = 16; x < 24; x++) assert.equal(frame[(y * 40 + x) * 4 + 3], 255);

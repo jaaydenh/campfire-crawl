@@ -42,12 +42,25 @@ function soften(src: Uint8Array, w: World, x: number, y: number): number {
   return (12 * src[i] + 2 * sides + corners) / 24;
 }
 
+// Feather inward from unknown ground. An edge is clear only if both tiles are
+// explored, and a corner only if all four are. The tile centre stays readable.
+function edgeFog(explored: Uint8Array, j: number, side: number, next: number, u: number, v: number): number {
+  if (!explored[j]) return 1;
+  const across = explored[side], along = explored[j + next];
+  const corner = across && along && explored[side + next];
+  if (corner) return 0;
+  const fx = smooth(2 * Math.abs(u)), fy = smooth(2 * Math.abs(v));
+  return 1 - mix(mix(1, across, fx), mix(along, corner, fx), fy);
+}
+
 export class FogField {
   private previous: Uint8Array;
   private opened: Float64Array;
   private eye = -1;
+  private explored = new Uint8Array(0);
   private known = new Float32Array(0);
   private sight = new Float32Array(0);
+  private wisps = new Float32Array(0);
   private fires: World['objs'];
 
   constructor(private w: World, private light: Uint8Array) {
@@ -69,18 +82,24 @@ export class FogField {
   paint(out: Uint8ClampedArray, width: number, x0: number, y0: number, now: number, still: boolean, checkpoint: number): void {
     const w = this.w;
     const t = still ? 0 : now / 1000;
+    const drift = now / PEEL * 0.55;
     const height = out.length / (4 * width);
     const stride = width / N + 2;
     const size = stride * (height / N + 2);
     if (this.known.length !== size) {
+      this.explored = new Uint8Array(size);
       this.known = new Float32Array(size);
       this.sight = new Float32Array(size);
+      this.wisps = new Float32Array(size);
     }
-    const { known, sight } = this;
+    const { explored, known, sight, wisps } = this;
     for (let j = 0; j < known.length; j++) {
       const x = x0 + j % stride - 1, y = y0 + Math.floor(j / stride) - 1;
       known[j] = soften(w.explored, w, x, y);
       sight[j] = soften(w.visible, w, x, y);
+      const i = w.idx(x, y);
+      explored[j] = w.inside(x, y) ? w.explored[i] : 0;
+      wisps[j] = !still && explored[j] && w.visible[i] ? 1 - clamp((now - this.opened[i]) / PEEL) : 0;
     }
     for (let y = 0; y < height; y++) {
       const ty = y0 + Math.floor(y / N);
@@ -92,10 +111,10 @@ export class FogField {
         const tx = x0 + x / N;
         const i = w.idx(tx, ty);
         const j = (ty - y0 + 1) * stride + x / N + 1;
-        const here = w.inside(tx, ty) && !!w.explored[i];
-        const age = still || !here || !w.visible[i] ? 1 : clamp((now - this.opened[i]) / PEEL);
+        const here = explored[j];
         const mid = mix(known[j], known[j + next], fy);
         const lit = mix(sight[j], sight[j + next], fy);
+        const strength = mix(wisps[j], wisps[j + next], fy);
         const base = w.tiles[i] * N * N + (y % N) * N;
         for (let k = 0; k < N; k++) {
           const p = (y * width + x + k) * 4;
@@ -104,7 +123,8 @@ export class FogField {
           const side = j + Math.sign(u);
           const cover = mix(mid, mix(known[side], known[side + next], fy), Math.abs(u));
           const seen = mix(lit, mix(sight[side], sight[side + next], fy), Math.abs(u));
-          if (cover === 0 || (seen === 1 && age === 1)) {
+          const wisp = mix(strength, mix(wisps[side], wisps[side + next], fy), Math.abs(u));
+          if (cover === 0 || (seen === 1 && wisp === 0)) {
             out[p] = 9;
             out[p + 1] = 8;
             out[p + 2] = 22;
@@ -114,15 +134,20 @@ export class FogField {
           // Broad drifting lobes broken up by small, wind-swept curls.
           const wave = Math.sin(wx * 2.3 + wy * 1.7 + t * 1.1) + 0.6 * Math.sin(wy * 5.4 - wx * 3.2 - t * 0.8);
           const curl = Math.sin(wy * 10 + wx * 2 + wave * 2 + t);
-          const noise = wave * 0.08 + curl * 0.04;
-          const fade = here ? smooth(clamp((0.95 - cover + noise * 0.74) / 0.42)) : 1;
+          const noise = seen === 1 ? 0 : wave * 0.08 + curl * 0.04;
+          // Let the wind move the feather without changing either endpoint.
+          const feather = edgeFog(explored, j, side, next, u, v);
+          const edge = feather + 2 * noise * feather * (1 - feather);
+          const fade = smooth(clamp((0.95 - cover + noise * 0.74) / 0.42));
           const memory = smooth(clamp(1 - seen + noise * 0.65));
           // Even a lone visible tile at the end of a narrow passage must have a readable centre.
-          const veil = Math.min(mix(0.68 * memory, 1, fade), here && w.visible[i] ? 0.3 + 3.5 * (u * u + v * v) : 1);
-          const trail = (1 - age) * clamp(0.55 + 0.42 * Math.sin(12 * (wy + age * 0.55) + wave * 3 + wx * 3));
-          const grey = here ? (12 + this.light[base + k] * 0.24) * memory * (1 - fade) : 0;
+          const cap = here && w.visible[i] ? 0.3 + 3.5 * (u * u + v * v) : 1;
+          const veil = mix(Math.min(mix(0.68 * memory, 1, fade), cap), 1, edge);
+          // Neighbours can open at different times. Blend their strengths but keep one drifting wave.
+          const trail = wisp * (0.55 + 0.42 * Math.sin(12 * (wy + drift) + wave * 3 + wx * 3));
+          const grey = here ? (12 + this.light[base + k] * 0.24) * memory : 0;
           const rim = clamp(1 - Math.abs(cover - 0.52 + noise) * 2.2);
-          const mist = grey + rim * (13 + 4 * wave) + 56 * trail * (1 - fade);
+          const mist = rim * (13 + 4 * wave) + (grey + 56 * trail) * (1 - fade) * (1 - edge);
           out[p] = 9 + mist;
           out[p + 1] = 8 + mist * 1.12;
           out[p + 2] = 22 + mist * 1.12;
