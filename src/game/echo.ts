@@ -37,7 +37,11 @@ export class Echo {
   }
 
   update(h: Hero, dt: number, still: boolean): void {
-    if (h.dead) return;
+    // A partner may still lift this hero. Pause the trail until control returns.
+    if (h.dead) {
+      this.image?.setVisible(false);
+      return;
+    }
     this.time += dt;
     if (!this.path.length || this.time - this.path.at(-1)![0] >= this.spacing) {
       this.path.push([Math.round(this.time), Math.round(h.x), Math.round(h.y), Number(h.spr.frame.name), Number(h.spr.flipX)]);

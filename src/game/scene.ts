@@ -1051,7 +1051,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.soundscape();
       this.dressHeroes(dt);
-      if (this.me && G.save?.run && !this.ending && !this.me.dead && !G.save.run.flags.includes('practice')) {
+      if (this.me && G.save?.run && !this.ending && !G.save.run.flags.includes('practice')) {
         (this.echo ??= new Echo(this)).update(this.me, dt, this.still);
       } else this.finishEcho();
       this.stopped = false;
