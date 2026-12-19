@@ -30,6 +30,7 @@ import { lampTeeth } from './warnings';
 import { Fog, groundLight } from './fog';
 import { gradeOf } from './dusk';
 import { viewZoom, worldPoint } from './view';
+import { Echo } from './echo';
 import { Guard } from './guard';
 import { stripVeil } from './sexton';
 import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
@@ -585,7 +586,15 @@ export class GameScene extends Phaser.Scene {
     this.boss = null;
   }
 
+  private echo?: Echo;
+
+  private finishEcho(): void {
+    this.echo?.finish();
+    this.echo = undefined;
+  }
+
   clearActors(): void {
+    this.finishEcho();
     this.lifeFlights.length = 0;
     this.calmMoods();
     this.heroRim?.setVisible(false);
@@ -1042,6 +1051,9 @@ export class GameScene extends Phaser.Scene {
       }
       this.soundscape();
       this.dressHeroes(dt);
+      if (this.me && G.save?.run && !this.ending && !G.save.run.flags.includes('practice')) {
+        (this.echo ??= new Echo(this)).update(this.me, dt, this.still);
+      } else this.finishEcho();
       this.stopped = false;
     } else {
       this.stopped = true;
@@ -1893,6 +1905,7 @@ export class GameScene extends Phaser.Scene {
     this.ending = true;
     this.paused = true;
     this.objSpr.get(o)?.setFrame(O.CampfireOn0);
+    this.finishEcho();
     this.litAhead = o.def.index!; // burning from now, though the run does not count it as reached until the camp opens
     this.sfx('checkpoint');
     this.time.delayedCall(700, () => G.hooks.onCheckpoint(o.def.index!));
