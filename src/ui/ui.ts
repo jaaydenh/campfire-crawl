@@ -1117,8 +1117,13 @@ const getAt = (l: Loc): ItemStack | null => {
 };
 const setAt = (l: Loc, v: ItemStack | null) => {
   const rh = run().heroes[l.h];
-  if (l.where === 'slot') rh.slots[l.i] = v;
-  else if (l.where === 'passive') rh.passive = v;
+  if (l.where === 'slot') {
+    if (rh.slots[l.i] !== v) {
+      const hero = scene.heroes.find(h => h.idx === l.h);
+      if (hero?.combo?.slot === l.i) hero.combo = undefined;
+    }
+    rh.slots[l.i] = v;
+  } else if (l.where === 'passive') rh.passive = v;
   else rh.pack[l.i] = v;
 };
 const fits = (v: ItemStack | null, l: Loc) => !v || l.where === 'pack' || ITEMS[v.id].slot === (l.where === 'passive' ? 'passive' : 'active');
