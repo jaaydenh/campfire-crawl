@@ -40,6 +40,7 @@ export function endPractice(): void {
   if (!original) return;
   scene.unloadRun();
   showHud(false);
+  original.settings = { ...G.save!.settings };
   G.save = original;
   original = undefined;
   ui.hubScreen();

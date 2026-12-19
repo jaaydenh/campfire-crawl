@@ -1377,7 +1377,6 @@ export function updateMonsters(s: GameScene, dt: number): void {
       const first = m.def.lurkFx ?? F.Ripple0;
       spr.setFrame(first + (m.def.lurkFx ? Number((s.clock + m.seed * 400) % 2600 < 260) : Math.floor((s.clock + m.seed * 40) / 420) % 2)).setFlipX(false);
     } else if (spr.texture.key === 'practice-post') {
-      spr.setAngle(windup ? -12 * m.face : 0);
       m.x = m.homeX;
       m.y = m.homeY;
     } else if (ai !== 'generator') {
@@ -1424,6 +1423,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       if (m.uppercut) spr.y -= Math.round(5 * 4 * reel * (1 - reel));
     }
     if (!m.boss && ai !== 'generator' && !lurking) spr.setAngle((Math.abs(m.reelX) > 0.3 ? Math.sign(m.reelX) : m.face) * 13 * reel);
+    if (windup && spr.texture.key === 'practice-post') spr.setAngle(-12 * m.face);
     dressStatus(s, m, dt, lurking);
     m.mark?.setPosition(m.x, m.y - 15);
   }
