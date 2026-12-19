@@ -162,6 +162,9 @@ export interface Huddle {
 
 export interface Mon extends Marked {
   role?: MonsterSpawn['role'];
+  elite?: import('./elites').Elite;
+  usedTrait?: boolean;
+  heralded?: boolean;
   spawnId: string | null; // null for hatched and summoned monsters
   def: MonsterDef;
   x: number;
