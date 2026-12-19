@@ -18,6 +18,7 @@ import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, write
 import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode, type SaveFile } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
+import { mountTitle } from './titlescene';
 import type { Trophy } from '../art/camp';
 import { trophyUrl, CAMP_SCALE, type Biome, type CampScene, type CampSetup, type CampSpot, type Seat, biomeAt, merchantUrl, mountCampScene, planCamp, portraitUrl } from './campscene';
 import { paintAtlas } from '../art/worldmap';
@@ -290,21 +291,23 @@ export function titleScreen(): void {
       return `<div class="panel slotcard"><h3>Save ${i + 1}</h3><p class="muted">Empty</p>
         <div class="row"><button class="btn" data-act="new" data-i="${i}">New game</button><button class="btn ghost" data-act="import" data-i="${i}">Import file</button></div></div>`;
     const heroes = s.heroes.map((h) => `<span style="color:${HERO_COLORS[h.color]}">${esc(h.name)}</span>`).join(', ') || '<span class="muted">no heroes yet</span>';
-    return `<div class="panel slotcard"><h3>Save ${i + 1}</h3>
-      <p>${heroes}</p>
-      <p class="muted">Runs: ${s.runsPlayed} · Maps open: ${s.mapsUnlocked} of 8${s.run ? ' · <span class="good">run in progress</span>' : ''}</p>
+    return `<div class="panel slotcard"><h3>Save ${i + 1}${s.run ? '<span class="good">Run in progress</span>' : ''}</h3>
+      <p class="saveheroes">${heroes}</p>
+      <p class="muted">Runs: ${s.runsPlayed} · Maps open: ${s.mapsUnlocked} of 8</p>
       <p class="muted">Last played ${new Date(s.updated).toLocaleDateString()}</p>
       <div class="row"><button class="btn" data-act="open" data-i="${i}">Continue</button><button class="btn ghost" data-act="export" data-i="${i}">Export</button><button class="btn ghost danger" data-act="delete" data-i="${i}">Delete</button></div></div>`;
   };
   show(
     'title',
     `<div class="screen title">
-      <div class="titlerow"><div class="campfire"></div><h1>${GAME_TITLE}</h1></div>
-      <p class="tag">A pass-the-controls dungeon crawl for 1 to 4 players</p>
-      <div class="row slots">${[0, 1, 2].map(card).join('')}</div>
-      <div class="row center"><button class="btn ghost" data-act="join">Join a co-op game</button><span class="muted small">Playing with someone who is hosting? Join with the code they give you.</span></div>
-      <p class="muted small">Progress is stored in this browser. Export a save to back it up or move it to another computer.</p>
-      <input type="file" id="importfile" accept=".json,application/json" hidden>
+      <div class="title-stage">
+        <div class="campfire"></div><h1 aria-label="${GAME_TITLE}" data-title="${GAME_TITLE}">${GAME_TITLE}</h1>
+        <p class="tag">A pass-the-controls dungeon crawl for 1 to 4 players</p>
+        <div class="row slots">${slots.map((_, i) => card(i)).join('')}</div>
+        <div class="row center titlejoin"><button class="btn ghost" data-act="join">Join a co-op game</button><span class="muted small">Playing with someone who is hosting? Join with the code they give you.</span></div>
+        <p class="muted small titlebackup">Progress is stored in this browser. Export a save to back it up or move it to another computer.</p>
+        <input type="file" id="importfile" accept=".json,application/json" hidden>
+      </div>
     </div>`,
     {
       join: () => app.joinLobby(),
@@ -355,7 +358,17 @@ export function titleScreen(): void {
       },
     },
   );
-  mountCampfire(modal.querySelector('.campfire') as HTMLElement);
+  const newest = slots.reduce((best, s, i) => (s?.updated ?? 0) > (slots[best]?.updated ?? 0) ? i : best, 0);
+  const progress = slots.map(s => {
+    const maps = Object.values(s?.knowledge ?? {});
+    return {
+      trophies: s ? trophies(s).map(t => t.kind) : [],
+      checkpoints: maps.reduce((sum, k) => sum + k.bestCheckpoint, 0),
+      secrets: maps.reduce((sum, k) => sum + k.secrets.length, 0),
+      tier: s && everCleared(s, 3) ? 3 : s && everCleared(s, 2) ? 2 : 1,
+    };
+  });
+  mountTitle(modal.querySelector<HTMLElement>('.title-stage')!, progress, G.save && slots[G.slot] ? G.slot : newest);
 }
 
 function confirmBox(msg: string, yes: string, onYes: () => void, onNo: () => void): void {

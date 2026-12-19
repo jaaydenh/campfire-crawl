@@ -45,10 +45,6 @@ h4 { font-size: 20px; color: var(--gold); margin-top: 12px; }
 /* a run that ended short of the boss: the colour of the sky after sunset, not of an alarm */
 .screen.dim.dusk { background: rgba(40, 24, 34, 0.86); }
 .screen.clear { background: transparent; justify-content: flex-end; }
-/* the title screen spills past the stage to fill the window; its glow stays where it was, behind the title */
-.screen.title { inset: calc(-1 * var(--spill-y, 0px)) calc(-1 * var(--spill-x, 0px)); background: radial-gradient(ellipse at 50% calc(var(--spill-y, 0px) + 194px), #3b2616 0%, #0c0908 70%); }
-.tag { color: var(--muted); margin-bottom: 30px; }
-
 .panel { background: var(--panel); border: 3px solid var(--line); box-shadow: 0 0 0 3px #000, 6px 6px 0 3px rgba(0, 0, 0, 0.5); padding: 16px; }
 .panel.inset { background: var(--panel2); box-shadow: none; padding: 10px; }
 .panel.narrow { width: 440px; display: flex; flex-direction: column; gap: 10px; }
@@ -86,10 +82,24 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .heroico { display: inline-block; width: 48px; height: 48px; background-image: var(--hero); background-position: 0 0; background-size: auto 48px; image-rendering: pixelated; flex: none; }
 .heroico.big { width: 80px; height: 80px; background-size: auto 80px; }
 
-/* title */
-.screen.title { isolation: isolate; overflow: hidden; }
-.titlerow { display: flex; align-items: flex-end; gap: 26px; }
-.title h1 { text-shadow: 4px 4px 0 #7a3b1c, 8px 8px 0 #000, 0 0 calc(16px + 14px * var(--fire, 0.5)) rgba(255, 138, 48, calc(0.3 + 0.25 * var(--fire, 0.5))); }
+/* The opening scene extends beyond the playfield, keeping the menu and the fire centred. */
+.screen.title { isolation: isolate; overflow: hidden; padding: 0; background: #090c16;
+  inset: calc(-1 * var(--spill-y, 0px)) calc(-1 * var(--spill-x, 0px)); }
+.title-stage { position: relative; width: 1152px; height: 648px; flex: none; isolation: isolate; }
+.titleart { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: -2;
+  width: 1728px; height: 972px; image-rendering: pixelated; pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent, black 7%, black 93%, transparent), linear-gradient(transparent, black 14%); mask-composite: intersect; }
+.title .campfire { position: absolute; left: 528px; top: 213px; margin: 0; transform: scale(0.86); transform-origin: bottom center; pointer-events: none; }
+.title h1, .title .tag, .titlejoin, .titlebackup { position: absolute; width: 100%; text-align: center; margin: 0; }
+.title h1 { top: 10px; font-size: 73px; line-height: 1.1; text-shadow: none; color: transparent;
+  background: linear-gradient(#d45b29 5%, #ffb844 45%, #fff2a4 76%, #fffbe1); background-clip: text; }
+.title h1::before { content: attr(data-title); position: absolute; inset: 0; z-index: -1; -webkit-text-stroke: 8px #36172b;
+  text-shadow: 0 5px #aa4522, 0 9px #1b1022, 0 16px calc(20px + 16px * var(--fire, 0.5)) rgba(255, 145, 35, calc(0.6 + 0.4 * var(--fire, 0.5))); }
+.title .tag { top: 103px; font-size: 19px; color: #fff1ce; text-shadow: 0 2px #151327, 0 0 6px #151327; }
+.titlejoin { top: 556px; gap: 15px; }
+.titlebackup { top: 611px; }
+.title .muted { color: #bcbaca; }
+.title .btn.ghost { background: #323148; }
 /* the campfire: its canvases are sized and placed by campfire.ts, and sit behind everything else on the screen */
 .campfire { position: relative; width: 96px; height: 96px; flex: none; margin-bottom: 12px; }
 .campfire canvas { position: absolute; image-rendering: pixelated; pointer-events: none; z-index: -1; }
@@ -97,9 +107,19 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 /* firelight washing over the title and the save cards, brightest by the fire */
 .firelight { position: absolute; left: 50%; bottom: 40px; width: 1800px; height: 1800px; margin: 0 0 -900px -900px; pointer-events: none; z-index: 3; mix-blend-mode: screen;
   background: radial-gradient(closest-side, rgba(255, 150, 60, 0.42), rgba(255, 118, 44, 0.24) 16%, rgba(255, 96, 34, 0.1) 40%, rgba(255, 80, 30, 0.03) 62%, transparent 80%); }
-.slots { align-items: stretch; flex-wrap: nowrap; margin-bottom: 18px; }
-.slotcard { width: 340px; display: flex; flex-direction: column; gap: 2px; min-height: 190px; }
-.slotcard .row { margin-top: auto; }
+.slots { position: absolute; top: 358px; width: 100%; justify-content: center; gap: 18px; align-items: stretch; flex-wrap: nowrap; }
+.slotcard { width: 340px; height: 182px; display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; font-size: 16px;
+  border-color: #565169; background: linear-gradient(#242237ee, #171728); box-shadow: 0 0 0 3px #060914, inset 0 2px #ffffff10, 0 7px #040611; }
+.slotcard.preview { border-color: #edb461; background: linear-gradient(#382536ed, #1d1928); box-shadow: 0 0 0 3px #130d18, 0 7px #040611, 0 0 24px #ff913733; }
+.slotcard h3, .slotcard p { margin: 0; line-height: 1.15; }
+.saveheroes span { display: inline-block; max-width: 46%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saveheroes span:not(.muted) { font-size: 15px; }
+.slotcard h3 { font-size: 25px; color: #fff2d6; }
+.slotcard h3 .good { font-size: 16px; font-weight: normal; margin-left: 8px; }
+.slotcard.preview h3 { color: #ffd478; }
+.slotcard.preview h3::after { content: ''; float: right; width: 10px; height: 10px; margin: 10px 3px; transform: rotate(45deg); background: #ffcf65; box-shadow: 0 0 10px #fa932a; }
+.slotcard .row { margin-top: auto; flex-wrap: nowrap; gap: 7px; }
+.slotcard .btn { padding: 6px 11px; font-size: 17px; white-space: nowrap; }
 
 /* The camp reached in a run: the fire and the party round it fill the screen, and everything else lies over them. */
 .screen.camp, .screen.story { display: block; padding: 0; background: var(--bg); }
