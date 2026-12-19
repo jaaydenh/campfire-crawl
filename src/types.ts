@@ -39,7 +39,7 @@ export interface HeroProfile {
   name: string;
   color: number; // outfit and HUD colour, also the original preset on older saves
   cosmetics?: Omit<HeroLook, 'color' | 'scarf'> & { scarf?: number };
-  honours?: { flawless?: boolean; reeds?: boolean; rescues?: number };
+  honours?: { halfway?: string[]; flawless?: boolean; reeds?: boolean; rescues?: number };
   renown: number; // meta currency: buys permanent upgrades and starter kit re-rolls
   upgrades: Record<string, number>;
   /** Starter kit chosen for the next run: 3 active slots then the passive slot. Paid for with Prowess, which is full again every run. */

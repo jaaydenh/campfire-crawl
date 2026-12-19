@@ -2127,6 +2127,9 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert(setLook(bo, { ...before, scarf: GOLD }));
   const prizes = { ...before, style: 2, head: 1, pin: 2, pose: 1, cape: 2 };
   assert(!setLook(bo, prizes));
+  Object.assign(bo, { honours: { halfway: ['half:map1'] } });
+  assert(setLook(bo, { ...before, style: 2 }));
+  assert(!setLook(bo, { ...before, style: 3 }));
   bo.feats.push('half:map1', 'half:map2', 'clear:map3:3');
   Object.assign(bo, { honours: { flawless: true, rescues: 10 } });
   assert(setLook(bo, prizes));

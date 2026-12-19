@@ -123,6 +123,14 @@ export function wireHooks(): void {
     const down = fallenOf(r).map((f) => G.save!.heroes[r.heroes[f.hero].profile].name);
     const lost = livesAtRisk(r);
     r.checkpoint = index;
+    if (index >= Math.ceil((getMap(r.mapId, r.tier).checkpoints.length - 1) / 2)) {
+      for (const rh of r.heroes) {
+        const honours = profileOf(rh).honours ??= {};
+        const halfway = honours.halfway ??= [];
+        const id = 'half:' + r.mapId;
+        if (!halfway.includes(id)) halfway.push(id);
+      }
+    }
     // what the camp has to say about how they got here: before the rest, while it can still be seen on them
     makeRemark(G.save!, r, index, getMap(r.mapId, r.tier).checkpoints.length - 1, scene.campSeen());
     // and where the next camp's remark is measured from: noted now, so a game closed at the fire has it in its save

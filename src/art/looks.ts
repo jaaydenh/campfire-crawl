@@ -21,7 +21,8 @@ export function validLook(a: HeroLook, gold: boolean): boolean {
 }
 
 export function lockReason(p: HeroProfile, key: keyof HeroLook, value: number): string {
-  const earned = (id: string) => Array.isArray(p.feats) && p.feats.includes(id);
+  const earned = (id: string) => (Array.isArray(p.feats) && p.feats.includes(id))
+    || (Array.isArray(p.honours?.halfway) && p.honours.halfway.includes(id));
   if (key === 'scarf' && value === GOLD && !goldEarned(p)) return 'Clear a route without falling';
   if (key === 'head' && value === 1 && !p.honours?.flawless) return 'Beat the Chief without taking a hit in his hall';
   if (key === 'head' && value === 2 && !p.honours?.reeds) return 'Find all seven Mire secrets across the three tiers';
