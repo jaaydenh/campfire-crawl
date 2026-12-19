@@ -33,10 +33,10 @@ export function applyVolumes(): void {
 }
 
 /**
- * Stores the sound settings without saving the rest of the game: mid-section the save on disk
+ * Stores the local settings without saving the rest of the game: mid-section the save on disk
  * must stay at the last campfire, so only its settings are replaced.
  */
-function persistSettings(): void {
+export function persistSettings(): void {
   if (!G.save) return;
   const disk = loadSlot(G.slot);
   if (!disk) return;

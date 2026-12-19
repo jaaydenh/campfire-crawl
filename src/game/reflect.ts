@@ -6,7 +6,7 @@
 // part of a reflection that falls behind it, and only where the terrain is water.
 import Phaser from 'phaser';
 import { M, MIRROR_H, O, SHEETS, T } from '../art/manifest';
-import { TILE, VIEW_H, VIEW_W } from '../types';
+import { TILE } from '../types';
 import { TREES, treeTopAt } from '../world/dress';
 import { DEPTH, type GameScene } from './scene';
 import type { World } from './world';
@@ -55,7 +55,7 @@ export class Reflections {
   private used = 0;
   /** The trees and reeds in view that stand over water, and the corner tile of the view they were found for. */
   private banks: Bank[] = [];
-  private at = { x: NaN, y: NaN };
+  private at = { x: NaN, y: NaN, zoom: 1 };
   /** True while there is any water in view at all. */
   private wet = false;
 
@@ -84,12 +84,13 @@ export class Reflections {
   private survey(x0: number, y0: number): void {
     const w = this.world!;
     const g = this.shape!;
-    this.at = { x: x0, y: y0 };
+    const cam = this.scene.cameras.main;
+    this.at = { x: x0, y: y0, zoom: cam.zoom };
     this.banks = [];
     this.wet = false;
     g.clear().fillStyle(0xffffff);
-    const x1 = x0 + Math.ceil(VIEW_W / TILE);
-    const y1 = y0 + Math.ceil(VIEW_H / TILE);
+    const x1 = x0 + Math.ceil(cam.displayWidth / TILE);
+    const y1 = y0 + Math.ceil(cam.displayHeight / TILE);
     // a tree two tiles above the view still reaches down into it
     for (let y = y0 - 2; y <= y1; y++) {
       let from = -1;
@@ -140,19 +141,19 @@ export class Reflections {
     if (!w || !box) return;
     const s = this.scene;
     const cam = s.cameras.main;
-    const x0 = Math.floor(cam.scrollX / TILE);
-    const y0 = Math.floor(cam.scrollY / TILE);
-    if (x0 !== this.at.x || y0 !== this.at.y) this.survey(x0, y0);
+    const x0 = Math.floor(cam.worldView.x / TILE);
+    const y0 = Math.floor(cam.worldView.y / TILE);
+    if (x0 !== this.at.x || y0 !== this.at.y || cam.zoom !== this.at.zoom) this.survey(x0, y0);
     let n = 0;
     if (this.wet) {
       for (const b of this.banks) n = this.lay(n, 'mirror', b.frame, b.x, b.foot, TILE, MIRROR_H, 0, 0.5, 1, 1, false, ALPHA, TINT, b.seed, still);
       for (const o of s.children.list) {
         if (o.type !== 'Image') continue;
         const im = o as Img;
-        if (!im.visible || !im.active || im.depth < DEPTH.ent || im.depth >= OVERHEAD || !STANDING.has(im.texture.key)) continue;
+        if (!im.visible || !im.active || im.depth < DEPTH.ent || im.depth >= OVERHEAD || (!STANDING.has(im.texture.key) && !im.texture.key.startsWith('outfit'))) continue;
         // not what is fading out, squashed flat or thrown spinning
         if (im.alpha < 0.3 || im.scaleY < 0.3 || Math.abs(im.rotation) > 0.7) continue;
-        if (im.x < cam.scrollX - TILE || im.x > cam.scrollX + VIEW_W + TILE || im.y < cam.scrollY - TILE * 3 || im.y > cam.scrollY + VIEW_H + TILE) continue;
+        if (im.x < cam.worldView.x - TILE || im.x > cam.worldView.right + TILE || im.y < cam.worldView.y - TILE * 3 || im.y > cam.worldView.bottom + TILE) continue;
         const fw = im.frame.width;
         const fh = im.frame.height;
         const foot = Math.round(im.y + (1 - im.originY) * fh * im.scaleY) - SOLE;

@@ -2,6 +2,7 @@
 // The scene holds what is being said (see `speak` there, and chatter.ts); this draws it where this screen's hero can
 // see the speaker, writes the words out a letter at a time, and gives each line its murmur.
 import { audio } from '../audio/audio';
+import { screenPoint } from '../game/view';
 import { BUBBLE, scene, type Bubble } from '../game/scene';
 import { TILE, UI_SCALE } from '../types';
 
@@ -79,7 +80,8 @@ export function bubbleFrame(box: HTMLElement): void {
       d.on.textContent = text.slice(0, shown);
       d.off.textContent = text.slice(shown);
     }
-    d.node.style.transform = `translate(${Math.round((b.x - cam.scrollX) * UI_SCALE)}px, ${Math.round((b.y - b.up - cam.scrollY) * UI_SCALE)}px) translate(-50%, -100%)`;
+    const pos = screenPoint(cam, b.x, b.y - b.up);
+    d.node.style.transform = `translate(${Math.round(pos.x * UI_SCALE)}px, ${Math.round(pos.y * UI_SCALE)}px) translate(-50%, -100%)`;
   }
   for (const [id, d] of drawn) {
     if (up.has(id)) continue;

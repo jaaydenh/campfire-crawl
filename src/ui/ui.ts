@@ -25,7 +25,7 @@ import { paintAtlas } from '../art/worldmap';
 import { CAMP, PLACES, atlasOf, placeOf, placeState } from '../atlas';
 import { type MapMark, centreWorldMap, mountWorldMap, panWorldMap, zoomWorldMap } from './worldmap';
 import { CODE_LENGTH, tidyCode } from '../net/transport';
-import { applyVolumes, musicIcon, musicToggle, soundHushed, toggleMusic } from './sound';
+import { applyVolumes, persistSettings, musicIcon, musicToggle, soundHushed, toggleMusic } from './sound';
 
 type Handler = (el: HTMLElement, ev: Event) => void;
 
@@ -171,6 +171,12 @@ function overlay(name: string, html: string, h: Record<string, Handler>, cls = '
 
 function onKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement | null;
+  // The game captures Space before the browser can activate the focused button.
+  if (t?.dataset.act === 'wide' && (e.code === 'Enter' || e.code === 'Space')) {
+    e.preventDefault();
+    if (!e.repeat) t.click();
+    return;
+  }
   if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
   if (current) {
     if (current === 'hub' && hubKey(e)) return e.preventDefault();
@@ -1357,6 +1363,7 @@ export function pauseScreen(by?: string): void {
       <div class="row nowrap volrow"><label class="grow">Music <input type="range" id="vmusic" min="0" max="1" step="0.05" value="${v.music}"></label>${musicToggle()}</div>
       <label>Sound <input type="range" id="vsfx" min="0" max="1" step="0.05" value="${v.sfx}"></label>
       ${soundHushed() ? '<p class="muted small hushnote">All sound is off while testing on this computer. Press the music button to hear it, or add ?sound to the address.</p>' : ''}
+      <button class="btn ghost wide" data-act="wide" aria-pressed="${!!v.wideDaylight}" title="Daylight outdoors only. Sight range stays the same.">Wide daylight view · ${v.wideDaylight ? 'On' : 'Off'}</button>
       <button class="btn wide" data-act="close" data-default>Resume</button>
       <button class="btn ghost wide" data-act="settings">${esc(profileOf(rh).name)}'s controls: ${CONTROLS[controlsOf(profileOf(rh))].name}</button>
       <button class="btn ghost wide" data-act="quit">${guest ? 'Leave the game' : 'Quit to camp'}</button>
@@ -1365,6 +1372,14 @@ export function pauseScreen(by?: string): void {
     {
       close: closeScreen,
       music: musicButton,
+      wide: el => {
+        const settings = G.save!.settings;
+        settings.wideDaylight = !settings.wideDaylight;
+        persistSettings();
+        scene.updateView();
+        el.setAttribute('aria-pressed', String(settings.wideDaylight));
+        el.textContent = 'Wide daylight view · ' + (settings.wideDaylight ? 'On' : 'Off');
+      },
       settings: () => heroSettingsScreen(rh.profile, () => pauseScreen()), // not `pauseScreen` itself: a handler is passed the button, which is not a name
       quit: () => {
         overlayResume = false;

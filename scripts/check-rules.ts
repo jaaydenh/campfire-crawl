@@ -24,6 +24,8 @@ import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim'
 import { controlSign } from '../src/input';
 import { chargePath, drawTraps, urgency } from '../src/game/warnings';
 import { boneFrame, flameScale } from '../src/game/status';
+import { FogField } from '../src/game/fog';
+import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
 import { Guard } from '../src/game/guard';
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, shopStock, takePrize, toggleKitItem, trimKit, unpackBits } from '../src/run';
@@ -430,6 +432,54 @@ w.computeVisible(10, 50, 7);
 assert.ok(w.visible[w.idx(12, 50)] && !w.visible[w.idx(40, 50)]);
 w.computeFlow(10, 50);
 assert.ok(w.flow[w.idx(14, 50)] === 4);
+// The camera and fog render a decision the world has already made. Neither grants sight.
+{
+  assert.equal(viewZoom(true, 'day', false), WIDE_ZOOM);
+  assert.equal(viewZoom(false, 'day', false), 1);
+  assert.equal(viewZoom(true, 'day', true), 1);
+  for (const grade of ['dusk', 'night'] as const) assert.equal(viewZoom(true, grade, false), 1);
+  for (const zoom of [1, WIDE_ZOOM]) {
+    const cam = { scrollX: 432, scrollY: 183, zoom };
+    for (const [x, y] of [[0, 0], [192, 108], [375, 197]]) {
+      const point = worldPoint(cam, x, y);
+      const back = screenPoint(cam, point.x, point.y);
+      assert(Math.abs(x - back.x) < 1e-6 && Math.abs(y - back.y) < 1e-6);
+    }
+  }
+
+  const map = new World(def, createRun(save, [0], 'map1'), save);
+  const fire = map.objs.find(o => o.def.type === 'campfire')!;
+  const f = map.idx(fire.x, fire.y);
+  const fog = new FogField(map, new Uint8Array(SHEETS.tiles.frames * 64).fill(100));
+  const sample = (now = 0, still = false, checkpoint = 0) => {
+    const out = new Uint8ClampedArray(40 * 40 * 4);
+    fog.paint(out, 40, fire.x - 2, fire.y - 2, now, still, checkpoint);
+    return out;
+  };
+  const center = (20 * 40 + 20) * 4;
+  const ember = (18 * 40 + 20) * 4;
+  const lit = fire.def.index!;
+  assert.deepEqual(sample(), sample(0, false, lit), 'an undiscovered fire gives nothing away');
+  map.explored.fill(1);
+  const known = sample();
+  assert(known[center + 3] > 100 && known[center + 3] < 225);
+  assert(sample(0, false, lit)[ember] > known[ember] + 120, 'a lit fire glows on remembered ground');
+  fog.observe(0, 0);
+  map.visible.fill(1);
+  fog.observe(0, 100);
+  assert(sample(100)[center + 3] > 0, 'a wisp trails the reveal');
+  assert.equal(sample(700)[center + 3], 0, 'full colour returns');
+  assert.equal(sample(100, true)[center + 3], 0, 'reduced motion clears at once');
+  fog.observe(1, 120);
+  assert.equal(sample(120)[center + 3], 0, 'watching a partner clears old wisps');
+  map.visible[f] = map.explored[f] = 0;
+  const grids = [map.visible.slice(), map.explored.slice()];
+  const frame = sample(900);
+  assert.notDeepEqual(frame, sample(1800), 'the rim moves between steps');
+  assert.deepEqual(sample(900, true), sample(1800, true));
+  for (let y = 16; y < 24; y++) for (let x = 16; x < 24; x++) assert.equal(frame[(y * 40 + x) * 4 + 3], 255);
+  assert.deepEqual([map.visible, map.explored], grids);
+}
 // two heroes in one world: each has a sight and a flow field of their own, and either can hold a plate down
 {
   const n = w.w * w.h;

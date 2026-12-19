@@ -2,6 +2,7 @@
 import { IC, T } from '../art/manifest';
 import { G, activeHero, profileOf, run } from '../core';
 import { ITEMS } from '../data/items';
+import { screenPoint } from '../game/view';
 import { scene } from '../game/scene';
 import { SLOT_KEYS } from '../input';
 import type { World } from '../game/world';
@@ -120,8 +121,7 @@ function tagFrame(): void {
     const node = box.children[i] as HTMLElement;
     const rh = scene.rh(h);
     const p = profileOf(rh);
-    const sx = h.x - cam.scrollX;
-    const sy = h.y - cam.scrollY - (h.dead ? 27 : 17); // above their head, or above the life token over one who is down
+    const { x: sx, y: sy } = screenPoint(cam, h.x, h.y - (h.dead ? 27 : 17)); // above their head, or above the life token over one who is down
     const away = sx < edge || sx > VIEW_W - edge || sy < edge || sy > VIEW_H - edge;
     const x = away ? Math.max(box0.x0, Math.min(box0.x1, sx)) : sx;
     const y = away ? Math.max(box0.y0, Math.min(box0.y1, sy)) : sy;

@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { F, T } from '../art/manifest';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type AirSound } from '../audio/manifest';
-import { TILE, VIEW_H, VIEW_W } from '../types';
+import { TILE } from '../types';
 import { DEPTH, type GameScene } from './scene';
 import type { WeatherLayer } from './weather';
 import type { Obj, World } from './world';
@@ -216,15 +216,15 @@ export class Critters {
       // a croak is the throat out, in, and out again
       f.img.setFrame(f.croak > 0 && Math.floor(f.croak / (CROAK_MS / 2)) % 2 === 0 ? F.Frog1 : F.Frog0).setVisible(this.seen(f.x, f.y));
     }
-    const gone = (f: Frog): boolean => (f.leap >= 0 ? f.leap >= FROG_LEAP : Math.abs(f.x - cam.midPoint.x) > VIEW_W || Math.abs(f.y - cam.midPoint.y) > VIEW_H);
+    const gone = (f: Frog): boolean => (f.leap >= 0 ? f.leap >= FROG_LEAP : Math.abs(f.x - cam.midPoint.x) > cam.worldView.width || Math.abs(f.y - cam.midPoint.y) > cam.worldView.height);
     if (this.frogs.some(gone)) {
       for (const f of this.frogs) if (gone(f)) f.img.destroy();
       this.frogs = this.frogs.filter((f) => !gone(f));
     }
     // a new one is found already sat there: it comes out on mud by the water that the hero cannot see just now
     if (this.frogs.length >= FROGS_MAX || Math.random() > dt / 1200) return;
-    const x = cam.scrollX + (Math.random() * 1.3 - 0.15) * VIEW_W;
-    const y = cam.scrollY + (Math.random() * 1.3 - 0.15) * VIEW_H;
+    const x = cam.worldView.x + (Math.random() * 1.3 - 0.15) * cam.worldView.width;
+    const y = cam.worldView.y + (Math.random() * 1.3 - 0.15) * cam.worldView.height;
     const cx = tx(x);
     const cy = tx(y);
     if (!w.inside(cx, cy) || w.indoor(cx, cy) || !BANK.has(w.tile(cx, cy)) || w.visible[w.idx(cx, cy)] || w.objAt(cx, cy)) return;
@@ -273,12 +273,12 @@ export class Critters {
         .setAlpha(came * left)
         .setVisible(this.seen(f.x, f.y));
     }
-    const gone = (f: Flutter): boolean => f.going >= 1200 || Math.abs(f.x - cam.midPoint.x) > VIEW_W || Math.abs(f.y - cam.midPoint.y) > VIEW_H;
+    const gone = (f: Flutter): boolean => f.going >= 1200 || Math.abs(f.x - cam.midPoint.x) > cam.worldView.width || Math.abs(f.y - cam.midPoint.y) > cam.worldView.height;
     if (this.flutters.some(gone)) {
       for (const f of this.flutters) if (gone(f)) f.img.destroy();
       this.flutters = this.flutters.filter((f) => !gone(f));
     }
-    const onScreen = (x: number, y: number): boolean => Math.abs(x - cam.midPoint.x) < VIEW_W * 0.6 && Math.abs(y - cam.midPoint.y) < VIEW_H * 0.6;
+    const onScreen = (x: number, y: number): boolean => Math.abs(x - cam.midPoint.x) < cam.worldView.width * 0.6 && Math.abs(y - cam.midPoint.y) < cam.worldView.height * 0.6;
     const fly = (hx: number, hy: number, lamp: Obj | null, tint: number, seed: number): void => {
       // it comes in from a little way off, out of the dark
       const a = Math.random() * Math.PI * 2;
@@ -320,8 +320,8 @@ export class Critters {
     this.owlT = between(...OWL_EVERY);
     const cam = s.cameras.main;
     const dir = Math.random() < 0.5 ? 1 : -1;
-    const x0 = cam.midPoint.x - dir * (VIEW_W / 2 + 24);
-    const y0 = cam.scrollY + between(VIEW_H * 0.15, VIEW_H * 0.55);
+    const x0 = cam.midPoint.x - dir * (cam.worldView.width / 2 + 24);
+    const y0 = cam.worldView.y + between(cam.worldView.height * 0.15, cam.worldView.height * 0.55);
     const drop = between(-24, 24);
     // over everything, the dark included: it is in the air, not on the ground the hero can or cannot see
     const img = this.add(F.Owl0, x0, y0, DEPTH.fog + 1).setFlipX(dir < 0);
@@ -333,7 +333,7 @@ export class Critters {
       t: 0,
       life: OWL_MS,
       step: (k) => {
-        const x = x0 + dir * (VIEW_W + 48) * k;
+        const x = x0 + dir * (cam.worldView.width + 48) * k;
         const y = y0 + drop * k + Math.sin(k * Math.PI * 5) * 2;
         const t = k * OWL_MS;
         // three beats of the wings, then a glide
@@ -356,8 +356,8 @@ export class Critters {
     // a pool the hero can see, on the screen
     const cam = s.cameras.main;
     const pools: number[] = [];
-    for (let y = tx(cam.scrollY); y <= tx(cam.scrollY + VIEW_H); y++) {
-      for (let x = tx(cam.scrollX); x <= tx(cam.scrollX + VIEW_W); x++) {
+    for (let y = tx(cam.worldView.y); y <= tx(cam.worldView.bottom); y++) {
+      for (let x = tx(cam.worldView.x); x <= tx(cam.worldView.right); x++) {
         if (w.inside(x, y) && SEEP.has(w.tile(x, y)) && w.indoor(x, y) && w.visible[w.idx(x, y)]) pools.push(w.idx(x, y));
       }
     }

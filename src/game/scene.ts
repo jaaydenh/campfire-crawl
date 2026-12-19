@@ -21,6 +21,9 @@ import { TREES } from '../world/dress';
 import { heardChest } from './chatter';
 import { Scenery } from './scenery';
 import { lampTeeth } from './warnings';
+import { Fog, groundLight } from './fog';
+import { gradeOf } from './dusk';
+import { viewZoom, worldPoint } from './view';
 import { Guard } from './guard';
 import { stripVeil } from './sexton';
 import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
@@ -29,7 +32,6 @@ type Img = Phaser.GameObjects.Image;
 
 export const DEPTH = { floor: 2, ent: 10, fx: 60, fog: 100, top: 110 };
 export const entDepth = (y: number) => DEPTH.ent + y / 100;
-const NIGHT = [9, 8, 22]; // the dark is a deep night blue, not black
 const DUST_STRIDE = 18; // pixels a hero walks between puffs of dust at their heels
 /** Grass with something growing in it, to brush through. */
 const LEAFY = new Set<T>([T.Grass2, T.Grass3, T.Sod2, T.Sod3]);
@@ -451,11 +453,10 @@ export class GameScene extends Phaser.Scene {
   scenery!: Scenery;
   private map: Phaser.Tilemaps.Tilemap | null = null;
   private layer: Phaser.Tilemaps.TilemapLayer | null = null;
-  private fogTex: Phaser.Textures.CanvasTexture | null = null;
-  private fogImg: Img | null = null;
+  private fog?: Fog;
+  private groundLight!: Uint8Array;
   /** Things this screen draws for itself. A host does not send them to a guest, who draws its own. */
   localOnly = new WeakSet<object>();
-  private fogData: ImageData | null = null;
   /** The mood of the music on this screen and on each guest's, by seat, and how long each one's fight has left to linger. */
   private moods = { mine: { mood: 'calm' as Mood, fight: 0 }, theirs: new Map<number, { mood: Mood; fight: number }>() };
   private objSpr = new Map<Obj, Img>();
@@ -492,6 +493,10 @@ export class GameScene extends Phaser.Scene {
       const tex = this.textures.addCanvas(key, G.art[key])!;
       for (let i = 0; i < frames; i++) tex.add(i, 0, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     }
+    this.groundLight = groundLight(G.art.tiles);
+    // The camera settles after update. Re-anchor on a follow step even while watching a partner.
+    this.cameras.main.on(Phaser.Cameras.Scene2D.Events.FOLLOW_UPDATE, this.paintFog, this);
+    this.events.on(Phaser.Scenes.Events.PRE_RENDER, this.paintFog, this);
     Scenery.textures(this);
     this.scenery = new Scenery(this);
     this.tele = this.add.graphics().setDepth(DEPTH.fx - 1);
@@ -525,16 +530,9 @@ export class GameScene extends Phaser.Scene {
       for (const o of this.world.objs) this.makeObjSprite(o);
       for (const g of r.ground) this.addGroundSprite(g);
     }
-    this.fogTex = this.textures.createCanvas('fog', w, h)!;
-    this.fogData = this.fogTex.getContext().createImageData(w, h);
-    for (let i = 0; i < w * h; i++) this.fogData.data.set(NIGHT, i * 4);
-    this.fogImg = this.add.image(0, 0, 'fog').setOrigin(0).setScale(TILE).setDepth(DEPTH.fog);
-    this.localOnly.add(this.fogImg);
-    this.cameras.main.setBounds(0, 0, w * TILE, h * TILE);
-    // until a hero is placed, show only what the party has already explored
-    const px = this.fogData.data;
-    for (let i = 0; i < w * h; i++) px[i * 4 + 3] = this.world.explored[i] ? 165 : 255;
-    this.paintFog();
+    this.still = stillness();
+    this.fog = new Fog(this, this.groundLight, DEPTH.fog);
+    this.cameras.main.setZoom(1).setBounds(0, 0, w * TILE, h * TILE);
     const cp = this.def.checkpoints[r.checkpoint];
     this.cameras.main.stopFollow();
     this.cameras.main.centerOn(center(cp.x), center(cp.y));
@@ -559,10 +557,9 @@ export class GameScene extends Phaser.Scene {
     this.objSpr.clear();
     this.itemSpr.clear();
     this.groundSpr.clear();
-    this.fogImg?.destroy();
-    this.fogImg = null;
-    if (this.fogTex) this.textures.remove('fog');
-    this.fogTex = null;
+    this.fog?.destroy();
+    this.fog = undefined;
+    this.cameras.main.setZoom(1);
     this.layer?.destroy();
     this.map?.destroy();
     this.layer = null;
@@ -974,8 +971,7 @@ export class GameScene extends Phaser.Scene {
     if (h.keys) return readSecondInput(h.x, h.y);
     if (h !== this.me) return idleInput(h.x, h.y); // nobody plays this hero yet
     if (this.holdInput) return idleInput(h.input.cx, h.input.cy);
-    const cam = this.cameras.main;
-    return readHeroInput(controlsOf(profileOf(this.rh(h))), cam.scrollX, cam.scrollY, this.heroes.some((o) => o.keys) ? 'wasd' : 'both');
+    return readHeroInput(controlsOf(profileOf(this.rh(h))), this.mouseWorld(), this.heroes.some((o) => o.keys) ? 'wasd' : 'both');
   }
 
   // ------------------------------------------------------------------ main loop
@@ -1672,8 +1668,6 @@ export class GameScene extends Phaser.Scene {
     // a rotten raft or a cracked slab starts to go; the right boots buy a little time
     if (w.stepCrumble(htx, hty, CRUMBLE.shake * (h.stats.waders ? 1.6 : 1))) {
       this.sfx('crumble');
-      const tile = this.layer?.getTileAt(htx, hty);
-      if (tile) tile.alpha = 0.6;
     }
     // plates
     const solvedNow = w.updatePlates(this.heroTiles());
@@ -3840,22 +3834,18 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ vision
 
-  /** Sends the fog to the screen. It is one texel a tile, blended, so the dark closes in softly instead of in squares. */
   private paintFog(): void {
-    if (!this.fogTex || !this.fogData) return;
-    this.fogTex.getContext().putImageData(this.fogData, 0, 0);
-    this.fogTex.refresh();
-    this.fogTex.setFilter(Phaser.Textures.FilterMode.LINEAR); // a refresh puts the texture back to hard pixels
+    if (this.loaded && this.fog) this.fog.paint(this.still, Math.max(run().checkpoint, this.litAhead));
   }
 
   lightRadius(h: Hero): number {
     return h.stats.light + (this.world.indoor(tx(h.x), tx(h.y)) ? 0 : 2);
   }
 
-  /** Works out what each hero can see, and paints the fog for the hero this screen follows. */
+  /** Work out every hero's sight. The local fog draws those results once the camera settles. */
   updateVision(force: boolean): void {
     const me = this.eye;
-    if (!me || !this.fogData || !this.fogTex) return;
+    if (!me || !this.fog) return;
     const w = this.world;
     let repaint = false;
     for (const h of this.heroes) {
@@ -3869,23 +3859,8 @@ export class GameScene extends Phaser.Scene {
       this.cullActors();
       return;
     }
-    const htx = tx(me.x);
-    const hty = tx(me.y);
-    const R = this.lightRadius(me);
-    const px = this.fogData.data;
-    const dark = (x: number, y: number): number => {
-      const i = y * w.w + x;
-      if (me.visible[i]) return Math.max(0, Math.min(1, (Math.hypot(x - htx, y - hty) - (R - 3)) / 3)) * 120;
-      return w.explored[i] ? 165 : 255;
-    };
-    for (let y = 0; y < w.h; y++)
-      for (let x = 0; x < w.w; x++) {
-        let a = dark(x, y);
-        // a tree's top stands over the tile behind it: it is lit when the tree is
-        if (a > 0 && y + 1 < w.h && TREES.has(w.tiles[(y + 1) * w.w + x])) a = Math.min(a, dark(x, y + 1));
-        px[(y * w.w + x) * 4 + 3] = a;
-      }
-    this.paintFog();
+    this.updateView();
+    this.fog.observe(me.idx);
     this.fogVersion++;
     this.cullActors();
   }
@@ -3907,10 +3882,17 @@ export class GameScene extends Phaser.Scene {
     return !this.mons.some((m) => !m.dead && m.alerted && m.def.ai !== 'generator' && Math.hypot(m.x - h.x, m.y - h.y) < 10 * TILE);
   }
 
-  /** World position under the mouse, for debug and tools. */
+  /** Daylight framing is local to this screen and never enters the light radius calculation. */
+  updateView(): void {
+    const h = this.eye;
+    if (!h) return;
+    const zoom = viewZoom(!!G.save?.settings.wideDaylight, gradeOf(this.def), this.world.indoor(tx(h.x), tx(h.y)));
+    if (this.cameras.main.zoom !== zoom) this.cameras.main.setZoom(zoom);
+  }
+
+  /** World position under the mouse. */
   mouseWorld(): { x: number; y: number } {
-    const cam = this.cameras.main;
-    return { x: input.mx + cam.scrollX, y: input.my + cam.scrollY };
+    return worldPoint(this.cameras.main, input.mx, input.my);
   }
 }
 
