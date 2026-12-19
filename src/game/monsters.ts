@@ -1424,6 +1424,8 @@ export function updateMonsters(s: GameScene, dt: number): void {
     else if (mending) spr.setTint(Math.floor(s.clock / 90) % 2 ? 0x9be06a : 0xffffff);
     else if (m.slowT > 0) spr.setTint(0x8fc8ff);
     else if (windup) spr.setTint(m.t <= 120 ? 0xff8a7a : 0xffc0a8);
+    else if (m.elite === 'spectral') spr.setTint(0x83daff);
+    else if (m.elite === 'soul') spr.setTint(0xb6ffed);
     else spr.clearTint();
     if (m.burnT > 0 && !lurking && m.flashT <= 0 && !stunned) spr.setTint(Math.floor(s.clock / 110) % 2 ? 0xffa860 : 0xffd08a); // firelight flickers on it
     // it leans away from a blow and comes back
