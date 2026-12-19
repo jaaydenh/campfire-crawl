@@ -4,7 +4,7 @@ import type { Hero } from './ents';
 import type { GameScene } from './scene';
 
 // A local memory, separate from progress and from remote players' snapshots.
-type Step = [number, number, number, number];
+type Step = [number, number, number, number, number];
 const key = (slot: number, map: string, fire: number) => `campfire-crawl.echo.${slot}.${map}.${fire}`;
 export function clearEchoes(slot: number): void {
   const prefix = `campfire-crawl.echo.${slot}.`;
@@ -28,9 +28,10 @@ export class Echo {
   constructor(private scene: GameScene) {
     try {
       const record = JSON.parse(localStorage.getItem(this.id) ?? 'null');
-      if (record?.save !== this.save || record.seed === this.seed || !Array.isArray(record.path)) return;
-      const path = record.path;
-      if (path.length > 1200 || !path.every((p: unknown) => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite))) return;
+      if (record?.save !== this.save) return;
+      const path = record.seed === this.seed ? record.previous : record.path;
+      if (!Array.isArray(path) || path.length > 1200 || !path.every(p => Array.isArray(p)
+        && p.length === 5 && p.every(Number.isFinite) && Number.isInteger(p[3]) && p[3] >= 0 && p[3] < 24)) return;
       this.past = path;
     } catch { /* Storage is optional. */ }
   }
@@ -39,7 +40,7 @@ export class Echo {
     if (h.dead) return;
     this.time += dt;
     if (!this.path.length || this.time - this.path.at(-1)![0] >= this.spacing) {
-      this.path.push([Math.round(this.time), Math.round(h.x), Math.round(h.y), Number(h.spr.frame.name)]);
+      this.path.push([Math.round(this.time), Math.round(h.x), Math.round(h.y), Number(h.spr.frame.name), Number(h.spr.flipX)]);
       if (this.path.length >= 1200) {
         this.path = this.path.filter((_, i) => i % 2 === 0);
         this.spacing *= 2;
@@ -60,14 +61,14 @@ export class Echo {
       this.scene.localOnly.add(this.image);
     }
     const left = this.past.at(-1)![0] - t;
-    this.image.setPosition(x, y).setFrame(a[3]).setAlpha(0.32 * Math.min(1, left / 650)).setVisible(true);
+    this.image.setPosition(x, y).setFrame(a[3]).setFlipX(!!a[4]).setAlpha(0.32 * Math.min(1, left / 650)).setVisible(true);
   }
 
   finish(): void {
     this.image?.destroy();
     if (this.path.length < 8) return;
     try {
-      localStorage.setItem(this.id, JSON.stringify({ save: this.save, seed: this.seed, path: this.path }));
+      localStorage.setItem(this.id, JSON.stringify({ save: this.save, seed: this.seed, path: this.path, previous: this.past }));
     } catch { /* Never block a checkpoint or defeat on browser storage. */ }
   }
 }
