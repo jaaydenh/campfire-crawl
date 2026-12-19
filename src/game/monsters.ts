@@ -1168,6 +1168,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
           break;
         }
         case 'ranged':
+          if (m.trait === 'timid' && m.state === 'recover') {
+            if (m.t > 0) break;
+            m.state = 'chase';
+          }
           if (m.state === 'windup') {
             windup = !m.aid;
             mending = !!m.aid;
