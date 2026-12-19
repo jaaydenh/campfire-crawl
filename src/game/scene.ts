@@ -5,6 +5,8 @@ import { HERO_COLORS } from '../art/palette';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { G, andList, profileOf, run, seatOf } from '../core';
+import { takeRoadOffer } from '../run';
+import { ERRANDS, offerOf } from '../data/encounters';
 import { ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
@@ -624,7 +626,7 @@ export class GameScene extends Phaser.Scene {
   settle(told = false): void {
     const r = run();
     const left = new Map<number, number>();
-    for (const sp of this.def.spawns) {
+    for (const sp of this.world.spawns) {
       if (!spawnOn(sp, r.seed, this.tier)) continue;
       const dead = r.dead.includes(sp.id) || this.attemptKills.includes(sp.id);
       left.set(sp.section, (left.get(sp.section) ?? 0) + (dead ? 0 : 1));
@@ -640,7 +642,7 @@ export class GameScene extends Phaser.Scene {
     if (sections.length === this.settled.size && sections.every((sec) => this.settled.has(sec))) return;
     this.settled = new Set(sections);
     const r = run();
-    this.settledAt = this.def.spawns.filter((sp) => this.settled.has(sp.section) && spawnOn(sp, r.seed, this.tier)).map((sp) => ({ x: center(sp.x), y: center(sp.y), section: sp.section }));
+    this.settledAt = this.world.spawns.filter((sp) => this.settled.has(sp.section) && spawnOn(sp, r.seed, this.tier)).map((sp) => ({ x: center(sp.x), y: center(sp.y), section: sp.section }));
   }
 
   /** What only the world knows of how the party came to a campfire, for the camp's remark. Asking empties it. */
@@ -1388,7 +1390,9 @@ export class GameScene extends Phaser.Scene {
     this.hintGear(h);
     h.moving = mx !== 0 || my !== 0 || !!h.dash;
 
+    if (h.offer && !this.isSafe(h)) h.offer = undefined;
     this.findPrompt(h);
+    if (h.offer && h.offer !== h.promptObj) h.offer = undefined;
     if (inp.interact) {
       this.rouse(h);
       this.interact(h);
@@ -2690,6 +2694,11 @@ export class GameScene extends Phaser.Scene {
   private makeObjSprite(o: Obj): void {
     const d = o.def;
     if (d.type === 'secret' || d.type === 'hidden') return;
+    if (offerOf(d)) {
+      const icon = d.encounter === 'smith' ? IC.CharmDmg : d.encounter === 'wounded' ? IC.HeartUI : IC.LifeUI;
+      this.itemSpr.set(o, this.add.image(center(o.x), center(o.y) - 15, 'icons', icon)
+        .setDepth(DEPTH.fx).setScale(0.65).setVisible(!o.open));
+    }
     if (d.type === 'npc') {
       const npc = this.add.image(center(o.x), center(o.y), 'npc', d.sprite ?? 0).setDepth(entDepth(center(o.y)));
       this.objSpr.set(o, npc);
@@ -2700,6 +2709,7 @@ export class GameScene extends Phaser.Scene {
     const f = this.objFrame(o);
     const spr = this.add.image(center(o.x), center(o.y), 'objects', Math.max(0, f)).setVisible(f >= 0);
     spr.setDepth(flat ? DEPTH.floor : entDepth(center(o.y)));
+    if (d.encounter === 'bargain') spr.setTint(0xff8686);
     if (d.type === 'arrowtrap') spr.setRotation([0, Math.PI / 2, Math.PI, -Math.PI / 2][d.dir ?? 0]);
     this.objSpr.set(o, spr);
     if (d.type === 'chest' || d.type === 'pot' || d.type === 'sign' || d.type === 'block' || d.type === 'pedestal' || d.type === 'lamp' || (d.type === 'decor' && d.solid)) this.scenery.shadow(spr, 'mid', spr, 7);
@@ -2962,7 +2972,11 @@ export class GameScene extends Phaser.Scene {
     for (const o of this.world.objs) {
       const t = o.def.type;
       let label = '';
-      if (t === 'chest' && !o.open) label = 'Open chest';
+      const offer = o.def.encounter && offerOf(o.def);
+      if (offer) {
+        if (o.open) continue;
+        label = h.offer === o ? offer.prompt : (t === 'shrine' ? 'Examine the blood shrine' : 'Talk to ' + offer.name);
+      } else if (t === 'chest' && !o.open) label = 'Open chest';
       else if (t === 'sign') label = 'Read';
       else if (t === 'npc') label = `Talk to ${o.def.name}`;
       else if (t === 'lever' && !this.world.solved(o.def.puzzle!)) label = 'Pull lever';
@@ -2992,6 +3006,8 @@ export class GameScene extends Phaser.Scene {
     const r = run();
     const rh = this.rh(h);
     const name = d.name!;
+    const errand = d.encounter;
+    if (errand !== 'rescue' && errand !== 'herbs' && errand !== 'arrows') return;
     const flag = 'met:' + d.id;
     if (hasFlag(r, flag)) {
       this.say(h, name, ['Safe travels. I will take the road behind you.']);
@@ -3027,6 +3043,7 @@ export class GameScene extends Phaser.Scene {
       this.sfx('pickup');
     }
     setFlag(r, flag);
+    remember(r, 'visitor', ERRANDS[r.mapId][errand][1]);
     this.fx(F.Sparkle, center(d.x), center(d.y) - 8, 400);
     this.say(h, name, d.lines!);
   }
@@ -3052,8 +3069,40 @@ export class GameScene extends Phaser.Scene {
     const o = h.promptObj;
     if (!o) return;
     const d = o.def;
+    const offer = offerOf(d);
+    if (offer) {
+      if (o.open) return;
+      if (!this.isSafe(h)) {
+        this.toast('Lose the monsters first.', 'info', h);
+        return;
+      }
+      if (h.offer !== o) {
+        h.offer = o;
+        this.say(h, offer.name, [offer.request + ' Interact again to accept or walk away.']);
+        return;
+      }
+      if (!takeRoadOffer(r, rh, d)) {
+        this.toast(offer.hp ? `You need more than ${offer.hp} HP.` : `You need ${-offer.gold} gold.`, 'bad', h);
+        return;
+      }
+      h.offer = undefined;
+      o.open = true;
+      this.refreshObjSprite(o);
+      this.refreshStats();
+      this.sfx(d.encounter === 'bargain' ? 'life' : d.encounter === 'smith' ? 'pickup' : 'coin');
+      this.fx(F.Sparkle, center(o.x), center(o.y) - 8, 450);
+      this.toast(offer.result, 'good', h);
+      return;
+    }
     switch (d.type) {
       case 'chest': {
+        if (o.open) break;
+        if (d.encounter === 'hoard') {
+          const quiet = this.mons.some(m => m.role === 'sleep' && !m.dead && m.doze);
+          remember(r, 'wayside', quiet ? 'They still whisper when they talk about the chest they stole.' : 'Something left claw marks on the lid. The lock came away in one piece.');
+        } else if (d.encounter === 'quarrel') {
+          remember(r, 'wayside', 'Nobody argues about who gets the lid of the chest.');
+        }
         o.open = true;
         setFlag(r, 'o:' + d.id);
         this.refreshObjSprite(o);
@@ -3231,6 +3280,7 @@ export class GameScene extends Phaser.Scene {
     for (const o of w.objs) {
       const d = o.def;
       const spr = this.objSpr.get(o);
+      if (d.encounter) this.itemSpr.get(o)?.setVisible(!o.open).setY(center(o.y) - 15 + Math.sin(this.clock / 320) * 1.5);
       if (d.type === 'campfire' && d.index! <= run().checkpoint) spr?.setFrame(O.CampfireOn0 + flame);
       else if (d.type === 'brazier' && o.lit) spr?.setFrame(O.BrazierOn0 + flame);
       else if (d.type === 'lamp' && o.lit) {
