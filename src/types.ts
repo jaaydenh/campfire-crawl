@@ -101,7 +101,11 @@ export interface GroundItem {
   item: ItemStack;
 }
 
+export type CampActivity = 'sharpen' | 'study' | 'arrows' | 'tend' | 'listen' | 'story';
+
 export interface RunState {
+  /** Shared by the party until the next fire. A result means the activity has been taken. */
+  campLife?: { index: number; wet: boolean; offer?: CampActivity; result?: string; left?: number; sketch?: { x: number; y: number } };
   mapId: string;
   /** Difficulty tier, 1 to 3. Missing on older saves, which means tier 1. */
   tier?: number;

@@ -8,11 +8,11 @@ import { HERO_COLORS } from '../art/palette';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { G, andList, profileOf, run, seatOf } from '../core';
-import { ITEMS } from '../data/items';
+import { BLADES, ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { SECOND_KEYS, SLOT_KEYS, controlSign, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
-import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, remember, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
+import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, spendActivity, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, remember, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
 import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
@@ -125,16 +125,18 @@ interface Swing {
 const MELEE: Record<string, Swing> = {
   fists: { range: 15, half: 0.95, dmg: 2, knock: 70, stun: 200, heft: 0.15, look: SWING_LOOKS.fists, sfx: 'punch' },
   club: { range: 20, half: 1.0, dmg: 3.5, knock: 190, stun: 450, heft: 0.75, look: SWING_LOOKS.club, heavy: true, sfx: 'swing' },
-  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, heft: 0.4, look: SWING_LOOKS.sword, sfx: 'swing', edge: true },
-  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, heft: 0.5, look: SWING_LOOKS.longsword, sfx: 'swing', edge: true },
-  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 650, heft: 1, look: SWING_LOOKS.cleaver, heavy: true, sfx: 'swing', edge: true },
+  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, heft: 0.4, look: SWING_LOOKS.sword, sfx: 'swing' },
+  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, heft: 0.5, look: SWING_LOOKS.longsword, sfx: 'swing' },
+  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 650, heft: 1, look: SWING_LOOKS.cleaver, heavy: true, sfx: 'swing' },
   spear: { range: 36, half: 0.3, dmg: 4.5, knock: 110, stun: 400, heft: 0.55, look: SWING_LOOKS.spear, sfx: 'swing' },
-  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, heft: 0.45, look: SWING_LOOKS.ember, sfx: 'swing', tint: 0xff9a3c, burn: 3000, edge: true },
-  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, heft: 0.5, look: SWING_LOOKS.dawn, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
+  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, heft: 0.45, look: SWING_LOOKS.ember, sfx: 'swing', tint: 0xff9a3c, burn: 3000 },
+  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, heft: 0.5, look: SWING_LOOKS.dawn, sfx: 'swing', tint: 0xffe9a0, wave: true },
   spade: { range: 22, half: 1.05, dmg: 5.5, knock: 220, stun: 500, heft: 0.85, look: SWING_LOOKS.spade, heavy: true, sfx: 'swing', final: true },
-  sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, heft: 0.35, look: SWING_LOOKS.sickle, sfx: 'swing', tint: 0xbfe8ff, burst: 3, edge: true },
-  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, heft: 0.7, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, reset: true, edge: true },
+  sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, heft: 0.35, look: SWING_LOOKS.sickle, sfx: 'swing', tint: 0xbfe8ff, burst: 3 },
+  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, heft: 0.7, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, reset: true },
 };
+for (const id of BLADES) MELEE[id].edge = true;
+
 /** The Reaper's Sickle: how far the burst of what it kills reaches. */
 const BURST_R = 24;
 /** Harrow: the wait before the next sweep after one that killed. */
@@ -311,6 +313,7 @@ export type WorldEvent =
   | { k: 'sfx'; name: SfxName; seat?: number; not?: number; v?: number } // `v`: how loud, for one heard from a distance
   | { k: 'toast'; msg: string; kind?: 'good' | 'bad' | 'info' | 'tip'; seat?: number }
   | { k: 'shake'; ms: number; n: number; seat?: number }
+  | { k: 'rescue'; x: number; y: number }
   | { k: 'stop'; ms: number; seat: number } // a blow this hero's own screen drew has landed: the blade hangs still for a moment
   | { k: 'flash'; ms: number; r: number; g: number; b: number; seat?: number }
   | { k: 'tiles'; c: TileChange[] }
@@ -405,6 +408,7 @@ export class GameScene extends Phaser.Scene {
   private heard = new Map<SfxName, { mine: number; theirs: Map<number, number> }>();
   /** Where each hero last kicked up dust on this screen. */
   private trod = new WeakMap<Hero, { x: number; y: number; wet: number; side: number }>();
+  private waded = false;
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
@@ -575,6 +579,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   clearActors(): void {
+    this.lifeFlights.length = 0;
     this.calmMoods();
     this.heroRim?.setVisible(false);
     this.footMark?.clear();
@@ -648,8 +653,9 @@ export class GameScene extends Phaser.Scene {
 
   /** What only the world knows of how the party came to a campfire, for the camp's remark. Asking empties it. */
   campSeen(): { wet: boolean; heard: number } {
-    const seen = { wet: this.scenery.weather.rain > RAINED_OFF, heard: this.heardIn === this.runKey() ? this.heardHere : 0 };
+    const seen = { wet: this.waded || this.scenery.weather.rain > RAINED_OFF || this.heroes.some(h => (this.trod.get(h)?.wet ?? 0) > 0 || this.world.bog(tx(h.x), tx(h.y))), heard: this.heardIn === this.runKey() ? this.heardHere : 0 };
     this.heardHere = 0;
+    this.waded = false;
     return seen;
   }
 
@@ -680,6 +686,7 @@ export class GameScene extends Phaser.Scene {
     const coop = isCoop(r);
     this.clearActors();
     this.attemptKills = [];
+    this.waded = false;
     this.cuts = new WeakMap(); // a tree half cut through is whole again
     this.ambushed = new WeakSet();
     this.toldShade = this.toldBones = false;
@@ -728,6 +735,9 @@ export class GameScene extends Phaser.Scene {
     const changes: TileChange[] = [];
     for (let i = 0; i < tiles.length; i++) if (w.tiles[i] !== tiles[i]) changes.push({ i, t: tiles[i] });
     this.putTiles(changes);
+    // Guests keep independent exploration. Only add the shared sketch.
+    const sketch = run().campLife?.sketch;
+    if (sketch) w.revealAround(sketch.x, sketch.y, 10);
     heroes.forEach((p, i) => this.addHero(i, p.x, p.y));
     const me = (this.me = this.heroes[G.seat] ?? this.heroes[0]);
     this.eye = null;
@@ -1401,6 +1411,7 @@ export class GameScene extends Phaser.Scene {
     if (!dashing) {
       if (facing) this.turnHero(h, mx, my, dt);
       if ((mx || my) && this.world.bog(tx(h.x), tx(h.y)) && (h.wadeT -= dt) <= 0) {
+        this.waded = true;
         h.wadeT = 260;
         this.fx(F.Ripple0, h.x, h.y + 3, 320);
       }
@@ -1518,6 +1529,32 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** The HUD draws these in its own camera coordinates, including on a guest's screen. */
+  lifeFlights: { x: number; y: number }[] = [];
+
+  private rescueLight(f: Fallen, by: Hero): void {
+    const { x, y } = f;
+    // In turns the body holds the fallen hero’s look. In co-op the player sprite does.
+    const body = this.fallenSpr.get(f.hero)?.body ?? this.heroes.find(h => h.idx === f.hero)?.spr;
+    const shade = this.add.image(x, y, body?.texture.key ?? `hero${profileOf(run().heroes[f.hero]).color}`, HERO.DOWN + HERO.STAND)
+      .setOrigin(0.5, 0.7).setTintFill(0xffdb80).setAlpha(0.85).setDepth(DEPTH.fx);
+    this.fxHome.set(shade, { x, y });
+    this.tweens.add({ targets: shade, y: y - 13, alpha: 0, duration: 780, onComplete: () => shade.destroy() });
+    const link = this.add.graphics().setDepth(DEPTH.fx).setData('ends', [x, y, by.x, by.y]);
+    link.lineStyle(3, 0xffaa30, 0.38).lineBetween(x, y - 8, by.x, by.y - 5);
+    link.lineStyle(1, 0xfff3a8).lineBetween(x, y - 8, by.x, by.y - 5);
+    this.tweens.add({ targets: link, alpha: 0, duration: 620, onComplete: () => link.destroy() });
+    for (let i = 0; i < 9; i++) {
+      const a = i * Math.PI * 2 / 9;
+      this.fleck(x, y - 12, i % 2 ? 0xffe08a : 0xf8cb3a, { dx: Math.cos(a) * 13, dy: Math.sin(a) * 10, size: 2, ms: 470 });
+    }
+    this.sfx('rescue');
+    if (f.life === false) return;
+    this.fx(F.Sparkle, x, y - 14, 420);
+    this.lifeFlights.push({ x, y });
+    this.net?.event({ k: 'rescue', x, y });
+  }
+
   /** Turns: the hero in play has reached the spot where a hero fell, and the life held there returns to the party. */
   private rescue(): void {
     const r = run();
@@ -1525,10 +1562,11 @@ export class GameScene extends Phaser.Scene {
     const saved = rescueFallen(r);
     if (saved === null) return;
     const name = G.save!.heroes[r.heroes[saved].profile].name;
-    this.fx(F.Poof0, f.x, f.y, 250);
+    this.rescueLight(f, this.me!);
     this.clearFallen(saved);
+    const rescuer = G.save!.heroes[r.heroes[r.active].profile].name;
+    remember(r, 'rescue', saved === r.active ? 'For a moment, there were two shadows beside the fire.' : `${rescuer} kept looking back until ${name} caught up.`);
     this.fogVersion++; // redraws the minimap without the marker
-    this.sfx('life');
     this.toast(saved === r.active ? 'You are back where you fell: +1 life.' : `${name} is back on their feet: +1 life.`, 'good');
   }
 
@@ -1554,10 +1592,10 @@ export class GameScene extends Phaser.Scene {
     h.lastTile = -1; // so the plates, gates and monsters notice them again
     this.tweens.killTweensOf(h.spr);
     h.spr.setAngle(0).setAlpha(1);
-    this.fx(F.Poof0, h.x, h.y, 250);
+    this.rescueLight(f, by);
     this.clearFallen(f.hero);
+    remember(r, 'rescue', `${profileOf(this.rh(by)).name} kept looking back until ${profileOf(this.rh(h)).name} caught up.`);
     this.fogVersion++; // redraws the minimap without the marker
-    this.sfx('life');
     this.toast(`${profileOf(this.rh(h)).name} is back on their feet${f.life === false ? '' : ': +1 life'}.`, 'good');
     this.watch();
   }
@@ -1899,6 +1937,13 @@ export class GameScene extends Phaser.Scene {
       h.kx = -Math.cos(a) * 60;
       h.ky = -Math.sin(a) * 60;
       h.iframes = 150;
+      return false;
+    }
+    if (spendActivity(run(), 'tend')) {
+      h.iframes = h.stats.iframes;
+      this.sfx('block');
+      this.fx(F.Sparkle, h.x, h.y - 6, 450);
+      this.toast('The ember ward held.', 'good', h);
       return false;
     }
     if (h.stats.armour) dmg = Math.max(1, Math.round(dmg * 0.75));
@@ -2349,7 +2394,12 @@ export class GameScene extends Phaser.Scene {
       const a = Math.atan2(m.y - h.y, m.x - h.x);
       const wasDown = m.state === 'down';
       // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
-      const result = damageMon(this, m, dmg, Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
+      const camp = run().campLife;
+      const sharp = sw.edge && !wasDown && camp?.offer === 'sharpen' && camp.index === run().checkpoint && camp.left;
+      const before = m.hp;
+      const phase = m.boss?.phase;
+      const result = damageMon(this, m, dmg + (sharp ? 1 : 0), Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
+      if (sharp && (m.hp < before || m.dead || m.boss?.phase !== phase) && spendActivity(run(), 'sharpen')) this.fx(F.Sparkle, m.x, m.y - 8, 220);
       struck.add(m); // keep a follow-up wave or quake from hitting the same target twice
       if (result === 'through') {
         passed++;
@@ -3013,7 +3063,7 @@ export class GameScene extends Phaser.Scene {
       else if (t === 'block' && !this.world.solved(o.def.puzzle ?? '')) label = 'Send the stone back';
       else if (t === 'door' && !o.open) label = r.keys.includes(o.def.key!) ? `Unlock (${o.def.key} key)` : `Locked: needs the ${o.def.key} key`;
       else if (t === 'gate' && !o.open) label = 'Examine gate';
-      else if (t === 'campfire' && o.def.merchant && o.def.index! <= r.checkpoint) label = '';
+      else if (t === 'campfire' && o.def.index === r.checkpoint && r.campLife?.offer === 'story' && r.campLife.left) label = 'Hear the fire’s reply';
       if (!label) continue;
       const d = Math.hypot(center(o.x) - h.x, center(o.y) - h.y);
       if (d < best) {
@@ -3090,6 +3140,16 @@ export class GameScene extends Phaser.Scene {
     if (!o) return;
     const d = o.def;
     switch (d.type) {
+      case 'campfire': {
+        if (d.index !== r.checkpoint || !spendActivity(r, 'story')) break;
+        const reply = r.mapId === 'map1' ? 'A little fox carried the last coal through the woods in a walnut shell. Look under the shell.'
+          : r.mapId === 'map2' ? 'The ferryman took a story for the crossing. He left your fare beneath the lantern.'
+          : 'The last bell rang for the keeper. Someone had already paid for the candles.';
+        this.say(h, 'A voice in the embers', [reply, 'Three warm coins slip into your purse.']);
+        this.rh(h).gold += 3;
+        this.sfx('coin');
+        break;
+      }
       case 'chest': {
         o.open = true;
         setFlag(r, 'o:' + d.id);

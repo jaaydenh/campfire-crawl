@@ -40,7 +40,7 @@ import { CHATS, CHAT_MAPS, CHEST, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chats
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { HERO, IC, O } from '../src/art/manifest';
 import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
-import { makeRemark, markCamp } from '../src/run';
+import { campOffer, makeRemark, markCamp, spendActivity, takeActivity } from '../src/run';
 import { BASE_LIGHT } from '../src/run';
 import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
@@ -293,6 +293,36 @@ assert.equal(run.active, 0);
   c.heroes[0].hp = 30; // more than their most just now, as after taking off a ring that raised it
   assert.ok(shareMeal(s, c, 2), 'the next campfire has its own');
   assert.equal(c.heroes[0].hp, 30, 'a meal never lowers a hero who holds more than their most');
+
+  // The party shares one optional activity at a fire. Reopening camp and replaying a request cannot stack it.
+  const visit = createRun(s, [0, 1], 'map1');
+  visit.checkpoint = 1;
+  const bow = { id: 'bow', charges: ARROW_MAX - 4 };
+  visit.heroes[0].slots[1] = bow;
+  const offers = new Set();
+  for (let seed = 1; seed <= 200; seed++) {
+    visit.seed = seed;
+    const offer = campOffer(visit, 1);
+    assert.equal(campOffer(visit, 1), offer);
+    offers.add(offer);
+  }
+  assert.deepEqual(offers, new Set([undefined, 'sharpen', 'study', 'arrows', 'tend', 'listen', 'story']));
+  const clue = () => 'A wolf to the east.';
+  for (const offer of ['arrows', 'sharpen', 'study', 'tend', 'listen', 'story'] as const) {
+    visit.campLife = { index: 1, wet: true, offer };
+    assert.ok(!takeActivity(visit, 2, offer, clue));
+    assert.ok(!takeActivity(visit, 1, offer === 'study' ? 'tend' : 'study', clue));
+    assert.ok(takeActivity(visit, 1, offer, clue));
+    assert.ok(!takeActivity(visit, 1, offer, clue));
+    if (offer === 'arrows') assert.equal(bow.charges, ARROW_MAX);
+    if (offer === 'listen') assert.equal(visit.campLife.result, clue());
+    const uses = offer === 'sharpen' ? 3 : offer === 'story' || offer === 'tend' ? 1 : 0;
+    for (let i = 0; i < uses; i++) assert.ok(spendActivity(visit, offer));
+    assert.ok(!spendActivity(visit, offer));
+  }
+  visit.campLife = { index: 1, wet: true, offer: 'tend', left: 1, result: 'Ward' };
+  visit.checkpoint++;
+  assert.ok(!spendActivity(visit, 'tend'), 'a ward expires at the next fire');
 
   // ---- co-op: everyone is in the world at once
   const co = createRun(s, [0, 1], 'map1', 1, 'coop');

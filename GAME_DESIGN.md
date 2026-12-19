@@ -121,6 +121,16 @@ they are my proposals and the first things to change if they feel wrong.
   at the camp, a meal is saved when the party breaks camp: close the game before that and
   the save is from the moment of arrival, so the meal and its health are both still to come.
 
+- A shared meal takes about three seconds on screen. Heroes take two bites from steaming
+  bowls, hearts rise and the cat sits up. Players can still trade or break camp during the meal.
+  The party sets out gear from its packs and dries clothing after rain or wading.
+- **Optional camp activity.** Each fire has a seeded 70% chance to offer one activity.
+  Anyone can accept for the party or leave it alone. Sharpening gives the first three blade
+  hits one extra damage each. Tending the fire blocks the next hit. Studying the map sketches
+  nearby terrain ahead, listening identifies an enemy and its direction, and recovering arrows
+  refills up to ten. Telling a story lets a hero hear the fire’s reply for three gold after
+  breaking camp. Unused hits, protection and the reply expire at the next fire.
+
 ### Lives
 
 - Start: 2 per participating hero, pooled (solo 2, four players 8), plus any
