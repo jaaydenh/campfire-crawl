@@ -1,3 +1,4 @@
+import { clearEchoes } from './game/echo';
 import { STARTER_POOL } from './data/items';
 import { MAPS, getMap } from './data/maps';
 import { SAVE_VERSION, type SaveFile } from './types';
@@ -92,6 +93,7 @@ export function deleteSlot(slot: number): void {
   try {
     localStorage.removeItem(KEY(slot));
     localStorage.removeItem(OLD_KEY(slot));
+    clearEchoes(slot);
   } catch {
     /* nothing to delete */
   }
