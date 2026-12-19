@@ -240,6 +240,73 @@ export function campPortrait(index: number, face: Face = 'neutral', scarf = fals
   return out;
 }
 
+/** A forked branch beside the packs, with the quiver slung from a leather loop. */
+export function dryingRack(bow: boolean, wet: boolean): Img {
+  let rack = blank(57, 36);
+  for (const x of [5, 51]) {
+    line(rack, x, 5, x - 2, 34, 'B');
+    line(rack, x + 1, 4, x - 1, 33, 'e');
+    line(rack, x, 9, x - 4, 4, 'e');
+  }
+  line(rack, 1, 6, 55, 3, 'B');
+  line(rack, 2, 5, 55, 2, 'd');
+  if (bow) {
+    for (const x of [11, 25]) line(rack, x, 4, x, 10, 'D');
+    const quiver = part('Quiver', `
+      .R..R..R
+      .DD.D.DD
+      ..D.D.D.
+      .sDDDDD.
+      .DBBBBB.
+      .eBeeeB.
+      .eBbeeB.
+      .eBbeeB.
+      .eBbeeB.
+      .eBbeeB.
+      .eBbeeB.
+      ..DDDD..
+    `);
+    rack = over(rack, quiver, 21, 10);
+  }
+  if (wet) {
+    const shirt = part('Wet shirt', `
+      ...DD.....DD...
+      ..UUUnnnnuuU...
+      .UccUuuuuUuuu..
+      UUcUUUUUUUuuuu.
+      UUUuUccUUUuuuu.
+      uuu.uUccUUu.uu.
+      ....uUccUUu....
+      ....uUcUUuu....
+      ....uUUUuuu....
+      ....uUUUuuu....
+      ....uUUUuuu....
+      ....uuuuuuu....
+    `);
+    rack = over(rack, shirt, 32, 3);
+  }
+  return outline(rack);
+}
+
+export function supperBowl(empty: boolean): Img {
+  return part('Supper bowl', `
+    ..0000000..
+    .0DDoYOOD0.
+    0sDDDDDDDs0
+    .0deeeebB0.
+    ..0eebbB0..
+    ...00000...
+  `, empty ? { o: 'B', O: 'B', Y: 'e' } : {});
+}
+
+export const dressing = (): Img => part('Dressing', `
+  ...55555..
+  .55444555.
+  5545554455
+  .45555444.
+  ..455544..
+`);
+
 // ---------------------------------------------------------------- seats
 
 export type Trophy = 'helm' | 'bell' | 'lamp';

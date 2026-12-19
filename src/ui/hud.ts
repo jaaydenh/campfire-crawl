@@ -44,6 +44,7 @@ export function initHud(root: HTMLElement): void {
       <div class="hud-row right"><span>${ico(IC.LifeUI, 'sm')}<b data-h="lives"></b></span></div>
       <div class="hud-section" data-h="section"></div>
       <div class="hud-pips" data-h="pips"></div>
+      <div class="bonus small" data-h="campbuff"></div>
     </div>
     <div class="hud-boss" data-h="boss" hidden><div class="boss-name" data-h="bossname"></div><div class="bossbar"><div class="bossfill" data-h="bossfill"></div></div><div class="boss-pips" data-h="bosspips"></div></div>
     <div class="hud-tags" data-h="tags"></div>
@@ -74,6 +75,32 @@ function replay(node: HTMLElement | null, cls: string): void {
   node.classList.remove(cls);
   void node.offsetWidth; // the class has to be seen to go before it can come back
   node.classList.add(cls);
+}
+
+/** Each screen aims the ember at the actual counter, even under camera and stage zoom. */
+function returnLife(x: number, y: number, counter: HTMLElement): void {
+  const icon = counter.previousElementSibling as HTMLElement;
+  if (!icon || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const root = el.getBoundingClientRect();
+  if (!root.width) return;
+  const end = icon.getBoundingClientRect();
+  const scale = el.offsetWidth / root.width;
+  const tx = (end.left - root.left + end.width / 2) * scale;
+  const ty = (end.top - root.top + end.height / 2) * scale;
+  const at = screenPoint(scene.cameras.main, x, y - 14);
+  const sx = Math.min(el.offsetWidth - 24, Math.max(24, at.x * UI_SCALE));
+  const sy = Math.min(el.offsetHeight - 24, Math.max(24, at.y * UI_SCALE));
+  const ember = icon.cloneNode(false) as HTMLElement;
+  ember.style.cssText += '; position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 0 6px #ffc248)';
+  const pose = (x: number, y: number, size: number) => `translate(${x}px,${y}px) translate(-50%,-50%) scale(${size})`;
+  el.append(ember);
+  const flight = ember.animate([
+    { transform: pose(sx, sy, 0.6) },
+    { transform: pose(sx, sy - 16, 1.65), offset: 0.22 },
+    { transform: pose((sx + tx) / 2, Math.max(22, (sy + ty) / 2 - 90), 1.25), offset: 0.62 },
+    { transform: pose(tx, ty, 1) },
+  ], { duration: 850, easing: 'ease-in-out' });
+  flight.onfinish = () => { ember.remove(); replay(counter, 'bump'); };
 }
 
 export function showHud(on: boolean): void {
@@ -167,7 +194,13 @@ export function hudFrame(): void {
   if (rh.gold > lastGold && lastGold >= 0) replay(gold, 'bump');
   lastGold = rh.gold;
   set('keys', r.keys.map((k) => ico(k === 'blue' ? IC.KeyBlueUI : IC.KeyRedUI, 'sm')).join(''));
-  set('lives', String(r.lives) + riskNote(livesAtRisk(r)));
+  const lives = set('lives', String(r.lives) + riskNote(livesAtRisk(r)));
+  for (const f of scene.lifeFlights) returnLife(f.x, f.y, lives);
+  scene.lifeFlights.length = 0;
+  const camp = r.campLife;
+  set('campbuff', camp?.left && camp.index === r.checkpoint
+    ? camp.offer === 'sharpen' ? `Keen edge ×${camp.left}` : camp.offer === 'tend' ? 'Ember ward' : 'A story waits at the fire'
+    : '');
   set('section', `${esc(scene.def.sectionNames[r.checkpoint] ?? '')} · ${scene.tier.name}`);
   const total = scene.def.checkpoints.length;
   set('pips', Array.from({ length: total }, (_, i) => `<i class="pip ${i <= r.checkpoint ? 'on' : ''}"></i>`).join('') + '<i class="pip bosspip"></i>');

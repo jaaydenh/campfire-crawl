@@ -9,13 +9,13 @@ import { MAPS, getMap } from '../data/maps';
 import { BOSS_LINES, MONSTERS } from '../data/monsters';
 import type { StoryPiece } from '../data/story';
 import type { MapDef } from '../world/mapdef';
-import { TIERS, TIER_COUNT, tierDef } from '../data/tiers';
+import { TIERS, TIER_COUNT, tierDef, spawnOn } from '../data/tiers';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../data/upgrades';
 import { scene } from '../game/scene';
 import { SECOND_KEYS, SLOT_KEYS } from '../input';
-import { KIT_ROLES, MEAL_HP, mealShared, shareMeal, buyUpgrade, everCleared, fallenOf, featsOpen, giveItem, isCoop, livesAtRisk, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
+import { ACTIVITIES, takeActivity, KIT_ROLES, MEAL_HP, mealShared, shareMeal, buyUpgrade, everCleared, fallenOf, featsOpen, giveItem, isCoop, livesAtRisk, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
 import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, writeSlot } from '../save';
-import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type ControlMode, type ItemStack, type RunHero, type RunMode, type SaveFile } from '../types';
+import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type CampActivity, type ControlMode, type ItemStack, type RunHero, type RunMode, type SaveFile } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
 import { mountTitle } from './titlescene';
@@ -278,6 +278,7 @@ function tendScene(again: boolean, setup: CampSetup, fed: boolean): void {
     spot.replaceWith(litScene.scene.host);
     litScene.scene.set(setup);
   } else litScene = { scene: mountCampScene(spot, setup, () => audio.sfx('pop')), screen: current };
+  if (again && fed && !litScene.scene.fed) litScene.scene.eat();
   litScene.scene.fed = fed;
   litScene.scene.hot = null;
 }
@@ -1108,6 +1109,7 @@ export type Act =
   | { a: 'move'; from: Loc; to: Loc }
   | { a: 'drop'; at: Loc }
   | { a: 'shop'; index: number; buyer: number; key: string }
+  | { a: 'activity'; index: number; offer: CampActivity }
   | { a: 'meal'; index: number };
 let sel: Loc | null = null;
 
@@ -1135,7 +1137,30 @@ export function applyAct(m: Act, inWorld: boolean, by: number = seatOf()): boole
   const s = G.save!;
   const safe = (h: number) => scene.isSafe(scene.heroes.find((x) => x.idx === h) ?? null);
   const loc = (l: Loc) => !!l && !!r.heroes[l.h] && (l.where === 'passive' ? l.i === 0 : Number.isInteger(l.i) && l.i >= 0 && l.i < (l.where === 'slot' ? 3 : r.heroes[l.h].pack.length));
-  if (inWorld && (m.a === 'shop' || m.a === 'meal')) return false;
+  if (inWorld && (m.a === 'shop' || m.a === 'meal' || m.a === 'activity')) return false;
+  if (m.a === 'activity') {
+    if (showing() !== 'camp' || m.index !== campIndex) return false;
+    const def = getMap(r.mapId, r.tier);
+    const cp = def.checkpoints[m.index];
+    if (!cp) return false;
+    const tier = tierDef(r.tier);
+    const next = def.spawns.find(sp => sp.section === m.index && !r.dead.includes(sp.id) && spawnOn(sp, r.seed, tier));
+    const ok = takeActivity(r, m.index, m.offer, () => {
+      const foe = next ? spawnOn(next, r.seed, tier)! : def.boss.type;
+      const at = next ?? def.boss;
+      const dx = at.x - cp.x, dy = at.y - cp.y;
+      const direction = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : (dy > 0 ? 'south' : 'north');
+      return `To the ${direction}, you hear the ${MONSTERS[foe].name.toLowerCase()}.`;
+    });
+    if (!ok) return false;
+    if (m.offer === 'study') {
+      const at = next ?? def.boss;
+      r.campLife!.sketch = { x: at.x, y: at.y };
+      scene.world.revealAround(at.x, at.y, 10);
+      scene.fogVersion++;
+    }
+    return true;
+  }
   if (m.a === 'meal') return shareMeal(s, r, m.index);
   if (m.a === 'move') {
     if (!loc(m.from) || !loc(m.to) || !canMove(m.from, m.to)) return false;
@@ -1663,6 +1688,13 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   };
   const setup: CampSetup = { biome: campBiome(index), heroes: r.heroes.map((rh) => s.heroes[rh.profile].color), scarves: r.heroes.map(rh => hasScarf(s.heroes[rh.profile])), trophies: trophies(s).map(t => t.kind), merchant, props: true, cat: catAt(index, def.checkpoints.length - 1) };
   const plan = planCamp(setup);
+  const life = r.campLife?.index === index ? r.campLife : undefined;
+  const offer = life?.offer;
+  const activity = offer ? `<div class="campactivity">${life.result ? `<span class="good">${esc(life.result)}</span>` :
+    `<button class="btn ghost tiny" data-act="activity">${ACTIVITIES[offer][0]}</button><span>${ACTIVITIES[offer][1]}</span>`}</div>` : '';
+  setup.gear = r.heroes.map(rh => [...rh.slots, rh.passive, ...rh.pack].flatMap(item => item ? [item.id] : []));
+  setup.injured = r.heroes.map(rh => rh.hp < heroStats(s, rh).maxHp);
+  setup.wet = life?.wet;
   const fed = mealShared(r, index);
   if (campWin === 'shop' && !merchant) campWin = null;
 
@@ -1685,10 +1717,11 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     })
     .join('');
   // what the rest and the meal gave each hero rises over their head
+  const served = fed && (stillMotion() || (campAgain && !litScene?.scene.fed));
   const marks = plan.seats
     .map((seat: Seat, n) => {
       const healed = fx?.rest.healed[n] ? `<b class="healmark" style="animation-delay:${HEAL_DELAY + n * HEAL_STAGGER - lag}ms">+${fx.rest.healed[n]}${ico(IC.HeartUI, 'sm')}</b>` : '';
-      return healed || fed ? `<span class="seatmark" style="${at(seat.x, seat.top)};--n:${n}">${fed ? ico(IC.HeartUI, 'sm fedmark') : ''}${healed}</span>` : '';
+      return healed || served ? `<span class="seatmark" style="${at(seat.x, seat.top)};--n:${n}">${served ? ico(IC.HeartUI, 'sm fedmark') : ''}${healed}</span>` : '';
     })
     .join('');
   // the things in the scene that can be pressed: each is also a button on the bar
@@ -1747,6 +1780,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
       <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
         <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
+      ${activity}
       <div class="campbar">${win ? `<div class="desc">${remark}<span class="muted">${next}</span></div>` : desc(`${remark}<span class="muted">${next}</span>`)}
         <div class="campacts"><button class="btn ghost" data-act="win" data-win="trade" data-hot="packs">Trade</button>
         ${merchant ? '<button class="btn ghost" data-act="win" data-win="shop" data-hot="merchant">Shop</button>' : ''}
@@ -1777,10 +1811,16 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
         litScene.scene.pet();
         audio.sfx('purr');
       },
+      activity: () => {
+        if (!offer || life?.result) return;
+        if (!act({ a: 'activity', index, offer })) return toast('Check your gear before trying that.', 'info');
+        audio.sfx('pop');
+        redraw();
+      },
       meal: () => {
         if (fed || !act({ a: 'meal', index })) return;
         audio.sfx('heart');
-        toast(`The party shares a warm meal by the fire: ${MEAL_HP} health back for everyone.`, 'good');
+        toast('Everyone shares a warm meal.', 'good');
         redraw();
       },
       shop: (el) => {

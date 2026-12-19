@@ -5,7 +5,7 @@ import { TIERS, TIER_COUNT, tierDef } from './data/tiers';
 import { UPGRADE } from './data/upgrades';
 import { Rng, seeded } from './rng';
 import type { MapObject } from './world/mapdef';
-import { LIVES_PER_HERO, PACK_SIZE, type Fallen, type HeroProfile, type ItemStack, type MapKnowledge, type RunHero, type RunMode, type RunState, type SaveFile } from './types';
+import { LIVES_PER_HERO, PACK_SIZE, type CampActivity, type Fallen, type HeroProfile, type ItemStack, type MapKnowledge, type RunHero, type RunMode, type RunState, type SaveFile } from './types';
 
 export const BASE_HP = 20;
 export const BASE_SPEED = 72;
@@ -508,6 +508,7 @@ export function remember(run: RunState, id: string, text: string): void {
  * how many campfires the map has; `seen` is what only the world knows.
  */
 export function makeRemark(save: SaveFile, run: RunState, index: number, fires: number, seen: { wet: boolean; heard: number }): void {
+  run.campLife = { index, wet: seen.wet, offer: campOffer(run, index) };
   const was = run.mark;
   const facts: CampFacts = {
     names: run.heroes.map((rh) => save.heroes[rh.profile].name),
@@ -532,6 +533,67 @@ export function makeRemark(save: SaveFile, run: RunState, index: number, fires: 
 /** Notes how things stand as the party breaks camp, for the next camp's remark to be measured from. */
 export function markCamp(run: RunState): void {
   run.mark = { deaths: run.heroes.map((rh) => rh.deaths), kills: run.kills, secrets: run.secretsFound, gold: run.heroes.map((rh) => rh.gold) };
+}
+
+const hasBlade = (r: RunState) => r.heroes.some(h => [...h.slots, ...h.pack].some(s => s && ['sword', 'longsword', 'cleaver', 'ember', 'dawn', 'sickle', 'scythe'].includes(s.id)));
+
+export const ACTIVITIES: Record<CampActivity, [string, string]> = {
+  sharpen: ['Sharpen a blade', 'Add 1 damage to the party’s first three blade hits.'],
+  study: ['Study the map', 'Sketch the terrain ahead on the minimap.'],
+  arrows: ['Recover arrows', 'Return up to 10 arrows to a bow.'],
+  tend: ['Tend the fire', 'Shield the party from the next hit.'],
+  listen: ['Listen closely', 'Identify an enemy waiting ahead.'],
+  story: ['Tell a story', 'Unlock a reply from this fire when you set out.'],
+};
+
+export function campOffer(r: RunState, index: number): CampActivity | undefined {
+  const rand = seeded(r.seed, 'camp-activity:' + index);
+  if (!rand.chance(0.7)) return;
+  const choices: CampActivity[] = ['study', 'tend', 'listen', 'story'];
+  if (hasBlade(r)) choices.push('sharpen');
+  if (r.heroes.some(h => [...h.slots, ...h.pack].some(s => s && isBow(s) && (s.charges ?? 0) < ARROW_MAX))) choices.push('arrows');
+  return rand.pick(choices);
+}
+
+/** Only the offer made on arrival is valid. Trades and duplicate requests cannot reroll it. */
+export function takeActivity(r: RunState, index: number, offer: CampActivity, clue: () => string): boolean {
+  const camp = r.campLife;
+  if (!camp || camp.index !== index || index !== r.checkpoint || !camp.offer || camp.offer !== offer || camp.result) return false;
+  switch (offer) {
+    case 'arrows': {
+      let count = 0;
+      for (const h of r.heroes) {
+        count = addArrows(h, ARROW_PILE);
+        if (count) break;
+      }
+      if (!count) return false;
+      camp.result = `Recovered ${count} ${count === 1 ? 'arrow' : 'arrows'}.`;
+      break;
+    }
+    case 'sharpen':
+      if (!hasBlade(r)) return false;
+      camp.left = 3;
+      camp.result = 'Keen edge · +1 damage on three blade hits';
+      break;
+    case 'tend':
+      camp.left = 1;
+      camp.result = 'Ember ward · The next hit is blocked.';
+      break;
+    case 'story':
+      camp.left = 1;
+      camp.result = 'Listen to this fire after breaking camp.';
+      break;
+    case 'study': camp.result = 'Terrain ahead added to your map.'; break;
+    case 'listen': camp.result = clue(); break;
+  }
+  return true;
+}
+
+export function spendActivity(r: RunState, offer: CampActivity): boolean {
+  const camp = r.campLife;
+  if (!camp || camp.index !== r.checkpoint || camp.offer !== offer || !camp.left) return false;
+  camp.left--;
+  return true;
 }
 
 export const MEAL_HP = 3;
