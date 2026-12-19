@@ -32,6 +32,9 @@ export function discoveries(w: World, r: RunState): void {
     if (weather === 'storm') {
       for (let x = 74; x <= 78; x++) set(x, 12, T.Raft);
       for (let y = 13; y <= 17; y++) set(78, y, T.Raft);
+      // The warning sign at (78,18) is solid. Bend east to land beside it.
+      set(79, 17, T.Raft);
+      set(79, 18, T.Raft);
       add('storm-cache', 77, 12, O.Stump, 1);
     }
   } else if (r.mapId === 'map3') {

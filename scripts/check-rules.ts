@@ -1920,6 +1920,13 @@ for (const id of ['map1', 'map2', 'map3']) {
     if (id === 'map1') assert.equal(w.spawns.some(sp => sp.options.includes('bear')), kind !== 'clear');
     if (id === 'map2') {
       assert.equal(ids.includes('storm-cache'), kind === 'storm');
+      if (kind === 'storm') for (const tier of [1, 2, 3]) {
+        const storm = new World(getMap(id, tier), { ...r, tier }, scratch);
+        for (let x = 73; x <= 78; x++) assert(storm.walkable(x, 12));
+        for (let y = 12; y <= 17; y++) assert(storm.walkable(78, y));
+        for (let y = 17; y <= 20; y++) assert(storm.walkable(79, y));
+        assert(storm.solid(78, 18));
+      }
       assert(w.deep(72, 14));
       setFlag(r, 'o:ferry');
       const reloaded = new World(def, r, scratch);
