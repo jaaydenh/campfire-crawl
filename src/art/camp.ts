@@ -5,6 +5,8 @@
 // painted onto the head. The face is its own layer so an expression can be swapped without redrawing anybody.
 
 import { type Img, artWarnings, blank, get, line, outline, over, rng, runs, set } from './draw';
+import type { HeroLook } from '../types';
+import { CLOTH, GOLD, HAIR, SCARVES, SKIN, preset } from './looks';
 import { PALETTE } from './palette';
 
 // ---------------------------------------------------------------- parts
@@ -47,16 +49,12 @@ function ellipse(img: Img, cx: number, cy: number, rx: number, ry: number, c: st
 // ---------------------------------------------------------------- heroes
 // Open keys: # % + hair (main, shade, light) · T t E tunic (main, shade, light) · = belt · & * legs (main, shade)
 
-/** One look for each hero sheet, in the same order: four tunics, then the heroine. */
-const LOOKS: Look[] = [
-  { T: 'u', t: 'n', E: 'U' }, // blue
-  { T: 'R', t: 'r', E: 'o' }, // red
-  { T: 'H', t: 'G', E: 'y' }, // green
-  { T: 'O', t: 'a', E: 'Y' }, // gold
-].map((tunic) => ({ '#': 'B', '%': 'b', '+': 'D', '=': 'B', '&': 'B', '*': 'b', ...tunic }));
-LOOKS.push({ '#': 'P', '%': 'p', '+': 'k', T: 'k', t: 'm', E: 'q', '=': 'P', '&': 'k', '*': 'm' }); // the heroine
-/** Looks whose hair falls past the shoulders. */
-const LONG_HAIR = [4];
+function colours(a: HeroLook): Look {
+  const [T, t, E] = CLOTH[a.color];
+  const [s, S] = SKIN[a.skin];
+  const [main, shade, light] = HAIR[a.hair];
+  return { T, t, E, s, S, '#': main, '%': shade, '+': light, '=': a.style ? 'P' : 'B', '&': a.style ? T : 'B', '*': a.style ? t : 'b' };
+}
 
 export type CampView = 'front' | 'quarter';
 /** What a face is showing. Only one for now: each new one is a new entry in FACES, and nothing else changes. */
@@ -198,25 +196,28 @@ function stamp(img: Img, marks: readonly Mark[], dx: number, dy: number): void {
   for (const [x, y, rows] of marks) rows.forEach((row, j) => [...row].forEach((c, i) => c !== '.' && set(img, dx + x + i, dy + y + j, c)));
 }
 
-/** A hero's sheet index as a look: anything past the last look wears the first. */
-const lookOf = (index: number): Look => LOOKS[index] ?? LOOKS[0];
-
 /** The figure before its outline, on the body's 20-wide grid. */
-function figure(index: number, view: CampView, face: Face, blink: boolean, scarf: boolean): Img {
-  const look = lookOf(index);
+function figure(index: number | HeroLook, view: CampView, face: Face, blink: boolean, scarf: boolean): Img {
+  const a = typeof index === 'number' ? preset(CLOTH[index] ? index : 0, scarf) : scarf ? { ...index, scarf: GOLD } : index;
+  const look = colours(a);
   const head = part(`CampHead ${view}`, view === 'front' ? HEAD_FRONT : HEAD_QUARTER, look);
   const body = part(`CampBody ${view}`, view === 'front' ? BODY_FRONT : BODY_QUARTER, look);
   let img = blank(body.w, HEAD_H + body.h);
   img = over(img, body, 0, HEAD_H);
   img = over(img, head, HEAD_X, 0);
-  if (LONG_HAIR.includes(index)) img = over(img, part(`CampHair ${view}`, view === 'front' ? LONG_FRONT : LONG_QUARTER, look), 0, LONG_Y[view]);
-  if (scarf) {
-    const left = view === 'front' ? 5 : 6;
-    stamp(img, [[left, HEAD_H - 1, ['YOaaaaaaOO', 'aOYYOOOOOa', '.aOOaaaaa', '.OOa', 'aYO', 'aOa']]], 0, 0);
+  if (a.style) img = over(img, part(`CampHair ${view}`, view === 'front' ? LONG_FRONT : LONG_QUARTER, look), 0, LONG_Y[view]);
+  if (a.scarf) {
+    const [main, shade, light] = SCARVES[a.scarf];
+    const dyes: Look = { Y: light, O: main, a: shade };
+    const rows = ['YOaaaaaaOO', 'aOYYOOOOOa', '.aOOaaaaa', '.OOa', 'aYO', 'aOa'];
+    stamp(img, [[view === 'front' ? 5 : 6, HEAD_H - 1, rows.map(r => r.replace(/[YOa]/g, k => dyes[k]))]], 0, 0);
   }
   const f = FACES[face][view];
   stamp(img, blink ? f.shut : f.eyes, HEAD_X, 0);
-  stamp(img, f.rest, HEAD_X, 0);
+  if (a.beard) {
+    const rows = ['#........#', '##%%##%%##', '.###%%###.', '..%####%..', '....%%....'];
+    stamp(img, [[view === 'front' ? 5 : 7, 10, rows.map(r => r.replace(/[#%]/g, k => look[k]))]], 0, 0);
+  } else stamp(img, f.rest, HEAD_X, 0);
   return img;
 }
 
@@ -224,13 +225,13 @@ function figure(index: number, view: CampView, face: Face, blink: boolean, scarf
  * A hero sat at the fire, outlined. 'front' faces us; 'quarter' is turned to the right, toward a fire on that side
  * (mirror it for the other side of the fire). `blink` shuts the eyes.
  */
-export function campHero(index: number, view: CampView, face: Face = 'neutral', blink = false, scarf = false): Img {
+export function campHero(index: number | HeroLook, view: CampView, face: Face = 'neutral', blink = false, scarf = false): Img {
   const fig = figure(index, view, face, blink, scarf);
   return outline(over(blank(fig.w + 2, fig.h + 2), fig, 1, 1));
 }
 
 /** A hero's head and shoulders from the front, outlined: the picture on their nameplate. */
-export function campPortrait(index: number, face: Face = 'neutral', scarf = false): Img {
+export function campPortrait(index: number | HeroLook, face: Face = 'neutral', scarf = false): Img {
   const fig = figure(index, 'front', face, false, scarf);
   const h = HEAD_H + 4;
   const img = blank(fig.w + 2, h + 1);

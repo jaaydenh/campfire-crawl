@@ -1,6 +1,8 @@
 // Characters: heroes, monsters, the Bandit Chief, NPCs, and damage digits.
 
 import { type Img, type Run, blank, blinkOf, line, ol, outline, over, recolour, set, spr, stampRuns, stride } from './draw';
+import type { HeroLook } from '../types';
+import { CLOTH, HAIR, SCARVES, SKIN } from './looks';
 import { graveNpcs } from './graves';
 import { mireNpcs } from './mire';
 
@@ -382,6 +384,40 @@ export function buildHero(index: number): Img[] {
     ...heroRest(HERO_DOWN0, HERO_UP0, HERO_SIDE0, FRONT_LEGS, SIDE_LEGS, TUNIC_REST),
   ];
   return named('Hero', srcs.map((src) => tint(src, map)));
+}
+
+/** Dress the authored frames without moving their silhouettes, eyes or equipment. */
+export function dressedHero(a: HeroLook): Img[] {
+  const frames = buildHero(a.style ? 4 : 0);
+  const [main, shade, light] = HAIR[a.hair];
+  const [s, S] = SKIN[a.skin];
+  const [T, t, E] = CLOTH[a.color];
+  const body: Record<string, string> = a.style ? { k: T, m: t, q: E, P: main, p: shade } : { u: T, n: t, U: E };
+  const head: Record<string, string> = a.style ? { P: main, p: shade, k: light } : { B: main, b: shade, D: light };
+  frames.forEach((img, i) => {
+    const dir = i < 18 ? Math.floor(i / 6) : (i - 18) % 3;
+    const top = Math.floor(img.px.findIndex(c => c !== '.') / img.w);
+    const neck = top + 8;
+    // Long hair shares purple with the sash. The gold buckle marks its row in every pose.
+    const sash = a.style ? Math.floor(img.px.indexOf('O') / img.w) : -1;
+    img.px.forEach((c, j) => {
+      if (c === 'P' && Math.floor(j / img.w) === sash) return;
+      const dye = j < neck * img.w ? head : body;
+      img.px[j] = c === 's' ? s : c === 'S' ? S : dye[c] ?? c;
+    });
+    if (a.scarf) {
+      const scarf = SCARVES[a.scarf];
+      for (let x = 5; x <= 10; x++) set(img, x, neck, scarf[x === 6 ? 2 : x >= 9 ? 1 : 0]);
+      set(img, 6, neck + 1, scarf[1]);
+    }
+    if (a.beard && dir !== 1) {
+      const x = dir === 2 ? 7 : 5;
+      for (let j = 0; j < (dir === 2 ? 4 : 6); j++) set(img, x + j, neck - 1, j % 3 ? main : shade);
+      set(img, x + 2, neck, shade);
+      set(img, x + 3, neck, shade);
+    }
+  });
+  return frames;
 }
 
 // ---------------------------------------------------------------- slime

@@ -752,7 +752,7 @@ export interface RunSummary {
   /** What a first clear opened for the whole save: the next tier, a second pin, a wider offer. Ready to show. */
   opened: string[];
   /** `feats` are the achievements that raised the hero's Prowess this run; `prowess` is what they have now. */
-  rows: { name: string; color: number; gold: number; bonus: number; total: number; feats: string[]; prowess: number }[];
+  rows: { profile: number; name: string; color: number; gold: number; bonus: number; total: number; feats: string[]; prowess: number }[];
   checkpoint: number;
   secrets: number;
   kills: number;
@@ -795,7 +795,7 @@ export function finishRun(save: SaveFile, won: boolean, unlockedItems: string[],
     if (won || run.checkpoint >= halfway) earn(`half:${run.mapId}`, FEATS.half);
     if (won) earn(`clear:${run.mapId}:${tier}`, clearFeat(tier));
     if (won && rh.deaths === 0) earn(`deathless:${run.mapId}`, FEATS.deathless);
-    return { name: p.name, color: p.color, gold, bonus, total: gold + bonus, feats, prowess: prowess(p) };
+    return { profile: rh.profile, name: p.name, color: p.color, gold, bonus, total: gold + bonus, feats, prowess: prowess(p) };
   });
   const k = knowledgeOf(save, run.mapId);
   k.bestCheckpoint = Math.max(k.bestCheckpoint, run.checkpoint);
