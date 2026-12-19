@@ -161,6 +161,7 @@ export interface Huddle {
 }
 
 export interface Mon extends Marked {
+  thrownBy?: Hero;
   role?: MonsterSpawn['role'];
   elite?: import('./elites').Elite;
   usedTrait?: boolean;
