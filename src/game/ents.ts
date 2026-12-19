@@ -230,6 +230,8 @@ export interface Mon extends Marked {
   startle: number; // ms left of the little jump it gives on noticing someone
   zT: number; // ms until the next "z" drifts up from it while it sleeps
   chat: Huddle | null; // the others it stands talking with, until any of them notices a hero
+  trait?: import('./temper').Trait;
+  surprised?: boolean;
   talkT: number; // ms left of the bob it gives as it starts to speak
 }
 
