@@ -30,6 +30,7 @@ import { boneFrame, flameScale } from '../src/game/status';
 import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
 import { Guard } from '../src/game/guard';
+import { edge } from '../src/game/impact';
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, remember, shopStock, takePrize, takeRoadOffer, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
@@ -46,6 +47,12 @@ import { BASE_LIGHT } from '../src/run';
 import { audio } from '../src/audio/audio';
 import { controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
+
+const ledge = { solid: (x: number) => x === 1, pit: (x: number) => x === 2, deep: (x: number) => x === 3 };
+assert.equal(edge(ledge, 1, 0, false), 'wall');
+assert.equal(edge(ledge, 2, 0, true), 'pit');
+assert.equal(edge(ledge, 3, 0, false), 'sink');
+assert.equal(edge(ledge, 3, 0, true), 'water');
 
 // Attack cues count down the final 240 ms of the attack timer, including short follow-ups.
 assert.deepEqual([900, 240, 210, 120, 30, 1, 0, -10].map(urgency), [0, 0, 1/8, 0.5, 7/8, 1, 1, 1]);

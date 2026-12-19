@@ -1,5 +1,6 @@
 // Monster behaviour, including generators and the Bandit Chief. The Drowned Priest and the Pale Sexton have their own files.
 import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, warnCircle, warnRush, warnSwing, warnVolley } from './warnings';
+import { throwBody } from './impact';
 import { F, O } from '../art/manifest';
 import { G, run } from '../core';
 import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
@@ -473,6 +474,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
   m.flashT = 90;
   m.kx += kx;
   m.ky += ky;
+  if (Math.hypot(kx, ky) > 0) m.thrownBy = by && Math.hypot(kx, ky) >= 130 ? by : undefined;
   // felled by a blow it never saw coming: the others it was talking with are a moment working out what happened
   if (m.chat && !m.alerted && m.hp <= 0) chatLoss(s, m);
   if (push > 0.5) {
@@ -991,7 +993,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
         if (m.dead || isDown(m)) continue;
       }
     }
-    const stunned = m.stunT > 0;
+    let stunned = m.stunT > 0;
     if (!stunned) {
       m.cd -= dt; // the attack cooldown waits out a stun, as the state timer does
       m.anim += dt;
@@ -1000,7 +1002,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
     const fly = flies(m.def);
     const airborne = ai === 'leaper' && m.state === 'attack';
     if (Math.abs(m.kx) + Math.abs(m.ky) > 2 && !airborne) {
-      moveMon(s, m, m.kx * sec, m.ky * sec, m.boss ? 8 : BODY, fly);
+      if (fly || !throwBody(s, m, sec, BODY, damageMon)) moveMon(s, m, m.kx * sec, m.ky * sec, m.boss ? 8 : BODY, fly);
+      if (m.dead || isDown(m)) continue;
+      stunned = m.stunT > 0;
       const damp = Math.min(1, dt * 0.012);
       m.kx -= m.kx * damp;
       m.ky -= m.ky * damp;

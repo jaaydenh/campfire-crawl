@@ -161,6 +161,7 @@ export interface Huddle {
 }
 
 export interface Mon extends Marked {
+  thrownBy?: Hero;
   role?: MonsterSpawn['role'];
   spawnId: string | null; // null for hatched and summoned monsters
   def: MonsterDef;
