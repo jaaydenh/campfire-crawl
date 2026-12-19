@@ -21,6 +21,7 @@ import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTa
 import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, pullWisps, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
 import { angDiff, type Bomb, type Hero, type Huddle, type Mon, type Pickup, type Proj, type Wind } from './ents';
 import { afterStrike, attackCooldown, nextBeat, sequenceSwing, SWORD_STEP, type Beat } from './sequence';
+import { finish } from './finish';
 import { drawPoison } from './status';
 import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
@@ -2055,6 +2056,7 @@ export class GameScene extends Phaser.Scene {
     this.fx(F.Zap, best.x, best.y - 5, 220);
     this.sfx('zap');
     damageMon(this, best, WISP.dmg * h.stats.dmgMult, 0, 0, 0, h);
+    if (best.dead) finish(this, best, 'wisp');
   }
 
   /** A jagged line that flashes and fades: a wisp's strike. */
@@ -2471,6 +2473,9 @@ export class GameScene extends Phaser.Scene {
       }
     }
     if (sw.quake) this.quake(h, h.x + c * (range - 6), h.y + s * (range - 6), sw.quake, dmg * 0.6, sw.stun * 0.6, struck, felled);
+    const kills = felled.filter(m => m.dead && !m.boss);
+    if (sw.full && kills.length >= 2) finish(this, kills[0], 'charge');
+    if (sw.wave || sw.reset) for (const victim of kills) finish(this, victim, sw.wave ? 'dawn' : 'harrow');
     const landed = struck.size > passed;
     if (landed) {
       // a light blade cracks, a heavy weapon thuds, and a full charge lands like a falling door
@@ -2645,6 +2650,10 @@ export class GameScene extends Phaser.Scene {
           if (m.dead || p.hit.has(m) || Math.hypot(m.x - p.x, m.y - 3 - p.y) > p.r + m.r + 1) continue;
           const sp = Math.hypot(p.vx, p.vy) || 1;
           damageMon(this, m, p.dmg, (p.vx / sp) * p.knock, (p.vy / sp) * p.knock, p.heavy ? 300 : 0, h);
+          if (m.dead) {
+            if (p.look === SHOT_LOOKS.axe || p.look === SHOT_LOOKS.wave) finish(this, m, p.look === SHOT_LOOKS.axe ? 'axe' : 'dawn');
+            if (p.heavy && (p.kills = (p.kills ?? 0) + 1) === 2) finish(this, m, 'charge');
+          }
           if (p.heavy) jolt(m, 60);
           if (p.look && !p.fire) showHit(this, p.x, p.y, Math.atan2(p.vy, p.vx), p.look.sparks, p.heavy ? 6 : 3);
           if (p.poison && !m.dead) {
@@ -3587,7 +3596,10 @@ export class GameScene extends Phaser.Scene {
           this.moveBody(m, ((p.x - m.x) / d) * step, ((p.y - m.y) / d) * step, 4, m.def.ai === 'flyer' || m.def.ai === 'wisp');
           m.slowT = Math.max(m.slowT, 250);
         }
-        if (bite) damageMon(this, m, p.dmg, 0, 0, 0, p.owner);
+        if (bite) {
+          damageMon(this, m, p.dmg, 0, 0, 0, p.owner);
+          if (m.dead) finish(this, m, 'crown');
+        }
       }
     }
     this.pools = this.pools.filter((p) => p.t > 0);

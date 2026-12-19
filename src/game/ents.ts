@@ -230,6 +230,7 @@ export interface Mon extends Marked {
 }
 
 export interface Proj {
+  kills?: number;
   x: number;
   y: number;
   vx: number;

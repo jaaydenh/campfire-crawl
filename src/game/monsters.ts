@@ -10,6 +10,7 @@ import { TALK_BOB, chatBreak, chatFelled, chatHearing, chatLoss, chatSpot, formH
 import { angDiff, exposeBoss, type Hero, type Mon } from './ents';
 import { boneFrame, drawFrost, drawPoison, drawStun, flameScale } from './status';
 import { activeMark, FREEZE_MS, SHATTER_BONUS, frost, shatter, soak } from './combinations';
+import { finish } from './finish';
 import { drawPriest, priestBreak, updatePriest } from './priest';
 import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
 import { DEPTH, type GameScene } from './scene';
@@ -444,6 +445,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     ky *= 0.3;
     stun *= 0.4;
   }
+  let shattered = false;
   // Resolve combinations after immunity checks and before the usual kill rules.
   if (effect && !m.boss && m.def.ai !== 'generator') {
     if (effect === 'tide') soak(m, s.clock, m.slowT);
@@ -456,6 +458,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
       for (const dx of [-5, 5]) s.fx(F.Frost, m.x + dx, m.y - 2, 560);
     }
     if (effect === 'heavy' && shatter(m, s.clock)) {
+      shattered = true;
       dmg += SHATTER_BONUS;
       s.sfxAt('shatter', m.x, m.y);
       for (let i = 0; i < 8; i++) {
@@ -499,7 +502,13 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
   if (m.hp > 0) return;
   if (m.boss && m.boss.phase < BOSS_PHASES[m.def.id].length - 1) bossBreak(s, m);
   else if (m.def.revives && !m.rose && !final && m.burnT <= 0 && !s.paleAt(m.x, m.y)) fall(s, m);
-  else kill(s, m, by);
+  else {
+    kill(s, m, by);
+    const wall = (push > 100 || m.reelT > 0) && s.hits(m.x + m.reelX * 9, m.y + m.reelY * 9, BODY, true);
+    if (shattered) finish(s, m, 'ice');
+    else if (wall) finish(s, m, 'wall');
+    else if (effect === 'heavy' && m.burnT > 0) finish(s, m, 'ember');
+  }
 }
 
 /** True of bones lying in a heap. A function, so that it can be asked again after something may have felled them. */
@@ -625,7 +634,9 @@ function kill(s: GameScene, m: Mon, by: Hero | null): void {
     // Road encounters happen once, even if the party falls before the next fire.
     if (m.role) r.dead.push(m.spawnId);
     else s.attemptKills.push(m.spawnId);
+    const cleared = s.settled.size;
     s.settle(true);
+    if (s.settled.size > cleared) finish(s, m, 'last');
     const [a, b] = m.def.gold;
     s.dropCoin(m.x, m.y, a + Math.floor(Math.random() * (b - a + 1)));
   }
