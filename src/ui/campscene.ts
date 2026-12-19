@@ -6,6 +6,8 @@
 // CampPainter is pure: it paints game pixels into an array, so a script can make the same picture. mountCampScene
 // puts it on the page and keeps it burning.
 
+import type { HeroLook } from '../types';
+import { dressedHero } from '../art/sprites';
 import { BARK, type Trophy, trophyArt, type CampView, type Face, RING, bigTrunk, campCamel, campCat, campHeart, campHero, campLantern, campMerchant, campPortrait, cookPot, hearthLogs, hearthRing, packPile, railings, seatLog, seatStump } from '../art/camp';
 import { type Img, mirror, rng } from '../art/draw';
 import { O, T } from '../art/manifest';
@@ -35,8 +37,8 @@ export type CampSpot = 'packs' | 'merchant' | 'pot' | 'cat';
 
 export interface CampSetup {
   biome: Biome;
-  /** Each hero's sheet index, in the party's order. */
-  heroes: number[];
+  /** Heroes in party order, each given as a preset sheet index or a custom look. */
+  heroes: (number | HeroLook)[];
   scarves?: boolean[]; // by seat, since two heroes can wear the same colour
   trophies?: Trophy[];
   merchant: boolean;
@@ -231,11 +233,12 @@ const toSprite = (img: Img): Sprite => {
 let tileArt: Img[] | null = null;
 let objectArt: Img[] | null = null;
 const heroArt = new Map<string, Sprite>();
-function heroSprite(index: number, view: CampView, flip: boolean, face: Face, blink: boolean, scarf: boolean): Sprite {
-  const key = `${index} ${view} ${flip} ${face} ${blink} ${scarf}`;
+function heroSprite(index: number | HeroLook, view: CampView, flip: boolean, face: Face, blink: boolean, scarf: boolean): Sprite {
+  const key = `${JSON.stringify(index)} ${view} ${flip} ${face} ${blink} ${scarf}`;
   let s = heroArt.get(key);
   if (!s) {
     const img = campHero(index, view, face, blink, scarf);
+    if (heroArt.size >= 256) heroArt.delete(heroArt.keys().next().value!);
     heroArt.set(key, (s = toSprite(flip ? mirror(img) : img)));
   }
   return s;
@@ -731,12 +734,17 @@ function picture(key: string, make: () => Img): string {
     const image = ctx.createImageData(img.w, img.h);
     img.px.forEach((k, i) => image.data.set(PALETTE[k], i * 4));
     ctx.putImageData(image, 0, 0);
+    // Trying many combinations in the editor shouldn't retain every preview forever.
+    if (pictures.size >= 256) pictures.delete(pictures.keys().next().value!);
     pictures.set(key, (url = cv.toDataURL()));
   }
   return url;
 }
-/** A hero's head and shoulders, for their nameplate: 22 pixels wide and 19 high. */
-export const portraitUrl = (index: number, scarf = false): string => picture(`hero${index}-${scarf}`, () => campPortrait(index, 'neutral', scarf));
+/** The same seated and walking art used in play, for the appearance preview. */
+export const seatedUrl = (look: HeroLook): string => picture(`seat${JSON.stringify(look)}`, () => campHero(look, 'front'));
+export const heroUrl = (look: HeroLook, side = false): string => picture(`icon${JSON.stringify(look)}-${side}`, () => dressedHero(look)[side ? 12 : 0]);
+/** A hero's head and shoulders for their nameplate. */
+export const portraitUrl = (index: number | HeroLook, scarf = false): string => picture(`hero${JSON.stringify(index)}-${scarf}`, () => campPortrait(index, 'neutral', scarf));
 export const trophyUrl = (kind: Trophy): string => picture(kind, () => trophyArt(kind));
 /** The merchant as he stands in the scene, unlit: 20 pixels wide and 31 high. */
 export const merchantUrl = (): string => picture('merchant', campMerchant);

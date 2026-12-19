@@ -1,6 +1,9 @@
 // The world scene: draws the map and runs the real-time simulation for the active hero.
 import Phaser from 'phaser';
 import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
+import { dressedHero } from '../art/sprites';
+import { heroLook } from '../art/looks';
+import { toSheet } from '../art/draw';
 import { HERO_COLORS } from '../art/palette';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
@@ -867,12 +870,41 @@ export class GameScene extends Phaser.Scene {
     return { x, y };
   }
 
+  /** One reusable texture per profile. Heroes wearing the same colour can still look different. */
+  private heroSheet(rh: RunHero): string {
+    const p = profileOf(rh);
+    const look = heroLook(p);
+    if (!p.cosmetics && !look.scarf) return `hero${look.color}`;
+    const key = `outfit${rh.profile}`;
+    const frames = dressedHero(look);
+    const sheet = toSheet(key, frames, 16, 16, HERO.FRAMES);
+    let texture: Phaser.Textures.CanvasTexture;
+    if (this.textures.exists(key)) texture = this.textures.get(key) as Phaser.Textures.CanvasTexture;
+    else {
+      texture = this.textures.createCanvas(key, sheet.width, sheet.height)!;
+      for (let i = 0; i < HERO.FRAMES; i++) texture.add(i, 0, 16 * i, 0, 16, 16);
+    }
+    const image = texture.context.createImageData(sheet.width, sheet.height);
+    image.data.set(sheet.data);
+    texture.context.putImageData(image, 0, 0);
+    texture.refresh();
+    return key;
+  }
+
+  /** Keep the current pose when a hero changes clothes at a checkpoint. */
+  refreshAppearance(profile: number): void {
+    for (const h of this.heroes) {
+      const rh = this.rh(h);
+      if (rh.profile === profile) h.spr.setTexture(this.heroSheet(rh), h.spr.frame.name);
+    }
+  }
+
   /** Puts one of the run's heroes into the world at (x, y). */
   addHero(idx: number, x: number, y: number): Hero {
     const rh = run().heroes[idx];
     const stats = heroStats(G.save!, rh);
     rh.hp = Math.min(rh.hp, stats.maxHp);
-    const spr = this.add.image(0, 0, `hero${profileOf(rh).color}`, HERO.DOWN + HERO.STAND).setOrigin(0.5, 0.7);
+    const spr = this.add.image(0, 0, this.heroSheet(rh), HERO.DOWN + HERO.STAND).setOrigin(0.5, 0.7);
     const shield = this.add.image(0, 0, 'fx', F.Shield).setVisible(false);
     const n = this.world.w * this.world.h;
     const h: Hero = {
@@ -1030,8 +1062,9 @@ export class GameScene extends Phaser.Scene {
     if (this.lastHealth !== null && health < this.lastHealth) this.hitUntil = this.clock + 140;
     this.lastHealth = health;
     const hit = this.clock < this.hitUntil;
-    const look = profileOf(rh).color;
-    const colour = parseInt(HERO_COLORS[look].slice(1), 16);
+    const p = profileOf(rh);
+    const look = p.cosmetics?.style ? 4 : p.cosmetics ? 0 : p.color;
+    const colour = parseInt(HERO_COLORS[p.color].slice(1), 16);
     const near = (p: { x: number; y: number }) => Math.abs(p.x - h.x) < 15 && Math.abs(p.y - h.y) < 17;
     const crowded = G.role === 'guest' ? this.net?.bodies().some(near) : this.mons.some(m => !m.dead && m.spr.visible && near(m));
     const safe = h.iframes > 0;
@@ -1450,8 +1483,7 @@ export class GameScene extends Phaser.Scene {
     const r = run();
     for (const f of fallenOf(r)) {
       if (this.fallenSpr.has(f.hero)) continue;
-      const color = G.save!.heroes[r.heroes[f.hero].profile].color;
-      const body = isCoop(r) ? null : this.add.image(f.x, f.y, `hero${color}`, 0).setOrigin(0.5, 0.7).setAngle(90).setAlpha(0.6).setDepth(DEPTH.floor + 3);
+      const body = isCoop(r) ? null : this.add.image(f.x, f.y, this.heroSheet(r.heroes[f.hero]), 0).setOrigin(0.5, 0.7).setAngle(90).setAlpha(0.6).setDepth(DEPTH.floor + 3);
       // above the fog, so it can be seen from across ground the party has already explored
       const token = f.life === false ? null : this.add.image(f.x, f.y - 14, 'icons', IC.LifeUI).setDepth(DEPTH.top);
       this.fallenSpr.set(f.hero, { body, token });
