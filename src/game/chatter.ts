@@ -6,7 +6,7 @@
 // enough that it can be seen, and overheard, first. And what one of them notices, all of them notice at once.
 // The host runs it. Guests get bubbles through speak and moving props through sprite snapshots.
 import { F } from '../art/manifest';
-import { CHAT_MAPS, CHEST, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf, type Chat } from '../data/chatter';
+import { CHAT_MAPS, CHEST, LOSS, NAMES, QUARRELS, VOICE_OF, castOf, chatsFor, wordsOf, type Chat } from '../data/chatter';
 import { run } from '../core';
 import { TILE } from '../types';
 import type { Huddle, Mon } from './ents';
@@ -96,6 +96,18 @@ function nameThem(mons: Mon[]): Map<Mon, string> {
   return names;
 }
 
+function gather(s: GameScene, mons: Mon[], spots: Huddle['spots'], opening?: Chat): void {
+  const hd: Huddle = {
+    mons, spots, names: nameThem(mons), opening, chat: null, cast: [], line: 0, t: 0,
+    rest: opening ? 100 : between(FIRST_MS), shock: 0, id: nextId++,
+  };
+  for (const m of mons) {
+    m.chat = hd;
+    m.doze = false;
+  }
+  s.huddles.push(hd);
+}
+
 /**
  * Gathers the monsters of an attempt into huddles, once they have been placed, on a map they talk on. Only ones the map placed, of a kind
  * that talks, that start near another of their voice. One that would have slept is awake if it is talking. What lies
@@ -105,7 +117,12 @@ export function formHuddles(s: GameScene): void {
   s.huddles = [];
   if (!CHAT_MAPS.includes(run().mapId)) return;
   const voiceOf = (m: Mon) => VOICE_OF[m.def.id]?.voice;
-  const free = s.mons.filter((m) => m.spawnId && !m.boss && !m.def.lurks && voiceOf(m));
+  const guards = s.mons.filter(m => m.role === 'quarrel');
+  if (guards.length === 2) {
+    const spots = guards.map(m => ({ x: m.homeX, y: m.homeY }));
+    gather(s, guards, spots, QUARRELS[run().mapId]);
+  }
+  const free = s.mons.filter((m) => m.spawnId && !m.role && !m.boss && !m.def.lurks && voiceOf(m));
   const taken = new Set<Mon>();
   const apart = (a: Mon, b: Mon): number => Math.hypot(a.homeX - b.homeX, a.homeY - b.homeY);
   for (const m of free) {
@@ -119,13 +136,8 @@ export function formHuddles(s: GameScene): void {
     // all three if they can stand together, or else the nearest two
     const stand = standing(s, [m, ...near]) ?? (near.length > 1 ? standing(s, [m, near[0]]) : null);
     if (!stand) continue;
-    const hd: Huddle = { mons: stand.order, spots: stand.spots, names: nameThem(stand.order), chat: null, cast: [], line: 0, t: 0, rest: between(FIRST_MS), shock: 0, id: nextId++ };
-    for (const o of hd.mons) {
-      o.chat = hd;
-      o.doze = false;
-      taken.add(o);
-    }
-    s.huddles.push(hd);
+    gather(s, stand.order, stand.spots);
+    for (const o of stand.order) taken.add(o);
   }
 }
 
@@ -136,7 +148,7 @@ export function chatSpot(m: Mon): { x: number; y: number } {
 }
 
 /** How far a monster hears, in pixels: less in a huddle than alone. */
-export const chatHearing = (m: Mon): number => Math.min(m.def.aggro, CHAT_HEARING) * TILE;
+export const chatHearing = (m: Mon): number => Math.min(m.def.aggro, m.role === 'quarrel' ? 2 : CHAT_HEARING) * TILE;
 
 /** How fast a monster walks to its place in a huddle. */
 export const gatherSpeed = (m: Mon): number => m.def.speed * GATHER;
@@ -247,8 +259,8 @@ function nextLine(s: GameScene, hd: Huddle): void {
     if (Math.abs(to.x - o.x) > 2) o.face = to.x < o.x ? -1 : 1;
   }
   const id = hd.chat!.id;
-  if (hd.line === 0 && (id === 'coin' || id === 'elbow' || id === 'catch')) {
-    toss(s, hd, m, hd.cast[1], id === 'coin' ? F.Coin0 : id === 'elbow' ? F.Bone : F.FrogHop);
+  if (hd.line === 0 && (id === 'coin' || id === 'split' || id === 'elbow' || id === 'catch')) {
+    toss(s, hd, m, hd.cast[1], id === 'coin' || id === 'split' ? F.Coin0 : id === 'elbow' ? F.Bone : F.FrogHop);
   }
   hd.t = say(s, hd, m, wordsOf(what, hd.cast.map((c) => hd.names.get(c) ?? ''))) + BEAT_MS;
 }
@@ -259,6 +271,11 @@ function nextLine(s: GameScene, hd: Huddle): void {
  * more often than not.
  */
 function pickChat(s: GameScene, hd: Huddle): { chat: Chat; cast: Mon[] } | null {
+  if (hd.opening) {
+    const chat = hd.opening;
+    hd.opening = undefined;
+    return { chat, cast: [...hd.mons] };
+  }
   const voice = VOICE_OF[hd.mons[0].def.id].voice;
   const back = hd.mons.filter((m) => fellOnce.has(fellKey(m)));
   const all = chatsFor(voice, hd.mons.length, s.tier.tier, back.length > 0)

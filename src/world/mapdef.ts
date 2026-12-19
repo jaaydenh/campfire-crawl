@@ -29,6 +29,9 @@ export type ObjType =
   | 'lamp' // soul lamp: burns for a while once lit. Its light bares shades; a puzzle's lamps must all burn at once
   | 'secret'; // invisible zone: entering it counts as finding the secret
 
+export type Errand = 'rescue' | 'herbs' | 'arrows';
+export type RoadOffer = 'wounded' | 'smith' | 'bargain';
+
 export interface MapObject {
   id: string;
   type: ObjType;
@@ -40,7 +43,7 @@ export interface MapObject {
   loot?: string; // chest: 'weapon' | 'common' | 'good' | 'rare' | 'chance' (rolled on the table of odds) | 'key:<colour>'
   text?: string; // sign
   controls?: boolean; // show the reader’s own controls
-  encounter?: 'rescue' | 'herbs' | 'arrows'; // optional traveller, never blocks a path
+  encounter?: Errand | RoadOffer | 'quarrel' | 'hoard'; // encounters never block a path
   name?: string; // npc
   sprite?: number; // npc frame
   lines?: string[]; // npc
@@ -72,6 +75,8 @@ export interface MonsterSpawn {
   y: number;
   section: number;
   options: string[]; // one is chosen per run
+  /** Roadside guards have a fixed starting behaviour, skip random chatter and stay dead for the run. */
+  role?: 'quarrel' | 'sleep' | 'wolf';
   /** The lowest difficulty tier this monster appears on. Missing means every tier. */
   minTier?: number;
 }

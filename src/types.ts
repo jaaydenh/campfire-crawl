@@ -73,8 +73,8 @@ export interface RunHero {
   passive: ItemStack | null;
   pack: (ItemStack | null)[]; // PACK_SIZE
   gold: number;
-  charmHp: number; // one-run charms bought from merchants
-  charmDmg: number;
+  charmHp: number; // one-run vigor charms from merchants
+  charmDmg: number; // one-run might charms from merchants or the travelling smith
   deaths: number;
   earned: number; // renown bonuses earned this run
   /** Gold handed out at the start by Pocket Change. It can be spent, but never turns into renown. */
