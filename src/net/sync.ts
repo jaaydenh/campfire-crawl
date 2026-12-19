@@ -45,6 +45,7 @@ interface HeroSnap {
   poison: number;
   cd: number[];
   cdMax: number[];
+  combo?: Hero['combo'];
   prompt: string;
   calm: boolean; // no monster is after them: they may change their gear
   q: number; // the last frame of this hero's controls the host has played
@@ -202,7 +203,7 @@ function heroSnap(h: Hero): HeroSnap {
   const s = h.spr;
   return {
     x: h.x, y: h.y, kx: h.kx, ky: h.ky, dash: h.dash, aim: r3(h.aim), face: r3(h.face), dead: h.dead, safe: Math.round(h.iframes), block: h.blocking,
-    slow: h.slowT, stone: h.stoneT, poison: Math.round(h.poisonT), cd: h.cd.map(Math.round), cdMax: h.cdMax, prompt: h.prompt, calm: scene.isSafe(h), q: h.seq,
+    slow: h.slowT, stone: h.stoneT, poison: Math.round(h.poisonT), cd: h.cd.map(Math.round), cdMax: h.cdMax, combo: h.combo, prompt: h.prompt, calm: scene.isSafe(h), q: h.seq,
     spr: [Number(s.frame.name), s.flipX, r3(s.alpha), Math.round(s.angle), s.isTinted ? s.tintTopLeft : 0xffffff],
     shield: [h.shield.visible, r1(h.shield.x - h.x), r1(h.shield.y - h.y), r3(h.shield.rotation)],
     lean: [r1(h.lx), r1(h.ly)],
@@ -389,7 +390,9 @@ let mirrors = new Map<number, Mirror>();
 let glide = new Map<Hero, { fx: number; fy: number; tx: number; ty: number; t0: number }>();
 let shields = new Map<Hero, HeroSnap['shield']>();
 /** Frames of this screen's controls the host has not yet said it played. */
-let pending: HeroCmd[] = [];
+// Predicted releases are replayed after movement, without replaying damage, sounds or animation.
+type Pending = HeroCmd & { release?: { combo?: Hero['combo']; stepAim?: number } };
+let pending: Pending[] = [];
 let outbox: HeroCmd[] = [];
 let seq = 0;
 let sendT = 0;
@@ -622,11 +625,18 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
       h.dash = hs.dash ? { ...hs.dash } : null;
       h.slowT = hs.slow;
       h.stoneT = hs.stone;
+      h.combo = hs.combo && { ...hs.combo };
       pending = pending.filter((c) => c.q > hs.q);
       for (const q of woundQ) if (q <= hs.q) woundQ.delete(q);
       matchWind(h, hs, pending.reduce((ms, c) => ms + c.dt, 0));
       if (!h.dead) {
-        for (const c of pending) scene.stepHero(h, c.i, c.dt, woundQ.has(c.q));
+        for (const c of pending) {
+          scene.stepHero(h, c.i, c.dt, woundQ.has(c.q));
+          if (c.release) {
+            h.combo = c.release.combo && { ...c.release.combo };
+            if (c.release.stepAim !== undefined) scene.swordStep(h, c.release.stepAim);
+          }
+        }
         if (h.wind) h.blocking = false; // the last of those frames may be the one the weapon went back in
       }
     } else {
@@ -680,7 +690,8 @@ function guestFrame(dt: number): void {
 
   const cmd: HeroCmd = { q: ++seq, dt, i: scene.readInput(me) };
   me.input = cmd.i;
-  pending.push(cmd);
+  const local: Pending = { ...cmd };
+  pending.push(local);
   if (pending.length > 240) woundQ.delete(pending.shift()!.q); // the host has gone quiet: do not hoard
   if (me.wind && !me.dead) woundQ.add(cmd.q);
   outbox.push(cmd);
@@ -696,6 +707,7 @@ function guestFrame(dt: number): void {
     if (!scene.facingOf(me)) me.aim = me.face = Math.atan2(cmd.i.cy - me.y, cmd.i.cx - me.x);
     const dashing = !!me.dash;
     const step = scene.stepHero(me, cmd.i, dt);
+    const { x, y } = me;
     // A swing shows and sounds here the moment it is made. The frame tells the host which slots were shown, so the
     // host does not send that arc and that sound back; what the swing hit is still the host's to say.
     // A weapon that has to be wound up goes back in the hand the moment its button is freshly pressed, and is let go
@@ -737,6 +749,7 @@ function guestFrame(dt: number): void {
         }
       }
     }
+    if (cmd.p) local.release = { combo: me.combo && { ...me.combo }, stepAim: me.x !== x || me.y !== y ? me.aim : undefined };
     if (!me.wind) windFrom = null;
     if (step.mx || step.my || me.dash) me.walkT += dt;
   }

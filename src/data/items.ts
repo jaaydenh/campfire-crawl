@@ -24,11 +24,11 @@ export const RARITY_NAMES = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 
 const defs: ItemDef[] = [
   // Offensive
-  { id: 'fists', name: 'Fists', desc: 'Your bare hands. Short reach, quick jabs.', slot: 'active', cat: 'offensive', rarity: 0, icon: IC.Fists, cooldown: 320, price: 0, kit: 0, starter: false },
-  { id: 'club', name: 'Club', desc: 'A heavy swing that knocks foes back and leaves them stunned. It takes a moment to bring round.', slot: 'active', cat: 'offensive', rarity: 0, icon: IC.Club, cooldown: 480, price: 30, kit: 2, starter: true },
-  { id: 'sword', name: 'Short Sword', desc: 'The blade every hero sets out with. Fast, wide slashes.', slot: 'active', cat: 'offensive', rarity: 0, icon: IC.Sword, cooldown: 380, price: 0, kit: 0, starter: false },
-  { id: 'longsword', name: 'Longsword', desc: 'A larger blade. Wide slashes with a long reach.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Longsword, cooldown: 380, price: 70, kit: 4, starter: false },
-  { id: 'spear', name: 'Spear', desc: 'A long thrust that pierces everything in a line. Hold to draw it back, and let go at full charge for a lunge that reaches much further.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Spear, cooldown: 520, price: 60, kit: 3, starter: true },
+  { id: 'fists', name: 'Fists', desc: 'Two quick punches and a rising uppercut. Stay close.', slot: 'active', cat: 'offensive', rarity: 0, icon: IC.Fists, cooldown: 320, price: 0, kit: 0, starter: false },
+  { id: 'club', name: 'Club', desc: 'Heavy blows stun and shove foes. The third comes down in an overhead slam.', slot: 'active', cat: 'offensive', rarity: 0, icon: IC.Club, cooldown: 480, price: 30, kit: 2, starter: true },
+  { id: 'sword', name: 'Short Sword', desc: 'Cut across, slash back, then step forward and shove foes away. Keep swinging to finish the sequence.', slot: 'active', cat: 'offensive', rarity: 0, icon: IC.Sword, cooldown: 380, price: 0, kit: 0, starter: false },
+  { id: 'longsword', name: 'Longsword', desc: 'Long, wide slashes. The third sweeps even wider to catch foes on both sides.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Longsword, cooldown: 380, price: 70, kit: 4, starter: false },
+  { id: 'spear', name: 'Spear', desc: 'Tap for two quick jabs and a longer third thrust. Each pierces foes in a line. Hold to charge a lunge that reaches even further.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Spear, cooldown: 520, price: 60, kit: 3, starter: true },
   { id: 'bow', name: 'Bow', desc: 'Looses arrows toward the cursor. Comes with 120 arrows; monsters sometimes drop more while it is equipped.', slot: 'active', cat: 'offensive', rarity: 0, icon: IC.Bow, cooldown: 620, charges: 120, ammo: true, price: 35, kit: 2, starter: true },
   { id: 'knives', name: 'Throwing Knives', desc: 'Very fast to throw. Limited supply.', slot: 'active', cat: 'offensive', rarity: 0, icon: IC.Knives, cooldown: 220, charges: 14, price: 20, kit: 1, starter: true },
   { id: 'firebolt', name: 'Fire Bolt', desc: 'Bursts on impact and lights braziers. Burns through poison gas, bursting the cloud.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Firebolt, cooldown: 1100, price: 80, kit: 4, starter: false },
