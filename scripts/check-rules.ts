@@ -13,6 +13,7 @@ import { buildGraveMonsters, buildSexton } from '../src/art/graves';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { ERRANDS, visitor, roadEvents, offerOf } from '../src/data/encounters';
+import { elitesFor } from '../src/game/elites';
 import { MUSIC, variation } from '../src/audio/audio';
 import { activeMark, FROST_MS, frost, shatter, soak, type Marked } from '../src/game/combinations';
 import { SCAPES } from '../src/audio/scape';
@@ -65,6 +66,19 @@ const save = newSave();
 save.created = 1764000000000; // fixed, so the starter kit offers below are the same on every run of this script
 save.heroes.push({ name: 'Ada', color: 0, renown: 100, upgrades: { vit: 2, wind: 1 }, kit: [null, null, null, null] });
 save.heroes.push({ name: 'Bo', color: 1, renown: 5, upgrades: {}, kit: [null, null, null, null] });
+
+for (const id of ['map1', 'map2', 'map3']) {
+  const spawns = getMap(id, 3).spawns;
+  assert.equal(elitesFor(id, spawns, 42, tierDef(1)).size, 0);
+  const kinds = new Set();
+  for (let seed = 0; seed < 100; seed++) {
+    const picks = elitesFor(id, spawns, seed, tierDef(3));
+    assert.deepEqual(picks, elitesFor(id, spawns, seed, tierDef(3)));
+    assert.equal(new Set(spawns.filter(sp => picks.has(sp.id)).map(sp => sp.section)).size, picks.size);
+    for (const kind of picks.values()) kinds.add(kind);
+  }
+  assert.equal(kinds.size, 3);
+}
 
 // starter kit offers: six per hero, two for each role, stable until a run starts
 const isWeapon = (id: string) => isLastingWeapon(ITEMS[id]);

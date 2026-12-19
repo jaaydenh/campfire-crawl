@@ -3,6 +3,7 @@ import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, w
 import { F, O } from '../art/manifest';
 import { G, run } from '../core';
 import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
+import { drawElite, elitesFor, promote } from './elites';
 import { scaleBossHp, scaleDmg, spawnOn, tierMonster } from '../data/tiers';
 import { bowEquipped, hasFlag, setFlag } from '../run';
 import { TILE } from '../types';
@@ -208,10 +209,13 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
 
 export function spawnMonsters(s: GameScene): void {
   const r = run();
+  const elites = elitesFor(r.mapId, s.world.spawns, r.seed, s.tier);
   for (const sp of s.world.spawns) {
     const type = r.dead.includes(sp.id) ? null : spawnOn(sp, r.seed, s.tier);
     if (!type) continue;
     const m = makeMon(s, type, center(sp.x), center(sp.y), sp.id, null);
+    const kind = elites.get(sp.id);
+    if (kind) promote(m, kind);
     m.role = sp.role;
     if (m.role) m.doze = m.role === 'sleep';
     s.mons.push(m);
@@ -234,6 +238,10 @@ function alert(s: GameScene, m: Mon): void {
   if (m.alerted) return;
   m.alerted = true;
   m.lostT = 0;
+  if (m.elite && !m.heralded && m.hp > 0) {
+    m.heralded = true;
+    s.speak(-5000 - s.mons.indexOf(m), m.x, m.y, 23, m.def.name, -1, 1450, 0.85);
+  }
   // what one of a huddle notices, the others it was talking with notice too: the talk stops in the middle of a word
   for (const o of chatBreak(s, m)) {
     o.target = m.target;
@@ -469,7 +477,15 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     else if (!m.alerted) dmg *= by.stats.ambushMult; // Opening Strike
     if (!by.dead) m.target = by;
   }
+  if (m.elite === 'armour' && kx * m.face < -1) {
+    dmg *= 0.55;
+    s.fx(F.Spark, m.x + m.face * 5, m.y - 4, 170);
+  }
   m.hp -= dmg;
+  if (m.elite === 'brood' && !m.usedTrait && m.hp > 0 && m.hp <= m.maxHp / 2) {
+    m.usedTrait = true;
+    for (const side of [-1, 1]) summon(s, 'leech', m.x + side * TILE, m.y, null);
+  }
   m.flashT = 90;
   m.kx += kx;
   m.ky += ky;
@@ -1063,7 +1079,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
       switch (ai) {
         case 'hopper':
           if (m.state === 'chase') {
-            steer(s, m, h.x, h.y, speed * 2.2, dt, false, true);
+            // A wounded treasure bearer bounds back once, then fights again.
+            const flee = m.elite === 'treasure' && !m.usedTrait && m.hp < m.maxHp / 2;
+            steer(s, m, flee ? m.x - dx : h.x, flee ? m.y - dy : h.y, speed * 2.2, dt, false, !flee);
+            if (flee && m.t <= 0) m.usedTrait = true;
             if (m.t <= 0) {
               m.state = 'recover';
               m.t = HOP_REST_MS;
@@ -1146,7 +1165,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
               const heavy = !!m.def.heavy;
               const spr = s.add.image(m.x + m.dirX * (heavy ? 17 : 12), m.y - 3 + m.dirY * (heavy ? 17 : 12), 'fx', F.Slash0).setRotation(a).setScale(heavy ? 1.5 : 1).setTint(0xffb0a0).setDepth(DEPTH.fx);
               s.tweens.add({ targets: spr, alpha: 0, duration: 150, onComplete: () => spr.destroy() });
-              if (dist < (heavy ? BRUTE.reach : 27) && angDiff(toHero, a) < (heavy ? BRUTE.half : 1.1)) s.hurtHero(h, m.def.dmg, m.x, m.y, { melee: m, slow: m.def.slows, poison: m.def.poison, ...(heavy ? { knock: BRUTE.knock } : {}) });
+              if (dist < (heavy ? BRUTE.reach : 27) && angDiff(toHero, a) < (heavy ? BRUTE.half : 1.1)) s.hurtHero(h, m.def.dmg, m.x, m.y, { melee: m, slow: m.def.slows || m.elite === 'spectral', poison: m.def.poison, ...(heavy ? { knock: BRUTE.knock } : {}) });
               m.state = 'recover';
               m.t = heavy ? BRUTE.recover : 600;
             }
@@ -1257,7 +1276,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
             m.kx = m.ky = 0;
             if (m.t <= 0) {
               s.fx(w.bog(tx(m.x), tx(m.y)) ? F.Splash : F.Poof0, m.x, m.y + 2, 300);
-              s.hurtNear(m.x, m.y, TOAD.r + 3, m.def.dmg, m.x, m.y, { poison: m.def.poison, knock: 170 });
+              const storm = m.elite === 'storm';
+              if (storm) s.sfxAt('zap', m.x, m.y);
+              s.hurtNear(m.x, m.y, TOAD.r + 3, m.def.dmg, m.x, m.y, { poison: m.def.poison, knock: 170, slow: storm });
               m.state = 'recover';
               m.t = TOAD.rest;
               m.cd = TOAD.cd;
@@ -1267,7 +1288,13 @@ export function updateMonsters(s: GameScene, dt: number): void {
         case 'swimmer': {
           const wob = Math.sin(s.clock / 120 + m.seed) * Math.min(10, dist * 0.5);
           steer(s, m, h.x - Math.sin(toHero) * wob, h.y + Math.cos(toHero) * wob, speed, dt, false, true);
-          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { poison: m.def.poison, knock: 60 })) m.hitCd = 1000;
+          if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { poison: m.def.poison, knock: 60 })) {
+            m.hitCd = 1000;
+            if (m.elite === 'vampire') {
+              m.hp = Math.min(m.maxHp, m.hp + 2);
+              s.fx(F.Soul, m.x, m.y - 6, 250);
+            }
+          }
           break;
         }
         case 'creeper':
@@ -1497,6 +1524,7 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       }
       continue;
     }
+    drawElite(g, m);
     const mark = activeMark(m, s.clock);
     if (mark) drawMark(g, Math.round(m.x) + 7, Math.round(m.y) - 16, mark);
     if (mark === 'ice') drawFrost(g, m.x, m.y, m.markUntil! - s.clock, m.r);
