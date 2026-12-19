@@ -38,6 +38,7 @@ import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { campHero, campPortrait, trophyArt } from '../src/art/camp';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
 import { CHATS, CHAT_MAPS, CHEST, LINE_MAX, LOSS, NAMES, QUARRELS, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
+import { disposition } from '../src/game/temper';
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { HERO, IC, O } from '../src/art/manifest';
 import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
@@ -49,6 +50,13 @@ import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
 
 // Attack cues count down the final 240 ms of the attack timer, including short follow-ups.
 assert.deepEqual([900, 240, 210, 120, 30, 1, 0, -10].map(urgency), [0, 0, 1/8, 0.5, 7/8, 1, 1, 1]);
+
+for (const type of ['wolf', 'slime', 'bandit', 'lizard', 'shaman', 'skeleton']) {
+  const rolls = Array.from({length: 100}, (_, i) => disposition(i, 'road', type));
+  assert(rolls.some(Boolean) && rolls.includes(undefined));
+  assert.equal(rolls[17], disposition(17, 'road', type));
+}
+assert.equal(disposition(42, 'arena', 'chief'), undefined);
 
 // The three grades of arc share animation timings and differ in weight at the peak.
 {

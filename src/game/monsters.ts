@@ -6,6 +6,7 @@ import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data
 import { scaleBossHp, scaleDmg, spawnOn, tierMonster } from '../data/tiers';
 import { bowEquipped, hasFlag, setFlag } from '../run';
 import { TILE } from '../types';
+import { disposition, drawHabit, startle } from './temper';
 import { TALK_BOB, chatBreak, chatFelled, chatHearing, chatLoss, chatSpot, formHuddles, gatherSpeed, updateChatter } from './chatter';
 import { angDiff, exposeBoss, type Hero, type Mon } from './ents';
 import { boneFrame, drawFrost, drawPoison, drawStun, flameScale } from './status';
@@ -227,6 +228,11 @@ export function spawnMonsters(s: GameScene): void {
     s.mons.push(m);
     s.boss = m;
   }
+  for (const m of s.mons) {
+    if (!m.spawnId || m.role) continue;
+    m.trait = disposition(r.seed, m.spawnId, m.def.id);
+    if (m.trait) m.doze = false;
+  }
   formHuddles(s);
 }
 
@@ -254,6 +260,7 @@ function alert(s: GameScene, m: Mon): void {
   if (m.def.ai === 'generator' || m.boss) return;
   m.mark?.destroy();
   m.doze = false; // awake for good: if it loses the hero it wanders like any other, and hears as far
+  startle(s, m);
   m.startle = STARTLE_MS;
   const mark = s.add.image(m.x, m.y - 14, 'fx', F.Alert).setDepth(DEPTH.top);
   s.tweens.add({ targets: mark, scale: { from: 0.2, to: 1 }, duration: 220, ease: 'Back.easeOut' });
@@ -1009,8 +1016,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
     const los = dist < 15 * TILE && w.los(tx(m.x), tx(m.y), tx(h.x), tx(h.y));
     // one that is talking hears less far than it would alone, as a sleeper does
     // A quiet approach from the far side of the hoard can leave its keeper asleep.
+    const sleepy = m.doze || (m.trait === 'sleepy' && !m.surprised);
     const hears = m.chat ? chatHearing(m) : m.doze && m.role === 'sleep' ? 1.6 * TILE
-      : m.def.aggro * TILE * (m.doze ? DOZE_HEARING : 1);
+      : m.def.aggro * TILE * (sleepy ? DOZE_HEARING : 1);
     if (!m.alerted && !h.dead && !m.boss && dist < hears && los) alert(s, m);
     if (m.alerted && !m.boss) {
       if (dist > 15 * TILE || h.dead) {
@@ -1057,7 +1065,11 @@ export function updateMonsters(s: GameScene, dt: number): void {
         m.wx = m.homeX + (Math.random() - 0.5) * 40;
         m.wy = m.homeY + (Math.random() - 0.5) * 40;
       }
-      if (!m.doze) steer(s, m, m.wx, m.wy, m.def.speed * 0.3, dt, fly, false);
+      if (m.trait === 'collector') {
+        const coin = s.picks.find(p => p.kind === 'coin' && Math.hypot(p.x - m.homeX, p.y - m.homeY) < 38);
+        if (coin) { m.wx = coin.x; m.wy = coin.y; }
+      }
+      if (!m.doze && m.trait !== 'angler' && !sleepy) steer(s, m, m.wx, m.wy, m.def.speed * 0.3, dt, fly, false);
     } else {
       m.t -= dt;
       switch (ai) {
@@ -1076,7 +1088,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
           break;
         case 'lunger':
           if (m.state === 'chase') {
-            steer(s, m, h.x, h.y, speed, dt, false, true);
+            // Circle only on the approach. Commit to the normal lunge at the usual range.
+            const arc = m.trait === 'circler' && los && dist > LUNGE_FROM ? Math.sin(s.clock / 430 + m.seed) * 24 : 0;
+            steer(s, m, h.x - Math.sin(toHero) * arc, h.y + Math.cos(toHero) * arc, speed, dt, false, true);
             if (dist < LUNGE_FROM && m.cd <= 0 && los) {
               m.state = 'windup';
               m.t = 300;
@@ -1453,6 +1467,7 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
     const h = m.target ?? me;
     if (m.state === 'down') continue;
     if (m.def.lurks && !m.alerted) continue;
+    drawHabit(g, m, s.clock);
     if (m.slowTrail?.length) {
       for (const p of m.slowTrail) {
         if (!visible[w.idx(tx(p.x), tx(p.y))]) continue;
