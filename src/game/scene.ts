@@ -20,6 +20,7 @@ import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../wor
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, pullWisps, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
 import { angDiff, type Bomb, type Hero, type Huddle, type Mon, type Pickup, type Proj, type Wind } from './ents';
+import { afterStrike, attackCooldown, nextBeat, sequenceSwing, SWORD_STEP, type Beat } from './sequence';
 import { drawPoison } from './status';
 import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
@@ -105,6 +106,7 @@ const tx = (px: number) => Math.floor(px / TILE);
 const center = (t: number) => t * TILE + TILE / 2;
 
 interface Swing {
+  beat?: Beat;
   range: number; // pixels
   half: number; // half-width of the arc, radians
   dmg: number;
@@ -212,7 +214,7 @@ const WINDS: Record<string, { ms: number; heave?: boolean; charge?: Charge }> = 
   },
   spear: {
     ms: 90,
-    charge: { part: 1.4, swing: { range: 60, half: 0.36, dmg: 11.5, knock: 250, stun: 800, heft: 0.9, full: true }, hint: 'Spear: tap {key} to thrust. Hold {key} to draw it back, and let go when it flashes for a lunge that reaches much further.' },
+    charge: { part: 1.4, swing: { range: 60, half: 0.36, dmg: 11.5, knock: 250, stun: 800, heft: 0.9, full: true }, hint: 'Tap {key} for two quick jabs and a longer third thrust. Hold {key} and release at the flash for an even longer lunge.' },
   },
   warbow: {
     ms: 110,
@@ -227,8 +229,8 @@ const chargeAt = (t: number, ms: number): number => Math.max(0, Math.min(1, (t -
 export const windsUp = (id: string): boolean => !!WINDS[id];
 
 /** What an item does when it is let go at a charge of `k`: its swing or its shot. 0 is no charge and 1 a full one. */
-function armOf(id: string, k: number): { sw?: Swing; sh?: Shot } {
-  const sw = MELEE[id];
+function armOf(h: Hero, slot: number, id: string, k: number): { sw?: Swing; sh?: Shot } {
+  const sw = MELEE[id] && sequenceSwing(MELEE[id], id, nextBeat(h.combo, id, slot, k));
   const sh = SHOTS[id];
   const ch = WINDS[id]?.charge;
   if (!ch || k <= 0) return { sw, sh };
@@ -298,9 +300,12 @@ interface Reach {
 type Aimed = AimTarget & { mon: Mon | null };
 
 /** `k` is the charge the item is held to, 0 to 1: a charged blow reaches further, and a charged shot flies faster. */
-function aimReach(id: string, k = 0): Reach | null {
-  const { sw, sh } = armOf(id, k);
-  if (sw) return { kind: 'swing', reach: sw.range + MELEE_SLACK, cone: MELEE_CONE, speed: 0, fire: false };
+function aimReach(h: Hero, slot: number, id: string, k = 0): Reach | null {
+  const { sw, sh } = armOf(h, slot, id, k);
+  if (sw) {
+    const step = id === 'sword' && sw.beat === 3 ? SWORD_STEP : 0;
+    return { kind: 'swing', reach: sw.range + step + MELEE_SLACK, cone: MELEE_CONE, speed: 0, fire: false };
+  }
   // a shot fades at the end of its life: stop a little short, so the assist never picks a target the shot dies in front of
   // (a weapon that comes back reaches as far as it flies out)
   if (sh) return { kind: 'shot', reach: ((sh.speed * (sh.back ?? sh.life)) / 1000) * 0.92, cone: RANGED_CONE, speed: sh.speed, fire: !!sh.fire };
@@ -1361,6 +1366,7 @@ export class GameScene extends Phaser.Scene {
    */
   stepHero(h: Hero, inp: HeroInput, dt: number, winding = !!h.wind): { mx: number; my: number; free: boolean } {
     const s = dt / 1000;
+    if (h.combo && (h.combo.left -= dt) <= 0) h.combo = undefined;
     h.slowT -= dt;
     h.stoneT -= dt;
     if (h.dash) {
@@ -1628,8 +1634,8 @@ export class GameScene extends Phaser.Scene {
    * monster when the item is a shot. Returns what it turned to, or null when the item goes straight ahead.
    * `k` is the charge the item is let go at: the assist looks as far as that blow reaches, and leads by its speed.
    */
-  private assist(h: Hero, id: string, k = 0): Aimed | null {
-    const a = this.facingOf(h) ? aimReach(id, k) : null;
+  private assist(h: Hero, slot: number, id: string, k = 0): Aimed | null {
+    const a = this.facingOf(h) ? aimReach(h, slot, id, k) : null;
     if (!a) return null;
     const t = this.aimTarget(h, a);
     h.aim = h.face;
@@ -1717,7 +1723,7 @@ export class GameScene extends Phaser.Scene {
     let target: Aimed | null = null;
     let near = Infinity;
     for (let i = 0; i < 3; i++) {
-      const a = aimReach(rh.slots[i]?.id ?? 'fists', this.chargeOf(h, i));
+      const a = aimReach(h, i, rh.slots[i]?.id ?? 'fists', this.chargeOf(h, i));
       const t = a && this.aimTarget(h, a);
       if (!t) continue;
       const d = Math.hypot(t.x - h.x, t.y - h.y);
@@ -2072,6 +2078,7 @@ export class GameScene extends Phaser.Scene {
     const r = run();
     const coop = isCoop(r);
     h.dead = true;
+    h.combo = undefined;
     this.dropWind(h);
     h.shield.setVisible(false);
     this.sfx('death');
@@ -2121,7 +2128,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (WINDS[id]) {
       // drawn back first: the blow comes when the wind-up is over, or when a held charge is let go
-      this.assist(h, id);
+      this.assist(h, i, id);
       h.wind = { slot: i, id, t: 0, held: true, full: false };
       h.blocking = false; // the shield comes down in the frame the weapon goes back, not the one after
       if (WINDS[id].heave) this.sfx('heave', undefined, h.remote ? h : undefined); // a guest's own screen makes the sound for its own hero
@@ -2189,6 +2196,22 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Commit a release once, on the host or on the screen predicting its own swing. */
+  private releaseArm(h: Hero, slot: number, id: string, k: number) {
+    const { sw, sh } = armOf(h, slot, id, k);
+    const beat = sw?.beat ?? 0;
+    h.combo = afterStrike(id, slot, beat);
+    if (id === 'sword' && beat === 3) this.swordStep(h, h.aim);
+    const cd = attackCooldown(ITEMS[id].cooldown, id, beat) * h.stats.cdMult;
+    return { sw, sh, cd };
+  }
+
+  /** A short step along the blade, stopped by the same obstacles as walking. */
+  swordStep(h: Hero, aim: number): void {
+    if (h.dash || h.stoneT > 0) return;
+    this.moveBody(h, Math.cos(aim) * SWORD_STEP, Math.sin(aim) * SWORD_STEP, HERO_R, false);
+  }
+
   /** The item in a slot goes off. `k` is the charge it was held to, 0 to 1: 0 for anything not charged. */
   private fire(h: Hero, i: number, k: number): void {
     const rh = this.rh(h);
@@ -2196,11 +2219,11 @@ export class GameScene extends Phaser.Scene {
     const id = stack?.id ?? 'fists';
     const def = ITEMS[id];
     const mult = h.stats.dmgMult * (this.raging(h) ? RAGE_MULT : 1);
-    const target = this.assist(h, id, k);
+    const target = this.assist(h, i, id, k);
     // A guest's own screen has already shown this slot's swing or shot: for the frame being played, or for a blow
     // that was wound up, within a frame or two of it, since the two screens may not let go on the very same frame.
     const shown = h.remote && (WINDS[id] ? h.seq - h.shownAt[i] <= 2 : ((h.shown >> i) & 1) === 1);
-    const { sw, sh } = armOf(id, k);
+    const { sw, sh, cd } = this.releaseArm(h, i, id, k);
     let reaped = false;
     if (sw) reaped = this.melee(h, sw, mult, shown) > 0 && !!sw.reset;
     else if (sh) this.shoot(h, sh, mult, i, shown);
@@ -2308,7 +2331,7 @@ export class GameScene extends Phaser.Scene {
           return;
       }
     }
-    h.cd[i] = h.cdMax[i] = def.cooldown * h.stats.cdMult;
+    h.cd[i] = h.cdMax[i] = cd;
     if (reaped) h.cd[i] = Math.min(h.cd[i], REAP_READY);
     if (stack && stack.charges !== undefined) {
       stack.charges--;
@@ -2322,6 +2345,16 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Predict only the combo reset and cooldown for instant items. The host creates the effect. */
+  predictItemRelease(h: Hero, i: number): boolean {
+    const id = this.rh(h).slots[i]?.id;
+    if (!id || h.dead || h.dash || h.wind || h.cd[i] > 0) return false;
+    if (ITEMS[id].hold || WINDS[id] || MELEE[id] || SHOTS[id]) return false;
+    const { cd } = this.releaseArm(h, i, id, 0);
+    h.cd[i] = h.cdMax[i] = cd;
+    return true;
+  }
+
   /**
    * Guest: this screen's hero swings the weapon in a slot here and now, for the eye and the ear only: the weapon
    * crossing its arc, the sound, and the cooldown starting. The host makes the same swing when it plays this frame
@@ -2330,11 +2363,12 @@ export class GameScene extends Phaser.Scene {
    */
   predictSwing(h: Hero, i: number): boolean {
     const id = this.rh(h).slots[i]?.id ?? 'fists';
-    const sw = MELEE[id];
-    if (!sw || WINDS[id] || h.dead || h.dash || h.wind || h.cd[i] > 0 || this.facingOf(h)) return false;
+    if (!MELEE[id] || WINDS[id] || h.dead || h.dash || h.wind || h.cd[i] > 0 || this.facingOf(h)) return false;
+    const { sw, cd } = this.releaseArm(h, i, id, 0);
+    if (!sw) return false;
     showSwing(this, h, sw);
     audio.sfx(sw.sfx);
-    h.cd[i] = h.cdMax[i] = ITEMS[id].cooldown * h.stats.cdMult;
+    h.cd[i] = h.cdMax[i] = cd;
     return true;
   }
 
@@ -2362,8 +2396,7 @@ export class GameScene extends Phaser.Scene {
   predictLoose(h: Hero, w: Wind): OwnShot | true | null {
     if (this.facingOf(h)) return null;
     const cfg = WINDS[w.id];
-    const { sw, sh } = armOf(w.id, cfg.charge ? chargeAt(w.t, cfg.ms) : 0);
-    const cd = ITEMS[w.id].cooldown * h.stats.cdMult;
+    const { sw, sh, cd } = this.releaseArm(h, w.slot, w.id, cfg.charge ? chargeAt(w.t, cfg.ms) : 0);
     if (sw) {
       showSwing(this, h, sw);
       audio.sfx(sw.sfx);
@@ -2395,7 +2428,9 @@ export class GameScene extends Phaser.Scene {
     for (const m of this.mons) {
       if (m.dead || !inArc(m.x, m.y, m.r)) continue;
       if (!this.world.los(tx(h.x), tx(h.y), tx(m.x), tx(m.y))) continue;
-      const a = Math.atan2(m.y - h.y, m.x - h.x);
+      // The forward step can put a very close target behind the hero's centre.
+      const closeFinisher = sw.look === SWING_LOOKS.sword && sw.beat === 3 && Math.hypot(m.x - h.x, m.y - h.y) - m.r < SWORD_STEP;
+      const a = closeFinisher ? h.aim : Math.atan2(m.y - h.y, m.x - h.x);
       const wasDown = m.state === 'down';
       // a burning blade sets alight what it strikes, so bones it fells are burning as they fall, and stay down
       const camp = run().campLife;
@@ -2412,6 +2447,7 @@ export class GameScene extends Phaser.Scene {
       }
       jolt(m, stop);
       if (sw.look === SWING_LOOKS.club && m.stopT === stop) m.flatten = true;
+      if (sw.look === SWING_LOOKS.fists && sw.beat === 3 && m.stopT === stop && !m.def.heavy) m.uppercut = true;
       if (m.dead || (m.state === 'down' && !wasDown)) felled.push(m);
       // sparks fly from the side of it the blow came in on, the way the blow was going
       showHit(this, m.x - Math.cos(a) * m.r * 0.5, m.y - 4 - Math.sin(a) * m.r * 0.5, a, sw.look.sparks, (sw.heavy ? 7 : 5) + (sw.full ? 4 : 0), sw.look.blunt);
@@ -2528,6 +2564,7 @@ export class GameScene extends Phaser.Scene {
     const x = h.x + c * 6;
     const y = h.y - 2 + s * 6;
     const spr = this.add.image(x, y, 'fx', sh.frame).setRotation(h.aim).setDepth(DEPTH.fx);
+    h.combo = undefined;
     showShot(this, h, sh.look);
     audio.sfx(sh.sfx);
     h.cd[i] = h.cdMax[i] = cd;
@@ -3350,6 +3387,8 @@ export class GameScene extends Phaser.Scene {
   refreshStats(): void {
     for (const h of this.heroes) {
       const rh = this.rh(h);
+      // Picking up an active item can replace the fists in a previously empty slot.
+      if (h.combo && (rh.slots[h.combo.slot]?.id ?? 'fists') !== h.combo.id) h.combo = undefined;
       h.stats = heroStats(G.save!, rh);
       rh.hp = Math.min(rh.hp, h.stats.maxHp);
     }

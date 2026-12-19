@@ -4,6 +4,7 @@ import type { Marked } from './combinations';
 import type { MonsterDef } from '../data/monsters';
 import type { HeroCmd, HeroInput } from '../input';
 import type { HeroStats } from '../run';
+import type { Combo } from './sequence';
 import type { Guard } from './guard';
 import type { ShotLook } from './arms';
 import type { ControlMode, GroundItem } from '../types';
@@ -66,6 +67,7 @@ export interface Hero {
   aimHold: number; // ms the aim stays on an assisted target before it returns to the facing
   cd: number[]; // ms left per active slot
   cdMax: number[];
+  combo?: Combo;
   iframes: number;
   slowT: number;
   poisonT: number; // ms left poisoned: 1 damage a second, whatever the hero is wearing
@@ -194,6 +196,7 @@ export interface Mon extends Marked {
   sy: number;
   aid: Mon | null; // a spell in the making: the ally a shaman is about to mend, or the bones a gravecaller is about to raise
   flashT: number;
+  uppercut?: boolean; // visual lift during recoil
   flatten?: boolean; // extra compression during a club hit
   stopT: number; // ms left held still by the blow that has just landed: the pause that gives a hit its weight
   reelT: number; // ms left reeling from a blow: it leans the way the blow was going. For the eye only

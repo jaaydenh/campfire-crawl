@@ -480,6 +480,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     m.reelX = ux;
     m.reelY = uy;
     m.reelT = REEL_MS;
+    m.uppercut = false;
     spray(s, m, ux, uy, Math.min(7, 2 + Math.round(dmg * 0.6)));
   }
   alert(s, m);
@@ -1403,6 +1404,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     if (reel > 0) {
       spr.x += Math.round(m.reelX * 2 * reel);
       spr.y += Math.round(m.reelY * 2 * reel);
+      if (m.uppercut) spr.y -= Math.round(5 * 4 * reel * (1 - reel));
     }
     if (!m.boss && ai !== 'generator' && !lurking) spr.setAngle((Math.abs(m.reelX) > 0.3 ? Math.sign(m.reelX) : m.face) * 13 * reel);
     dressStatus(s, m, dt, lurking);
