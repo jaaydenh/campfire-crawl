@@ -49,7 +49,7 @@ export function throwBody(s: GameScene, m: Mon, sec: number, radius: number, hur
       s.tweens.add({ targets: crack, alpha: 0, duration: 750, onComplete: () => crack.destroy() });
       for (let j = -2; j <= 2; j++) s.fleck(m.x, m.y, 0xb7a79a, { dx: j * 4, dy: 3, rise: 7 - Math.abs(j), ms: 260 });
       s.sfxAt('thud', m.x, m.y);
-      hurt(s, m, 2, 0, 0, m.stunT + 220, by);
+      hurt(s, m, 2, 0, 0, Math.max(0, m.stunT) + 220, by);
       return true;
     }
     if (contact === 'pit' || contact === 'sink') {
