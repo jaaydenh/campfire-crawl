@@ -30,12 +30,20 @@ export function throwBody(s: GameScene, m: Mon, sec: number, radius: number, hur
   };
   for (let i = 0; i < n; i++) {
     const nx = m.x + dx, ny = m.y + dy;
-    const x = tile(nx + Math.sign(dx) * radius), y = tile(ny + Math.sign(dy) * radius);
-    const obj = w.objs.find(o => o.exists && o.x === x && o.y === y && (o.def.type === 'pot' || o.def.type === 'spikes'));
-    if (obj?.def.type === 'pot' && !obj.open) s.hitObject(obj, false);
-    const contact = edge(w, x, y, !!m.def.swims);
-    const blocked = s.hits(nx, ny, radius, true);
-    if (blocked || contact === 'wall') {
+    const left = tile(nx - radius), right = tile(nx + radius);
+    const top = tile(ny - radius), bottom = tile(ny + radius);
+    let spikes = false;
+    for (const obj of w.objs) {
+      if (!obj.exists || obj.x < left || obj.x > right || obj.y < top || obj.y > bottom) continue;
+      if (obj.def.type === 'pot' && !obj.open) s.hitObject(obj, false);
+      if (obj.def.type === 'spikes' && obj.up) spikes = true;
+    }
+    let contact: ReturnType<typeof edge>;
+    for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
+      const kind = edge(w, x, y, !!m.def.swims);
+      if (kind === 'wall' || (contact !== 'wall' && (kind === 'pit' || kind === 'sink'))) contact = kind;
+    }
+    if (contact === 'wall') {
       stop();
       const crack = s.add.image(m.x, m.y, 'fx', F.Furrow).setRotation(Math.atan2(dy, dx)).setDepth(3);
       s.tweens.add({ targets: crack, alpha: 0, duration: 750, onComplete: () => crack.destroy() });
@@ -57,7 +65,7 @@ export function throwBody(s: GameScene, m: Mon, sec: number, radius: number, hur
       hurt(s, m, m.hp, 0, 0, 0, by, true);
       return true;
     }
-    if (obj?.def.type === 'spikes' && obj.up) {
+    if (spikes) {
       stop();
       s.sfxAt('spikesUp', nx, ny);
       hurt(s, m, 4 + s.tier.trapDmg, 0, 0, 300, by);
