@@ -1,6 +1,6 @@
 // Run rules that do not need the game world: stats, loot rolls, turn order, rewards.
-import { type CampFacts, catAt, pickRemark } from './data/camp';
 import { offerOf } from './data/encounters';
+import { type CampFacts, catAt, pickRemark } from './data/camp';
 import { ITEMS, ITEM_LIST, STARTER_WEAPON, isLastingWeapon, newStack, type ItemDef } from './data/items';
 import { TIERS, TIER_COUNT, tierDef } from './data/tiers';
 import { UPGRADE } from './data/upgrades';
