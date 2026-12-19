@@ -1200,13 +1200,20 @@ upgrades, so map 2 is close to impossible on a first run.
   washing line. Bedrolls are walked over; the pot and the line stand in the way like a crate.
   Nothing is said about them. Not built on maps 2 and 3.
 - **Weather:** the outdoor half of each map has weather, picked for the run from that map's own
-  short list by the run's seed, so both screens of a co-op run have the same. It is mood only: no
-  rule reads it, each screen draws its own, and it stops at the dungeon door.
+  short list by the run's seed, so both screens of a co-op run have the same. Each screen draws its
+  own weather outdoors. The seed also controls optional discoveries. Weather leaves combat,
+  sight and the required route unchanged.
+
+  In the Woods, showers grow golden mushrooms near a hollow stump. A bear sleeps by the grove
+  chest on breezy and rainy runs. In the Mire, push a boat across to the cache or take the eastern
+  raft path during a storm. A projectile can ring the submerged bell once per run. In the Graves,
+  fog brings a mushroom offering. Look for a named headstone and a statue that turns out of sight.
+  The `?weather` visual preview leaves these seeded discoveries unchanged.
 
   | Map | Weather, and how often **(default)** |
   |---|---|
   | 1. Whispering Woods | A breeze with leaves blown across on gusts (5 runs in 10), clear (3), a rain shower that passes and comes back (2) |
-  | 2. The Drowned Mire | Low mist, thickest over the water (5), thin steady rain through a little mist (3), clear (2) |
+  | 2. The Drowned Mire | Low mist, thickest over the water (5), thin steady rain through a little mist (2), storm (1), clear (2) |
   | 3. Hollow Graves | Banks of fog and a few dead leaves (5), a storm: driving rain, leaves, lightning and thunder (3), clear (2) |
 
   Rain darkens the open ground a little and leaves a fleck of spray where each drop lands; it makes
@@ -1518,8 +1525,7 @@ earnest. Its words and its phrase are first drafts.
   screen has not been looked at.
 - Weather: nobody has listened to the rain or the thunder, and every number is a first guess: how
   often each weather comes, how thick the mist and how dark the rain. It is the same for a whole
-  run; whether it should change between sections is open. So is whether any weather should ever
-  touch a rule (rain shortening a burn, mist shortening sight).
+  run. Whether it should change between sections or affect combat and sight is open.
 - Time of day: the colours and how far each light reaches are first guesses, looked at only on a
   Mac. Whether night is too dark to play on a dim screen is open, and so is whether the hour
   should change as a run goes on.
