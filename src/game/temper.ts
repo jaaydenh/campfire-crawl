@@ -22,7 +22,7 @@ export function startle(s: GameScene, m: Mon): void {
     : trait === 'sleepy' ? 'I was watching. Mostly.'
     : trait === 'angler' ? 'You scared the fish!'
     : trait === 'gardener' ? 'Mind the flowers.' : '';
-  if (words) s.speak(-20, m.x, m.y, 19, words, -1, 1300, 1.1);
+  if (words) s.speak(-20 - s.mons.indexOf(m), m.x, m.y, 19, words, -1, 1300, 1.1);
   if (trait === 'timid' && m.state === 'chase') {
     m.state = 'recover';
     m.t = 430;
