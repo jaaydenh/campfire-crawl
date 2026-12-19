@@ -27,6 +27,7 @@ import { controlSign } from '../src/input';
 import { chargePath, drawTraps, urgency } from '../src/game/warnings';
 import { afterStrike, attackCooldown, COMBO_MS, nextBeat, sequenceSwing } from '../src/game/sequence';
 import { boneFrame, flameScale } from '../src/game/status';
+import { clearing } from '../src/game/practice';
 import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
 import { Guard } from '../src/game/guard';
@@ -96,6 +97,15 @@ assert.equal(prowess(save.heroes[0]), 3);
 assert.equal(prowess({ name: 'Vet', color: 0, renown: 0, upgrades: {}, kit: [], feats: ['half:map1', 'clear:map1:1'] }), 5);
 for (const d of ITEM_LIST) assert.ok(d.kit >= [1, 3, 5, 8][d.rarity] && d.kit <= [2, 4, 7, 10][d.rarity], `${d.id} is priced for its rarity`);
 assert.ok(STARTER_POOL.some((id) => isWeapon(id) && ITEMS[id].kit <= PROWESS_START), 'a new hero can afford a weapon');
+
+for (const id of ['map1', 'map2', 'map3']) {
+  const original = getMap(id);
+  const arena = clearing(original);
+  assert.notEqual(arena.tiles, original.tiles);
+  assert.equal(arena.spawns.length, 0);
+  assert.equal(arena.objects.length, 1);
+  assert(original.spawns.length > 0);
+}
 
 // choosing from the offer
 const offer = kitOffer(save, 0);
