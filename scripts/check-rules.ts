@@ -1414,7 +1414,7 @@ for (const id of ['map1', 'map2', 'map3']) {
       const m = getMap(id, tier);
       const r = { ...run, mapId: id, seed, tier, flags: [] };
       const world = new World(m, r, save);
-      assert.deepEqual(world.objs.slice(m.objects.length).map(o => o.def), road.objects);
+      assert.deepEqual(world.objs.filter(o => o.def.encounter).map(o => o.def), road.objects);
       assert.deepEqual(world.spawns.slice(m.spawns.length), road.spawns);
       assert.equal(new Set(world.spawns.map(s => s.id)).size, world.spawns.length);
       for (const p of [...road.objects, ...road.spawns]) {
@@ -1877,7 +1877,7 @@ for (const midi of [43, 60, 79, 93]) {
 {
   const expected: Record<string, [Weather, number][]> = {
     map1: [['breeze', 5], ['clear', 3], ['shower', 2]],
-    map2: [['mist', 5], ['drizzle', 3], ['clear', 2]],
+    map2: [['mist', 5], ['drizzle', 2], ['storm', 1], ['clear', 2]],
     map3: [['fog', 5], ['storm', 3], ['clear', 2]],
   };
   for (const [id, table] of Object.entries(expected)) {
@@ -1901,6 +1901,32 @@ for (const midi of [43, 60, 79, 93]) {
     assert.ok(def.indoor.some((v) => v === 1) && def.indoor.some((v) => v === 0), `${id} has open sky for its weather and a roof to end it`);
   }
   assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
+}
+
+for (const id of ['map1', 'map2', 'map3']) {
+  const def = getMap(id);
+  const scratch = newSave();
+  scratch.heroes = [{ name: 'Ash', color: 0, kit: [], renown: 0, upgrades: {} }];
+  const r = createRun(scratch, [0], id);
+  for (const {kind} of def.weather) {
+    let seed = 0;
+    while (weatherOf(def, seed) !== kind && seed < 10000) seed++;
+    r.seed = seed;
+    r.flags = [];
+    const w = new World(def, r, scratch);
+    const ids = w.objs.map(o => o.def.id);
+    assert.equal(ids.includes('rain-cap-25'), kind === 'shower');
+    assert.equal(ids.includes('fog-offering'), kind === 'fog');
+    if (id === 'map1') assert.equal(w.spawns.some(sp => sp.options.includes('bear')), kind !== 'clear');
+    if (id === 'map2') {
+      assert.equal(ids.includes('storm-cache'), kind === 'storm');
+      assert(w.deep(72, 14));
+      setFlag(r, 'o:ferry');
+      const reloaded = new World(def, r, scratch);
+      for (let y = 12; y <= 17; y++) assert(reloaded.walkable(72, y));
+      assert.equal(reloaded.objAt(72, 14)?.def.id, 'ferry');
+    }
+  }
 }
 
 // Each phase has its own idle, walk and attack poses, even when resuming after a lost turn.

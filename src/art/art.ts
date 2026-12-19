@@ -6,6 +6,7 @@ import { SHEETS, sheetCols, type ArtPixels, type SheetKey, type SheetPixels } fr
 import { type Img, artWarnings, blank, outline, over, toSheet } from './draw';
 import { buildShade } from './edges';
 import { buildBoughs, buildCanopy, buildDetail, buildMirror, buildTiles } from './tiles';
+import { bearFrames } from './bear';
 import { buildObjects } from './objects';
 import { buildFx, buildSwing } from './fx';
 import { buildIcons } from './icons';
@@ -46,6 +47,7 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     hero3: heroes[3],
     hero4: heroes[4],
     slime: monsters.slime,
+    bear: bearFrames(),
     wolf: monsters.wolf,
     bandit: monsters.bandit,
     archer: monsters.archer,

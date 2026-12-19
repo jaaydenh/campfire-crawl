@@ -458,7 +458,7 @@ export function buildMap2(tier = 1): MapDef {
     indoor: b.indoorMask(),
     scale: { hp: 1.22, dmg: 1.29 },
     music: { outdoor: 'swamp', indoor: 'temple' },
-    weather: [{ kind: 'mist', weight: 5 }, { kind: 'drizzle', weight: 3 }, { kind: 'clear', weight: 2 }],
+    weather: [{ kind: 'mist', weight: 5 }, { kind: 'drizzle', weight: 2 }, { kind: 'storm', weight: 1 }, { kind: 'clear', weight: 2 }],
     grade: 'dusk',
     ambient: 0x6a8070, // murky green: the light sinking into the bog
     water: b.water,

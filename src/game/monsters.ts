@@ -144,12 +144,13 @@ function moveMon(s: GameScene, m: Mon, dx: number, dy: number, r: number, fly: b
 const bared = (s: GameScene, m: Mon): boolean => m.bareT > 0 || s.soulLit(m.x, m.y);
 
 /** The chance that one of these is found asleep: it stays where it was put, and does not wander, until it notices someone. */
-const DOZERS: Partial<Record<MonsterDef['sheet'], number>> = { slime: 0.5, brood: 0.5, wolf: 0.4, dire: 0.4, bat: 1 };
+const DOZERS: Partial<Record<MonsterDef['sheet'], number>> = { bear: 1, slime: 0.5, brood: 0.5, wolf: 0.4, dire: 0.4, bat: 1 };
 /**
  * The extra frames some sheets have after their first two: `blink` is added to the frame being shown to shut its
  * eyes, and `sleep` is shown while the monster dozes.
  */
 const LOOKS: Partial<Record<MonsterDef['sheet'], { blink?: number; sleep?: number }>> = {
+  bear: { blink: 2, sleep: 4 },
   slime: { blink: 2, sleep: 4 }, brood: { blink: 2, sleep: 4 },
   wolf: { blink: 2, sleep: 4 }, dire: { blink: 2, sleep: 4 },
   bat: { sleep: 2 },

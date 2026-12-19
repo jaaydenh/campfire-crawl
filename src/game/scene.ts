@@ -26,6 +26,7 @@ import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updat
 import { TREES } from '../world/dress';
 import { heardChest } from './chatter';
 import { Scenery } from './scenery';
+import { ferry } from './discoveries';
 import { lampTeeth } from './warnings';
 import { Fog, groundLight } from './fog';
 import { gradeOf } from './dusk';
@@ -2619,6 +2620,18 @@ export class GameScene extends Phaser.Scene {
       let gone = p.life <= 0 || caught;
       const ptx = tx(p.x);
       const pty = tx(p.y);
+      if (!gone && h && ptx === 70 && pty === 16 && this.def.id === 'map2') {
+        const bell = this.world.objAt(ptx, pty, 'decor');
+        if (bell?.def.id === 'drowned-bell' && !bell.open) {
+          setFlag(run(), 'o:' + bell.def.id);
+          bell.open = true;
+          this.refreshObjSprite(bell);
+          this.sfxAt('toll', center(ptx), center(pty));
+          this.fx(F.Splash, center(ptx), center(pty), 420);
+          this.rh(h).gold += 4;
+          this.toast('The drowned bell returns four coins from the ferryman’s purse.', 'good', h);
+        }
+      }
       if (!gone && this.world.solid(ptx, pty) && !b?.turned) {
         const o = this.world.objAt(ptx, pty);
         const frame = Number(p.spr.frame.name);
@@ -2770,6 +2783,7 @@ export class GameScene extends Phaser.Scene {
 
   private objFrame(o: Obj): number {
     const d = o.def;
+    if (o.open && (d.id.startsWith('rain-cap-') || d.id === 'fog-offering')) return -1;
     switch (d.type) {
       case 'campfire':
         return d.index! <= run().checkpoint ? O.CampfireOn0 : O.CampfireOff;
@@ -2853,6 +2867,10 @@ export class GameScene extends Phaser.Scene {
     if (!spr || o.def.type === 'npc') return;
     const f = this.objFrame(o);
     spr.setVisible(f >= 0);
+    if (o.def.id === 'drowned-bell') {
+      spr.setTexture('icons', IC.Bell).setTint(o.open ? 0xffed99 : 0x80dadf).setAlpha(0.78);
+      return;
+    }
     if (f >= 0) spr.setFrame(f);
     if (o.def.type === 'pedestal') this.itemSpr.get(o)?.setVisible(!o.open);
     if (o.def.type === 'pot' && o.open) spr.setDepth(DEPTH.floor);
@@ -3097,7 +3115,12 @@ export class GameScene extends Phaser.Scene {
       const t = o.def.type;
       let label = '';
       const offer = o.def.encounter && offerOf(o.def);
-      if (offer) {
+      if (o.def.id === 'namesake') label = 'Read the worn headstone';
+      else if (o.def.id === 'ferry' && !o.open) label = 'Push the boat across';
+      else if (o.def.id === 'watcher') label = 'Examine statue';
+      else if (!o.open && (o.def.id === 'hollow-stump' || o.def.id === 'storm-cache')) label = 'Search hollow wood';
+      else if (!o.open && (o.def.id.startsWith('rain-cap-') || o.def.id === 'fog-offering')) label = 'Gather mushroom';
+      else if (offer) {
         if (o.open) continue;
         label = h.offer === o ? offer.prompt : (t === 'shrine' ? 'Examine the blood shrine' : 'Talk to ' + offer.name);
       } else if (t === 'chest' && !o.open) label = 'Open chest';
@@ -3193,6 +3216,33 @@ export class GameScene extends Phaser.Scene {
     const o = h.promptObj;
     if (!o) return;
     const d = o.def;
+    if (d.id === 'namesake') return this.say(h, 'A worn headstone', [`“Here rests ${profileOf(rh).name}.” The earth below is still warm.`]);
+    if (d.id === 'watcher') return this.say(h, 'The watcher', ['The stone eyes are dry. Fresh tracks circle the plinth.']);
+    if (d.id === 'ferry' && !o.open) {
+      setFlag(r, 'o:' + d.id);
+      o.open = true;
+      for (const y of ferry) this.setTile(o.x, y, T.Raft);
+      o.y = 14;
+      const boat = this.objSpr.get(o)!;
+      this.tweens.add({ targets: boat, y: center(o.y), duration: this.still ? 0 : 550 });
+      for (const hero of this.heroes) this.world.computeFlow(tx(hero.x), tx(hero.y), hero.flow);
+      this.fogVersion++;
+      this.updateVision(true);
+      this.sfx('splash');
+      this.toast('The boat draws a chain of floats behind it. A bell glints under the water to the west.', 'info', h);
+      return;
+    }
+    const cap = d.id.startsWith('rain-cap-') || d.id === 'fog-offering';
+    if (!o.open && (cap || d.id === 'hollow-stump' || d.id === 'storm-cache')) {
+      o.open = true;
+      setFlag(r, 'o:' + d.id);
+      if (cap) this.objSpr.get(o)?.setVisible(false);
+      this.fx(F.Sparkle, center(o.x), center(o.y), 300);
+      this.sfx('coin');
+      rh.gold += cap ? 1 : 6;
+      this.toast(cap ? 'A golden spore! +1 gold.' : 'Six coins wrapped in dry bark.', 'good', h);
+      return;
+    }
     const offer = offerOf(d);
     if (offer) {
       if (o.open) return;
@@ -3417,6 +3467,12 @@ export class GameScene extends Phaser.Scene {
       const d = o.def;
       const spr = this.objSpr.get(o);
       if (d.encounter) this.itemSpr.get(o)?.setVisible(!o.open).setY(center(o.y) - 15 + Math.sin(this.clock / 320) * 1.5);
+      if (d.id === 'watcher' && spr) {
+        const tile = w.idx(o.x, o.y);
+        const watched = this.heroes.some(h => !h.dead && h.visible[tile]);
+        if (o.on && !watched) spr.setFlipX(!spr.flipX).setAngle(spr.flipX ? 8 : -8);
+        o.on = watched;
+      }
       if (d.type === 'campfire' && d.index! <= run().checkpoint) spr?.setFrame(O.CampfireOn0 + flame);
       else if (d.type === 'brazier' && o.lit) spr?.setFrame(O.BrazierOn0 + flame);
       else if (d.type === 'lamp' && o.lit) {
