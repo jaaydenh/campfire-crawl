@@ -1,5 +1,6 @@
 // Run rules that do not need the game world: stats, loot rolls, turn order, rewards.
 import { type CampFacts, catAt, pickRemark } from './data/camp';
+import { offerOf } from './data/encounters';
 import { ITEMS, ITEM_LIST, STARTER_WEAPON, isLastingWeapon, newStack, type ItemDef } from './data/items';
 import { TIERS, TIER_COUNT, tierDef } from './data/tiers';
 import { UPGRADE } from './data/upgrades';
@@ -411,6 +412,20 @@ export function pedestalItem(run: RunState, save: SaveFile, o: MapObject): strin
 export const hasFlag = (run: RunState, f: string) => run.flags.includes(f);
 export function setFlag(run: RunState, f: string): void {
   if (!run.flags.includes(f)) run.flags.push(f);
+}
+
+/** The first hero to accept pays the price. An offer can never take the last HP. */
+export function takeRoadOffer(run: RunState, hero: RunHero, d: MapObject): boolean {
+  const offer = offerOf(d);
+  const flag = 'o:' + d.id;
+  if (!offer || hasFlag(run, flag) || hero.hp <= offer.hp || hero.gold + offer.gold < 0) return false;
+  hero.hp -= offer.hp;
+  hero.gold += offer.gold;
+  if (d.encounter === 'smith') hero.charmDmg++;
+  if (d.encounter === 'bargain') run.lives++;
+  setFlag(run, flag);
+  remember(run, 'wayside', offer.memory);
+  return true;
 }
 
 export function advanceTurn(run: RunState): void {

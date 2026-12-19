@@ -208,10 +208,13 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
 
 export function spawnMonsters(s: GameScene): void {
   const r = run();
-  for (const sp of s.def.spawns) {
+  for (const sp of s.world.spawns) {
     const type = r.dead.includes(sp.id) ? null : spawnOn(sp, r.seed, s.tier);
     if (!type) continue;
-    s.mons.push(makeMon(s, type, center(sp.x), center(sp.y), sp.id, null));
+    const m = makeMon(s, type, center(sp.x), center(sp.y), sp.id, null);
+    m.role = sp.role;
+    if (m.role) m.doze = m.role === 'sleep';
+    s.mons.push(m);
   }
   if (!hasFlag(r, 'boss:dead')) {
     const b = s.def.boss;
@@ -619,7 +622,9 @@ function kill(s: GameScene, m: Mon, by: Hero | null): void {
   }
   const hurt = h ? s.rh(h).hp < h.stats.maxHp * 0.4 : false;
   if (m.spawnId) {
-    s.attemptKills.push(m.spawnId);
+    // Road encounters happen once, even if the party falls before the next fire.
+    if (m.role) r.dead.push(m.spawnId);
+    else s.attemptKills.push(m.spawnId);
     s.settle(true);
     const [a, b] = m.def.gold;
     s.dropCoin(m.x, m.y, a + Math.floor(Math.random() * (b - a + 1)));
@@ -1003,7 +1008,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
     const toHero = Math.atan2(dy, dx);
     const los = dist < 15 * TILE && w.los(tx(m.x), tx(m.y), tx(h.x), tx(h.y));
     // one that is talking hears less far than it would alone, as a sleeper does
-    const hears = m.chat ? chatHearing(m) : m.def.aggro * TILE * (m.doze ? DOZE_HEARING : 1);
+    // A quiet approach from the far side of the hoard can leave its keeper asleep.
+    const hears = m.chat ? chatHearing(m) : m.doze && m.role === 'sleep' ? 1.6 * TILE
+      : m.def.aggro * TILE * (m.doze ? DOZE_HEARING : 1);
     if (!m.alerted && !h.dead && !m.boss && dist < hears && los) alert(s, m);
     if (m.alerted && !m.boss) {
       if (dist > 15 * TILE || h.dead) {

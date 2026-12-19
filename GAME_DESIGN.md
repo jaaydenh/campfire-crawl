@@ -418,10 +418,19 @@ or from the pause menu, so players passing the keyboard never have to change it 
   placements are re-rolled per run.
 
 - **Road encounters.** One traveller waits in a clearing in the first or second section.
-  The run seed fixes the person and place. Help the trader by clearing nearby monsters for
-  eight gold, receive up to six health from the herbalist or get up to ten arrows from the fletcher.
-  The party shares one reward per run. A visitor waits if the hero cannot use their help.
-  Travellers leave paths open and the party can pass by without talking.
+  Drive a wolf and nearby monsters away from a trader for eight gold, receive up to six
+  health from the herbalist or get up to ten arrows from the fletcher. A visitor waits
+  if the hero cannot use their help. The errand ends in a remark at the next fire.
+
+  Three runs in four have a second encounter in section three or four. Two bandits,
+  lizards or skeletons might argue over a chest. A sleeping guard can be slipped past
+  by opening the chest from the far side. A wounded traveller offers 12 gold for 5 HP,
+  a smith fits a might charm for 15 gold, and a blood shrine trades 8 HP for one party life.
+  Interact once to hear the terms and again to accept. Walking away cancels the offer.
+  The hero who agrees pays, and an offer always leaves at least 1 HP.
+
+  The run seed fixes the encounters and their locations. Each is optional, leaves the
+  path open, and pays out once for the party. Defeated encounter guards stay dead.
 
 - **Route clues.** Torn red cord leads to the stolen key in the Woods. In the Mire,
   chalk marks trace the high ground and single or double waves pair wheels with waterways.
