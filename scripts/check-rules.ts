@@ -34,7 +34,7 @@ import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { campHero, campPortrait, trophyArt } from '../src/art/camp';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
-import { CHATS, CHAT_MAPS, CHEST, LINE_MAX, LOSS, NAMES, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
+import { CHATS, CHAT_MAPS, CHEST, LINE_MAX, LOSS, NAMES, QUARRELS, VOICE_OF, castOf, chatsFor, wordsOf } from '../src/data/chatter';
 import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { HERO, IC, O } from '../src/art/manifest';
 import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
@@ -1425,9 +1425,18 @@ for (const id of ['map1', 'map2', 'map3']) {
     b.gold = 50;
     assert(!takeRoadOffer(r, b, late));
     assert.equal(b.gold, 50);
-    const loaded = parseSave(JSON.stringify({ ...save, run: r })).run!;
-    assert(!takeRoadOffer(loaded, loaded.heroes[1], late));
-    assert(new World(getMap(id), loaded, save).objs.find(o => o.def.id === late.id)?.open);
+    const restored = parseSave(JSON.stringify({ ...save, run: r }));
+    const loaded = restored.run!;
+    assert.equal(loaded.seed, seed);
+    const route = roadEvents(loaded.mapId, loaded.seed);
+    assert.deepEqual(route, road);
+    const stop = route.objects[1];
+    assert.deepEqual(loaded.heroes.map(({ hp, gold, charmDmg }) => [hp, gold, charmDmg]),
+      r.heroes.map(({ hp, gold, charmDmg }) => [hp, gold, charmDmg]));
+    assert.equal(loaded.lives, r.lives);
+    const world = new World(getMap(loaded.mapId, loaded.tier), loaded, restored);
+    assert(world.objs.find(o => o.def.id === stop.id)?.open);
+    assert(!takeRoadOffer(loaded, loaded.heroes[1], stop));
     assert.equal(loaded.memory?.text, offer.memory);
   }
   assert(Math.abs(secondStops / samples - 0.75) < 0.07, `${id} had ${secondStops} second stops in ${samples} runs`);
@@ -1977,10 +1986,12 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
 
 // what monsters say to each other: every conversation can be held, and fits its bubble
 {
-  assert.equal(new Set(CHATS.map((c) => c.id)).size, CHATS.length, 'every conversation has its own id');
+  const conversations = [...CHATS, ...Object.values(QUARRELS)];
+  assert.equal(new Set(conversations.map(c => c.id)).size, conversations.length, 'every conversation has its own id');
+  for (const id of CHAT_MAPS) assert.equal(castOf(QUARRELS[id]), 2, id + ': two guards argue over the chest');
   const voices = new Set(Object.values(VOICE_OF).map((v) => v.voice));
   for (const id of Object.keys(VOICE_OF)) assert.ok(MONSTERS[id] && !['boss', 'generator'].includes(MONSTERS[id].ai) && !MONSTERS[id].lurks, `${id} can stand and talk`);
-  for (const c of CHATS) {
+  for (const c of conversations) {
     const cast = castOf(c);
     assert.ok(voices.has(c.voice), `${c.id}: somebody has its voice`);
     assert.ok(cast >= 2 && cast <= 3, `${c.id}: two or three speak`);
