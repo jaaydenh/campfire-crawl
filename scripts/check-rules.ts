@@ -13,7 +13,7 @@ import { buildGraveMonsters, buildSexton } from '../src/art/graves';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { ERRANDS, visitor, roadEvents, offerOf } from '../src/data/encounters';
-import { elitesFor } from '../src/game/elites';
+import { elitesFor, promote } from '../src/game/elites';
 import { MUSIC, variation } from '../src/audio/audio';
 import { activeMark, FROST_MS, frost, shatter, soak, type Marked } from '../src/game/combinations';
 import { SCAPES } from '../src/audio/scape';
@@ -78,6 +78,16 @@ for (const id of ['map1', 'map2', 'map3']) {
     for (const kind of picks.values()) kinds.add(kind);
   }
   assert.equal(kinds.size, 3);
+}
+
+// Soulbound revival uses the same full-health fraction as Bone Knight,
+// without changing the shared definition for ordinary skeletons.
+for (const tier of [2, 3]) {
+  const def = tierMonster(MONSTERS.skeleton, tierDef(tier));
+  const elite = { def } as Parameters<typeof promote>[0];
+  promote(elite, 'soul');
+  assert.equal(Math.round(elite.maxHp * elite.def.revives!.hp), elite.maxHp);
+  assert.equal(def.revives!.hp, 0.5);
 }
 
 // starter kit offers: six per hero, two for each role, stable until a run starts

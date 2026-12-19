@@ -1,3 +1,4 @@
+import { MONSTERS } from '../data/monsters';
 import { seeded } from '../rng';
 import { spawnOn, type TierDef } from '../data/tiers';
 import type { MonsterSpawn } from '../world/mapdef';
@@ -48,7 +49,12 @@ export function promote(m: Mon, kind: Elite): void {
   def.gold = [def.gold[0] + bonus, def.gold[1] + bonus];
   if (kind === 'alpha') { def.lunges = (def.lunges ?? 1) + 1; def.speed *= 1.1; }
   if (kind === 'spectral') { def.chill = true; def.speed *= 1.2; }
-  if (kind === 'soul') def.revives = { after: 2600, hp: 1 };
+  if (kind === 'soul') {
+    // Like a Bone Knight, this elite returns once at full health. The player
+    // can still break the bones, burn them or keep them down with soul light.
+    def.revives = { ...MONSTERS.boneknight.revives!, after: 2600 };
+    def.desc = 'Rises once at full health. Break its bones before they knit.';
+  }
   if (kind === 'ancient') def.volley = (def.volley ?? 1) + 2;
   if (kind === 'treasure') def.speed *= 1.35;
 }
