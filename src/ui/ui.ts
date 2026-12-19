@@ -7,6 +7,7 @@ import * as app from '../app';
 import { G, activeHero, andList, profileOf, run, seatOf } from '../core';
 import { ITEMS, ITEM_LIST, RARITY_NAMES, STARTER_WEAPON, type ItemDef } from '../data/items';
 import { catAt } from '../data/camp';
+import { SECRETS as MIRE_SECRETS } from '../data/map2';
 import { MAPS, getMap } from '../data/maps';
 import { BOSS_LINES, MONSTERS } from '../data/monsters';
 import type { StoryPiece } from '../data/story';
@@ -892,7 +893,9 @@ export function hubScreen(): void {
       create: (el) => {
         const name = (modal.querySelector('#heroname') as HTMLInputElement).value.trim();
         if (!name) return toast('Give the hero a name first.', 'bad');
-        s.heroes.push({ name, color: Number(el.dataset.c), renown: 0, upgrades: {}, kit: [null, null, null, null] });
+        const reeds = MIRE_SECRETS.flat().every(secret => s.knowledge.map2?.secrets.includes(secret.id));
+        s.heroes.push({ name, color: Number(el.dataset.c), renown: 0, upgrades: {}, kit: [null, null, null, null],
+          ...(reeds ? { honours: { reeds } } : {}) });
         party.push(s.heroes.length - 1);
         selHero = s.heroes.length - 1;
         addingHero = false;

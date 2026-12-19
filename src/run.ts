@@ -870,6 +870,7 @@ export function finishRun(save: SaveFile, won: boolean, unlockedItems: string[],
       feats.push(label);
     };
     if (won || run.checkpoint >= halfway) earn(`half:${run.mapId}`, FEATS.half);
+    if (won && run.mapId === 'map1' && rh.chiefFight === 'clean') (p.honours ??= {}).flawless = true;
     if (won) earn(`clear:${run.mapId}:${tier}`, clearFeat(tier));
     if (won && rh.deaths === 0) earn(`deathless:${run.mapId}`, FEATS.deathless);
     return { profile: rh.profile, name: p.name, color: p.color, gold, bonus, total: gold + bonus, feats, prowess: prowess(p) };

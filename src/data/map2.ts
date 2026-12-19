@@ -465,7 +465,7 @@ export function buildMap2(tier = 1): MapDef {
   };
 }
 
-const SECRETS = [
+export const SECRETS = [
   [
     { id: 'm1', name: 'The hollow in the rock' },
     { id: 'm2', name: 'Where the rafts ride' },
