@@ -5,7 +5,7 @@ import { HERO_COLORS } from '../art/palette';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { G, andList, profileOf, run, seatOf } from '../core';
-import { ITEMS } from '../data/items';
+import { BLADES, ITEMS } from '../data/items';
 import { getMap } from '../data/maps';
 import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { SECOND_KEYS, SLOT_KEYS, controlSign, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
@@ -122,16 +122,18 @@ interface Swing {
 const MELEE: Record<string, Swing> = {
   fists: { range: 15, half: 0.95, dmg: 2, knock: 70, stun: 200, heft: 0.15, look: SWING_LOOKS.fists, sfx: 'punch' },
   club: { range: 20, half: 1.0, dmg: 3.5, knock: 190, stun: 450, heft: 0.75, look: SWING_LOOKS.club, heavy: true, sfx: 'swing' },
-  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, heft: 0.4, look: SWING_LOOKS.sword, sfx: 'swing', edge: true },
-  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, heft: 0.5, look: SWING_LOOKS.longsword, sfx: 'swing', edge: true },
-  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 650, heft: 1, look: SWING_LOOKS.cleaver, heavy: true, sfx: 'swing', edge: true },
+  sword: { range: 23, half: 1.3, dmg: 4, knock: 100, stun: 300, heft: 0.4, look: SWING_LOOKS.sword, sfx: 'swing' },
+  longsword: { range: 31, half: 1.3, dmg: 4, knock: 100, stun: 300, heft: 0.5, look: SWING_LOOKS.longsword, sfx: 'swing' },
+  cleaver: { range: 25, half: 1.25, dmg: 7, knock: 260, stun: 650, heft: 1, look: SWING_LOOKS.cleaver, heavy: true, sfx: 'swing' },
   spear: { range: 36, half: 0.3, dmg: 4.5, knock: 110, stun: 400, heft: 0.55, look: SWING_LOOKS.spear, sfx: 'swing' },
-  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, heft: 0.45, look: SWING_LOOKS.ember, sfx: 'swing', tint: 0xff9a3c, burn: 3000, edge: true },
-  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, heft: 0.5, look: SWING_LOOKS.dawn, sfx: 'swing', tint: 0xffe9a0, wave: true, edge: true },
+  ember: { range: 25, half: 1.3, dmg: 4.5, knock: 100, stun: 300, heft: 0.45, look: SWING_LOOKS.ember, sfx: 'swing', tint: 0xff9a3c, burn: 3000 },
+  dawn: { range: 31, half: 1.3, dmg: 5, knock: 110, stun: 300, heft: 0.5, look: SWING_LOOKS.dawn, sfx: 'swing', tint: 0xffe9a0, wave: true },
   spade: { range: 22, half: 1.05, dmg: 5.5, knock: 220, stun: 500, heft: 0.85, look: SWING_LOOKS.spade, heavy: true, sfx: 'swing', final: true },
-  sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, heft: 0.35, look: SWING_LOOKS.sickle, sfx: 'swing', tint: 0xbfe8ff, burst: 3, edge: true },
-  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, heft: 0.7, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, reset: true, edge: true },
+  sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, heft: 0.35, look: SWING_LOOKS.sickle, sfx: 'swing', tint: 0xbfe8ff, burst: 3 },
+  scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, heft: 0.7, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, reset: true },
 };
+for (const id of BLADES) MELEE[id].edge = true;
+
 /** The Reaper's Sickle: how far the burst of what it kills reaches. */
 const BURST_R = 24;
 /** Harrow: the wait before the next sweep after one that killed. */
@@ -402,8 +404,8 @@ export class GameScene extends Phaser.Scene {
   /** Sounds made at places this frame: for each, how loud the nearest is on this screen, and on each guest's by seat. */
   private heard = new Map<SfxName, { mine: number; theirs: Map<number, number> }>();
   /** Where each hero last kicked up dust on this screen. */
-  private waded = false;
   private trod = new WeakMap<Hero, { x: number; y: number; wet: number; side: number }>();
+  private waded = false;
   bombs: Bomb[] = [];
   boss: Mon | null = null;
   attemptKills: string[] = [];
@@ -2358,8 +2360,9 @@ export class GameScene extends Phaser.Scene {
       const camp = run().campLife;
       const sharp = sw.edge && !wasDown && camp?.offer === 'sharpen' && camp.index === run().checkpoint && camp.left;
       const before = m.hp;
+      const phase = m.boss?.phase;
       const result = damageMon(this, m, dmg + (sharp ? 1 : 0), Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
-      if (sharp && (m.hp < before || m.dead) && spendActivity(run(), 'sharpen')) this.fx(F.Sparkle, m.x, m.y - 8, 220);
+      if (sharp && (m.hp < before || m.dead || m.boss?.phase !== phase) && spendActivity(run(), 'sharpen')) this.fx(F.Sparkle, m.x, m.y - 8, 220);
       struck.add(m); // keep a follow-up wave or quake from hitting the same target twice
       if (result === 'through') {
         passed++;
@@ -3105,7 +3108,7 @@ export class GameScene extends Phaser.Scene {
         const reply = r.mapId === 'map1' ? 'A little fox carried the last coal through the woods in a walnut shell. Look under the shell.'
           : r.mapId === 'map2' ? 'The ferryman took a story for the crossing. He left your fare beneath the lantern.'
           : 'The last bell rang for the keeper. Someone had already paid for the candles.';
-        this.say(h, 'A voice in the embers', [reply, 'Three warm coins lie in the ash.']);
+        this.say(h, 'A voice in the embers', [reply, 'Three warm coins slip into your purse.']);
         this.rh(h).gold += 3;
         this.sfx('coin');
         break;

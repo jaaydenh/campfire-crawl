@@ -20,6 +20,9 @@ export interface ItemDef {
   starter: boolean; // in the item pool of a brand-new save
 }
 
+/** Blades can be sharpened, cut marked trees and pull wisps from shades. */
+export const BLADES: ReadonlySet<string> = new Set(['sword', 'longsword', 'cleaver', 'ember', 'dawn', 'sickle', 'scythe']);
+
 export const RARITY_NAMES = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 
 const defs: ItemDef[] = [

@@ -691,8 +691,8 @@ export class CampPainter {
     if (this.setup.wet) {
       // The cloth lightens from the shoulders down, leaving the hem to dry last.
       const age = f.elapsed ?? 0;
-      const dryRows = Math.min(12, Math.floor(age / 12));
-      for (let y = 39; y < 38 + dryRows; y++) for (let x = 58; x <= 72; x++) {
+      const dryRows = Math.min(11, Math.floor(age / 12));
+      for (let y = 39; y < 39 + dryRows; y++) for (let x = 58; x <= 72; x++) {
         const i = y * CAMP_W + x;
         if (base[i] === rgba('U') || base[i] === rgba('u') || base[i] === rgba('c')) px[i] = tint(base[i], 5);
       }

@@ -1,6 +1,6 @@
 // Run rules that do not need the game world: stats, loot rolls, turn order, rewards.
 import { type CampFacts, catAt, pickRemark } from './data/camp';
-import { ITEMS, ITEM_LIST, STARTER_WEAPON, isLastingWeapon, newStack, type ItemDef } from './data/items';
+import { BLADES, ITEMS, ITEM_LIST, STARTER_WEAPON, isLastingWeapon, newStack, type ItemDef } from './data/items';
 import { TIERS, TIER_COUNT, tierDef } from './data/tiers';
 import { UPGRADE } from './data/upgrades';
 import { Rng, seeded } from './rng';
@@ -535,7 +535,7 @@ export function markCamp(run: RunState): void {
   run.mark = { deaths: run.heroes.map((rh) => rh.deaths), kills: run.kills, secrets: run.secretsFound, gold: run.heroes.map((rh) => rh.gold) };
 }
 
-const hasBlade = (r: RunState) => r.heroes.some(h => [...h.slots, ...h.pack].some(s => s && ['sword', 'longsword', 'cleaver', 'ember', 'dawn', 'sickle', 'scythe'].includes(s.id)));
+const hasBlade = (r: RunState) => r.heroes.some(h => [...h.slots, ...h.pack].some(s => s && BLADES.has(s.id)));
 
 export const ACTIVITIES: Record<CampActivity, [string, string]> = {
   sharpen: ['Sharpen a blade', 'Add 1 damage to the party’s first three blade hits.'],
