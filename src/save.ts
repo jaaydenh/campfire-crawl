@@ -1,4 +1,5 @@
 import { STARTER_POOL } from './data/items';
+import { SECRETS as MIRE_SECRETS } from './data/map2';
 import { MAPS, getMap } from './data/maps';
 import { SAVE_VERSION, type SaveFile } from './types';
 
@@ -57,6 +58,9 @@ export function parseSave(text: string): SaveFile {
       const item = def?.objects.find((o) => o.type === 'pedestal' && o.secret === id)?.item;
       return !item || save.pool.includes(item);
     });
+  }
+  if (MIRE_SECRETS.flat().every(s => save.knowledge.map2?.secrets.includes(s.id))) {
+    for (const p of save.heroes) (p.honours ??= {}).reeds = true;
   }
   return save;
 }

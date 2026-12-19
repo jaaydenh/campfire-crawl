@@ -1,11 +1,15 @@
-import { CLOTH, GOLD, HAIR, SCARVES, SKIN, goldEarned, heroLook } from '../art/looks';
+import { CLOTH, lockReason, HAIR, SCARVES, SKIN, goldEarned, heroLook } from '../art/looks';
 import { HERO_COLORS, PALETTE_HEX } from '../art/palette';
 import type { HeroLook, HeroProfile } from '../types';
 import { heroUrl, seatedUrl } from './campscene';
 import { esc } from './hud';
 
 const labels: Record<keyof HeroLook, string[]> = {
-  style: ['Short', 'Long'],
+  style: ['Short', 'Long', 'Braid', 'Topknot'],
+  head: ['Bare', 'Chief’s helm', 'Reed crown'],
+  cape: ['None', 'Ranger', 'Spectral'],
+  pin: ['None', 'Heart', 'Ember'],
+  pose: ['Auto', 'Warm hands', 'Sit'],
   hair: ['Chestnut', 'Black', 'Honey', 'Copper', 'Violet', 'Silver'],
   skin: ['Peach', 'Porcelain', 'Tan', 'Umber', 'Deep'],
   beard: ['Clean-shaven', 'Beard'],
@@ -28,11 +32,11 @@ export function wardrobe(profiles: HeroProfile[], choices: number[], first: numb
     const line = (key: keyof HeroLook, label: string, palette?: string[], order?: number[]) => {
       const options = (order ?? labels[key].map((_, i) => i)).map(i => {
         const name = labels[key][i];
-        const locked = key === 'scarf' && i === GOLD && !goldEarned(p);
+        const locked = lockReason(p, key, i);
         const dye = palette?.[i];
         const content = dye ? `<i style="--dye:${PALETTE_HEX[dye[0]]};--shade:${PALETTE_HEX[dye[1]]}"></i>` : name;
-        return `<button type="button" aria-label="${name}" aria-pressed="${look[key] === i}" data-field="${key}" data-n="${i}"
-          title="${locked ? 'Clear a route without falling to earn the gold scarf' : name}" ${locked ? 'disabled' : ''}>${content}</button>`;
+        return `<button type="button" aria-label="${name}" aria-pressed="${(look[key] ?? 0) === i}" data-field="${key}" data-n="${i}"
+          title="${locked || name}" ${locked ? 'disabled' : ''}>${content}</button>`;
       }).join('');
       return `<div class="dyes" role="group" aria-label="${label}"><span>${label}</span>${options}</div>`;
     };
@@ -53,6 +57,10 @@ export function wardrobe(profiles: HeroProfile[], choices: number[], first: numb
           ${line('beard', 'Facial hair')}
           ${line('color', 'Outfit', CLOTH)}
           ${line('scarf', 'Scarf', SCARVES)}
+          ${line('head', 'Headwear')}
+          ${line('cape', 'Cape')}
+          ${line('pin', 'Rescue pin')}
+          ${line('pose', 'Idle pose')}
         </div>
       </div>
       <div class="row"><span class="small muted grow">${goldEarned(p) ? 'Gold scarf unlocked' : 'Clear a route without falling to earn the gold scarf.'}</span>

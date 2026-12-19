@@ -2125,6 +2125,14 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert(setLook(bo, before));
   assert.equal(heroLook(bo).scarf, 0);
   assert(setLook(bo, { ...before, scarf: GOLD }));
+  const prizes = { ...before, style: 2, head: 1, pin: 2, pose: 1, cape: 2 };
+  assert(!setLook(bo, prizes));
+  bo.feats.push('half:map1', 'half:map2', 'clear:map3:3');
+  Object.assign(bo, { honours: { flawless: true, rescues: 10 } });
+  assert(setLook(bo, prizes));
+  assert.deepEqual(heroLook(bo), prizes);
+  assert(!setLook(bo, { ...prizes, head: 2 }));
+  for (const img of [...dressedHero(prizes), campHero(prizes, 'front')]) assert(img.px.every(c => PALETTE[c]));
 }
 
 // Camp rewards keep the same seat sizes and can distinguish two heroes with the same look.

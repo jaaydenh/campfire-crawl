@@ -341,7 +341,10 @@ button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-st
 .colorpick:hover { border-color: var(--gold); }
 
 /* A full-size firelight portrait and the two smaller walking views. */
-.wardrobe-box { width: 680px; display: grid; gap: 16px; }
+.wardrobe-box { width: 800px; display: grid; gap: 10px; max-height: 620px; overflow-y: auto; }
+.wardrobe-body .col { gap: 2px; }
+.wardrobe-body .dyes { min-height: 40px; }
+.wardrobe-body .dyes button { height: 36px; }
 .wardrobe-box [data-profile-pick] { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wardrobe-box h3 { margin: 0; color: var(--gold); }
 .wardrobe-body { display: grid; grid-template-columns: 220px 1fr; gap: 20px; }

@@ -28,6 +28,10 @@ export interface HeroLook {
   skin: number;
   beard: number;
   scarf: number;
+  head?: number;
+  cape?: number;
+  pin?: number;
+  pose?: number;
 }
 
 /** A hero that persists between runs inside a save file. */
@@ -35,6 +39,7 @@ export interface HeroProfile {
   name: string;
   color: number; // outfit and HUD colour, also the original preset on older saves
   cosmetics?: Omit<HeroLook, 'color' | 'scarf'> & { scarf?: number };
+  honours?: { flawless?: boolean; reeds?: boolean; rescues?: number };
   renown: number; // meta currency: buys permanent upgrades and starter kit re-rolls
   upgrades: Record<string, number>;
   /** Starter kit chosen for the next run: 3 active slots then the passive slot. Paid for with Prowess, which is full again every run. */
@@ -75,6 +80,7 @@ export interface RunHero {
   gold: number;
   charmHp: number; // one-run vigor charms from merchants
   charmDmg: number; // one-run might charms from merchants or the travelling smith
+  chiefFight?: 'clean' | 'hit';
   deaths: number;
   earned: number; // renown bonuses earned this run
   /** Gold handed out at the start by Pocket Change. It can be spent, but never turns into renown. */

@@ -11,6 +11,7 @@ import { takeRoadOffer } from '../run';
 import { ERRANDS, offerOf } from '../data/encounters';
 import { G, andList, profileOf, run, seatOf } from '../core';
 import { BLADES, ITEMS } from '../data/items';
+import { SECRETS as MIRE_SECRETS } from '../data/map2';
 import { getMap } from '../data/maps';
 import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { SECOND_KEYS, SLOT_KEYS, controlSign, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
@@ -1345,6 +1346,8 @@ export class GameScene extends Phaser.Scene {
       h.fire = best;
     }
     const facing = (d: number): number => HERO.REST + (d === HERO.DOWN ? 0 : d === HERO.UP ? 1 : 2);
+    const pose = profileOf(this.rh(h)).cosmetics?.pose;
+    if (pose) return { frame: facing(dir) + (pose === 1 ? HERO.WARM : HERO.SIT), flip: dir === HERO.SIDE && left };
     if (h.fire) {
       const dx = h.fire.x - h.x;
       const dy = h.fire.y - h.y;
@@ -1565,12 +1568,18 @@ export class GameScene extends Phaser.Scene {
     this.net?.event({ k: 'rescue', x, y });
   }
 
+  private countRescue(by: Hero): void {
+    const honours = profileOf(this.rh(by)).honours ??= {};
+    honours.rescues = (honours.rescues ?? 0) + 1;
+  }
+
   /** Turns: the hero in play has reached the spot where a hero fell, and the life held there returns to the party. */
   private rescue(): void {
     const r = run();
     const f = fallenOf(r)[0];
     const saved = rescueFallen(r);
     if (saved === null) return;
+    if (saved !== r.active) this.countRescue(this.me!);
     const name = G.save!.heroes[r.heroes[saved].profile].name;
     this.rescueLight(f, this.me!);
     this.clearFallen(saved);
@@ -1585,6 +1594,7 @@ export class GameScene extends Phaser.Scene {
     const r = run();
     const h = this.heroes.find((x) => x.idx === f.hero);
     if (!h || !reviveDown(G.save!, r, f.hero)) return;
+    this.countRescue(by);
     // a gate may have shut over them, or the floor gone from under them: they get up beside their rescuer instead
     if (this.hits(h.x, h.y, HERO_R, false)) {
       const spot = this.spotNear(by.x, by.y);
@@ -1792,6 +1802,9 @@ export class GameScene extends Phaser.Scene {
         this.rh(h).earned += 10;
         const k = knowledgeOf(G.save!, this.def.id);
         if (!k.secrets.includes(o.def.secret!)) k.secrets.push(o.def.secret!);
+        if (r.mapId === 'map2' && MIRE_SECRETS.flat().every(s => k.secrets.includes(s.id))) {
+          for (const p of G.save!.heroes) (p.honours ??= {}).reeds = true;
+        }
         const name = this.def.secrets.find((x) => x.id === o.def.secret)?.name ?? 'A secret';
         this.sfx('secret');
         remember(r, 'secret:' + o.def.secret, `“${name}.” They try to draw it in the ashes.`);
@@ -1804,6 +1817,9 @@ export class GameScene extends Phaser.Scene {
     const a = this.def.boss.arena;
     if (this.boss && !w.bossLocked && htx >= a.x0 && htx <= a.x1 && hty >= a.y0 && hty <= a.y1) {
       w.bossLocked = true;
+      if (r.mapId === 'map1' && !r.bossPhase) for (const hero of this.heroes) {
+        if (!hero.dead && this.played(hero)) this.rh(hero).chiefFight ??= 'clean';
+      }
       this.gatherInHall(h);
       this.applyGateChanges(w.syncGates());
       this.boss.alerted = true;
@@ -1960,6 +1976,7 @@ export class GameScene extends Phaser.Scene {
     const rh = this.rh(h);
     const soaked = Math.min(rh.bonusHp ?? 0, dmg); // comeback health goes first
     if (soaked) rh.bonusHp = (rh.bonusHp ?? 0) - soaked;
+    if (this.world.bossLocked && rh.chiefFight) rh.chiefFight = 'hit';
     rh.hp -= dmg - soaked;
     h.iframes = h.stats.iframes;
     const k = opts.knock ?? 150;
@@ -2000,6 +2017,7 @@ export class GameScene extends Phaser.Scene {
     const rh = this.rh(h);
     const soaked = Math.min(rh.bonusHp ?? 0, 1);
     if (soaked) rh.bonusHp = (rh.bonusHp ?? 0) - soaked;
+    if (this.world.bossLocked && rh.chiefFight) rh.chiefFight = 'hit';
     rh.hp -= 1 - soaked;
     this.number(h.x, h.y - 10, 1, 0x9be06a);
     this.fx(F.Poison, h.x + (Math.random() - 0.5) * 6, h.y - 13, 400);

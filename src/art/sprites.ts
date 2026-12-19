@@ -410,6 +410,27 @@ export function dressedHero(a: HeroLook): Img[] {
       for (let x = 5; x <= 10; x++) set(img, x, neck, scarf[x === 6 ? 2 : x >= 9 ? 1 : 0]);
       set(img, 6, neck + 1, scarf[1]);
     }
+    if (a.style === 2) for (let j = 0; j < 6; j++) set(img, 4 + j % 2, neck - 2 + j, j % 2 ? main : light);
+    if (a.style === 3) for (let x = 6; x <= 9; x++) {
+      set(img, x, top + 1, shade);
+      set(img, x, top + 2, 'O');
+    }
+    if (a.head) for (let x = 4; x <= 11; x++) {
+      set(img, x, top + 3, a.head === 1 ? '3' : 'G');
+      set(img, x, top + 2, a.head === 1 ? (x === 8 ? 'Y' : '5') : 'H');
+      if (a.head === 1 || x % 3 === 1) set(img, x, top + 1, a.head === 1 ? '4' : 'Y');
+    }
+    if (a.cape) {
+      const [base, shade, light] = a.cape === 1 ? 'HGy' : 'Uu5';
+      for (let x = 3; x <= 12; x++) for (let j = 1; j <= 4; j++) {
+        if (dir !== 1 && x > 4 && (dir === 2 || x < 11)) continue;
+        set(img, x, neck + j, j === 4 ? light : x % 2 ? shade : base);
+      }
+    }
+    if (a.pin && dir !== 1) {
+      set(img, 6, neck + 2, a.pin === 1 ? 'R' : 'Y');
+      set(img, 7, neck + 2, a.pin === 1 ? 'r' : 'O');
+    }
     if (a.beard && dir !== 1) {
       const x = dir === 2 ? 7 : 5;
       for (let j = 0; j < (dir === 2 ? 4 : 6); j++) set(img, x + j, neck - 1, j % 3 ? main : shade);

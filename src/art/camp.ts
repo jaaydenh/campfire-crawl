@@ -218,6 +218,17 @@ function figure(index: number | HeroLook, view: CampView, face: Face, blink: boo
     const rows = ['#........#', '##%%##%%##', '.###%%###.', '..%####%..', '....%%....'];
     stamp(img, [[view === 'front' ? 5 : 7, 10, rows.map(r => r.replace(/[#%]/g, k => look[k]))]], 0, 0);
   } else stamp(img, f.rest, HEAD_X, 0);
+  if (a.style === 2) for (let y = 8; y < 20; y += 3) stamp(img, [[2, y, ['.##', '#%#', '.%#'].map(r => r.replace(/[#%]/g, k => look[k]))]], 0, 0);
+  if (a.style === 3) stamp(img, [[7, 0, ['.####.', '##%%##', '.OOOO.'].map(r => r.replace(/[#%]/g, k => look[k]))]], 0, 0);
+  if (a.head === 1) stamp(img, [[3, 0, ['....445555....', '..4455555544..', '.345555Y55443.', '3445555O554443', '33333333333333', '4.....O......4']]], 0, 0);
+  if (a.head === 2) stamp(img, [[3, 0, ['H.....Y.....H.', 'GH.Y..H..Y.HG.', '.GHHHHHHHHHG..', '..GGGGGGGGG...']]], 0, 0);
+  if (a.cape) {
+    const [base, shade, light] = a.cape === 1 ? 'HGy' : 'Uu5';
+    for (let y = 14; y < 23; y++) for (const x of [1, 2, 3, 16, 17, 18]) set(img, x, y, y === 22 ? light : x % 2 ? shade : base);
+  }
+  if (a.pin) stamp(img, [[5, 16, a.pin === 1 ? ['R.R', 'RRR', '.r.'] : ['.Y.', 'YOY', '.a.']]], 0, 0);
+  if (a.pose === 1) stamp(img, [[7, 17, ['ss..ss', 'Ss..sS', '.SSSS.'].map(r => r.replace(/[sS]/g, k => look[k]))]], 0, 0);
+  if (a.pose === 2) stamp(img, [[6, 19, ['TTTTtttt', 'ttttTTTT'].map(r => r.replace(/[Tt]/g, k => look[k]))]], 0, 0);
   return img;
 }
 

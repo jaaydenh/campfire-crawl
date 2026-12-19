@@ -135,7 +135,7 @@ export function wireHooks(): void {
     if (!coop) advanceTurn(r);
     saveNow();
     const camp = (): void => {
-      screen({ t: 'screen', s: 'camp', index, rest });
+      screen({ t: 'screen', s: 'camp', index, rest, honours: G.save!.heroes.map(p => p.honours) });
       ui.campScreen(
         index,
         () => {
@@ -225,7 +225,7 @@ export interface CampChoice {
 type ScreenMsg =
   | { t: 'screen'; s: 'ready' }
   | { t: 'screen'; s: 'story'; piece: string }
-  | { t: 'screen'; s: 'camp'; index: number; rest?: ui.CampRest }
+  | { t: 'screen'; s: 'camp'; index: number; rest?: ui.CampRest; honours?: HeroProfile['honours'][] }
   | { t: 'screen'; s: 'lost'; lost: number }
   | { t: 'screen'; s: 'summary'; sum: RunSummary; mapId: string; tier: number };
 
@@ -832,7 +832,10 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
     else if (f.s === 'story') {
       const piece = PIECES.find((p) => p.id === f.piece);
       if (piece) ui.storyScreen(piece, null, { over: () => send({ t: 'heard', piece: piece.id }) });
-    } else if (f.s === 'camp') ui.campScreen(f.index, null, f.rest);
+    } else if (f.s === 'camp') {
+      f.honours?.forEach((honours, i) => { if (G.save?.heroes[i]) G.save.heroes[i].honours = honours; });
+      ui.campScreen(f.index, null, f.rest);
+    }
     else if (f.s === 'lost') ui.lostScreen(f.lost, null);
     else showSummary(f.sum, getMap(f.mapId, f.tier));
   } else if (f.t === 'pause') takePause(f);
