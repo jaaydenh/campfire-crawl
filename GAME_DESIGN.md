@@ -1159,11 +1159,12 @@ upgrades, so map 2 is close to impossible on a first run.
   Priest's bell and the Graves the Sexton's soul lamp. These trophies appear by the hub
   title and beside the party's packs at campfires. A hero who clears any map without
   falling unlocks a gold scarf.
-- **Appearance.** Select your seated hero at The Camp or at any checkpoint.
+- **Appearance.** Select a seated hero at The Camp or at any checkpoint.
   You can also choose Appearance beside Trade at a checkpoint. Preview hairstyles,
   hair colours, skin tones, beards, outfits and scarves. Saving updates the seated
   hero and portrait immediately. Heroes keep the same look on the road and in
-  future runs. A guest edits their own hero in the host’s save.
+  future runs. Local players can switch between all locally controlled heroes in
+  the editor. Each online guest can edit only their assigned hero in the host’s save.
 - **Signs of home:** bandits live where they stand. On map 1, at four of the places a pack of
   them waits, there are bedrolls by where they stand, and at three of them a cook pot or a
   washing line. Bedrolls are walked over; the pot and the line stand in the way like a crate.

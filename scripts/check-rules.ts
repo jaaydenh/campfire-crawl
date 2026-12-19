@@ -1940,6 +1940,23 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   const file = newSave();
   file.heroes = ['Ada', 'Bo'].map(name => ({ name, color: 2, renown: 7, upgrades: {}, kit: [null, null, null, null] }));
   const [ada, bo] = file.heroes;
+  for (const [color, expected] of [['4', 4], [2.5, 0], ['length', 0], [5, 0]] as const) {
+    const imported = parseSave(JSON.stringify({ ...file, heroes: [{ ...ada, color }] }));
+    assert.deepEqual(heroLook(imported.heroes[0]), preset(expected));
+  }
+  const custom = { ...preset(4), hair: 1, scarf: 2 };
+  const gold = { ...custom, scarf: GOLD };
+  assert.deepEqual(campPortrait(custom, 'neutral', true), campPortrait(gold));
+  assert.deepEqual(campHero(custom, 'quarter', 'neutral', false, true), campHero(gold, 'quarter'));
+  assert.equal(custom.scarf, 2);
+  const original = buildHero(4);
+  dressedHero(custom).forEach((img, i) => {
+    const base = original[i];
+    const buckle = base.px.indexOf('O');
+    if (buckle < 0) return;
+    const row = Math.floor(buckle / base.w) * base.w;
+    assert.deepEqual(img.px.slice(row, row + img.w), base.px.slice(row, row + base.w), 'the sash keeps its colour');
+  });
   for (const [feats, scarf] of [[42, 0], [[null, 7], 0], [[false, 'deathless:map1'], GOLD]] as const) {
     const imported = parseSave(JSON.stringify({ ...file, heroes: [{ ...ada, feats }] }));
     assert.equal(heroLook(imported.heroes[0]).scarf, scarf);

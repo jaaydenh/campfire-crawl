@@ -20,7 +20,8 @@ export function validLook(a: HeroLook, gold: boolean): boolean {
 
 export function heroLook(p: HeroProfile): HeroLook {
   const gold = goldEarned(p);
-  const base = preset(CLOTH[p.color] ? p.color : 0, gold);
+  const color = typeof p.color === 'string' ? Number(p.color) : p.color;
+  const base = preset(Number.isInteger(color) && color >= 0 && color < CLOTH.length ? color : 0, gold);
   const look = { ...base, ...p.cosmetics, color: base.color };
   return validLook(look, gold) ? look : base;
 }

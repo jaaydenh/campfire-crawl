@@ -398,7 +398,10 @@ export function dressedHero(a: HeroLook): Img[] {
     const dir = i < 18 ? Math.floor(i / 6) : (i - 18) % 3;
     const top = Math.floor(img.px.findIndex(c => c !== '.') / img.w);
     const neck = top + 8;
+    // Long hair shares purple with the sash. The gold buckle marks its row in every pose.
+    const sash = a.style ? Math.floor(img.px.indexOf('O') / img.w) : -1;
     img.px.forEach((c, j) => {
+      if (c === 'P' && Math.floor(j / img.w) === sash) return;
       const dye = j < neck * img.w ? head : body;
       img.px[j] = c === 's' ? s : c === 'S' ? S : dye[c] ?? c;
     });

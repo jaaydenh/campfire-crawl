@@ -6,7 +6,7 @@
 
 import { type Img, artWarnings, blank, get, line, outline, over, rng, runs, set } from './draw';
 import type { HeroLook } from '../types';
-import { CLOTH, HAIR, SCARVES, SKIN, preset } from './looks';
+import { CLOTH, GOLD, HAIR, SCARVES, SKIN, preset } from './looks';
 import { PALETTE } from './palette';
 
 // ---------------------------------------------------------------- parts
@@ -198,7 +198,7 @@ function stamp(img: Img, marks: readonly Mark[], dx: number, dy: number): void {
 
 /** The figure before its outline, on the body's 20-wide grid. */
 function figure(index: number | HeroLook, view: CampView, face: Face, blink: boolean, scarf: boolean): Img {
-  const a = typeof index === 'number' ? preset(CLOTH[index] ? index : 0, scarf) : index;
+  const a = typeof index === 'number' ? preset(CLOTH[index] ? index : 0, scarf) : scarf ? { ...index, scarf: GOLD } : index;
   const look = colours(a);
   const head = part(`CampHead ${view}`, view === 'front' ? HEAD_FRONT : HEAD_QUARTER, look);
   const body = part(`CampBody ${view}`, view === 'front' ? BODY_FRONT : BODY_QUARTER, look);

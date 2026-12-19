@@ -66,6 +66,14 @@ export function wardrobe(profiles: HeroProfile[], choices: number[], first: numb
   // Keep Space and Tab on the wardrobe buttons instead of passing them to the game.
   panel.onkeydown = ev => {
     if (ev.key !== 'Escape') ev.stopPropagation();
+    if (ev.key === 'Tab') {
+      const buttons = panel.querySelectorAll<HTMLButtonElement>('button:enabled');
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      if (ev.target === (ev.shiftKey ? first : last)) {
+        ev.preventDefault();
+        (ev.shiftKey ? last : first).focus();
+      }
+    }
     if (ev.repeat && (ev.code === 'Enter' || ev.code === 'Space')) ev.preventDefault();
   };
   panel.onclick = ev => {
