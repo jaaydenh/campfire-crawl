@@ -11,6 +11,7 @@ import { angDiff, exposeBoss, type Hero, type Mon } from './ents';
 import { boneFrame, drawFrost, drawPoison, drawStun, flameScale } from './status';
 import { activeMark, FREEZE_MS, SHATTER_BONUS, frost, shatter, soak } from './combinations';
 import { drawPriest, priestBreak, updatePriest } from './priest';
+import { dummy } from './practice';
 import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
 import { DEPTH, type GameScene } from './scene';
 
@@ -208,6 +209,14 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
 }
 
 export function spawnMonsters(s: GameScene): void {
+  if (run().flags.includes('practice')) {
+    for (const y of [18, 20, 22]) {
+      const post = makeMon(s, 'bandit', center(20), center(y), null, null);
+      dummy(s, post);
+      s.mons.push(post);
+    }
+    return;
+  }
   const r = run();
   for (const sp of s.world.spawns) {
     const type = r.dead.includes(sp.id) ? null : spawnOn(sp, r.seed, s.tier);
@@ -495,6 +504,10 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
       m.cd = 1100;
       m.chain = 0;
     }
+  }
+  if (m.spr.texture.key === 'practice-post') {
+    m.kx = m.ky = 0;
+    m.hp = m.maxHp;
   }
   s.number(m.x, m.y - 12, dmg, 0xffffff);
   if (m.hp > 0) return;
@@ -1364,6 +1377,9 @@ export function updateMonsters(s: GameScene, dt: number): void {
       // rings on the water, or heaped earth that shifts now and then
       const first = m.def.lurkFx ?? F.Ripple0;
       spr.setFrame(first + (m.def.lurkFx ? Number((s.clock + m.seed * 400) % 2600 < 260) : Math.floor((s.clock + m.seed * 40) / 420) % 2)).setFlipX(false);
+    } else if (spr.texture.key === 'practice-post') {
+      m.x = m.homeX;
+      m.y = m.homeY;
     } else if (ai !== 'generator') {
       if (spr.texture.key !== m.def.sheet) spr.setTexture(m.def.sheet, 0).setOrigin(0.5, 0.65);
       // a boss is left alone: it sets its own size, as the Drowned Priest does when he sinks and rises
@@ -1408,6 +1424,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       if (m.uppercut) spr.y -= Math.round(5 * 4 * reel * (1 - reel));
     }
     if (!m.boss && ai !== 'generator' && !lurking) spr.setAngle((Math.abs(m.reelX) > 0.3 ? Math.sign(m.reelX) : m.face) * 13 * reel);
+    if (windup && spr.texture.key === 'practice-post') spr.setAngle(-12 * m.face);
     dressStatus(s, m, dt, lurking);
     m.mark?.setPosition(m.x, m.y - 15);
   }

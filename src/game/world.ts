@@ -74,7 +74,7 @@ export class World {
         this.tiles[y * this.w + x] = (wallKind(this.tiles[y * this.w + x]) ?? ROCK).rubble;
       }
     }
-    const road = roadEvents(def.id, run.seed);
+    const road = run.flags.includes('practice') ? { spawns: [], objects: [] } : roadEvents(def.id, run.seed);
     this.spawns = [...def.spawns, ...road.spawns];
     for (const d of [...def.objects, ...road.objects]) {
       const o: Obj = { def: d, x: d.x, y: d.y, open: false, lit: false, on: false, pressed: false, exists: true, up: false, timer: 0 };

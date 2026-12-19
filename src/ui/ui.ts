@@ -191,6 +191,7 @@ function onKey(e: KeyboardEvent): void {
     return;
   }
   if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
+  if (current === 'practice' && e.code === 'Escape') return hubScreen();
   if (current) {
     if (current === 'hub' && hubKey(e)) return e.preventDefault();
     if (e.code === 'Enter' || e.code === 'Space' || (current === 'dialog' && e.code === 'KeyE')) {
@@ -213,6 +214,10 @@ function onKey(e: KeyboardEvent): void {
     return;
   }
   if (!scene?.loaded || scene.paused || !scene.me) return;
+  if (run().flags.includes('practice')) {
+    if (e.code === 'Escape') app.endPractice();
+    return;
+  }
   if (scene.me.dead) {
     // co-op: a player whose hero is down can still pause for the party, while someone is standing
     if (e.code === 'Escape' && scene.heroes.some((h) => !h.dead)) pauseScreen();
@@ -553,6 +558,22 @@ const TROPHIES: { map: string; kind: Trophy; name: string }[] = [
 ];
 const trophies = (s: SaveFile) => TROPHIES.filter(t => tierClears(s, t.map, 1) > 0);
 
+function practiceScreen(profile: number, mapId: string): void {
+  const keys = SLOT_KEYS[controlsOf(G.save!.heroes[profile])];
+  const options = Object.values(ITEMS).filter(item => item.slot === 'active' && (item.cat === 'offensive' || item.id === 'shield'));
+  const slots = ['sword', 'shield', 'spear'].map((id, i) => `<label class="row"><b class="grow">${keys[i]}</b>
+    <select class="btn ghost" data-practice>${options.map(o => `<option value="${o.id}" ${o.id === id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>`);
+  show('practice', `<div class="screen dim"><div class="panel narrow"><h2>Practice clearing</h2>
+    <div class="muted small">Try three weapons or a shield with unlimited ammunition. Hold to charge. Raise a shield just before a post swings to parry.</div>
+    ${slots.join('')}<div class="small">Your kit and progress stay at camp. Esc takes you back.</div>
+    <div class="row"><button class="btn ghost" data-act="back">Back</button><button class="btn grow" data-act="train">Practise</button></div>
+    </div></div>`, { back: hubScreen, train: () => {
+      const items = Array.from(modal.querySelectorAll<HTMLSelectElement>('[data-practice]'), el => el.value);
+      closeScreen();
+      app.startPractice(profile, mapId, items);
+    } });
+}
+
 export function hubScreen(): void {
   const s = G.save!;
   // A guest waiting in a host's room sees the host's camp, but only to set up the one hero they will play.
@@ -808,6 +829,7 @@ export function hubScreen(): void {
     `<div class="screen hub">
       <div class="wmhost"></div>
       <div class="hubhead"><h2>The Camp</h2>${trophies(s).map(t => `<img class="keepsake" width="32" height="32" alt="${t.name}" title="${t.name}" src="${trophyUrl(t.kind)}">`).join('')}<span class="muted">${guest ? "The host's save" : `Save ${G.slot + 1}`}</span><span class="muted small hint">Drag the map to look around · scroll to zoom</span><span class="grow"></span>
+        ${p && !guest && !room ? '<button class="btn ghost tiny" data-act="practice">Practice</button>' : ''}
         <button class="btn ghost tiny" data-act="bestiary">Bestiary (${s.bestiary.length})</button>${guest ? '' : '<button class="btn ghost tiny" data-act="title">Save &amp; exit to title</button>'}${musicToggle()}</div>
       <div class="wmtools"><button class="btn ghost" data-act="zoomin" title="Zoom in (+)" aria-label="Zoom in">+</button><button class="btn ghost" data-act="zoomout" title="Zoom out (-)" aria-label="Zoom out">&minus;</button><button class="btn ghost" data-act="centre" title="Back to the chosen place" aria-label="Back to the chosen place"><i class="aim"></i></button></div>
       <div class="panel col hubside">${about}${runBox}</div>
@@ -834,6 +856,7 @@ export function hubScreen(): void {
       zoomin: (el) => (zoomWorldMap(1), el.blur()),
       zoomout: (el) => (zoomWorldMap(-1), el.blur()),
       centre: (el) => (centreWorldMap(here.x, here.y), el.blur()),
+      practice: () => practiceScreen(selHero, HUB_MAP),
       appearance: el => editAppearance(Number(el.dataset.i), hubScreen),
       setup: (el) => {
         selHero = Number(el.dataset.i);

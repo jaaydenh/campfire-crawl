@@ -25,6 +25,7 @@ import { drawPoison } from './status';
 import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updateMonsters } from './monsters';
 import { TREES } from '../world/dress';
 import { heardChest } from './chatter';
+import { clearing } from './practice';
 import { Scenery } from './scenery';
 import { ferry } from './discoveries';
 import { lampTeeth } from './warnings';
@@ -531,6 +532,7 @@ export class GameScene extends Phaser.Scene {
     const r = run();
     fillMissingCharges(r);
     this.def = getMap(r.mapId, r.tier);
+    if (r.flags.includes('practice')) this.def = clearing(this.def);
     this.tier = tierForParty(tierOnMap(tierDef(r.tier), this.def.scale), isCoop(r) ? r.heroes.length : 1);
     this.world = new World(this.def, r, G.save!);
     const { w, h } = this.world;
@@ -1950,6 +1952,12 @@ export class GameScene extends Phaser.Scene {
       h.iframes = 150;
       return false;
     }
+    if (run().flags.includes('practice')) {
+      this.fx(F.Spark, h.x, h.y - 6, 160);
+      h.iframes = 240;
+      this.sfx('hit');
+      return false;
+    }
     if (spendActivity(run(), 'tend')) {
       h.iframes = h.stats.iframes;
       this.sfx('block');
@@ -2335,7 +2343,7 @@ export class GameScene extends Phaser.Scene {
     h.cd[i] = h.cdMax[i] = cd;
     if (reaped) h.cd[i] = Math.min(h.cd[i], REAP_READY);
     if (stack && stack.charges !== undefined) {
-      stack.charges--;
+      if (!run().flags.includes('practice')) stack.charges--;
       if (stack.charges <= 0) {
         if (def.ammo) this.toast('Out of arrows. Monsters sometimes drop more while the bow is equipped.', 'info');
         else {

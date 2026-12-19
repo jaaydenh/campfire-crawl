@@ -3,6 +3,7 @@ import { heroLook, setLook } from './art/looks';
 import { audio } from './audio/audio';
 import { G, andList, profileOf, run, seatOf } from './core';
 import { getMap } from './data/maps';
+import { newStack } from './data/items';
 import { BOSS_LINES } from './data/monsters';
 import { PIECES, duePiece, hearPiece } from './data/story';
 import { tierDef } from './data/tiers';
@@ -18,7 +19,35 @@ import type { RunSummary } from './run';
 import { showHud } from './ui/hud';
 import * as ui from './ui/ui';
 
+let original: SaveFile | undefined;
+export function startPractice(profile: number, mapId: string, items: string[]): void {
+  if (!G.save || original || G.role !== 'solo' || scene.loaded) return;
+  const scratch = structuredClone(G.save);
+  const r = createRun(scratch, [profile], mapId);
+  r.flags.push('practice', 'boss:dead');
+  r.heroes[0].slots = items.map(id => id === 'fists' ? null : newStack(id));
+  r.heroes[0].passive = null;
+  scratch.run = r;
+  original = G.save;
+  G.save = scratch;
+  scene.loadRun();
+  showHud(true);
+  scene.beginTurn();
+  ui.toast('Step up to a post to practise blocking. Esc returns to camp.', 'tip');
+}
+
+export function endPractice(): void {
+  if (!original) return;
+  scene.unloadRun();
+  showHud(false);
+  original.settings = { ...G.save!.settings };
+  G.save = original;
+  original = undefined;
+  ui.hubScreen();
+}
+
 export function saveNow(): void {
+  if (original) return;
   if (!G.save) return;
   if (G.role === 'guest') {
     // A guest plays in the host's save: nothing of it is stored here. At the camp, what the guest chose for
