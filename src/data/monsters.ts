@@ -49,6 +49,7 @@ export const SEXTON_PHASES = [54, 62, 74];
 
 const defs: MonsterDef[] = [
   { id: 'slime', name: 'Slime', desc: 'Hops at you. Harmless alone, a nuisance in groups.', sheet: 'slime', ai: 'hopper', hp: 6, dmg: 3, speed: 34, aggro: 6, radius: 5, gold: [1, 3] },
+  { id: 'bear', name: 'Honey Bear', desc: 'Sleeps by the grove chest. Slip past quietly or sidestep its heavy rush.', sheet: 'bear', ai: 'lunger', hp: 16, dmg: 5, speed: 55, aggro: 4, radius: 6, gold: [5, 8], scale: 1.25 },
   { id: 'wolf', name: 'Wolf', desc: 'Faster than you. Crouches, then lunges: sidestep it and strike while it recovers.', sheet: 'wolf', ai: 'lunger', hp: 8, dmg: 4, speed: 84, aggro: 8, radius: 5, gold: [2, 4] },
   { id: 'bandit', name: 'Bandit', desc: 'Winds up a heavy club swing. Step out of reach, then punish.', sheet: 'bandit', ai: 'melee', hp: 13, dmg: 5, speed: 52, aggro: 7, radius: 5, gold: [3, 6] },
   { id: 'archer', name: 'Bandit Archer', desc: 'Keeps its distance and shoots. Close in or use cover.', sheet: 'archer', ai: 'ranged', hp: 8, dmg: 4, speed: 46, aggro: 9, radius: 5, gold: [3, 6] },

@@ -552,6 +552,7 @@ export const SHEETS = {
   hero4: { w: 16, h: 16, frames: HERO.FRAMES }, // heroine: purple hair, pink dress
   // Monsters: 2 animation frames each. Some have more after those: the same two with eyes shut, and one asleep.
   slime: { w: 16, h: 16, frames: 5 }, // green blob seen from the front: [tall, squashed, each of those blinking, asleep]
+  bear: { w: 16, h: 16, frames: 5 },
   wolf: { w: 16, h: 16, frames: 5 }, // grey wolf in profile: [stand, run, each of those blinking, asleep]
   bandit: { w: 16, h: 16, frames: 2 }, // hooded thug with a club
   archer: { w: 16, h: 16, frames: 2 }, // hooded bandit with a bow

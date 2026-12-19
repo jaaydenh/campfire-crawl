@@ -7,6 +7,7 @@ import { hasFlag, setFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
 import { TILE, type RunState, type SaveFile } from '../types';
 import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, OPAQUE_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
+import { discoveries } from './discoveries';
 import { unpackBits } from '../run';
 
 export interface Obj {
@@ -88,6 +89,7 @@ export class World {
       }
       this.objs.push(o);
     }
+    discoveries(this, run);
     for (const [ch, c] of Object.entries(def.water)) if (c.low) this.low.add(ch);
     for (const o of this.objs) if (o.def.type === 'valve') o.on = this.low.has(o.def.channel!);
     this.resetPuzzlePieces();
