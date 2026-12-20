@@ -116,7 +116,7 @@ for (const info of MAPS)
       }
       if (![0, 1, 2, 3].includes(o.dir ?? 0)) fail(`${o.id} blows no way at all: ${o.dir}`);
       if (o.phase !== undefined && !(o.phase >= 0 && o.phase < 1)) fail(`${o.id} starts outside its own cycle: ${o.phase}`);
-      if (o.period !== undefined && !(o.period > GUST.blow)) fail(`${o.id} never stops blowing: every ${o.period} ms`);
+      if (o.period !== undefined && !(o.period > GUST.blow + GUST.warn)) fail(`${o.id} leaves no quiet between blows: every ${o.period} ms`);
       continue;
     }
     if (o.type === 'bridge') {

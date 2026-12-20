@@ -29,7 +29,7 @@ export const FLOW_MAX = 30;
 export const LAMP = { r: 46, burn: 14, gutter: 3 };
 /** A floor that gives way: how long it shakes underfoot, and how long it stays gone. */
 export const CRUMBLE = { shake: 600, gone: 4500 };
-/** Wind across a ledge: how often it comes, how long it blows, how long it can be seen coming, and how fast it carries a hero. */
+/** Wind across a ledge: how often it comes, how long it blows, how long it can be seen coming, how fast it carries a hero, and how long it takes to rise and to fall away. */
 export const GUST = { period: 5200, blow: 1900, warn: 800, push: 58, ramp: 260 };
 
 /** A tile that has to be redrawn. */
