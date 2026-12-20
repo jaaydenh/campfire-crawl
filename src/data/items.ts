@@ -21,7 +21,7 @@ export interface ItemDef {
 }
 
 /** Blades can be sharpened, cut marked trees and pull wisps from shades. */
-export const BLADES: ReadonlySet<string> = new Set(['sword', 'longsword', 'cleaver', 'ember', 'dawn', 'sickle', 'scythe']);
+export const BLADES: ReadonlySet<string> = new Set(['sword', 'longsword', 'cleaver', 'ember', 'dawn', 'sickle', 'scythe', 'halberd']);
 
 export const RARITY_NAMES = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 
@@ -53,6 +53,12 @@ const defs: ItemDef[] = [
   { id: 'javelin', name: 'Bone Javelins', desc: 'A hard throw that goes on through every monster in its path. Limited supply.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Javelins, cooldown: 520, charges: 10, price: 55, kit: 3, starter: false },
   { id: 'sickle', name: "Reaper's Sickle", desc: 'A quick, wide cut. What it kills bursts, hurting everything that stands near.', slot: 'active', cat: 'offensive', rarity: 2, icon: IC.Sickle, cooldown: 330, price: 115, kit: 6, starter: false },
   { id: 'scythe', name: 'Harrow', desc: "The Sexton's scythe. It cuts all the way round you, and every kill readies the next sweep at once.", slot: 'active', cat: 'offensive', rarity: 3, icon: IC.Scythe, cooldown: 700, price: 215, kit: 9, starter: false },
+  // Found in Stormwatch Pass
+  { id: 'halberd', name: 'Watch Halberd', desc: 'A long cut that reaches half as far again as a longsword, in a narrower arc.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Halberd, cooldown: 500, price: 70, kit: 4, starter: false },
+  { id: 'maul', name: 'Watch Maul', desc: 'A crushing blow that staggers what it hits, shield or no shield. Hold to raise it, and let go at full charge to shake the ground.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Maul, cooldown: 560, price: 75, kit: 4, starter: false },
+  { id: 'stormrod', name: 'Storm Rod', desc: 'Calls a bolt of lightning down at the cursor. It strikes through any guard and stuns what it hits.', slot: 'active', cat: 'offensive', rarity: 2, icon: IC.StormRod, cooldown: 2600, price: 115, kit: 6, starter: false },
+  { id: 'stormeye', name: 'Eye of the Storm', desc: 'Passive. Every fourth blow you land calls lightning down on what you struck, and it leaps on to two more monsters.', slot: 'passive', cat: 'offensive', rarity: 3, icon: IC.StormEye, cooldown: 0, price: 230, kit: 9, starter: false },
+  { id: 'stormbreaker', name: 'Stormbreaker', desc: "The Warden's maul. Every blow shakes the ground round where it lands. Hold to raise it, and let go at full charge for a thunderclap all the way round you.", slot: 'active', cat: 'offensive', rarity: 3, icon: IC.Stormbreaker, cooldown: 640, price: 220, kit: 9, starter: false },
   // Defensive
   { id: 'shield', name: 'Shield', desc: 'Hold to block ahead and walk slowly. Raise just before a melee hit or archer’s shot to stagger the attacker or return the arrow.', slot: 'active', cat: 'defensive', rarity: 0, icon: IC.Shield, cooldown: 0, hold: true, price: 30, kit: 2, starter: true },
   { id: 'dash', name: 'Dash Boots', desc: 'A quick dash that passes through danger and over gaps.', slot: 'active', cat: 'defensive', rarity: 1, icon: IC.DashBoots, cooldown: 1500, price: 70, kit: 4, starter: false },
@@ -64,6 +70,8 @@ const defs: ItemDef[] = [
   { id: 'ward', name: 'Ward Charm', desc: 'Passive. Nothing slows you: not webs, not a cold touch, not a dead hand.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Ward, cooldown: 0, price: 55, kit: 3, starter: false },
   { id: 'locket', name: "Mourner's Locket", desc: 'Passive. Every heart heals 2 more HP.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Locket, cooldown: 0, price: 55, kit: 3, starter: false },
   { id: 'bell', name: "Mourner's Bell", desc: 'Its toll stuns everything near you, shatters bones that lie waiting, and strips the dark from shades for a few seconds.', slot: 'active', cat: 'defensive', rarity: 2, icon: IC.Bell, cooldown: 7000, price: 110, kit: 6, starter: false },
+  { id: 'ground', name: 'Grounding Charm', desc: 'Passive. Lightning does you half its harm.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Ground, cooldown: 0, price: 55, kit: 3, starter: false },
+  { id: 'mantle', name: 'Storm Mantle', desc: 'Passive. Whatever hurts you, lightning answers: everything standing near you is struck.', slot: 'passive', cat: 'defensive', rarity: 2, icon: IC.Mantle, cooldown: 0, price: 110, kit: 6, starter: false },
   // Utility
   { id: 'lantern', name: 'Lantern', desc: 'Passive. See much further through the dark.', slot: 'passive', cat: 'utility', rarity: 0, icon: IC.Lantern, cooldown: 0, price: 30, kit: 2, starter: true },
   { id: 'magnet', name: 'Magnet Charm', desc: 'Passive. Pulls in coins and hearts, and finds a fifth more gold.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Magnet, cooldown: 0, price: 50, kit: 3, starter: true },
@@ -71,6 +79,8 @@ const defs: ItemDef[] = [
   { id: 'wisplantern', name: 'Wisp Lantern', desc: 'Passive. A caught wisp circles you: it lights the dark like a lantern and strikes the nearest monster every moment or two.', slot: 'passive', cat: 'utility', rarity: 3, icon: IC.WispLantern, cooldown: 0, price: 230, kit: 9, starter: false },
   { id: 'candle', name: 'Corpse Candle', desc: 'Passive. You carry a little soul light: shades close to you can be hurt, and you see a little further.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Candle, cooldown: 0, price: 50, kit: 3, starter: false },
   { id: 'palelantern', name: 'The Pale Lantern', desc: 'Passive. It lights the dark like a lantern, and wraps you in cold soul light: monsters in it are slowed, shades can be hurt, and bones that fall in it stay down.', slot: 'passive', cat: 'utility', rarity: 3, icon: IC.PaleLantern, cooldown: 0, price: 235, kit: 10, starter: false },
+  { id: 'crampons', name: 'Iron Crampons', desc: 'Passive. The wind cannot move you, and a blow throws you only half as far.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Crampons, cooldown: 0, price: 50, kit: 3, starter: false },
+  { id: 'cloak', name: 'Tailwind Cloak', desc: 'Passive. You walk a tenth faster.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Cloak, cooldown: 0, price: 55, kit: 3, starter: false },
   { id: 'scroll', name: 'Reveal Scroll', desc: 'Reveals the map far around you. Limited supply.', slot: 'active', cat: 'utility', rarity: 0, icon: IC.Scroll, cooldown: 1500, charges: 3, price: 20, kit: 1, starter: true },
 ];
 

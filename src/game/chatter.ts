@@ -40,7 +40,7 @@ const SHOCK_MS = 1100;
 /** The bob a speaker gives as a line starts, ms. */
 export const TALK_BOB = 240;
 /** How high over a monster's feet its bubble's tail ends, by voice, in pixels. */
-const HEAD = { outlaw: 15, slime: 10, marsh: 15, bones: 16 };
+const HEAD = { outlaw: 15, slime: 10, marsh: 15, bones: 16, watch: 16 };
 
 const tile = (px: number): number => Math.floor(px / TILE);
 const between = ([lo, hi]: number[]): number => lo + Math.random() * (hi - lo);

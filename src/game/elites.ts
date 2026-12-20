@@ -8,6 +8,7 @@ export const ELITES = {
   armour: ['Armoured Bandit', 0xbdd6ee], alpha: ['Alpha Wolf', 0xff9863], treasure: ['Treasure Slime', 0xffdb59],
   storm: ['Stormbound Toad', 0x85efff], vampire: ['Vampiric Leech', 0xff4668], brood: ['Broodmother', 0xa0ec57],
   spectral: ['Spectral Knight', 0x6cceff], soul: ['Soulbound Skeleton', 0xb6ffed], ancient: ['Ancient Gravecaller', 0xd2a2ff],
+  thunder: ['Thunderhorn', 0xffe27a], gale: ['Gale Matriarch', 0xc8f0ff], captain: ['Watch Captain', 0xff8a5c],
 } as const;
 export type Elite = keyof typeof ELITES;
 
@@ -15,6 +16,7 @@ const family: Record<string, Record<string, Elite>> = {
   map1: { bandit: 'armour', brute: 'armour', wolf: 'alpha', dire: 'alpha', slime: 'treasure', brood: 'treasure' },
   map2: { toad: 'storm', bloat: 'storm', leech: 'vampire', lizard: 'brood', stalker: 'brood' },
   map3: { boneknight: 'spectral', skeleton: 'soul', caller: 'ancient', prelate: 'ancient' },
+  map4: { ram: 'thunder', thunderram: 'thunder', harpy: 'gale', fury: 'gale', watchman: 'captain', bulwark: 'captain' },
 };
 
 // Roll against the full spawn list before discarding defeated enemies. Reloading
@@ -57,6 +59,11 @@ export function promote(m: Mon, kind: Elite): void {
   }
   if (kind === 'ancient') def.volley = (def.volley ?? 1) + 2;
   if (kind === 'treasure') def.speed *= 1.35;
+  // The pass's three: a ram that charges once more and throws further, a harpy that never breaks off, and a
+  // watchman who hits harder and is on you sooner.
+  if (kind === 'thunder') { def.lunges = (def.lunges ?? 1) + 1; def.shove = (def.shove ?? 190) * 1.25; }
+  if (kind === 'gale') { def.speed *= 1.25; def.relentless = true; }
+  if (kind === 'captain') { def.dmg += 1; def.speed *= 1.2; }
 }
 
 export function drawElite(g: Phaser.GameObjects.Graphics, m: Mon): void {

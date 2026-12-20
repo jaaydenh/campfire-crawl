@@ -44,6 +44,10 @@ export interface HeroStats {
   ward: boolean; // nothing slows them
   soul: number; // px of soul light they carry round them: shades in it can be hurt. 0 for none
   pale: boolean; // that light is the Pale Lantern's: it slows monsters, and bones that fall in it stay down
+  surefoot: boolean; // the wind cannot move them, and a blow throws them half as far
+  grounded: boolean; // lightning does them half its harm
+  mantle: boolean; // whatever hurts them, lightning strikes everything near them
+  stormeye: boolean; // every fourth blow they land calls lightning down on what they struck
 }
 
 const lvl = (p: HeroProfile, id: string) => p.upgrades[id] ?? 0;
@@ -54,7 +58,7 @@ export function heroStats(save: SaveFile, rh: RunHero): HeroStats {
   return {
     maxHp: BASE_HP + 4 * lvl(p, 'vit') + (passive === 'vigor' ? 8 : 0) + 4 * rh.charmHp,
     dmgMult: (1 + 0.15 * lvl(p, 'might')) * (1 + 0.1 * rh.charmDmg),
-    speed: BASE_SPEED * (1 + 0.05 * lvl(p, 'swift')),
+    speed: BASE_SPEED * (1 + 0.05 * lvl(p, 'swift')) * (passive === 'cloak' ? 1.1 : 1),
     light: BASE_LIGHT + lvl(p, 'eyes') + (passive === 'lantern' || passive === 'wisplantern' || passive === 'palelantern' ? 3 : passive === 'candle' ? 1 : 0),
     goldMult: (1 + 0.15 * lvl(p, 'fortune')) * (passive === 'magnet' ? 1.2 : 1),
     armour: passive === 'armour',
@@ -76,6 +80,10 @@ export function heroStats(save: SaveFile, rh: RunHero): HeroStats {
     ward: passive === 'ward',
     soul: passive === 'palelantern' ? PALE_LIGHT : passive === 'candle' ? CANDLE_LIGHT : 0,
     pale: passive === 'palelantern',
+    surefoot: passive === 'crampons',
+    grounded: passive === 'ground',
+    mantle: passive === 'mantle',
+    stormeye: passive === 'stormeye',
   };
 }
 

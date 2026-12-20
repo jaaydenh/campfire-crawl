@@ -18,14 +18,14 @@ import { MUSIC, variation } from '../src/audio/audio';
 import { activeMark, FROST_MS, frost, shatter, soak, type Marked } from '../src/game/combinations';
 import { SCAPES } from '../src/audio/scape';
 import { pluckWave } from '../src/audio/voices';
-import { CRYPT, MASONRY, PIT_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
+import { CRAG, CRYPT, FORT, MASONRY, PIT_TILES, SOLID_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
 import { F, SHEETS, SW } from '../src/art/manifest';
 import { buildFx, buildSwing } from '../src/art/fx';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { controlSign } from '../src/input';
-import { chargePath, drawTraps, urgency } from '../src/game/warnings';
+import { GALE, GUST, chargePath, drawTraps, galeCalm, galeForce, gustForce, urgency } from '../src/game/warnings';
 import { afterStrike, attackCooldown, COMBO_MS, nextBeat, sequenceSwing } from '../src/game/sequence';
 import { boneFrame, flameScale } from '../src/game/status';
 import { clearing } from '../src/game/practice';
@@ -46,9 +46,9 @@ import { CHAT_HEARING, CHAT_REACH, CHAT_SHARE } from '../src/game/chatter';
 import { HERO, IC, O } from '../src/art/manifest';
 import { CAT, REMARKS, REMARK_MAX, catAt, pickRemark, sayRemark, type CampFacts } from '../src/data/camp';
 import { campOffer, makeRemark, markCamp, spendActivity, takeActivity } from '../src/run';
-import { BASE_LIGHT } from '../src/run';
+import { BASE_LIGHT, BASE_SPEED } from '../src/run';
 import { audio } from '../src/audio/audio';
-import { controlsOf } from '../src/types';
+import { TILE, controlsOf } from '../src/types';
 import { isLocalHost, musicOn, soundHushed } from '../src/ui/sound';
 
 const ledge = { solid: (x: number) => x === 1, pit: (x: number) => x === 2, deep: (x: number) => x === 3 };
@@ -94,7 +94,7 @@ save.created = 1764000000000; // fixed, so the starter kit offers below are the 
 save.heroes.push({ name: 'Ada', color: 0, renown: 100, upgrades: { vit: 2, wind: 1 }, kit: [null, null, null, null] });
 save.heroes.push({ name: 'Bo', color: 1, renown: 5, upgrades: {}, kit: [null, null, null, null] });
 
-for (const id of ['map1', 'map2', 'map3']) {
+for (const id of ['map1', 'map2', 'map3', 'map4']) {
   const spawns = getMap(id, 3).spawns;
   assert.equal(elitesFor(id, spawns, 42, tierDef(1)).size, 0);
   const kinds = new Set();
@@ -148,7 +148,7 @@ assert.equal(prowess({ name: 'Vet', color: 0, renown: 0, upgrades: {}, kit: [], 
 for (const d of ITEM_LIST) assert.ok(d.kit >= [1, 3, 5, 8][d.rarity] && d.kit <= [2, 4, 7, 10][d.rarity], `${d.id} is priced for its rarity`);
 assert.ok(STARTER_POOL.some((id) => isWeapon(id) && ITEMS[id].kit <= PROWESS_START), 'a new hero can afford a weapon');
 
-for (const id of ['map1', 'map2', 'map3']) {
+for (const id of ['map1', 'map2', 'map3', 'map4']) {
   const original = getMap(id);
   const arena = clearing(original);
   assert.notEqual(arena.tiles, original.tiles);
@@ -998,6 +998,7 @@ for (const tier of [1, 2, 3]) {
     ['map1', 11, 45, D.HollowDoor, D.Crystal, D.CaveSeam],
     ['map2', 13, 11, D.FishingNet, D.Mask, D.TempleSeam],
     ['map3', 11, 100, D.Wreath, D.Ossuary, D.CryptSeam],
+    ['map4', 19, 104, D.Flags, D.Slit, D.FortSeam],
   ] as const) {
     const m = getMap(id, tier);
     const tile = (x: number, y: number) => x < 0 || x >= m.w ? T.Void : m.tiles[y * m.w + x] ?? T.Void;
@@ -1006,7 +1007,7 @@ for (const tier of [1, 2, 3]) {
     const frames = new Set<number>();
     for (let i = 0; i < m.tiles.length; i++) {
       const frame = dressTile(tile, i % m.w, Math.floor(i / m.w)).over;
-      if ([T.Cracked, T.TempleCracked, T.CryptCracked].includes(m.tiles[i])) assert.equal(frame, -1);
+      if ([T.Cracked, T.TempleCracked, T.CryptCracked, T.CragCracked, T.FortCracked].includes(m.tiles[i])) assert.equal(frame, -1);
       frames.add(frame);
     }
     assert(frames.has(niche) && frames.has(seam));
@@ -1170,7 +1171,7 @@ for (const tier of [1, 2, 3]) {
 // a variant is the same kind of monster as the one it replaces, with one thing of its own and its own look
 {
   for (const m of Object.values(MONSTERS)) if (m.sheet !== 'objects') assert.ok(SHEETS[m.sheet], `${m.id} has a sprite sheet`);
-  assert.deepEqual(TIERS.map((t) => Object.keys(t.variants).length), [0, 6, 12], 'none on tier 1; on tier 2 two kinds for each map built, on tier 3 four');
+  assert.deepEqual(TIERS.map((t) => Object.keys(t.variants).length), [0, 8, 16], 'none on tier 1; on tier 2 two kinds for each map built, on tier 3 four');
   for (const t of TIERS)
     for (const [base, [id, chance]] of Object.entries(t.variants)) {
       const [b, v] = [MONSTERS[base], MONSTERS[id]];
@@ -1201,6 +1202,7 @@ for (const tier of [1, 2, 3]) {
   // the boss: no added attack on tier 1, a slam on tier 2, a slam and a leap on tier 3
   assert.deepEqual(TIERS.map((t) => t.bossMoves.chief), [[], ['slam'], ['slam', 'leap']]);
   assert.deepEqual(TIERS.map((t) => t.bossMoves.priest), [[], ['pool'], ['pool', 'wave']]);
+  assert.deepEqual(TIERS.map((t) => t.bossMoves.warden), [[], ['veer'], ['veer', 'live']]);
   for (const t of TIERS) for (const id of Object.values(t.bossHelp).flat(2)) assert.ok(MONSTERS[id], `${id} can be called in`);
 }
 
@@ -1416,7 +1418,7 @@ assert.match(controlSign('mouse', true), /Arrow keys.*Right Shift/);
 assert(getMap('map1').objects.some(o => o.type === 'sign' && o.controls));
 
 // Locking a timed gate open removes the shared countdown immediately.
-for (const id of ['map1', 'map3']) {
+for (const id of ['map1', 'map3', 'map4']) {
   const world = new World(getMap(id), { ...run, mapId: id, flags: [] }, save);
   const lever = world.objs.find(o => o.def.timed)!.def;
   const puzzle = lever.puzzle!;
@@ -1445,7 +1447,7 @@ for (const id of ['map1', 'map3']) {
 }
 
 // Each traveller is stable for a run and stays clear of authored content, even on a different tier.
-for (const id of ['map1', 'map2', 'map3']) {
+for (const id of ['map1', 'map2', 'map3', 'map4']) {
   const seen = new Set<string>();
   for (let seed = 0; seed < 100; seed++) {
     const v = visitor(id, seed)!;
@@ -1471,7 +1473,7 @@ for (const id of ['map1', 'map2', 'map3']) {
 }
 
 // Run-specific extras must never change the authored routes, even if an encounter is ignored.
-for (const id of ['map1', 'map2', 'map3']) {
+for (const id of ['map1', 'map2', 'map3', 'map4']) {
   const seen = new Set<string>();
   let secondStops = 0;
   const samples = 300;
@@ -1634,7 +1636,7 @@ for (const tier of [1, 2, 3]) {
   assert.deepEqual(maps.map((m) => m.clearUnlocks), [['blowpipe', 'firebolt'], ['leechring'], ['crown']]);
   assert.deepEqual([d2, d3].map((m) => m.objects.filter((o) => o.type === 'pedestal' && o.item).map((o) => ITEMS[o.item!].rarity)), [[2], [3]], 'a rare on Veteran, a legendary on Legend');
   // every item that is not in a new save's pool can be found somewhere
-  const findable = new Set(['map1', 'map2', 'map3'].flatMap((id) => [1, 2, 3].flatMap((t) => [...getMap(id, t).clearUnlocks, ...getMap(id, t).objects.filter((o) => o.item).map((o) => o.item!)])));
+  const findable = new Set(['map1', 'map2', 'map3', 'map4'].flatMap((id) => [1, 2, 3].flatMap((t) => [...getMap(id, t).clearUnlocks, ...getMap(id, t).objects.filter((o) => o.item).map((o) => o.item!)])));
   for (const d of ITEM_LIST) assert.ok(d.starter || findable.has(d.id), `${d.name} can be found on some map`);
   // monsters: the shared roster keeps its ids, tier 1 has no generator, the higher tiers add to the packs
   const shared = d1.spawns.filter((sp) => !sp.minTier);
@@ -1861,6 +1863,194 @@ for (const tier of [1, 2, 3]) {
   assert.deepEqual(half.rows[0].feats, [FEATS.half]);
 }
 
+// ---------------------------------------------------------------- map 4: Stormwatch Pass
+
+{
+  const maps = [1, 2, 3].map((t) => getMap('map4', t));
+  const [p1, p2, p3] = maps;
+  // eight sections and seven campfires on every tier, the halfway campfire below the gatehouse, and the first full boss
+  for (const m of maps) {
+    assert.equal(m.sectionNames.length, 8);
+    assert.equal(m.checkpoints.length, 8, 'the start and seven campfires');
+    assert.equal(Math.ceil((m.checkpoints.length - 1) / 2), 4);
+    assert.equal(m.boss.type, 'warden');
+    assert.ok(MUSIC[m.music.outdoor] && MUSIC[m.music.indoor], 'its music exists');
+    assert.equal(new Set(m.spawns.map((sp) => sp.id)).size, m.spawns.length, 'spawn ids are unique');
+    assert.equal(new Set(m.secrets.map((x) => x.id)).size, m.secrets.length);
+    assert.ok(m.objects.every((o) => !o.secret || m.secrets.some((x) => x.id === o.secret)), "no object belongs to another tier's secret");
+    for (const x of m.secrets) assert.ok(m.objects.some((o) => o.type === 'pedestal' && o.secret === x.id), `${x.id} has a prize`);
+    for (const sp of m.spawns) for (const id of sp.options) assert.ok(MONSTERS[id], `${id} is a monster`);
+    assert.deepEqual(m.checkpoints, p1.checkpoints);
+    assert.equal(m.indoor[110 * m.w + 119], 1, 'the fortress is indoors');
+    assert.equal(m.indoor[108 * m.w + 12], 0, 'the pass is not');
+    assert.equal(m.indoor[64 * m.w + 146], 0, 'and the wall-walk is open to the sky');
+    assert.equal(Object.keys(m.water).length, 0, 'no water here');
+    assert.deepEqual(m.objects.filter((o) => o.type === 'campfire' && o.merchant).map((o) => o.index), [2, 4, 6], 'a merchant at every other fire');
+    // the Warden's hall is bigger than any before it, with pillars to shelter behind and a drop down each long side
+    const a = m.boss.arena;
+    for (const id of ['map1', 'map2', 'map3']) {
+      const b = getMap(id, m.tier).boss.arena;
+      assert.ok((a.x1 - a.x0) * (a.y1 - a.y0) > (b.x1 - b.x0) * (b.y1 - b.y0), `a bigger hall than ${id}'s`);
+    }
+    let pillars = 0;
+    for (let y = a.y0 + 2; y < a.y1 - 1; y++) for (let x = a.x0 + 2; x < a.x1 - 1; x++) if (wallKind(m.tiles[y * m.w + x]) === FORT) pillars++;
+    assert.equal(pillars, 16, 'four pillars, two tiles square');
+    const mid = Math.floor((a.y0 + a.y1) / 2);
+    for (const x of [a.x0, a.x0 + 1, a.x1 - 1, a.x1]) assert.ok(PIT_TILES.has(m.tiles[mid * m.w + x]), `the hall's long sides are drops: ${x}`);
+    for (const [x, y] of [[a.x0 + 2, a.y0 + 2], [a.x0 + 2, a.y1 - 2], [a.x1 - 2, a.y0 + 2], [a.x1 - 2, a.y1 - 2]]) assert.ok(!blocksWalk(m.tiles[y * m.w + x]) && !PIT_TILES.has(m.tiles[y * m.w + x]), 'his helpers arrive on floor');
+    // his gale: the lee of a pillar is calm for a few tiles downwind and nowhere else, and so is his own while he stands braced
+    {
+      const solid = { solid: (x: number, y: number) => SOLID_TILES.has(m.tiles[y * m.w + x]) };
+      const px = (t: number) => t * TILE + 8;
+      // the north-west pillar, two tiles square, from (a.x0 + 6, a.y0 + 4)
+      const edge = a.x0 + 7;
+      for (const y of [a.y0 + 4, a.y0 + 5]) {
+        for (let i = 1; i <= GALE.lee; i++) assert.ok(galeCalm(solid, a, 1, px(edge + i), px(y), null), `calm ${i} tiles downwind of a pillar`);
+        assert.ok(!galeCalm(solid, a, 1, px(edge + GALE.lee + 1), px(y), null), 'and no further');
+      }
+      assert.ok(!galeCalm(solid, a, 1, px(edge + 2), px(a.y0 + 3), null) && !galeCalm(solid, a, 1, px(edge + 2), px(a.y0 + 6), null), 'nor in the rows beside it');
+      assert.ok(!galeCalm(solid, a, 1, px(a.x0 + 3), px(mid), null) && !galeCalm(solid, a, -1, px(a.x1 - 3), px(mid), null), 'the drops at the sides shelter nobody');
+      const west = galeCalm(solid, a, -1, px(a.x0 + 4), px(a.y0 + 5), null);
+      const east = galeCalm(solid, a, 1, px(a.x0 + 4), px(a.y0 + 5), null);
+      assert.ok(west && !east, 'a lee lies downwind of its pillar, not upwind');
+      const him = { x: px(m.boss.x), y: px(m.boss.y) };
+      assert.ok(!galeCalm(solid, a, 1, him.x + 20, him.y, null) && galeCalm(solid, a, 1, him.x + 20, him.y, him) && !galeCalm(solid, a, 1, him.x - 20, him.y, him), 'behind him is calm only while he is braced');
+    }
+    assert.ok(!blocksWalk(m.tiles[m.boss.y * m.w + m.boss.x]));
+  }
+  assert.deepEqual(maps.map((m) => m.secrets.length), [3, 2, 2]);
+  assert.deepEqual(maps.map((m) => m.clearUnlocks), [['halberd', 'maul'], ['mantle'], ['stormbreaker']]);
+  assert.deepEqual([p2, p3].map((m) => m.objects.filter((o) => o.type === 'pedestal' && o.item).map((o) => ITEMS[o.item!].rarity)), [[2], [3]], 'a rare on Veteran, a legendary on Legend');
+  assert.deepEqual([p2, p3].flatMap((m) => m.clearUnlocks.map((id) => ITEMS[id].rarity)), [2, 3]);
+  // monsters: the shared roster keeps its ids, tier 1 has no generator, the higher tiers add to the packs
+  const shared = p1.spawns.filter((sp) => !sp.minTier);
+  assert.deepEqual(shared.map((sp) => sp.id), shared.map((_, i) => `m${i}`));
+  for (let seed = 1; seed <= 40; seed++) {
+    const roster = (tier: number) => p1.spawns.map((sp) => spawnOn(sp, seed * 104729, TIERS[tier - 1])).filter((x): x is string => !!x);
+    assert.equal(roster(1).length, shared.length);
+    assert.equal(roster(1).filter((id) => MONSTERS[id].ai === 'generator').length, 0, 'no roost or arms rack on tier 1');
+    assert.ok(roster(2).some((id) => id === 'roost') && roster(2).some((id) => id === 'rack'));
+    assert.ok(roster(2).length > roster(1).length + 8 && roster(3).length > roster(2).length + 8);
+    assert.ok(roster(1).every((id) => !['thunderram', 'fury', 'bulwark', 'tempest'].includes(id)), 'no variants on tier 1');
+  }
+  assert.deepEqual(GENERATOR_SPAWN.roost, 'harpy');
+  assert.deepEqual(GENERATOR_SPAWN.rack, 'watchman');
+  // its monsters are tougher than the table says: tier 1 here is tier 2 of map 2, as tier 1 of every map is of the map two before it
+  const here = tierOnMap(TIERS[0], p1.scale);
+  const two = tierOnMap(TIERS[1], getMap('map2').scale);
+  assert.ok(Math.abs(here.hp - two.hp) < 0.02 && Math.abs(here.dmg - two.dmg) < 0.02, `map 4 on tier 1 is map 2 on tier 2: ${here.hp}, ${here.dmg}`);
+  assert.ok(p1.scale.hp > getMap('map3').scale.hp && p1.scale.dmg > getMap('map3').scale.dmg);
+  // a full boss: one phase more than any mini-boss, each longer than the last
+  assert.equal(BOSS_PHASES.warden.length, 4);
+  for (const id of ['chief', 'priest', 'sexton']) assert.ok(BOSS_PHASES[id].length < BOSS_PHASES.warden.length, `${id} is a mini-boss`);
+  assert.ok(BOSS_PHASES.warden.every((hp, i, all) => i === 0 || hp > all[i - 1]));
+  assert.equal(MONSTERS.warden.hp, BOSS_PHASES.warden[0]);
+  // his gale rises, holds and falls like a gust, and lasts long enough to carry an idle hero from the middle of the hall to the drop
+  assert.equal(galeForce(0, GALE.ms), 0);
+  assert.equal(galeForce(GALE.ms / 2, GALE.ms), 1);
+  assert.equal(galeForce(GALE.ms, GALE.ms), 0);
+  {
+    const a = p1.boss.arena;
+    const carried = (GUST.push * (GALE.ms - GALE.ramp)) / 1000;
+    assert.ok(carried > ((a.x1 - a.x0 - 3) / 2 - 2) * TILE && carried < (a.x1 - a.x0 - 3) * TILE, `an idle hero is carried ${Math.round(carried / TILE)} tiles: over the edge from the middle, never from the far side`);
+    assert.ok(GUST.push < BASE_SPEED, 'and it can be walked against');
+  }
+  // what its monsters do
+  assert.ok(MONSTERS.watchman.guard && MONSTERS.bulwark.guard && MONSTERS.bulwark.heavy, 'the watch carries shields');
+  assert.ok(MONSTERS.stormcaller.strike && MONSTERS.tempest.strike && MONSTERS.tempest.volley === 3, 'storm-callers call lightning, a tempest three bolts of it');
+  assert.ok(MONSTERS.gargoyle.lurks && MONSTERS.gargoyle.relentless && MONSTERS.fury.relentless);
+  assert.ok(MONSTERS.ram.shove! > 300 && MONSTERS.thunderram.shove! > MONSTERS.ram.shove! && MONSTERS.thunderram.lunges === 2, 'a ram throws whoever it hits a long way');
+  for (const id of ['ram', 'harpy', 'gargoyle', 'watchman', 'stormcaller', 'thunderram', 'fury', 'bulwark', 'tempest', 'warden']) assert.ok(SHEETS[MONSTERS[id].sheet as keyof typeof SHEETS], `${id} has a sheet`);
+
+  // the wind: it gathers where it can be seen, rises, holds and falls away, and is quiet the rest of its time
+  assert.ok(GUST.warn >= 600 && GUST.blow + GUST.warn < GUST.period, 'a gust is seen coming, and there is quiet between two of them');
+  assert.equal(gustForce(0), 0);
+  assert.equal(gustForce(GUST.ramp), 1);
+  assert.equal(gustForce(GUST.blow / 2), 1);
+  assert.ok(gustForce(GUST.blow - GUST.ramp / 2) > 0.4 && gustForce(GUST.blow - GUST.ramp / 2) < 0.6);
+  assert.equal(gustForce(GUST.blow), 0);
+  assert.equal(gustForce(GUST.period - 1), 0);
+  assert.ok(GUST.push < BASE_SPEED, 'a hero who walks into the wind holds their ground');
+  assert.ok(GUST.push * (GUST.blow - GUST.ramp) / 1000 > 48, 'and one who stands idle is carried off any ledge on the map');
+  for (const m of maps) {
+    const gusts = m.objects.filter((o) => o.type === 'gust');
+    assert.ok(gusts.length >= 10, 'the ledges, the bridge and the wall-walk all have their wind');
+    for (const o of gusts) {
+      assert.ok(o.w && o.h && o.dir !== undefined && o.dir >= 0 && o.dir <= 3 && o.phase !== undefined && o.phase >= 0 && o.phase < 1, `${o.id} has a size, a way to blow and a time`);
+      // every tile of it is ground, so the only way out of a gust is through it; and it blows across its ledge at a drop
+      for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) assert.ok(!SOLID_TILES.has(m.tiles[y * m.w + x]), `${o.id} lies over ground or a bridge`);
+      const [dx, dy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][o.dir];
+      const ex = dx > 0 ? o.x + o.w : dx < 0 ? o.x - 1 : o.x;
+      const ey = dy > 0 ? o.y + o.h : dy < 0 ? o.y - 1 : o.y;
+      assert.ok(PIT_TILES.has(m.tiles[ey * m.w + ex]), `${o.id} blows toward a drop`);
+    }
+    // no two gusts that share a ledge blow at the same time, so there is always a way to cross in the calm
+    for (const a of gusts) for (const b of gusts) {
+      if (a === b || Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 6) continue;
+      const gap = Math.abs(a.phase! - b.phase!);
+      assert.ok(Math.min(gap, 1 - gap) * GUST.period >= GUST.blow * 0.8, `${a.id} and ${b.id} take turns`);
+    }
+  }
+
+  // the drawbridge: a drop until its winch is turned, planks for good after
+  const s = newSave();
+  s.heroes.push({ name: 'Gale', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  s.mapsUnlocked = 4;
+  const r = createRun(s, [0], 'map4');
+  let w = new World(p1, r, s);
+  const planks = w.ofPuzzle('winch', 'bridge');
+  assert.equal(planks.length, 12, 'two tiles wide, six long');
+  assert.ok(new Set(planks.map((o) => o.x)).size === 2, 'it runs north and south, so the moat keeps its lip either side');
+  assert.ok(planks.every((o) => !o.open && w.pit(o.x, o.y) && !w.walkable(o.x, o.y)), 'up: a drop');
+  assert.ok(w.ofPuzzle('winch', 'lever').length === 1 && !w.gateOpen('winch'));
+  w.solve('winch');
+  w.syncGates();
+  assert.ok(planks.every((o) => o.open && w.tile(o.x, o.y) === T.Planks && w.walkable(o.x, o.y)), 'down: planks to walk on');
+  w.resetPuzzlePieces();
+  w.syncGates();
+  assert.ok(planks.every((o) => w.walkable(o.x, o.y)), 'and it stays down');
+  w = new World(p1, r, s);
+  assert.ok(w.ofPuzzle('winch', 'bridge').every((o) => o.open && w.walkable(o.x, o.y)), 'after a reload too');
+  // the gusts of a new world start where their phase says
+  const wind = w.objs.filter((o) => o.def.type === 'gust');
+  assert.ok(wind.length && wind.every((o) => Math.abs(o.timer - o.def.phase! * GUST.period) < 1e-6));
+
+  // the walls: crag and fortress each open to their own floor, and tier 1's hiding places are whole on the others
+  assert.equal(p1.tiles[72 * p1.w + 41], T.CragCracked, "tier 1: the shepherds' cache is behind a cracked wall");
+  assert.equal(wallKind(p2.tiles[72 * p2.w + 41]), CRAG);
+  assert.notEqual(p2.tiles[72 * p2.w + 41], T.CragCracked, 'and whole on the higher tiers');
+  const slab = w.objs.find((o) => o.def.type === 'hidden' && o.def.puzzle === 'crook')!;
+  assert.ok(wallKind(w.hiddenTile(slab, false)) === FORT && w.hiddenTile(slab, true) === T.FortFloor);
+  assert.ok(PIT_TILES.has(p2.tiles[14 * p2.w + 83]) && !PIT_TILES.has(p1.tiles[14 * p1.w + 83]), 'the ledge across the gap is only there on tier 1');
+  s.knowledge.map4 = { secrets: [], prizes: [], shortcuts: [], bestCheckpoint: 0, clears: 1, tierClears: [1, 1, 0] }; // tiers 2 and 3 are open
+  const w2 = new World(p2, createRun(s, [0], 'map4', 2), s);
+  const winch = w2.ofPuzzle('turret', 'lever')[0];
+  assert.ok(winch && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => w2.pit(winch.x + dx, winch.y + dy)), "the turret's winch stands out in the drop: only something thrown or shot reaches it");
+  assert.ok(w2.ofPuzzle('turret', 'bridge').length === 6 && w2.ofPuzzle('turret', 'bridge').every((o) => w2.pit(o.x, o.y)));
+  assert.equal(p2.tiles[114 * p2.w + 96], T.FortCracked, 'tier 2: a cell bricked up in the gatehouse');
+  const w3 = new World(p3, createRun(s, [0], 'map4', 3), s);
+  const bent = w3.objs.find((o) => o.def.type === 'hidden' && o.def.puzzle === 'bent')!;
+  assert.ok(bent && w3.objs.some((o) => o.def.type === 'sconce' && o.def.puzzle === 'bent' && o.def.frame === O.FSconceOdd));
+  assert.ok(w3.pit(83, 41) && w3.pit(83, 42) && w3.walkable(83, 43) && w3.walkable(83, 40), "the goat's leap is two tiles of drop: a dash");
+
+  // what is found here
+  const rh = r.heroes[0];
+  const stats = (id: string) => heroStats(s, { ...rh, passive: { id } });
+  assert.deepEqual(['crampons', 'ground', 'mantle', 'stormeye', 'lantern'].map((id) => [stats(id).surefoot, stats(id).grounded, stats(id).mantle, stats(id).stormeye]),
+    [[true, false, false, false], [false, true, false, false], [false, false, true, false], [false, false, false, true], [false, false, false, false]]);
+  assert.ok(Math.abs(stats('cloak').speed - stats('lantern').speed * 1.1) < 1e-9, 'the cloak is a tenth faster');
+  assert.deepEqual(['halberd', 'maul', 'stormbreaker', 'stormrod', 'crampons', 'ground', 'cloak', 'mantle', 'stormeye'].map((id) => kitRole(ITEMS[id])),
+    ['weapon', 'weapon', 'weapon', 'weapon', 'passive', 'passive', 'passive', 'passive', 'passive']);
+  assert.deepEqual(['stormeye', 'stormbreaker'].map((id) => ITEMS[id].rarity), [3, 3]);
+
+  // reaching the fire below the gatehouse is the halfway feat
+  s.run = r;
+  r.checkpoint = 4;
+  const half = finishRun(s, false, [], 4);
+  assert.deepEqual(s.heroes[0].feats, ['half:map4'], 'the fire below the gatehouse is the halfway campfire');
+  assert.deepEqual(half.rows[0].feats, [FEATS.half]);
+}
+
 // Elemental combinations belong to the target. They expire and are consumed exactly once.
 {
   const foe: Marked & { slowT: number } = { slowT: 0 };
@@ -1901,7 +2091,7 @@ for (const [name, track] of Object.entries(MUSIC)) {
     assert.ok(track.channels.some((ch) => ch.name === 'lead' && !ch.when), `${name} has a tune`);
   }
 }
-for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
+for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
 for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${name} is always played whole`);
 
 // every place has a scape, it keeps to one mood exactly where its loop was played whole, and every note of it is one of its own seven
@@ -1957,6 +2147,7 @@ for (const midi of [43, 60, 79, 93]) {
     map1: [['breeze', 5], ['clear', 3], ['shower', 2]],
     map2: [['mist', 5], ['drizzle', 2], ['storm', 1], ['clear', 2]],
     map3: [['fog', 5], ['storm', 3], ['clear', 2]],
+    map4: [['storm', 5], ['breeze', 3], ['clear', 2]],
   };
   for (const [id, table] of Object.entries(expected)) {
     for (const tier of [1, 2, 3]) {
@@ -1981,7 +2172,7 @@ for (const midi of [43, 60, 79, 93]) {
   assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
 }
 
-for (const id of ['map1', 'map2', 'map3']) {
+for (const id of ['map1', 'map2', 'map3', 'map4']) {
   const def = getMap(id);
   const scratch = newSave();
   scratch.heroes = [{ name: 'Ash', color: 0, kit: [], renown: 0, upgrades: {} }];
@@ -1995,6 +2186,7 @@ for (const id of ['map1', 'map2', 'map3']) {
     const ids = w.objs.map(o => o.def.id);
     assert.equal(ids.includes('rain-cap-25'), kind === 'shower');
     assert.equal(ids.includes('fog-offering'), kind === 'fog');
+    if (id === 'map4') assert.equal(ids.includes('split-pine'), kind === 'storm', 'a storm brings the pine down, and nothing else does');
     if (id === 'map1') assert.equal(w.spawns.some(sp => sp.options.includes('bear')), kind !== 'clear');
     if (id === 'map2') {
       assert.equal(ids.includes('storm-cache'), kind === 'storm');
@@ -2067,7 +2259,10 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert.deepEqual([placeState(s, 'bell'), placeState(s, 'barrow')], ['found', 'rumour'], 'Veteran finds the bell, and is not enough for the barrow');
   knowledgeOf(s, 'map3').tierClears = [1, 1, 1];
   assert.equal(placeState(s, 'barrow'), 'found');
-  assert.deepEqual([placeState(s, 'map4'), placeState(s, 'map5'), placeState(s, 'map6')], ['unbuilt', 'next', 'hidden'], 'an open map with nothing built is shown, and says so');
+  assert.deepEqual([placeState(s, 'map4'), placeState(s, 'map5'), placeState(s, 'map6')], ['play', 'next', 'hidden'], 'the pass is built, and the waste beyond it is next');
+  s.mapsUnlocked = 5;
+  assert.deepEqual([placeState(s, 'map5'), placeState(s, 'map6'), placeState(s, 'map7')], ['unbuilt', 'next', 'hidden'], 'an open map with nothing built is shown, and says so');
+  s.mapsUnlocked = 4;
 
   // the painting: a full sheet, with ink only where the save has been
   const at = (img: { data: Uint8ClampedArray }, id: string) => {
@@ -2169,7 +2364,7 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert.ok(CHAT_HEARING < BASE_LIGHT - 1, 'a huddle is in sight, and overheard, before it notices anyone');
   assert.equal(CHAT_SHARE, 0.8);
   assert.equal(CHAT_REACH, 5);
-  assert.deepEqual(CHAT_MAPS, ['map1', 'map2', 'map3']);
+  assert.deepEqual(CHAT_MAPS, ['map1', 'map2', 'map3', 'map4']);
   for (const voice of voices) {
     assert.ok(CHEST[voice].text && CHEST[voice].text!.length <= LINE_MAX);
     assert.ok(LOSS[voice].text && LOSS[voice].text!.length <= LINE_MAX);
@@ -2251,8 +2446,8 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
 
 // Camp rewards keep the same seat sizes and can distinguish two heroes with the same look.
 {
-  const trophies = (['helm', 'bell', 'lamp'] as const).map(trophyArt);
-  assert.equal(new Set(trophies.map(t => t.px.join(''))).size, 3);
+  const trophies = (['helm', 'bell', 'lamp', 'shield'] as const).map(trophyArt);
+  assert.equal(new Set(trophies.map(t => t.px.join(''))).size, 4);
   for (const t of trophies) assert.deepEqual([t.w, t.h], [16, 16]);
   for (let i = 0; i < 5; i++) {
     for (const view of ['front', 'quarter'] as const) {

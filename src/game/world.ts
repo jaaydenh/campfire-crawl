@@ -8,6 +8,7 @@ import { seeded } from '../rng';
 import { TILE, type RunState, type SaveFile } from '../types';
 import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, OPAQUE_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
 import { discoveries } from './discoveries';
+import { GUST } from './warnings';
 import { unpackBits } from '../run';
 
 export interface Obj {
@@ -87,6 +88,7 @@ export class World {
         o.exists = d.chance === undefined || seeded(run.seed, d.id).next() < d.chance + tierDef(run.tier).trapChance;
         o.timer = (d.phase ?? 0) * (d.period ?? 2000);
       }
+      if (d.type === 'gust') o.timer = (d.phase ?? 0) * (d.period ?? GUST.period);
       this.objs.push(o);
     }
     discoveries(this, run);
@@ -338,6 +340,8 @@ export class World {
   hiddenTile(o: Obj, open: boolean): T {
     const shut = this.def.tiles[this.idx(o.x, o.y)] as T;
     if (!open) return shut;
+    if (o.def.type === 'bridge') return T.Planks;
+    if (shut === T.CragPine) return T.Scree;
     if (TREE_TILES.has(shut)) return shut === T.MireTree || shut === T.MireTree2 ? T.Mud : shut === T.YewTree || shut === T.BareTree ? T.Sod : (o.x + o.y) % 2 ? T.Grass2 : T.Grass;
     return (wallKind(shut) ?? ROCK).floor;
   }

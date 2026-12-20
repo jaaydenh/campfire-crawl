@@ -6,6 +6,7 @@ const SITES: Record<string, [number, number][]> = {
   map1: [[35, 45], [71, 26]],
   map2: [[40, 19], [105, 19]],
   map3: [[27, 69], [39, 26]],
+  map4: [[27, 82], [44, 26]],
 };
 
 // Each optional errand ends at the next fire.
@@ -24,6 +25,11 @@ export const ERRANDS: Record<string, Record<Errand, [request: string, memory: st
     rescue: ['I owe you eight gold. Leave these flowers on a grave by the next fire.', 'The trader’s flowers are on a grave. Someone has added one.'],
     herbs: ['Yew salve for the wound. Burn the old dressing before the dead catch the scent.', 'The last scrap of bandage burns. The scratching stops.'],
     arrows: ['These were buried with an archer. Take them. Say a kind word for her at the fire.', 'Someone toasts the archer. A bowstring hums in the dark.'],
+  },
+  map4: {
+    rescue: ['The wind took my mule and most of my nerve. Take this storm lantern to the next fire. Eight gold for the trouble.', 'The trader’s storm lantern burns steady. The wind goes round it.'],
+    herbs: ['Hold still. Edelweiss for the cut. Steep what is left at your next fire.', 'The edelweiss tea goes round. For a moment nobody is cold.'],
+    arrows: ['Fletched with harpy feathers, these. Singe the spares at your fire so they fly true.', 'The harpy feathers singe. Something high up shrieks, once.'],
   },
 };
 
@@ -49,6 +55,7 @@ const STOPS: Record<string, [section: number, x: number, y: number][]> = {
   map1: [[2, 100, 20], [3, 122, 64]],
   map2: [[2, 138, 23], [3, 140, 68]],
   map3: [[2, 124, 26], [3, 138, 65]],
+  map4: [[2, 84, 22], [3, 73, 62]],
 };
 
 const OFFERS = {
@@ -79,6 +86,7 @@ export function offerOf(d: MapObject) {
 
 const GUARDS: Record<string, [arguing: string, sleeper: string]> = {
   map1: ['bandit', 'wolf'], map2: ['lizard', 'slime'], map3: ['skeleton', 'bat'],
+  map4: ['watchman', 'ram'],
 };
 
 export function roadEvents(map: string, seed: number) {

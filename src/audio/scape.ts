@@ -395,6 +395,92 @@ const CRYPT: Scape = makeScape(60, 'C minor', 'C D Eb F G Ab Bb', {
   'Bb4:4 Ab4:4 G4:2 F4:2 G4:10',
 ]);
 
+// --- pass: a pipe blown into the wind, D dorian --------------------------------
+//
+// High, bare and wide. The chords are hardly chords: a root, its fifth and one note more, held open and bright. A
+// pipe a long way off has the tune, in long notes and wide leaps, and a plucked string answers it; the B natural
+// keeps it from settling into plain minor. The piano's left hand is seldom heard. A fight is driven like sleet: a
+// big drum, and the rest blown off the beat.
+
+const PASS: Scape = makeScape(66, 'D dorian', 'D E F G A B C', {
+  bars: [4, 6],
+  open: [750, 1500],
+  padLevel: 0.14,
+  hands: { voice: 4, harp: 3 },
+  rest: [6, 16],
+  longRest: 0.3,
+  glints: 0.015,
+  calls: 0.75,
+  low: 0.15,
+  anchor: { with: 'keys', chance: 0.2 },
+  drums: ['B...k.s.B.k...s.', 'B...k.s.B.k.k.sk'],
+  strokes: [[0, 0, 1], [4, 1, 0.7], [8, 0, 0.9], [10, 1, 0.7], [14, 2, 0.75]],
+}, [
+  colour('D open', 3, 'D2 A2', 'A3 D4 A4', 'A5 D6 E6'),
+  colour('G high', 2, 'G2 D3', 'D4 G4 A4', 'D5 G5 B5 D6'),
+  colour('A bare', 2, 'A2 E3', 'E4 A4 B4', 'E5 A5 B5 E6'),
+  colour('C far', 2, 'C3 G3', 'G3 D4 G4', 'D5 G5 C6'),
+  colour('D cold', 2, 'D2 A2', 'A3 E4 A4', 'B5 D6 E6'),
+  colour('E thin', 1, 'E2 B2', 'B3 E4 A4', 'B5 E6'),
+], [
+  'A4:2 D5:6 E5:2 C5:10',
+  'D5:4 E5:2 G5:6 E5:10',
+  'A4:4 B4:2 D5:6 B4:10',
+  'G5:6 E5:2 D5:4 B4:10',
+  'E5:2 D5:2 B4:4 A4:10',
+  'D4:4 A4:6 G4:2 E4:10',
+  'C5:4 D5:4 E5:2 G5:2 A5:10',
+  'A4:2 C5:2 D5:8 G4:10',
+  'F5:6 E5:2 C5:4 D5:2 B4:10',
+  'E5:4 G5:4 F5:2 E5:2 C5:10',
+  'G4:4 A4:2 C5:6 B4:2 G4:10',
+  'A5:6 G5:2 E5:4 D5:2 E5:10',
+]);
+
+// --- fortress: a garrison's slow march, E minor ---------------------------------
+//
+// Stern and plain: the chords are whole and close, and kept dark. The tune is horn calls, dotted steps and bare
+// fourths and fifths, played low with the octave under every note, or blown by somebody on the wall. The left hand
+// sets down nearly every chord. A fight is a march: a boot on each beat, and a drum roll every fourth bar.
+
+const FORTRESS: Scape = makeScape(64, 'E minor', 'E F# G A B C D', {
+  bars: [4, 6],
+  open: [450, 800],
+  padLevel: 0.16,
+  level: 0.9,
+  hands: { keys: 4, voice: 2 },
+  rest: [6, 14],
+  still: 0.25,
+  glints: 0.015,
+  calls: 0.4,
+  low: 0.5,
+  anchor: { with: 'keys', chance: 0.75 },
+  double: true,
+  drive: 1.1,
+  drums: ['B...k.k.B...k.kk', 'B...k.k.B.k.kkkk'],
+  strokes: [[0, 0, 1], [4, 1, 0.8], [8, 0, 0.95], [12, 1, 0.8], [14, 0, 0.6]],
+}, [
+  colour('E keep', 3, 'E2 B2', 'G3 B3 E4', 'B4 E5 G5 B5'),
+  colour('C wall', 3, 'C3 G3', 'G3 C4 E4', 'E5 G5 C6'),
+  colour('A hall', 2, 'A2 E3', 'A3 C4 E4', 'C5 E5 A5'),
+  colour('B bare', 2, 'B2 F#3', 'F#3 B3 E4', 'B4 F#5 B5'),
+  colour('E bare', 2, 'E2 B2', 'B3 E4 F#4', 'B5 E6'),
+  colour('D grim', 1, 'D3 A2', 'F#3 A3 D4', 'D5 F#5 A5'),
+], [
+  'E4:3 E4:1 B4:6 A4:2 G4:8',
+  'B4:3 B4:1 E5:4 D5:2 B4:10',
+  'G4:2 A4:2 B4:4 A4:2 F#4:10',
+  'E4:4 B3:4 E4:2 F#4:2 G4:10',
+  'B4:4 C5:4 B4:2 A4:2 B4:10',
+  'E5:3 D5:1 B4:4 G4:2 A4:10',
+  'A4:3 A4:1 C5:4 B4:4 F#4:10',
+  'G4:4 F#4:2 E4:2 D4:4 B3:10',
+  'B3:2 E4:2 G4:4 F#4:2 D4:10',
+  'D5:4 B4:4 C5:2 A4:2 B4:10',
+  'E4:3 F#4:1 G4:4 B4:4 A4:10',
+  'C5:6 B4:2 G4:4 A4:2 F#4:10',
+]);
+
 // --- boss: a storm that does not break, A minor -------------------------------
 //
 // Always a fight. Faster than the rest, the chords change every few seconds and are held bright and loud, the drums
@@ -449,6 +535,8 @@ export const SCAPES: Partial<Record<MusicTrack, Scape>> = {
   temple: TEMPLE,
   graveyard: GRAVEYARD,
   crypt: CRYPT,
+  pass: PASS,
+  fortress: FORTRESS,
   boss: BOSS,
 };
 
