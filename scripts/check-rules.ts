@@ -36,7 +36,11 @@ import { edge, throwBody } from '../src/game/impact';
 import { CRUMBLE, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, remember, shopStock, takePrize, takeRoadOffer, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
-import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
+import { PLACES, atlasOf, mapOpen, placeOf, placeState } from '../src/atlas';
+import { buildBell as buildBellArt, buildSeaMonsters, buildSkiff } from '../src/art/sea';
+import { STROKES, TOLL, pealQuarter, quarterOf, strokesNeeded, tollHalf, within } from '../src/game/tollzone';
+import { TILE } from '../src/types';
+import { BASE_SPEED } from '../src/run';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { campHero, campPortrait, trophyArt } from '../src/art/camp';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
@@ -148,7 +152,7 @@ assert.equal(prowess({ name: 'Vet', color: 0, renown: 0, upgrades: {}, kit: [], 
 for (const d of ITEM_LIST) assert.ok(d.kit >= [1, 3, 5, 8][d.rarity] && d.kit <= [2, 4, 7, 10][d.rarity], `${d.id} is priced for its rarity`);
 assert.ok(STARTER_POOL.some((id) => isWeapon(id) && ITEMS[id].kit <= PROWESS_START), 'a new hero can afford a weapon');
 
-for (const id of ['map1', 'map2', 'map3']) {
+for (const id of ['map1', 'map2', 'map3', 'bell']) {
   const original = getMap(id);
   const arena = clearing(original);
   assert.notEqual(arena.tiles, original.tiles);
@@ -1981,7 +1985,7 @@ for (const midi of [43, 60, 79, 93]) {
   assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
 }
 
-for (const id of ['map1', 'map2', 'map3']) {
+for (const id of ['map1', 'map2', 'map3', 'bell']) {
   const def = getMap(id);
   const scratch = newSave();
   scratch.heroes = [{ name: 'Ash', color: 0, kit: [], renown: 0, upgrades: {} }];
@@ -2015,7 +2019,7 @@ for (const id of ['map1', 'map2', 'map3']) {
 }
 
 // Each phase has its own idle, walk and attack poses, even when resuming after a lost turn.
-for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], ['sexton', buildSexton()]] as const) {
+for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], ['sexton', buildSexton()], ['bell', buildBellArt()]] as const) {
   assert.equal(frames.length, BOSS_PHASES[id].length * 3);
   assert.equal(frames.length, SHEETS[id].frames);
   for (let pose = 0; pose < 3; pose++) {
@@ -2062,9 +2066,12 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   s.mapsUnlocked = 4;
   for (const id of ['map2', 'map3']) Object.assign(knowledgeOf(s, id), { clears: 1, tierClears: [1, 0, 0] });
   assert.deepEqual([placeState(s, 'bell'), placeState(s, 'barrow')], ['rumour', 'rumour']);
+  assert.equal(mapOpen(s, 'bell'), false, 'a place that is only a rumour cannot be set out for');
   knowledgeOf(s, 'map2').tierClears = [1, 1, 0];
   knowledgeOf(s, 'map3').tierClears = [1, 1, 0];
-  assert.deepEqual([placeState(s, 'bell'), placeState(s, 'barrow')], ['found', 'rumour'], 'Veteran finds the bell, and is not enough for the barrow');
+  // the bell has a map: found, it is somewhere to go. The barrow has none yet
+  assert.deepEqual([placeState(s, 'bell'), placeState(s, 'barrow')], ['play', 'rumour'], 'Veteran finds the bell, and is not enough for the barrow');
+  assert.ok(mapOpen(s, 'bell') && mapOpen(s, 'map2') && !mapOpen(s, 'map4') && !mapOpen(s, 'barrow'));
   knowledgeOf(s, 'map3').tierClears = [1, 1, 1];
   assert.equal(placeState(s, 'barrow'), 'found');
   assert.deepEqual([placeState(s, 'map4'), placeState(s, 'map5'), placeState(s, 'map6')], ['unbuilt', 'next', 'hidden'], 'an open map with nothing built is shown, and says so');
@@ -2081,6 +2088,97 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   for (const id of ['map3', 'map4', 'cove', 'bell', 'barrow']) assert.notEqual(at(first, id), at(later, id), `${id} is drawn once the save knows it`);
   for (const id of ['map6', 'map7', 'map8']) assert.equal(at(first, id), at(later, id), `${id} is not drawn yet`);
   assert.equal(first.data[3], 0, 'the sheet has a ragged edge: its very corner is not paper');
+}
+
+// The Sunken Bell: a hidden place with a map of its own. The sound is rowed, from a jetty and to one; what lives
+// in it stays in it; and the bell answers the blows it takes.
+{
+  const info = MAPS.find((m) => m.id === 'bell')!;
+  assert.ok(info.build && info.place === 'bell' && info.number === 0, 'the bell is a hidden place, on no road');
+  assert.ok(placeOf('bell')?.hidden, 'and stands where the sheet has always shown it');
+  assert.deepEqual(MAPS.filter((m) => !m.place).map((m) => m.number), [1, 2, 3, 4, 5, 6, 7, 8], 'the road is numbered as before');
+  const def = getMap('bell', 1);
+  assert.equal(def.boss.type, 'bell');
+  assert.equal(def.checkpoints.length, def.sectionNames.length);
+  assert.deepEqual([1, 2, 3].map((t) => getMap('bell', t).secrets.length), [2, 1, 1]);
+  assert.equal(new Set([1, 2, 3].flatMap((t) => getMap('bell', t).secrets.map((x) => x.id))).size, 4, 'each tier has secrets of its own');
+  for (const t of [1, 2, 3]) {
+    const m = getMap('bell', t);
+    assert.deepEqual(m.tiles.length, def.tiles.length);
+    for (const sp of m.spawns) {
+      const sea = sp.options.every((id) => MONSTERS[id].sea);
+      assert.equal(m.tiles[sp.y * m.w + sp.x] === T.Sea, sea, `${sp.id} on tier ${t}: what swims the sound is put in it, and nothing else is`);
+    }
+  }
+  // the border of the map is open sea: nothing stands on it, and nothing rows it
+  for (let x = 0; x < def.w; x++) assert.equal(def.tiles[x], T.Swell);
+
+  const s = newSave();
+  s.heroes = [{ name: 'Ash', color: 0, kit: [], renown: 0, upgrades: {} }];
+  const w = new World(def, createRun(s, [0], 'bell'), s);
+  const mid = (t: number) => t * TILE + TILE / 2;
+  // the strand's jetty runs east from the sand at (20,13) to its end at (27,13), with the sound on either side
+  assert.ok(w.walkable(20, 13) && w.jetty(24, 13) && w.walkable(24, 13) && w.sea(24, 12) && w.sea(28, 13));
+  assert.ok(w.deep(24, 12) && !w.walkable(24, 12), 'to anything on foot the sound is deep water');
+  assert.ok(w.deep(2, 2) && !w.sea(2, 2), 'the open sea is deep, and not for rowing');
+  const R = 4;
+  assert.ok(!w.heroBlocked(mid(24), mid(13), R), 'a hero stands on a jetty');
+  assert.ok(!w.heroBlocked(mid(24), 13 * TILE - 1, R), 'steps off its side, half over the water');
+  assert.ok(!w.heroBlocked(mid(24), mid(12), R), 'and is afloat');
+  assert.ok(!w.heroBlocked(mid(28) + 40, mid(13), R), 'out on the sound');
+  // the beach south of the jetty's root: sand at (20,14), the sound at (22,14)
+  assert.ok(w.walkable(20, 15) && !w.sea(20, 15));
+  const shore = [...Array(def.w * def.h).keys()].find((i) => {
+    const x = i % def.w;
+    const y = Math.floor(i / def.w);
+    return w.sea(x, y) && w.walkable(x - 1, y) && !w.byJetty(x - 1, y) && !w.byJetty(x, y) && !w.bog(x - 1, y);
+  })!;
+  const sx = shore % def.w;
+  const sy = Math.floor(shore / def.w);
+  assert.ok(!w.heroBlocked(mid(sx), mid(sy), R) && !w.heroBlocked(mid(sx - 1), mid(sy), R), 'a skiff can lie off a beach, and a hero stand on it');
+  assert.ok(w.heroBlocked(sx * TILE, mid(sy), R), 'but sand takes no keel: nobody crosses from one to the other');
+  // at a jetty's foot the rule is easy: a hero who has walked the planks along their edge, body half over the water,
+  // still steps onto the sand, and one who was knocked off beside the foot can step out there
+  assert.ok(w.jetty(22, 13) && w.sea(22, 14) && w.walkable(21, 14) && !w.jetty(21, 14) && w.byJetty(21, 14) && w.byJetty(22, 14) && !w.byJetty(19, 15));
+  assert.ok(!w.heroBlocked(22 * TILE - 1, 14 * TILE - 2, R), 'along the planks\' edge, over the corner where sand and water meet');
+  assert.ok(!w.heroBlocked(22 * TILE + 2, 14 * TILE + 2, R) && !w.heroBlocked(22 * TILE - 2, 14 * TILE + 2, R), 'and out of the water beside the foot, onto the sand');
+  // the open sea turns a skiff back, and so does a reef
+  const edge = [...Array(def.w * def.h).keys()].find((i) => w.sea(i % def.w, Math.floor(i / def.w)) && def.tiles[i - def.w] === T.Swell)!;
+  assert.ok(w.heroBlocked(mid(edge % def.w), Math.floor(edge / def.w) * TILE + 2, R));
+  const rock = def.tiles.indexOf(T.Reef);
+  assert.ok(w.solid(rock % def.w, Math.floor(rock / def.w)) && !w.opaque(rock % def.w, Math.floor(rock / def.w)), 'a reef stops a skiff and hides nothing');
+  // nothing on foot finds a way over the water: the flow field of a hero afloat reaches only the shore beside them
+  w.computeFlow(30, 13);
+  assert.equal(w.flow[w.idx(11, 13)], 999, 'a hero out on the roads is out of reach of the strand');
+  w.computeFlow(24, 12);
+  assert.ok(w.flow[w.idx(24, 13)] === 1 && w.flow[w.idx(11, 13)] < 999, 'one lying alongside the jetty can be come at along it');
+
+  // the monsters of the sound, and the skiff
+  assert.ok(MONSTERS.eel.sea && MONSTERS.eel.swims && !MONSTERS.crab.sea && MONSTERS.gull.ai === 'flyer');
+  for (const [id, frames] of Object.entries(buildSeaMonsters())) assert.equal(frames.length, SHEETS[id as 'gull'].frames);
+  assert.equal(buildSkiff().length, SHEETS.skiff.frames);
+  assert.ok(buildSkiff().every((f) => f.w === SHEETS.skiff.w && f.h === SHEETS.skiff.h));
+
+  // the bell: it goes nowhere, answers every fourth blow (every third in its last phase), and each tier adds to it
+  assert.ok(MONSTERS.bell.rooted && MONSTERS.bell.speed === 0);
+  assert.deepEqual(TIERS.map((t) => t.bossMoves.bell), [[], ['echo'], ['echo', 'peal']]);
+  assert.deepEqual([0, 1, 2].map(strokesNeeded), [STROKES.need, STROKES.need, STROKES.enraged]);
+  const ar = def.boss.arena;
+  const bell = { x: mid(def.boss.x), y: mid(def.boss.y) };
+  const west = tollHalf(ar, bell, 0);
+  const east = tollHalf(ar, bell, 1);
+  assert.ok(within(west, bell.x - 40, bell.y) && !within(east, bell.x - 40, bell.y), 'a toll fills one half of the belfry and spares the other');
+  assert.ok(within(west, bell.x + TOLL.band - 1, bell.y + 20) && within(east, bell.x - TOLL.band, bell.y + 20), 'and reaches past the bell: beside it is not behind it');
+  assert.ok(!within(west, bell.x + TOLL.band, bell.y) && !within(west, bell.x, ar.y0 * TILE - 1), 'it stops at its line, and at the walls');
+  for (let q = 0; q < 4; q++) {
+    const box = pealQuarter(ar, bell, q);
+    const at = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 };
+    assert.equal(quarterOf(bell, at), q);
+    assert.equal([0, 1, 2, 3].filter((k) => within(pealQuarter(ar, bell, k), at.x, at.y)).length, 1, 'the quarters of a peal share nothing');
+  }
+  // far enough to walk: from beside the bell on the wrong side to behind it, inside the warning
+  assert.ok((2 * TOLL.band + 2 * MONSTERS.bell.radius) / BASE_SPEED < TOLL.wind / 1000);
+  assert.ok((2 * TOLL.band) / BASE_SPEED < (TOLL.second * 0.82) / 1000, 'and back across between the two tolls of a cracked bell, at its fastest');
 }
 
 // story pieces (design document, section 13): the music box gives the next unheard piece at a campfire, once a run,

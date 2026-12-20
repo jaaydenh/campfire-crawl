@@ -6,7 +6,7 @@ import { tierDef } from '../data/tiers';
 import { hasFlag, setFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
 import { TILE, type RunState, type SaveFile } from '../types';
-import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, OPAQUE_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
+import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, JETTY_TILES, OPAQUE_TILES, SEA_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
 import { discoveries } from './discoveries';
 import { unpackBits } from '../run';
 
@@ -116,6 +116,44 @@ export class World {
   /** Deep water: no walking and no dashing across, but shots and flyers pass over. */
   deep(tx: number, ty: number): boolean {
     return DEEP_TILES.has(this.tile(tx, ty));
+  }
+  /** The sound: deep to everything on foot, but a hero can row on it, boarding and landing at a jetty. */
+  sea(tx: number, ty: number): boolean {
+    return SEA_TILES.has(this.tile(tx, ty));
+  }
+  /** The planks of a jetty: the one place a skiff can be stepped into or out of. */
+  jetty(tx: number, ty: number): boolean {
+    return JETTY_TILES.has(this.tile(tx, ty));
+  }
+  /**
+   * A hero's own footing, for a square body `r` pixels across the half, centred at pixel (x, y). As for anything
+   * on foot, except that the sound is open to them: they are in a skiff while they are on it. A skiff is boarded
+   * and landed only at a jetty, so the body may lie across the water's edge only where everything dry under it
+   * is a jetty's planks, or where they stand within a tile of one: a hero who walks a jetty along its edge still
+   * steps ashore at its foot. Worked out from the tiles and the place alone, so every screen agrees about it.
+   */
+  heroBlocked(x: number, y: number, r: number): boolean {
+    const t = (p: number): number => Math.floor(p / TILE);
+    let sea = false;
+    let dry = false;
+    let jetty = true;
+    for (let yy = t(y - r); yy <= t(y + r); yy++)
+      for (let xx = t(x - r); xx <= t(x + r); xx++) {
+        if (this.solid(xx, yy)) return true;
+        if (this.sea(xx, yy)) {
+          sea = true;
+          continue;
+        }
+        if (this.pit(xx, yy) || this.deep(xx, yy)) return true;
+        dry = true;
+        if (!this.jetty(xx, yy)) jetty = false;
+      }
+    return sea && dry && !jetty && !this.byJetty(t(x), t(y));
+  }
+  /** True for a tile that is a jetty's planks or touches them, corners included: where a skiff is stepped into or out of. */
+  byJetty(tx: number, ty: number): boolean {
+    for (let yy = ty - 1; yy <= ty + 1; yy++) for (let xx = tx - 1; xx <= tx + 1; xx++) if (this.jetty(xx, yy)) return true;
+    return false;
   }
   /** Shallow mire: it slows whoever wades through it. */
   bog(tx: number, ty: number): boolean {

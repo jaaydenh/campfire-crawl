@@ -14,11 +14,11 @@ import type { World } from './world';
 type Img = Phaser.GameObjects.Image;
 
 /** Water that shows a reflection. A raft covers its own tile. */
-const GLASS = new Set<number>([T.Water, T.Bog, T.Bog2, T.Murk, T.Flood, T.Puddle, T.Pool]);
+const GLASS = new Set<number>([T.Water, T.Bog, T.Bog2, T.Murk, T.Flood, T.Puddle, T.Pool, T.Shoal, T.Sea]);
 /** What grows or lies on a bank, other than trees, and its picture in sheet 'mirror'. */
 const BANKSIDE = new Map<number, number>([[T.Reeds, M.Reeds], [T.Bush, M.Bush], [T.Rock, M.Rock]]);
 /** Sheets of things that lie flat or float: everything else stands on the ground, and is mirrored. */
-const FLAT = new Set<string>(['tiles', 'detail', 'canopy', 'shade', 'mirror', 'boughs', 'fx', 'swing', 'icons', 'digits']);
+const FLAT = new Set<string>(['tiles', 'detail', 'canopy', 'shade', 'mirror', 'boughs', 'fx', 'swing', 'icons', 'digits', 'skiff']);
 const STANDING = new Set<string>(Object.keys(SHEETS).filter((k) => !FLAT.has(k)));
 /** Fires: their reflections are brighter, and keep their own colours. */
 const FIRES = new Set<number>([O.CampfireOn0, O.CampfireOn1, O.BrazierOn0, O.BrazierOn1, O.LampOn0, O.LampOn1]);

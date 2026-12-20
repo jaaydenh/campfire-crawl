@@ -34,7 +34,7 @@ const HORIZON = 46;
 const WALL_FACE = 32;
 const SQUASH = 0.5;
 
-export type Biome = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
+export type Biome = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'shore';
 /** Something in the scene that can be pressed. */
 export type CampSpot = 'packs' | 'merchant' | 'pot' | 'cat';
 
@@ -171,7 +171,7 @@ interface BiomeDef {
   clearing?: T[];
   wall?: { face: T; top: T };
   trees?: keyof typeof BARK;
-  /** The dark between the trunks. */
+  /** The dark between the trunks, or with no trees the sea beyond the sand. */
   deep?: [string, string];
   /** Small lights adrift in the air. */
   motes?: string[];
@@ -183,6 +183,7 @@ const BIOMES: Record<Biome, BiomeDef> = {
   temple: { ground: [T.TempleFloor, T.TempleFloor, T.TempleFloor, T.TempleFloor, T.TempleFloor2, T.TempleFloor3], wall: { face: T.TempleWallFace, top: T.TempleWall } },
   graveyard: { ground: [T.Sod, T.Sod, T.Sod, T.Sod, T.Sod2, T.Sod2, T.Sod3], clearing: [T.Dirt, T.Dirt, T.Dirt2], trees: 'graveyard', deep: ['Q', '0'], motes: ['T', 'c'] },
   crypt: { ground: [T.CryptFloor, T.CryptFloor, T.CryptFloor, T.CryptFloor, T.CryptFloor2, T.CryptFloor3], wall: { face: T.CryptWallFace, top: T.CryptWall } },
+  shore: { ground: [T.Sand, T.Sand, T.Sand, T.Sand, T.Sand2, T.Sand3], deep: ['J', 'l'], motes: ['c', '5'] },
 };
 
 /** The tiles a place's ground and walls are made of, by the place. A tile that belongs to none of them counts for nothing. */
@@ -194,6 +195,7 @@ for (const [biome, tiles] of [
   ['temple', [T.TempleFloor, T.TempleFloor2, T.TempleFloor3, T.TempleWall, T.TempleWallFace, T.TempleCracked, T.TempleRubble, T.Flood, T.Drained, T.Raft, T.Crumble]],
   ['graveyard', [T.Sod, T.Sod2, T.Sod3, T.YewTree, T.BareTree, T.Fence, T.Puddle]],
   ['crypt', [T.CryptFloor, T.CryptFloor2, T.CryptFloor3, T.CryptWall, T.CryptWallFace, T.CryptCracked, T.CryptRubble]],
+  ['shore', [T.Sand, T.Sand2, T.Sand3, T.Shoal, T.Sea, T.Swell, T.Roof, T.Roof2, T.Reef]],
 ] as [Biome, T[]][]) {
   for (const t of tiles) TILE_BIOME.set(t, biome);
 }
@@ -430,7 +432,21 @@ export class CampPainter {
         this.light[i] = this.reach(x, HORIZON) - 3.2 - (HORIZON - y) / 30;
       }
     }
-    const bark = BARK[def.trees!];
+    if (!def.trees) {
+      // a beach: the sea out to the dark, a line of foam where it meets the sand, and what the tide left
+      for (let y = HORIZON - 5; y < HORIZON + 2; y++) {
+        for (let x = 0; x < CAMP_W; x++) {
+          const edge = HORIZON - 2 + Math.round(1.5 * Math.sin(x * 0.21) + Math.sin(x * 0.057 + 2));
+          if (y > edge) continue;
+          const i = y * CAMP_W + x;
+          this.base[i] = rgba(y === edge ? '5' : y === edge - 1 && (x * 5 + y) % 3 ? 'c' : 'l');
+          this.light[i] = this.reach(x, HORIZON) - (y === edge ? 0.4 : 2.2);
+        }
+      }
+      [O.Mast, O.CrabPot, O.Bollard, O.Anchor].forEach((o, k) => this.stand(objectArt![o], [10, 64, 148, 198][k] + Math.floor(rand() * 8), HORIZON - 4 + Math.floor(rand() * 8)));
+      return;
+    }
+    const bark = BARK[def.trees];
     const trunks: { x: number; foot: number; w: number; far: boolean }[] = [];
     for (let x = -4; x < CAMP_W; x += 15 + Math.floor(rand() * 8)) trunks.push({ x, foot: HORIZON - 10 + Math.floor(rand() * 6), w: 6 + Math.floor(rand() * 4), far: true });
     for (let x = 6; x < CAMP_W; x += 34 + Math.floor(rand() * 24)) trunks.push({ x, foot: HORIZON + 1 + Math.floor(rand() * 8), w: 11 + Math.floor(rand() * 6), far: false });

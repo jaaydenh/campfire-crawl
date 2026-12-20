@@ -48,6 +48,10 @@ export interface Hero {
   wadeT: number; // ms until the next ripple in the mire
   lanternT: number; // ms until the Wisp Lantern strikes again
   lantern: Img | null;
+  /** The skiff under a hero who is on the sound, and which way it last went: 0 right, 1 down, 2 left, 3 up. */
+  boat?: Img | null;
+  boatDir?: number;
+  boatAt?: { x: number; y: number };
   wasRaging: boolean;
   rageTold: boolean; // the Berserker Charm explains itself once a turn
   sniffed: Set<string>; // secrets the Treasure Nose has already chimed for this turn
@@ -110,7 +114,9 @@ export interface BossState {
     // the Drowned Priest
     | 'boltWind' | 'geyserWind' | 'surgeWind' | 'poolWind' | 'waveWind' | 'sink' | 'rise'
     // the Pale Sexton
-    | 'sweepWind' | 'bonesWind' | 'handsWind' | 'veilWind' | 'reapWind' | 'reap' | 'stormWind' | 'storm';
+    | 'sweepWind' | 'bonesWind' | 'handsWind' | 'veilWind' | 'reapWind' | 'reap' | 'stormWind' | 'storm'
+    // the Sunken Bell
+    | 'tollWind' | 'echoWind' | 'pealWind';
   t: number;
   ang: number;
   chargeCd: number;

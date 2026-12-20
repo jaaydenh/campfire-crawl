@@ -2,7 +2,8 @@
 // order and every gate really gates. Run with: npm run validate
 import { T } from '../src/art/manifest';
 import { MAPS } from '../src/data/maps';
-import { DEEP_TILES, PIT_TILES, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, blocksWalk, opensForGood, type MapDef, type MapObject } from '../src/world/mapdef';
+import { MONSTERS } from '../src/data/monsters';
+import { DEEP_TILES, JETTY_TILES, PIT_TILES, SEA_TILES, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, blocksWalk, opensForGood, type MapDef, type MapObject } from '../src/world/mapdef';
 
 const ascii = process.argv.includes('--ascii');
 let failures = 0;
@@ -12,7 +13,8 @@ const fail = (msg: string) => {
 };
 
 /**
- * Every tile that can be walked to. Water is part of the search: a state is a tile and the level of every
+ * Every tile that can be walked to, or rowed to: the sound is entered and left only across a jetty's planks.
+ * Water is part of the search: a state is a tile and the level of every
  * channel, and standing next to a sluice wheel lets the level of its channel change. With `wheels` false the
  * water stays where it starts.
  */
@@ -45,8 +47,17 @@ function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) =
       blocked[o.y * m.w + o.x] = 1;
   }
   const hidden = new Set(m.objects.filter((o) => opensForGood(o.type)).map((o) => o.y * m.w + o.x));
-  const walk = (j: number, mask: number): boolean => {
+  const byJetty = (i: number): boolean => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (JETTY_TILES.has(m.tiles[i + dy * m.w + dx])) return true;
+    return false;
+  };
+  const walk = (j: number, mask: number, from: number): boolean => {
     if (blocked[j]) return false;
+    // a skiff: from planks or water onto the sound, and off it onto planks or more water. Ground that touches a
+    // jetty counts as its foot (World.heroBlocked), so a step between water and ground is good where both do.
+    const foot = byJetty(j) && byJetty(from);
+    if (SEA_TILES.has(m.tiles[j])) return SEA_TILES.has(m.tiles[from]) || JETTY_TILES.has(m.tiles[from]) || foot;
+    if (SEA_TILES.has(m.tiles[from]) && !JETTY_TILES.has(m.tiles[j]) && !foot) return false;
     const k = kind.get(j);
     if (k) return k.float ? !(mask & k.bit) : !!(mask & k.bit); // a raft rides at high water; a channel is floor at low water
     const t = m.tiles[j];
@@ -71,7 +82,7 @@ function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) =
     };
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const j = (y + dy) * m.w + x + dx;
-      if (walk(j, mask)) push(j, mask);
+      if (walk(j, mask, i)) push(j, mask);
     }
     const bits = wheels ? (turn.get(i) ?? 0) : 0;
     for (let n = 0; n < chans.length; n++) if (bits & (1 << n)) push(i, mask ^ (1 << n));
@@ -99,7 +110,8 @@ for (const info of MAPS)
     if (o.type === 'secret') continue;
     if (wantsWall !== onWall) fail(`${o.id} at ${o.x},${o.y} is on ${T[t]}`);
     if (PIT_TILES.has(t)) fail(`${o.id} at ${o.x},${o.y} is over a pit`);
-    if (DEEP_TILES.has(t)) fail(`${o.id} at ${o.x},${o.y} is in deep water`);
+    // a buoy or a mast may stand in the sound, for a skiff to steer round; nothing with a use may
+    if (DEEP_TILES.has(t) && !(o.type === 'decor' && SEA_TILES.has(t))) fail(`${o.id} at ${o.x},${o.y} is in deep water`);
   }
   // A marked tree is a tree with open ground in front of it: its trunk, and the mark on it, show only from the south.
   // Behind it is a hidden wall of the same puzzle, so felling it opens a way through and no ground shows before then.
@@ -130,7 +142,10 @@ for (const info of MAPS)
   }
   for (const s of m.spawns) {
     const t = m.tiles[s.y * m.w + s.x];
-    if (blocksWalk(t)) fail(`spawn ${s.id} at ${s.x},${s.y} is on ${T[t]}`);
+    // what lives in the sound is put in it, and nothing else is
+    const swims = s.options.every((id) => MONSTERS[id]?.sea);
+    if (swims ? !SEA_TILES.has(t) : blocksWalk(t)) fail(`spawn ${s.id} at ${s.x},${s.y} is on ${T[t]}`);
+    if (!swims && s.options.some((id) => MONSTERS[id]?.sea)) fail(`spawn ${s.id} at ${s.x},${s.y} may be a monster of the sound, on land`);
     if (taken.has(s.y * m.w + s.x)) fail(`spawn ${s.id} overlaps ${taken.get(s.y * m.w + s.x)}`);
   }
   for (const [i, c] of m.checkpoints.entries()) {
@@ -188,6 +203,7 @@ for (const info of MAPS)
       [T.MireTree]: '#', [T.MireTree2]: '#', [T.Reeds]: '|', [T.Bog]: ':', [T.Bog2]: ':', [T.Murk]: 'w', [T.Sinking]: '-', [T.Planks]: '=',
       [T.TempleWall]: '%', [T.TempleWallFace]: '=', [T.TempleCracked]: 'X', [T.Flood]: 'W', [T.Drained]: 'u', [T.Raft]: 'R', [T.Crumble]: '-',
       [T.YewTree]: '#', [T.BareTree]: '#', [T.Fence]: '|', [T.CryptWall]: '%', [T.CryptWallFace]: '=', [T.CryptCracked]: 'X', [T.Puddle]: ';', [T.Pool]: ';',
+      [T.Swell]: ' ', [T.Sea]: '~', [T.Shoal]: ':', [T.Roof]: '#', [T.Roof2]: '#', [T.Reef]: '^',
     };
     const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', tree: 'T', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd', lamp: 'l' };
     const grid: string[][] = [];
@@ -197,8 +213,8 @@ for (const info of MAPS)
     grid[m.checkpoints[0].y][m.checkpoints[0].x] = '@';
     grid[m.boss.y][m.boss.x] = '!';
     const rows = grid.map((r) => r.join(''));
-    const first = rows.findIndex((r) => /[^#%]/.test(r));
-    const last = rows.length - 1 - [...rows].reverse().findIndex((r) => /[^#%]/.test(r));
+    const first = rows.findIndex((r) => /[^#% ]/.test(r));
+    const last = rows.length - 1 - [...rows].reverse().findIndex((r) => /[^#% ]/.test(r));
     console.log(rows.slice(Math.max(0, first - 1), last + 2).join('\n'));
   }
 }

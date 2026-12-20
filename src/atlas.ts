@@ -127,7 +127,8 @@ export const ROADS: { from: string; to: string; bend: number }[] = [
  * What a save knows of a place.
  * camp: the camp itself. play: a map that is open and built. unbuilt: open, but its map has not been made yet.
  * next: the map after the last open one, seen only as a sketch. rumour: a hidden place the party has heard of.
- * found: a hidden place the party has found; none has a map yet. hidden: not on the sheet at all.
+ * found: a hidden place the party has found, whose map has not been made yet (one that has is `play`). hidden: not on
+ * the sheet at all.
  */
 export type PlaceState = 'camp' | 'play' | 'unbuilt' | 'next' | 'rumour' | 'found' | 'hidden';
 
@@ -135,12 +136,15 @@ export function placeState(save: SaveFile, id: string): PlaceState {
   if (id === CAMP) return 'camp';
   const p = placeOf(id);
   if (!p) return 'hidden';
-  if (p.hidden) return p.hidden.found(save) ? 'found' : p.hidden.heard(save) ? 'rumour' : 'hidden';
   const info = MAPS.find((m) => m.id === id);
+  if (p.hidden) return !p.hidden.found(save) ? (p.hidden.heard(save) ? 'rumour' : 'hidden') : info?.build ? 'play' : 'found';
   if (!info) return 'hidden';
   if (info.number <= save.mapsUnlocked) return info.build ? 'play' : 'unbuilt';
   return info.number === save.mapsUnlocked + 1 ? 'next' : 'hidden';
 }
+
+/** True for a map the save may set out for: one on the road that is open, or a hidden place it has found. */
+export const mapOpen = (save: SaveFile, id: string): boolean => placeState(save, id) === 'play';
 
 const SHOWN: Record<PlaceState, Shown> = { camp: 3, play: 3, unbuilt: 3, found: 3, next: 2, rumour: 1, hidden: 0 };
 

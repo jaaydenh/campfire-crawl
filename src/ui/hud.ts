@@ -264,6 +264,8 @@ const MAP_COLORS: Record<number, string> = {
   [T.Sod]: '#4a6650', [T.Sod2]: '#4a6650', [T.Sod3]: '#4a6650', [T.YewTree]: '#14291f', [T.BareTree]: '#262a2c', [T.Fence]: '#5a5a66',
   [T.CryptFloor]: '#5e6480', [T.CryptFloor2]: '#5e6480', [T.CryptFloor3]: '#5e6480', [T.CryptWall]: '#1e2030', [T.CryptWallFace]: '#30344a',
   [T.CryptCracked]: '#30344a', [T.CryptRubble]: '#6e7490', [T.Puddle]: '#3c5072', [T.Pool]: '#2a3c78',
+  [T.Sand]: '#c8a468', [T.Sand2]: '#c8a468', [T.Sand3]: '#c8a468', [T.Shoal]: '#4aa3a8', [T.Sea]: '#2e6876', [T.Swell]: '#163a46',
+  [T.Roof]: '#a8644a', [T.Roof2]: '#a8644a', [T.Reef]: '#5a5a66',
 };
 
 /** Draws explored terrain and landmarks. Used by the minimap and the full map screen. */

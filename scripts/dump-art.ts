@@ -453,7 +453,7 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
 }
 
 // 4. views: the real maps round each checkpoint
-for (const id of ['map1', 'map2', 'map3']) {
+for (const id of ['map1', 'map2', 'map3', 'bell']) {
   const m = getMap(id, 1);
   const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= m.w || y >= m.h ? T.Void : m.tiles[y * m.w + x]);
   const W = 32;
@@ -531,8 +531,8 @@ for (const key of keys) {
 {
   warmFire(bonfire);
   // the cat is a stage nearer in each: its eyes outdoors and in, at the edge of the light, nearer, asleep, and asleep and stroked
-  const CATS: Record<Biome, number> = { forest: 1, cave: 1, swamp: 2, temple: 3, graveyard: 4, crypt: 4 };
-  for (const biome of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt'] as Biome[]) {
+  const CATS: Record<Biome, number> = { forest: 1, cave: 1, swamp: 2, temple: 3, graveyard: 4, crypt: 4, shore: 2 };
+  for (const biome of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'shore'] as Biome[]) {
     const px = new CampPainter({ biome, heroes: [0, 4, 2, 1], merchant: true, props: true, cat: CATS[biome] }).paint({ glow: fireGlow(bonfire), time: bonfire.time, pet: biome === 'crypt' ? 12 : undefined });
     const s = new Surface(CAMP_W, CAMP_H);
     s.data.set(new Uint8Array(px.buffer));

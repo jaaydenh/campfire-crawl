@@ -34,6 +34,11 @@ const STONE = set(T.TempleFloor, T.TempleFloor2, T.TempleFloor3, T.TempleRubble,
 const CAVE_FLOOR = set(T.CaveFloor, T.CaveFloor2, T.CaveFloor3, T.Rubble);
 const CRYPT_FLOOR = set(T.CryptFloor, T.CryptFloor2, T.CryptFloor3, T.CryptRubble);
 const BANK = new Set<number>([...MUD, ...GRASS, ...PATH, ...SOD]); // dry ground that ends in a muddy bank at the water
+const SAND = set(T.Sand, T.Sand2, T.Sand3);
+const SHALLOW_SEA = set(T.Shoal);
+const SOUND = set(T.Sea, T.Reef, T.Shoal); // what the open sea darkens away from
+/** What stands in the sea on footings: drowned houses, jetties, and the stone of the bell tower. */
+const QUAY = new Set<number>([T.Roof, T.Roof2, T.Planks, ...TEMPLE_WALLS, ...STONE]);
 
 /** True for the stretches of wall that something hangs down: about one in five. */
 const hung = (x: number, y: number): boolean => (((x * 83492791) ^ (y * 49979687)) >>> 0) % 9 < 2;
@@ -99,6 +104,17 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     out.over = fringe('mudMurk', BANK);
   } else if (t === T.Flood) {
     out.under = fringe('stoneFlood', STONE);
+  } else if (t === T.Shoal) {
+    out.under = fringe('sandShoal', SAND);
+    out.over = fringe('roofSea', QUAY);
+  } else if (t === T.Sea) {
+    out.under = fringe('roofSea', QUAY);
+    if (out.under < 0) out.under = fringe('shoalSea', SHALLOW_SEA);
+    out.over = fringe('sandSea', SAND);
+  } else if (t === T.Swell) {
+    out.under = fringe('seaSwell', SOUND);
+    out.over = fringe('sandSwell', SAND);
+    if (out.over < 0) out.over = fringe('roofSea', QUAY);
   } else if (t === T.Drained) {
     out.under = fringe('stoneDrained', STONE);
   } else if (t === T.Puddle) {

@@ -40,12 +40,16 @@ export interface MonsterDef {
   relentless?: boolean; // flyer: does not back off after it strikes
   shade?: boolean; // nothing hurts it outside soul light
   raises?: boolean; // ranged: stands a fallen skeleton near it back up at once, instead of shooting
+  // The Sunken Bell:
+  sea?: boolean; // lives in the sound: it goes only where a skiff can, and never comes ashore
+  rooted?: boolean; // nothing moves it
 }
 
 /** HP of each boss phase. A boss's entry in the table below starts with the first. */
 export const CHIEF_PHASES = [50, 55, 65];
 export const PRIEST_PHASES = [48, 56, 66];
 export const SEXTON_PHASES = [54, 62, 74];
+export const BELL_PHASES = [50, 58, 68];
 
 const defs: MonsterDef[] = [
   { id: 'slime', name: 'Slime', desc: 'Hops at you. Harmless alone, a nuisance in groups.', sheet: 'slime', ai: 'hopper', hp: 6, dmg: 3, speed: 34, aggro: 6, radius: 5, gold: [1, 3] },
@@ -83,6 +87,10 @@ const defs: MonsterDef[] = [
   { id: 'rotghoul', name: 'Rot Ghoul', desc: 'Its bite poisons, and it leaves a cloud of rot where it dies.', sheet: 'rotghoul', ai: 'lunger', hp: 18, dmg: 5, speed: 80, aggro: 3.4, radius: 6, gold: [6, 9], scale: 1.2, lurks: true, lurkFx: F.Mound0, poison: 2500, cloud: 3200 },
   { id: 'banshee', name: 'Banshee', desc: 'A wraith that does not back off after it strikes. It stays on you until it is dead.', sheet: 'banshee', ai: 'flyer', hp: 10, dmg: 5, speed: 88, aggro: 9, radius: 4, gold: [5, 8], phases: true, chill: true, relentless: true },
   { id: 'prelate', name: 'Bone Prelate', desc: 'Throws three curses in a fan, and raises the fallen as a gravecaller does.', sheet: 'prelate', ai: 'ranged', hp: 12, dmg: 3, speed: 46, aggro: 10, radius: 5, gold: [7, 11], chill: true, bolt: { frame: F.CurseBolt, speed: 108, reach: 168 }, raises: true, volley: 3 },
+  // The Sunken Bell: the drowned town
+  { id: 'gull', name: 'Wreck Gull', desc: 'Stoops on whoever is out on the water, where there is no room to step aside. Fragile: meet it with a blow as it comes in.', sheet: 'gull', ai: 'flyer', hp: 5, dmg: 3, speed: 92, aggro: 8, radius: 4, gold: [1, 3] },
+  { id: 'crab', name: 'Wrecker Crab', desc: 'Holds still on the sand, then rushes. Shallow water does not slow it: fight it on the dry.', sheet: 'crab', ai: 'lunger', hp: 12, dmg: 5, speed: 76, aggro: 6, radius: 5, gold: [3, 5], swims: true },
+  { id: 'eel', name: 'Sound Eel', desc: 'Hunts the open water and cannot leave it. Land at a jetty and it must let you go, or turn the boat and fight.', sheet: 'eel', ai: 'swimmer', hp: 7, dmg: 4, speed: 78, aggro: 6, radius: 4, gold: [2, 4], swims: true, sea: true },
   { id: 'den', name: 'Wolf Den', desc: 'Wolves keep coming until the den is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Den },
   { id: 'nest', name: 'Spider Nest', desc: 'Hatches spiders until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Nest },
   { id: 'clutch', name: 'Leech Clutch', desc: 'A rotten log full of eggs. Leeches keep hatching until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 30, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [9, 13], frame: O.Clutch },
@@ -91,16 +99,18 @@ const defs: MonsterDef[] = [
   { id: 'urn', name: 'Spirit Urn', desc: 'Wraiths keep seeping out of it until it is broken.', sheet: 'objects', ai: 'generator', hp: 34, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [11, 15], frame: O.Urn },
   { id: 'chief', name: 'The Bandit Chief', desc: 'Lord of the cave. Cleaves, charges and hurls axes.', sheet: 'chief', ai: 'boss', hp: CHIEF_PHASES[0], dmg: 6, speed: 40, aggro: 30, radius: 10, gold: [40, 40] },
   { id: 'priest', name: 'The Drowned Priest', desc: 'Keeper of the sunken temple. Hurls water, calls geysers and floods his own sanctum: keep to dry ground.', sheet: 'priest', ai: 'boss', hp: PRIEST_PHASES[0], dmg: 6, speed: 26, aggro: 30, radius: 9, gold: [50, 50] },
+  { id: 'bell', name: 'The Sunken Bell', desc: 'It hangs where it always hung. Every blow rings it, and every fourth it answers: its voice fills the half of the belfry its striker stands in. Strike, count, and get behind it.', sheet: 'bell', ai: 'boss', hp: BELL_PHASES[0], dmg: 6, speed: 0, aggro: 30, radius: 10, gold: [55, 55], rooted: true },
   { id: 'sexton', name: 'The Pale Sexton', desc: 'Keeper of the crypt. He reaps, hurls bones and calls up the dead, and when he draws the dark round him only soul light will strip it off.', sheet: 'sexton', ai: 'boss', hp: SEXTON_PHASES[0], dmg: 6, speed: 36, aggro: 30, radius: 9, gold: [60, 60] },
 ];
 
 export const MONSTERS: Record<string, MonsterDef> = Object.fromEntries(defs.map((d) => [d.id, d]));
 /** What each generator hatches. */
 export const GENERATOR_SPAWN: Record<string, string> = { den: 'wolf', nest: 'spider', clutch: 'leech', coffin: 'drowned', grave: 'skeleton', urn: 'wraith' };
-export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, priest: PRIEST_PHASES, sexton: SEXTON_PHASES };
+export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, priest: PRIEST_PHASES, sexton: SEXTON_PHASES, bell: BELL_PHASES };
 /** What the party is told when a boss's guard breaks: the first break, then the second. */
 export const BOSS_LINES: Record<string, { short: string; breaks: string[]; help: string; beaten: string; ahead: string }> = {
   chief: { short: 'The Chief', breaks: ["The Chief's guard is broken", 'The Chief is enraged! His guard is broken again'], help: 'He calls for help!', beaten: 'The Bandit Chief is beaten.', ahead: "The Chief's hall lies ahead." },
   priest: { short: 'The Priest', breaks: ['The Priest falters and the water rises', 'The Priest howls and the sanctum floods'], help: 'The drowned answer him!', beaten: 'The Drowned Priest sinks for the last time.', ahead: 'The Drowned Sanctum lies ahead.' },
+  bell: { short: 'The Bell', breaks: ['The Bell cracks, and its voice comes twice', 'The Bell splits, and answers sooner'], help: 'The drowned climb the stair!', beaten: 'The Sunken Bell is silent.', ahead: 'The belfry lies ahead.' },
   sexton: { short: 'The Sexton', breaks: ['The Sexton staggers, and the graves stir', 'The Sexton shrieks and pulls the dark about him'], help: 'The dead answer him!', beaten: 'The Pale Sexton is laid to rest.', ahead: "The Sexton's hall lies ahead." },
 };

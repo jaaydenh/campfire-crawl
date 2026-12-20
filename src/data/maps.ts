@@ -2,11 +2,15 @@ import type { MapDef } from '../world/mapdef';
 import { buildMap1 } from './map1';
 import { buildMap2 } from './map2';
 import { buildMap3 } from './map3';
+import { buildBell } from './bell';
 import { tierDef } from './tiers';
 
 export interface MapInfo {
   id: string;
+  /** Its place on the road, from 1. A hidden place is on no road: its number is 0, and `place` says which it is. */
   number: number;
+  /** A hidden place of the world map (see atlas.ts): open once the party has found it, whatever else is unlocked. */
+  place?: string;
   name: string;
   blurb: string;
   build?: (tier: number) => MapDef; // undefined until the map is made
@@ -21,6 +25,7 @@ export const MAPS: MapInfo[] = [
   { id: 'map6', number: 6, name: 'Frostfall', blurb: 'Snowfield into the ice cavern' },
   { id: 'map7', number: 7, name: 'Cinderpeak', blurb: 'Volcano into the forge' },
   { id: 'map8', number: 8, name: 'The Cursed City', blurb: "City into the dark lord's castle" },
+  { id: 'bell', number: 0, place: 'bell', name: 'The Sunken Bell', blurb: 'By skiff through the drowned harbour to the bell tower', build: buildBell },
 ];
 
 const cache = new Map<string, MapDef>();

@@ -82,6 +82,8 @@ export const PALETTE_HEX: Record<string, string> = {
   '9': '#5c6b86', // paving light
   E: '#8c9bb6', // cold stone highlight
   T: '#c3a8f0', // pale violet: curses and soul-fire
+  // the Sunken Bell: the sea
+  'ê': '#4aa3a8', // shallow sea over sand, and the light on the sound
 };
 
 export type Rgba = readonly [number, number, number, number];

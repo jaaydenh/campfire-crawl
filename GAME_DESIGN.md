@@ -270,6 +270,8 @@ here. The numbers are first guesses and have not been tuned by play.
   The party can move throughout. With each phase the Chief's helm cracks then comes off,
   the Priest's robes dissolve and the Sexton's scythe turns spectral. Returning heroes see
   the appearance of the phase they reached.
+- No boss shares an attack, a warning shape or a way of being opened with another. The Sunken
+  Bell's boss does not move or aim at all: it is fought by counting.
 
 ## 4. Hero and controls
 
@@ -514,8 +516,10 @@ table and fills the window. The party's next map is chosen by clicking its place
   charted. A cleared map shows a red diamond for each tier cleared.
 - **Hidden places** are not on the sheet at all until the save has heard of them. Each then
   appears as a question mark with a rumour that says how it is found, and a road leading off
-  toward it. Once found it is drawn and named. None of the three has a map yet: a found place
-  reads "uncharted". Each newly heard rumour and each newly found place is announced once, when
+  toward it. Once found it is drawn and named. The Sunken Bell has a map and can be played from
+  the moment it is found (see "The Sunken Bell"); the other two have none yet, and a found place
+  without one reads "uncharted". A hidden place is off the road: clearing it opens no map and it
+  is never the camp's default choice. Each newly heard rumour and each newly found place is announced once, when
   the camp is next opened.
 
   | Hidden place | Where | Heard of once | Found once |
@@ -908,6 +912,90 @@ hall is lit for the fight, and four soul lamps stand in it.
 **Also built with it:** two music tracks (graveyard, crypt), six sound effects, two NPCs (the
 Gravedigger, the Mourner), and the soul lamp as a new kind of puzzle piece (`lamp` in
 `src/world/mapdef.ts`), with levers that can be wrong (`ambush`).
+
+### The Sunken Bell
+
+The first hidden place with a map: the drowned harbour town the Mire's temple once served. The sea
+took the streets and left the roofs, and the bell in the harbour tower still rings. Four sections,
+three campfires (the second, on the fish quay, is the halfway one and has the merchant), a 3-phase
+mini-boss. Built on all three tiers. It is found by clearing the Drowned Mire on Veteran, and it is
+off the road: clearing it opens nothing further. Everything marked **(default)** here was my call.
+
+**How hard.** x1.3 health and x1.36 damage **(default)**, between map 2 and map 3, since the party
+that finds it has just cleared map 2's second tier.
+
+**What is new.** The party goes by boat. Most of the map is water, and the land is sandbars, one
+market island, a wreck and the bell rock.
+
+| Thing | Rule |
+|---|---|
+| The skiff | A hero who steps off the end of a jetty onto the sea is in a small wooden boat and rows; stepping back onto a jetty lands them. There is no key for it. Rowing is at 90% of walking pace. A hero afloat fights as on land |
+| Jetties | Planks. The only place where sea and land meet: a skiff cannot be run up a beach, a roof or a rock, and a hero cannot wade out from the sand. Ground within a tile of the planks counts as the jetty's foot, so a hero walking the edge of the planks, or knocked off beside them, still steps ashore |
+| The sound | Deep water close in to land and between the roofs. The skiff goes anywhere on it |
+| The open sea | The swell past the sound. Nothing crosses it; it is the edge of the map |
+| Shoals | Ankle-deep water over sand. Walked through slowly, like the Mire's bog. A skiff grounds on it: shoals are land |
+| Roofs | The drowned town's roofs stand out of the water as walls, with the streets between them as channels. Some have a loft or a chapel roof to land on, reached by an alley |
+| Reefs | Rocks awash. Walls to the skiff and to anything in the water; shots and flyers cross them |
+
+**Sections.**
+
+| # | Section | What it asks |
+|---|---|---|
+| 1 | The Strand | A beach with the Old Ferryman and the first jetty. Crabs on the sand (and, from tier 2, drowned in the shoal), then the roads: open water with eels, gulls off a rock, and a bar to land on |
+| 2 | The Drowned Street | Fish Street, rowed between two blocks of roofs, with gulls on the ridges. The cooper's loft and the chapel roof are side landings; the lever on the chapel roof lifts the boom across the harbour wall. Then the market island and the fish quay |
+| 3 | The Old Harbour | The widest water and the most eels. The red key is in the wreck to the west; the belfry door on the bell rock, to the east, needs it |
+| 4 | The Belfry | A hall of drowned, the stair, then the bell |
+
+**Monsters.** Drowned, wisps and bats return from the Mire. Base numbers, before the map and the tier:
+
+| Monster | HP / hit | What it does |
+|---|---|---|
+| Gull | 5 / 3 | Flies. Fast, weak, and crosses roofs and reefs |
+| Crab | 12 / 5 | Scuttles and lunges. At home on sand, shoal and sea alike |
+| Eel | 7 / 4 | Lives in the sea and never leaves it. A hero on a jetty or the sand is out of its reach; a hero in a skiff is not |
+
+The validator holds every eel to the sea and every other spawn off it, and walks the map as a
+hero with a skiff would: each campfire must be reachable from the last, and no secret without
+its trick.
+
+**The Bell.** The Chief runs the hero down, the Priest keeps away and the Sexton walks. The Bell
+hangs in its frame in the middle of the belfry and never moves or aims. 50, 58
+and 68 HP in its three phases, before the map and the tier. The belfry is lit for the fight.
+
+- **Strokes:** every blow that lands rings it, a note higher each time, and a pip lights over the
+  frame. Blows closer together than a fifth of a second count as one.
+- **The toll:** on the fourth stroke (the third, in the last phase) the Bell answers. The half of
+  the belfry the hero stands in, west or east of the Bell, turns red, with a chalk line a little
+  past the Bell, and 1.1 s later the toll fills it. It hurts and throws the hero back. The answer
+  is to count, strike the fourth blow and get round to the other side. Left alone for 6 s it
+  tolls anyway, so standing off is no rest.
+- **Twice** (from the second phase): having tolled one half it tolls the other just under a second
+  later. The second half is outlined while the first is red, so the hero crosses and crosses back.
+- **Gulls** (from the second phase): each toll startles a gull down from the rafters, up to a few
+  at a time.
+- **Helpers:** drowned and a crab climb the stair at the first break; on tier 3 more at the second.
+- **Echo** (tiers 2 and 3): the half that tolled last sounds once more, a little softer, so the
+  side that was just crossed into is wrong once.
+- **Peal** (tier 3): the four quarters of the belfry one after another, clockwise, starting with
+  the quarter after the hero's and ending on the hero's own. It is walked round ahead of.
+
+Nothing else in the game is fought by counting, nothing else is rooted, and no other warning is a
+half or a quarter of the room.
+
+**Secrets.** As on the other maps, a tier's secrets are sealed on the other tiers. Each holds a
+rare or better item, once per save.
+
+| Tier | Secret | How it opens |
+|---|---|---|
+| 1 | The custom house strongroom | Bomb the cracked wall on the south side of the custom house, on the market island |
+| 1 | The lee of the far rock | A lever on a rock in the south-east of the harbour, behind the reef: pull it from the skiff, and the cellar at the far south-west opens |
+| 2 | The cold beacon | Light the beacon on its rock in the roads, from the skiff; the vault north of the crossing opens |
+| 3 | The ringers' cupboard | Bomb the cracked wall on the belfry stair |
+
+**Also built with it:** the skiff and the rule that carries it (`heroBlocked` in
+`src/game/world.ts`), a `shore` zone for the map builder, the camp's beach when a run rests here,
+and the bell's own notes. Its music is the Mire's and the Temple's for now, it has no item of its
+own, and the road's visitors, events and veterans do not come here yet.
 
 ### Inside a section
 
@@ -1544,7 +1632,7 @@ earnest. Its words and its phrase are first drafts.
   safe from monsters instead of standing in harm's way.
 - Co-op: whether a relay is needed for networks that cannot connect directly.
 - The world map: the land's name ("The Known Lands" is a stand-in), where maps 4 to 8 really
-  lie and what their country looks like, what the three hidden places hold once they have maps,
+  lie and what their country looks like, what the two hidden places without maps hold, whether the Sunken Bell should have an item and music of its own,
   and whether their conditions are the right ones. Nobody has yet earned one by playing. It has
   been tried with a mouse only: no touch pinch to zoom.
 - Old saves: Quartermaster levels already bought change meaning, from a kit
