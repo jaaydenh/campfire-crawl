@@ -8,7 +8,7 @@
 
 import { RAINED_OFF, type AirSound, type Ambience, type AudioApi, type MusicTrack, type Room, type SfxName, type VisionTimes } from './manifest';
 import { hz, noteHz, parseNotes, type NoteEv } from './notes';
-import { conduct, SCAPES, type Conductor, type Scape, type Sends } from './scape';
+import { conduct, plainHunt, RING, SCAPES, type Conductor, type Scape, type Sends } from './scape';
 import { makeAir } from './voices';
 
 // ---------------------------------------------------------------------------
@@ -831,6 +831,106 @@ const FORTRESS = makeTrack(76, 'E minor', 16, [
   drumCh(0.2, FORTRESS_DRUMS, 'fight'),
 ], true);
 
+// --- harbour: a boat song nobody is left to sing, C mixolydian, 6/8 (12 steps per bar), 16 bars ---
+
+const HARBOUR_CHORDS = 'C C Bb C F C Gm C Am F Bb Gm Dm Bb Gm C';
+
+// Two pulls to a bar, a long note and a short one, and the flat seventh wherever it would have been glad.
+const HARBOUR_LEAD = [
+  'G4:4 C5:2 E5:6',
+  'D5:4 C5:2 G4:6',
+  'F4:4 Bb4:2 D5:6',
+  'C5:4 D5:2 E5:4 -:2',
+  'F5:4 E5:2 C5:4 A4:2',
+  'G4:4 C5:2 E5:6',
+  'D5:4 Bb4:2 G4:4 Bb4:2',
+  'C5:10 -:2',
+  'E5:4 A5:2 G5:6',
+  'F5:4 A5:2 C6:4 A5:2',
+  'Bb5:4 F5:2 D5:6',
+  'D5:4 G5:2 Bb5:4 G5:2',
+  'A5:4 F5:2 D5:6',
+  'D5:4 F5:2 Bb4:4 D5:2',
+  'G4:4 Bb4:2 D5:4 Bb4:2',
+  'C5:8 -:2 G4:2',
+];
+
+/** The oar: a long pull on the root, the fifth as the blade comes back, and a shorter pull. */
+const pull = (r: string, f: string): string => `${r}:5 -:1 ${f}:2 ${r}:3 -:1`;
+const HARBOUR_BASS: Record<string, string> = {
+  C: pull('C3', 'G2'),
+  Bb: pull('Bb2', 'F3'),
+  F: pull('F2', 'C3'),
+  Gm: pull('G2', 'D3'),
+  Am: pull('A2', 'E3'),
+  Dm: pull('D3', 'A2'),
+};
+
+/** A squeezebox somewhere ashore: two notes drawn out and let go, once on each pull. */
+const squeeze = (a: string): string => `${a}:5 -:1 ${a}:5 -:1`;
+const HARBOUR_BOX: Record<string, string> = {
+  C: squeeze('E4+G4'),
+  Bb: squeeze('D4+F4'),
+  F: squeeze('A3+C4'),
+  Gm: squeeze('Bb3+D4'),
+  Am: squeeze('C4+E4'),
+  Dm: squeeze('F4+A4'),
+};
+
+const H_ROW = 'k...h.s...h.';
+const H_TURN = 'k...h.s.k.t.';
+const HARBOUR_DRUMS = [
+  H_ROW, H_ROW, H_ROW, H_TURN,
+  H_ROW, H_ROW, H_ROW, H_TURN,
+  H_ROW, H_ROW, H_ROW, H_TURN,
+  H_ROW, H_ROW, H_ROW, H_TURN,
+];
+
+const HARBOUR = makeTrack(88, 'C mixolydian', 12, [
+  toneCh('lead', { wave: 'tri', vol: 0.2, gate: 0.9, sus: 0.45, echo: [6, 0.16], layer: { wave: 'p25', vol: 0.02, semis: 12 } }, HARBOUR_LEAD),
+  toneCh('box', { wave: 'p50', vol: 0.028, gate: 1, sus: 0.9, attack: 0.12, release: 0.2 }, byChord(HARBOUR_CHORDS, HARBOUR_BOX)),
+  toneCh('bass', { wave: 'tri', vol: 0.36, gate: 0.9, sus: 0.7 }, byChord(HARBOUR_CHORDS, HARBOUR_BASS)),
+  drumCh(0.2, HARBOUR_DRUMS, 'fight'),
+], true);
+
+// --- belfry: plain hunt on six bells over a held tenor, G dorian, 4/4, 12 bars ---
+
+const BELFRY_CHORDS = 'Gm Gm C Gm F F Bb C Dm Dm Gm Gm';
+
+// A row to a bar: six bells, then the breath a band leaves before the next row. Twelve rows and they come round, so
+// the loop ends where it began with nothing to mark the join.
+const BELFRY_LEAD = plainHunt(RING).map((row) => `${row.map((bell) => `${bell}:2`).join(' ')} -:4`);
+
+/** The tenor behind: the root held under the row, and its fifth through the breath. */
+const behind = (r: string, f: string): string => `${r}:12 ${f}:4`;
+const BELFRY_BASS: Record<string, string> = {
+  Gm: behind('G2', 'D3'),
+  C: behind('C3', 'G2'),
+  F: behind('F2', 'C3'),
+  Bb: behind('Bb2', 'F3'),
+  Dm: behind('D3', 'A2'),
+};
+
+// What the tower keeps of the last row: two notes hanging in the stone, right through the breath.
+const BELFRY_HUM: Record<string, string> = {
+  Gm: 'Bb3+D4:16',
+  C: 'C4+E4:16',
+  F: 'A3+C4:16',
+  Bb: 'Bb3+F4:16',
+  Dm: 'A3+D4:16',
+};
+
+const R_ROW = 'k.......s.......';
+const R_TURN = 'k.......s...t.t.';
+const BELFRY_DRUMS = [R_ROW, R_ROW, R_ROW, R_TURN, R_ROW, R_ROW, R_ROW, R_TURN, R_ROW, R_ROW, R_ROW, R_TURN];
+
+const BELFRY = makeTrack(76, 'G dorian', 16, [
+  toneCh('lead', { wave: 'sine', vol: 0.17, gate: 0.95, sus: 0.1, echo: [3, 0.26], layer: { wave: 'tri', vol: 0.03, semis: 12 } }, BELFRY_LEAD),
+  toneCh('hum', { wave: 'p50', vol: 0.022, gate: 1, sus: 1, attack: 0.3, release: 0.4 }, byChord(BELFRY_CHORDS, BELFRY_HUM)),
+  toneCh('bass', { wave: 'tri', vol: 0.34, gate: 0.95, sus: 0.8, layer: { wave: 'sine', vol: 0.05, semis: 19 } }, byChord(BELFRY_CHORDS, BELFRY_BASS)),
+  drumCh(0.2, BELFRY_DRUMS, 'fight'),
+], true);
+
 /** Exported for tooling and tests; the game only needs `audio`. */
 export const MUSIC: Record<MusicTrack, TrackData> = {
   hub: HUB,
@@ -842,6 +942,8 @@ export const MUSIC: Record<MusicTrack, TrackData> = {
   crypt: CRYPT,
   pass: PASS,
   fortress: FORTRESS,
+  harbour: HARBOUR,
+  belfry: BELFRY,
   boss: BOSS,
 };
 
@@ -2004,6 +2106,85 @@ function fortressBed(e: Engine, dest: AudioNode): Amb {
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), pitch(now), swell(now), iron(now)) };
 }
 
+/** A gull a long way off over the water: two or three cries, each lifting a little and then falling away. */
+function farGull(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(1450, 1900);
+  const v = between(0.005, 0.012);
+  const n = 2 + Math.floor(Math.random() * 2);
+  let at = t;
+  for (let i = 0; i < n; i++) {
+    tone(e, dest, at, { w: 'p25', f: f * 0.86, f2: f, d: 0.05, v: v * 0.7, a: 0.015, r: 0.01, s: 1 });
+    tone(e, dest, at + 0.05, { w: 'p25', f, f2: f * between(0.66, 0.76), d: between(0.18, 0.26), v, a: 0.005, r: 0.1, s: 0.7 });
+    at += between(0.3, 0.42);
+  }
+}
+/** Water under a jetty or against a hull: a dull slap, and the trickle that runs off after it. */
+function lap(e: Engine, dest: AudioNode, t: number): void {
+  noise(e, dest, t, { ft: 'lowpass', f: between(520, 820), f2: 220, d: between(0.18, 0.3), v: between(0.02, 0.045), a: 0.02, s: 0.3 });
+  noise(e, dest, t + 0.08, { ft: 'bandpass', f: between(1800, 2600), q: 1.2, d: 0.25, v: between(0.004, 0.01), a: 0.05, s: 0.4 });
+}
+/** Timber working: a mooring post or a bell frame easing under its load. Lower and longer than iron. */
+function timberCreak(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(70, 110);
+  const d = between(0.5, 1.1);
+  tone(e, dest, t, { w: 'saw', f, f2: f * between(0.8, 1.25), d, v: between(0.004, 0.009), a: 0.1, r: 0.2, s: 0.8, vib: [between(9, 15), f * 0.08] });
+}
+/**
+ * A calm sound at dusk: the swell heaving in and drawing back, with the hiss of it running up a sandbar as it comes,
+ * water slapping under the jetties, a post creaking, and gulls a long way off.
+ */
+function harbourBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const swell = bed.group(0.5);
+  bed.loop(0.35, 'lowpass', 260, 0.4, 0.5, swell);
+  bed.loop(0.61, 'bandpass', 700, 0.6, 0.07, swell);
+  const wash = bed.group(0);
+  bed.loop(0.89, 'highpass', 2600, 0.4, 0.03, wash);
+  bed.loop(1, 'highpass', 4200, 0.4, 0.008);
+  const heave = wander(swell.gain, 0.3, 1, () => between(2.5, 5), 1.6);
+  const hiss = wander(wash.gain, 0, 1, () => between(2.5, 5), 1.2);
+  const laps = scatter(bed.now + 1, () => between(1.5, 5), (t) => lap(e, bed.gain, t));
+  const gulls = scatter(bed.now + 5, () => between(8, 22), (t) => farGull(e, bed.gain, t));
+  const wood = scatter(bed.now + 7, () => between(9, 24), (t) => timberCreak(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (heave(now), hiss(now), laps(now), gulls(now), wood(now)) };
+}
+
+/** The bell is never quite silent: its hum and the third over it come and go on the air, too quiet to be sure of. */
+function bellHum(e: Engine, dest: AudioNode, t: number): void {
+  const f = noteHz('D3');
+  const d = between(4, 7);
+  const v = between(0.006, 0.012);
+  tone(e, dest, t, { w: 'sine', f, d, v, a: d * 0.4, r: d * 0.4, s: 1 });
+  tone(e, dest, t, { w: 'sine', f: f * 2.4, d: d * 0.8, v: v * 0.25, a: d * 0.3, r: d * 0.3, s: 1 });
+}
+/** Wings in the rafters: something roosting shifts, and settles again. */
+function wings(e: Engine, dest: AudioNode, t: number): void {
+  const n = 3 + Math.floor(Math.random() * 4);
+  let at = t;
+  for (let i = 0; i < n; i++) {
+    noise(e, dest, at, { ft: 'bandpass', f: between(900, 1500), q: 1.2, d: 0.05, v: between(0.01, 0.02) * (1 - i / (n + 2)), a: 0.01 });
+    at += between(0.07, 0.11);
+  }
+}
+/**
+ * Inside the bell tower: still air, the sea heard low through the walls, the wind thin in the louvres, a drip, the
+ * frame creaking or wings shifting overhead, and now and then the bell's own hum.
+ */
+function belfryBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const air = bed.group(0.5);
+  bed.loop(0.25, 'lowpass', 150, 0.5, 0.5, air);
+  bed.loop(0.47, 'lowpass', 300, 0.4, 0.055);
+  const louvre = bed.group(0.3);
+  bed.loop(0.69, 'bandpass', 620, 3, 0.05, louvre);
+  const draught = wander(air.gain, 0.4, 1, () => between(3, 6), 1.4);
+  const sigh = wander(louvre.gain, 0.05, 0.6, () => between(3, 7), 2);
+  const hum = scatter(bed.now + 6, () => between(10, 24), (t) => bellHum(e, bed.gain, t));
+  const roost = scatter(bed.now + 4, () => between(8, 22), (t) => (Math.random() < 0.6 ? wings(e, bed.gain, t) : timberCreak(e, bed.gain, t)));
+  const drips = scatter(bed.now + 2, () => between(4, 11), (t) => (waterDrop(e, bed.gain, t), tellAir(e, 'drip', t)));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), sigh(now), hum(now), roost(now), drips(now)) };
+}
+
 /** A drowned hall: the air of a cave, water running somewhere out of sight, and slow drips. */
 function templeBed(e: Engine, dest: AudioNode): Amb {
   const bed = openBed(e, dest, PLACE);
@@ -2036,7 +2217,7 @@ function rainBed(e: Engine, dest: AudioNode): Amb & { muffle: BiquadFilterNode }
   return { gain: bed.gain, sources: bed.sources, muffle, tick: patter };
 }
 
-const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed, graveyard: graveyardBed, crypt: cryptBed, pass: passBed, fortress: fortressBed };
+const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed, graveyard: graveyardBed, crypt: cryptBed, pass: passBed, fortress: fortressBed, harbour: harbourBed, belfry: belfryBed };
 
 /** Fades a bed out and lets go of it. */
 function stopBed(e: Engine, a: Amb): void {
@@ -2488,6 +2669,16 @@ export async function renderMusic(name: MusicTrack, mood: Mood, secs: number, ol
   if (!e) throw new Error('audio: nothing to render with');
   const p = makePlayer(e, name, mood, old ? undefined : SCAPES[name], true);
   schedule(e, p, 0, secs);
+  return off.startRendering();
+}
+
+/** The same for the air of a place: `secs` seconds of its bed, with everything it scatters, into a buffer. */
+export async function renderAir(name: Ambience, secs: number): Promise<AudioBuffer> {
+  const off = new OfflineAudioContext(2, Math.ceil(secs * 44100), 44100);
+  const e = buildEngine(off as unknown as AudioContext, 0.35, 0.6);
+  if (!e) throw new Error('audio: nothing to render with');
+  const bed = BEDS[name](e, e.sfx);
+  for (let t = 0; t < secs; t += 0.1) bed.tick(t);
   return off.startRendering();
 }
 

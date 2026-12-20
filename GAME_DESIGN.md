@@ -1133,8 +1133,13 @@ rare or better item, once per save.
 
 **Also built with it:** the skiff and the rule that carries it (`heroBlocked` in
 `src/game/world.ts`), a `shore` zone for the map builder, the camp's beach when a run rests here,
-and the bell's own notes. Its music is the Mire's and the Temple's for now, it has no item of its
-own, and the road's visitors, events and veterans do not come here yet.
+and the bell's own notes. Two music tracks, each with the air of its place under it: `harbour`
+outside, a slow boat song that rocks two pulls to the bar, over swell, lapping, far gulls and
+creaking timber; and `belfry` in the tower, which is change ringing: six bells rung in rounds, then
+plain hunt, each bell moving one place a row until after twelve rows they come round, over the hum
+of the Bell below. Both are in keys that hold the Bell's four stroke notes, so a blow in the hall
+is in tune with what is playing. It has no item of its own, and the road's visitors, events and
+veterans do not come here yet.
 
 ### Inside a section
 
@@ -1756,6 +1761,10 @@ earnest. Its words and its phrase are first drafts.
   their secrets have not been run in a browser, co-op on it has not been tried, and its music and
   sounds have not been listened to. Its numbers are all first guesses: the map's multipliers, every
   monster and item, the gusts, the Warden.
+- The Sunken Bell's two pieces of music and the air under them have been rendered and measured
+  against the other maps' (level, no clipping, every mood, scape and loop), and the game has been
+  seen to ask for the right one on the water, in the tower and in the Bell's hall. Nobody has
+  listened to them.
 - Map 4's wind: whether 58 px/s is the right push (it cannot be out-walked by much), whether
   monsters should be moved by it too, and whether Iron Crampons make the ledges too easy.
 - The full boss: whether a fourth phase and a larger hall are enough to set the Warden apart from
@@ -1789,7 +1798,7 @@ earnest. Its words and its phrase are first drafts.
   safe from monsters instead of standing in harm's way.
 - Co-op: whether a relay is needed for networks that cannot connect directly.
 - The world map: the land's name ("The Known Lands" is a stand-in), where maps 4 to 8 really
-  lie and what their country looks like, what the two hidden places without maps hold, whether the Sunken Bell should have an item and music of its own,
+  lie and what their country looks like, what the two hidden places without maps hold, whether the Sunken Bell should have an item of its own,
   and whether their conditions are the right ones. Nobody has yet earned one by playing. It has
   been tried with a mouse only: no touch pinch to zoom.
 - Old saves: Quartermaster levels already bought change meaning, from a kit

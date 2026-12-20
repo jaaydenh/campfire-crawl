@@ -16,7 +16,8 @@ import { ERRANDS, visitor, roadEvents, offerOf } from '../src/data/encounters';
 import { elitesFor, promote } from '../src/game/elites';
 import { MUSIC, variation } from '../src/audio/audio';
 import { activeMark, FROST_MS, frost, shatter, soak, type Marked } from '../src/game/combinations';
-import { SCAPES } from '../src/audio/scape';
+import { RING, SCAPES, plainHunt } from '../src/audio/scape';
+import { midiOf } from '../src/audio/notes';
 import { pluckWave } from '../src/audio/voices';
 import { CRAG, CRYPT, FORT, MASONRY, PIT_TILES, SOLID_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
 import { F, SHEETS, SW } from '../src/art/manifest';
@@ -2099,7 +2100,7 @@ for (const [name, track] of Object.entries(MUSIC)) {
     assert.ok(track.channels.some((ch) => ch.name === 'lead' && !ch.when), `${name} has a tune`);
   }
 }
-for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
+for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress', 'harbour', 'belfry'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
 for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${name} is always played whole`);
 
 // every place has a scape, it keeps to one mood exactly where its loop was played whole, and every note of it is one of its own seven
@@ -2130,6 +2131,42 @@ for (const [name, sc] of Object.entries(SCAPES)) {
     assert.equal(col.deep.length, 2, `${name}, ${col.name} has a root and a fifth for a fight's low string`);
     assert.ok(col.pad.length >= 2 && col.glints.length >= 2, `${name}, ${col.name} has notes to hold and to glint`);
   }
+}
+
+// the Sunken Bell has music of its own, and its belfry's is change ringing: every row is the same six bells in a new
+// order, no bell moves more than one place between rows, the treble hunts to the back and home, and after twice as
+// many rows as bells they come round
+{
+  const bell = getMap('bell');
+  assert.deepEqual(bell.music, { outdoor: 'harbour', indoor: 'belfry' }, 'the harbour outside and the belfry within');
+  const others = MAPS.filter((m) => m.build && m.id !== 'bell').flatMap((m) => Object.values(getMap(m.id).music));
+  assert.ok(!others.includes('harbour') && !others.includes('belfry'), 'and no other map plays them');
+  for (const bells of [RING, ['1', '2', '3', '4', '5', '6', '7', '8']]) {
+    const rows = plainHunt(bells);
+    assert.equal(rows.length, bells.length * 2);
+    assert.deepEqual(rows[0], bells, 'it starts in rounds');
+    assert.deepEqual(rows[bells.length], [...bells].reverse(), 'half way, the bells are in reverse');
+    assert.equal(new Set(rows.map((r) => r.join(' '))).size, rows.length, 'no row is rung twice');
+    rows.forEach((row, i) => {
+      assert.deepEqual([...row].sort(), [...bells].sort(), 'every bell rings once in a row');
+      const next = rows[(i + 1) % rows.length]; // the row after the last is rounds again
+      for (const b of bells) assert.ok(Math.abs(row.indexOf(b) - next.indexOf(b)) <= 1, 'a bell moves one place at most');
+    });
+  }
+  // the scape's phrases are those rows, each with its last bell left to ring, and the loop is the whole course
+  const rows = plainHunt(RING);
+  assert.equal(SCAPES.belfry!.tune.length, rows.length);
+  SCAPES.belfry!.tune.forEach((ph, i) => assert.deepEqual(ph.events.map((ev) => ev.midis[0]), rows[i].map(midiOf), `phrase ${i + 1} is row ${i + 1}`));
+  const lead = MUSIC.belfry.channels.find((ch) => ch.name === 'lead')!;
+  assert.equal(MUSIC.belfry.steps / MUSIC.belfry.stepsPerBar, rows.length, 'a row to a bar');
+  assert.equal(RING[RING.length - 1][0], SCAPES.belfry!.key[0], 'the tenor is the note the piece is built on');
+  assert.ok(lead.kind === 'tone' && lead.events.length === rows.length * RING.length);
+  // the Bell's own strokes are notes of both pieces, so a blow in the hall below is in tune with what is playing
+  for (const name of ['harbour', 'belfry'] as const) for (const n of ['D3', 'F3', 'A3', 'D4']) assert.ok(SCAPES[name]!.scale.includes(midiOf(n) % 12), `${n} is in ${name}'s key`);
+  // the harbour rocks: two pulls to a bar, in the loop and in the scape
+  assert.equal(MUSIC.harbour.stepsPerBar, 12);
+  assert.equal(SCAPES.harbour!.bar, 6);
+  SCAPES.harbour!.tune.forEach((ph, i) => assert.equal(ph.steps % 6, 0, `the harbour's phrase ${i + 1} is whole bars`));
 }
 
 // a plucked string never clips, has died away by its end, and is played at very nearly the speed it was written

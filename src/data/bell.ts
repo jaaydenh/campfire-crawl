@@ -285,7 +285,7 @@ export function buildBell(tier = 1): MapDef {
     indoor: b.indoorMask(),
     // A hidden place is found by a party that has cleared the Mire on Veteran: it is pitched between the Mire and the Graves.
     scale: { hp: 1.3, dmg: 1.36 },
-    music: { outdoor: 'swamp', indoor: 'temple' },
+    music: { outdoor: 'harbour', indoor: 'belfry' },
     weather: [{ kind: 'mist', weight: 3 }, { kind: 'breeze', weight: 3 }, { kind: 'drizzle', weight: 2 }, { kind: 'storm', weight: 1 }, { kind: 'clear', weight: 3 }],
     grade: 'dusk',
     ambient: 0x7a90a8, // the grey-blue of the sea going dark
