@@ -96,6 +96,9 @@ export interface Hero {
   dead: boolean;
   spr: Img;
   shield: Img;
+  gustT?: number; // ms for which the wind cannot move them: just hauled back onto a ledge, they have hold of it
+  blownAt?: number; // the scene's clock when the wind last moved them, so a fall can be put down to it
+  stormN?: number; // Eye of the Storm: blows landed since the last bolt it called
 }
 
 /** A counterattack opening is distinct from recovery after an ordinary attack. */
@@ -115,6 +118,8 @@ export interface BossState {
     | 'boltWind' | 'geyserWind' | 'surgeWind' | 'poolWind' | 'waveWind' | 'sink' | 'rise'
     // the Pale Sexton
     | 'sweepWind' | 'bonesWind' | 'handsWind' | 'veilWind' | 'reapWind' | 'reap' | 'stormWind' | 'storm'
+    // the Storm Warden
+    | 'bashWind' | 'maulWind' | 'lineWind' | 'crossWind' | 'brace'
     // the Sunken Bell
     | 'tollWind' | 'echoWind' | 'pealWind';
   t: number;
@@ -138,6 +143,14 @@ export interface BossState {
   // the Pale Sexton
   veil: number; // ms left of the dark he has drawn round him: nothing hurts him in it, until soul light strips it off
   told: boolean; // the party has been told what the veil is, this time
+  // the Storm Warden
+  guard?: number; // the way he holds his tower shield, radians: blows from that side are turned while he walks or stands braced
+  gale?: { dir: 1 | -1; warn: number; lead: number; t: number; len: number; again: boolean } | null; // the wind he has called across the hall: which way it blows (1 is east), ms until it starts and how long that warning is in all, ms it has blown and will blow, and whether it has still to turn round
+  lines?: { x: number; y: number; a: number; len: number }[]; // strips of floor his lightning is about to run along
+  queue?: number; // how many more lines this casting has in it
+  fences?: { x: number; y: number; a: number; len: number; t: number; tick: number }[]; // tier 3: lines that stay live, with the ms each has left
+  pillars?: { x: number; y: number; wind: number; t: number; tick: number }[]; // pillars the storm has struck or is about to: ms until the bolt, then ms it stays live
+  liveT?: number; // ms until the storm picks its next pillar
 }
 
 /**

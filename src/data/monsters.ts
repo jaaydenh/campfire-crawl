@@ -40,6 +40,10 @@ export interface MonsterDef {
   relentless?: boolean; // flyer: does not back off after it strikes
   shade?: boolean; // nothing hurts it outside soul light
   raises?: boolean; // ranged: stands a fallen skeleton near it back up at once, instead of shooting
+  // Map 4:
+  shove?: number; // its hit throws the hero this hard, further than a blow usually does
+  guard?: boolean; // carries a shield: blows from the side of the hero it is after are turned, except while it swings, recovers or reels
+  strike?: { r: number; wind: number }; // ranged: calls lightning down on where the hero stands, instead of shooting. `volley` is how many bolts
   // The Sunken Bell:
   sea?: boolean; // lives in the sound: it goes only where a skiff can, and never comes ashore
   rooted?: boolean; // nothing moves it
@@ -49,6 +53,8 @@ export interface MonsterDef {
 export const CHIEF_PHASES = [50, 55, 65];
 export const PRIEST_PHASES = [48, 56, 66];
 export const SEXTON_PHASES = [54, 62, 74];
+/** A full boss: four phases to a mini-boss's three. */
+export const WARDEN_PHASES = [52, 58, 66, 78];
 export const BELL_PHASES = [50, 58, 68];
 
 const defs: MonsterDef[] = [
@@ -87,6 +93,17 @@ const defs: MonsterDef[] = [
   { id: 'rotghoul', name: 'Rot Ghoul', desc: 'Its bite poisons, and it leaves a cloud of rot where it dies.', sheet: 'rotghoul', ai: 'lunger', hp: 18, dmg: 5, speed: 80, aggro: 3.4, radius: 6, gold: [6, 9], scale: 1.2, lurks: true, lurkFx: F.Mound0, poison: 2500, cloud: 3200 },
   { id: 'banshee', name: 'Banshee', desc: 'A wraith that does not back off after it strikes. It stays on you until it is dead.', sheet: 'banshee', ai: 'flyer', hp: 10, dmg: 5, speed: 88, aggro: 9, radius: 4, gold: [5, 8], phases: true, chill: true, relentless: true },
   { id: 'prelate', name: 'Bone Prelate', desc: 'Throws three curses in a fan, and raises the fallen as a gravecaller does.', sheet: 'prelate', ai: 'ranged', hp: 12, dmg: 3, speed: 46, aggro: 10, radius: 5, gold: [7, 11], chill: true, bolt: { frame: F.CurseBolt, speed: 108, reach: 168 }, raises: true, volley: 3 },
+  // Map 4: the pass and the fortress
+  { id: 'ram', name: 'Crag Ram', desc: 'Lowers its head and charges. Its butt throws you a long way: never stand between a ram and a drop.', sheet: 'ram', ai: 'lunger', hp: 11, dmg: 4, speed: 80, aggro: 8, radius: 5, gold: [3, 6], shove: 330 },
+  { id: 'harpy', name: 'Harpy', desc: 'Rides the wind over chasm and crag alike, and swoops to claw. Frail: hit it as it comes in.', sheet: 'harpy', ai: 'flyer', hp: 6, dmg: 4, speed: 84, aggro: 8, radius: 4, gold: [2, 5] },
+  { id: 'gargoyle', name: 'Gargoyle', desc: 'Sits as still as carved stone until you are close: watch for eyes that light. Tough, and it does not let go.', sheet: 'gargoyle', ai: 'flyer', hp: 15, dmg: 5, speed: 66, aggro: 3.2, radius: 5, gold: [5, 8], lurks: true, lurkFx: F.Perch0, relentless: true },
+  { id: 'watchman', name: 'Watchman', desc: 'An empty suit of plate behind a tall shield. Blows from in front are turned: strike as it swings, or stagger it with something heavy.', sheet: 'watchman', ai: 'melee', hp: 14, dmg: 5, speed: 46, aggro: 7, radius: 5, gold: [4, 7], guard: true },
+  { id: 'stormcaller', name: 'Stormcaller', desc: 'Calls lightning down on where you stand. Step out of the ring, and kill it first.', sheet: 'stormcaller', ai: 'ranged', hp: 9, dmg: 5, speed: 46, aggro: 9, radius: 5, gold: [5, 8], strike: { r: 13, wind: 900 } },
+  // Their variants on the higher tiers
+  { id: 'thunderram', name: 'Thunder Ram', desc: 'Bigger, and it charges twice before it rests: sidestep both.', sheet: 'thunderram', ai: 'lunger', hp: 17, dmg: 5, speed: 84, aggro: 9, radius: 6, gold: [5, 8], scale: 1.2, lunges: 2, shove: 360 },
+  { id: 'fury', name: 'Storm Fury', desc: 'A harpy that does not back off after it strikes, and whose claws throw you.', sheet: 'fury', ai: 'flyer', hp: 10, dmg: 5, speed: 90, aggro: 9, radius: 4, gold: [5, 8], relentless: true, shove: 240 },
+  { id: 'bulwark', name: 'Bulwark', desc: 'A watchman in heavier plate. Slow and hard to stagger, and its swing is wide and long: back right out of it.', sheet: 'bulwark', ai: 'melee', hp: 26, dmg: 7, speed: 38, aggro: 7, radius: 6, gold: [7, 11], scale: 1.25, heavy: true, guard: true },
+  { id: 'tempest', name: 'Tempest', desc: 'Calls three bolts at once: one on you and two beside you.', sheet: 'tempest', ai: 'ranged', hp: 12, dmg: 5, speed: 46, aggro: 10, radius: 5, gold: [7, 11], strike: { r: 13, wind: 900 }, volley: 3 },
   // The Sunken Bell: the drowned town
   { id: 'gull', name: 'Wreck Gull', desc: 'Stoops on whoever is out on the water, where there is no room to step aside. Fragile: meet it with a blow as it comes in.', sheet: 'gull', ai: 'flyer', hp: 5, dmg: 3, speed: 92, aggro: 8, radius: 4, gold: [1, 3] },
   { id: 'crab', name: 'Wrecker Crab', desc: 'Holds still on the sand, then rushes. Shallow water does not slow it: fight it on the dry.', sheet: 'crab', ai: 'lunger', hp: 12, dmg: 5, speed: 76, aggro: 6, radius: 5, gold: [3, 5], swims: true },
@@ -97,20 +114,24 @@ const defs: MonsterDef[] = [
   { id: 'coffin', name: 'Sunken Coffin', desc: 'The drowned keep climbing out of it until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 34, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [10, 14], frame: O.Coffin },
   { id: 'grave', name: 'Restless Grave', desc: 'Skeletons keep climbing out of it until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 32, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [10, 14], frame: O.GraveGen },
   { id: 'urn', name: 'Spirit Urn', desc: 'Wraiths keep seeping out of it until it is broken.', sheet: 'objects', ai: 'generator', hp: 34, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [11, 15], frame: O.Urn },
+  { id: 'roost', name: 'Harpy Roost', desc: 'Harpies keep taking wing from it until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 32, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [10, 14], frame: O.Roost },
+  { id: 'rack', name: 'Armour Rack', desc: 'The storm keeps filling the suits on it until it is broken.', sheet: 'objects', ai: 'generator', hp: 36, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [11, 15], frame: O.Rack },
   { id: 'chief', name: 'The Bandit Chief', desc: 'Lord of the cave. Cleaves, charges and hurls axes.', sheet: 'chief', ai: 'boss', hp: CHIEF_PHASES[0], dmg: 6, speed: 40, aggro: 30, radius: 10, gold: [40, 40] },
   { id: 'priest', name: 'The Drowned Priest', desc: 'Keeper of the sunken temple. Hurls water, calls geysers and floods his own sanctum: keep to dry ground.', sheet: 'priest', ai: 'boss', hp: PRIEST_PHASES[0], dmg: 6, speed: 26, aggro: 30, radius: 9, gold: [50, 50] },
   { id: 'bell', name: 'The Sunken Bell', desc: 'It hangs where it always hung. Every blow rings it, and every fourth it answers: its voice fills the half of the belfry its striker stands in. Strike, count, and get behind it.', sheet: 'bell', ai: 'boss', hp: BELL_PHASES[0], dmg: 6, speed: 0, aggro: 30, radius: 10, gold: [55, 55], rooted: true },
   { id: 'sexton', name: 'The Pale Sexton', desc: 'Keeper of the crypt. He reaps, hurls bones and calls up the dead, and when he draws the dark round him only soul light will strip it off.', sheet: 'sexton', ai: 'boss', hp: SEXTON_PHASES[0], dmg: 6, speed: 36, aggro: 30, radius: 9, gold: [60, 60] },
+  { id: 'warden', name: 'The Storm Warden', desc: 'Lord of Stormwatch. His tower shield turns every blow from in front, and he brings it round slowly. He calls a gale across his hall: shelter behind a pillar, or get behind him while he stands braced against it. When the shield goes down the storm comes in.', sheet: 'warden', ai: 'boss', hp: WARDEN_PHASES[0], dmg: 6, speed: 34, aggro: 30, radius: 10, gold: [80, 80] },
 ];
 
 export const MONSTERS: Record<string, MonsterDef> = Object.fromEntries(defs.map((d) => [d.id, d]));
 /** What each generator hatches. */
-export const GENERATOR_SPAWN: Record<string, string> = { den: 'wolf', nest: 'spider', clutch: 'leech', coffin: 'drowned', grave: 'skeleton', urn: 'wraith' };
-export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, priest: PRIEST_PHASES, sexton: SEXTON_PHASES, bell: BELL_PHASES };
-/** What the party is told when a boss's guard breaks: the first break, then the second. */
+export const GENERATOR_SPAWN: Record<string, string> = { den: 'wolf', nest: 'spider', clutch: 'leech', coffin: 'drowned', grave: 'skeleton', urn: 'wraith', roost: 'harpy', rack: 'watchman' };
+export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, priest: PRIEST_PHASES, sexton: SEXTON_PHASES, warden: WARDEN_PHASES, bell: BELL_PHASES };
+/** What the party is told when a boss's guard breaks: one line for each break, in order. */
 export const BOSS_LINES: Record<string, { short: string; breaks: string[]; help: string; beaten: string; ahead: string }> = {
   chief: { short: 'The Chief', breaks: ["The Chief's guard is broken", 'The Chief is enraged! His guard is broken again'], help: 'He calls for help!', beaten: 'The Bandit Chief is beaten.', ahead: "The Chief's hall lies ahead." },
   priest: { short: 'The Priest', breaks: ['The Priest falters and the water rises', 'The Priest howls and the sanctum floods'], help: 'The drowned answer him!', beaten: 'The Drowned Priest sinks for the last time.', ahead: 'The Drowned Sanctum lies ahead.' },
   bell: { short: 'The Bell', breaks: ['The Bell cracks, and its voice comes twice', 'The Bell splits, and answers sooner'], help: 'The drowned climb the stair!', beaten: 'The Sunken Bell is silent.', ahead: 'The belfry lies ahead.' },
   sexton: { short: 'The Sexton', breaks: ['The Sexton staggers, and the graves stir', 'The Sexton shrieks and pulls the dark about him'], help: 'The dead answer him!', beaten: 'The Pale Sexton is laid to rest.', ahead: "The Sexton's hall lies ahead." },
+  warden: { short: 'The Warden', breaks: ['The Warden reels, and the storm in him burns brighter', 'The Warden hurls his shield aside', 'The Warden roars and the storm breaks into the hall'], help: 'The Watch answers him!', beaten: 'The Storm Warden falls, and the wind drops.', ahead: "The Warden's keep lies ahead." },
 };

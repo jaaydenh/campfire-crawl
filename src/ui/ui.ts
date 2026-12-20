@@ -558,6 +558,7 @@ const TROPHIES: { map: string; kind: Trophy; name: string }[] = [
   { map: 'map1', kind: 'helm', name: 'The Bandit Chief’s dented helm' },
   { map: 'map2', kind: 'bell', name: 'The Drowned Priest’s bell' },
   { map: 'map3', kind: 'lamp', name: 'The Pale Sexton’s soul lamp' },
+  { map: 'map4', kind: 'shield', name: 'The Storm Warden’s riven shield' },
 ];
 const trophies = (s: SaveFile) => TROPHIES.filter(t => tierClears(s, t.map, 1) > 0);
 
@@ -614,7 +615,7 @@ export function hubScreen(): void {
       if (s.charted?.includes(tag)) continue;
       (s.charted ??= []).push(tag);
       news.push(pl.id);
-      toast(st === 'found' ? `A hidden place is marked on the map: ${pl.hidden.name}.` : 'A rumour is marked on the map.', 'good');
+      toast(st === 'rumour' ? 'A rumour is marked on the map.' : `A hidden place is marked on the map: ${pl.hidden.name}.`, 'good'); // found, with a map or without
     }
     if (news.length) app.saveNow();
   }

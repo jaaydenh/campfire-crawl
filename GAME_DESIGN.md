@@ -1,7 +1,7 @@
 # Game Design Document
 
 Title: **Campfire Crawl** (project folder: `reflow`).
-Status: design approved 2026-11-24. Built so far: the hub, all of map 1 (section 12), all of map 2 (section 6, "Map 2") and all of map 3 (section 6, "Map 3"). Maps 4-8 and the two full bosses are not built.
+Status: design approved 2026-11-24. Built so far: the hub, all of map 1 (section 12), all of map 2 (section 6, "Map 2"), all of map 3 (section 6, "Map 3") and all of map 4 with the first full boss (section 6, "Map 4"). Maps 5-8 and the final boss are not built.
 Revised 2026-11-25: difficulty tiers per map, starter kits paid with Prowess, a fourth rarity, and
 first-time secret prizes. Built from that revision: the starter kit rework (Prowess, offers by
 role, pinned items, renown re-rolls), first-time secret prizes, and the three difficulty tiers on
@@ -11,9 +11,10 @@ Map 2, the Drowned Mire, was built on 2026-11-27 on all three tiers: see "Map 2"
 Co-op for two players on two browsers was built on 2026-11-30: see "Co-op" in section 3.
 Co-op for three and four players, each on their own browser, was built on 2026-12-10: see "Co-op" in section 3.
 Map 3, Hollow Graves, was built on 2026-12-06 on all three tiers: see "Map 3" in section 6.
+Map 4, Stormwatch Pass, was built on 2026-12-20 on all three tiers: see "Map 4" in section 6.
 The story's direction was set on 2026-12-10: see section 13. One story piece is built, at a campfire
 on map 1, to try out how a piece is told. The rest of section 13 is not built.
-Monsters talk to each other on all three maps. See "Overheard" in section 10.
+Monsters talk to each other on all four maps. See "Overheard" in section 10.
 More small life was built on 2026-12-15: frogs, moths, an owl and drips, a beaten section that settles, heroes who sit down when left alone, bandits' bedrolls on map 1, and at the campfire a remark and a cat. See "Small life", "A beaten section settles", "A hero left alone" and "Signs of home" in section 10, and "The campfire screen" in section 6.
 
 A top-down, pixel-art, classic-fantasy dungeon crawler for 1-4 players who take
@@ -263,15 +264,20 @@ here. The numbers are first guesses and have not been tuned by play.
 
 - Every map's final section ends in a mini-boss. Maps 4 and 8 have a full boss:
   more phases and a larger arena.
+- Every boss is its own fight. No boss has an attack another boss has: not the same shape of
+  warning under another name, and not the same way of being opened up. A new boss is checked
+  against every boss already built before it is designed. Helpers arriving when a phase breaks
+  are the one thing they share.
 - Bosses have 3 phases (full bosses 4-5). When the active hero dies, the boss
   resets to the start of the phase it was in, not to full.
 - When the hall seals the boss speaks during the existing 1.4 seconds of protection.
-  Dust rises at the Chief's door, splashes spiral towards the Priest and souls circle the Sexton.
+  Dust rises at the Chief's door, splashes spiral towards the Priest, souls circle the Sexton and
+  lightning strikes round the Warden.
   The party can move throughout. With each phase the Chief's helm cracks then comes off,
   the Priest's robes dissolve and the Sexton's scythe turns spectral. Returning heroes see
   the appearance of the phase they reached.
-- No boss shares an attack, a warning shape or a way of being opened with another. The Sunken
-  Bell's boss does not move or aim at all: it is fought by counting.
+- The Sunken Bell's boss does not move or aim at all: it is fought by counting. It says nothing
+  when the hall seals, and sounds once.
 
 ## 4. Hero and controls
 
@@ -450,8 +456,9 @@ or from the pause menu, so players passing the keyboard never have to change it 
 - Rarities: common, uncommon, rare, legendary. A
   rarer item is not the same item with bigger numbers: each step up adds a power
   and a better look.
-- Built so far are 40 items: 23 from map 1, 8 new ones found in the Drowned Mire and 9 found in
-  Hollow Graves (listed under "Map 2" and "Map 3" in section 6). Map 2's list has a ninth row, Fire
+- Built so far are 49 items: 23 from map 1, 8 new ones found in the Drowned Mire, 9 found in
+  Hollow Graves and 9 found in Stormwatch Pass (listed under "Map 2", "Map 3" and "Map 4" in
+  section 6). Map 2's list has a ninth row, Fire
   Bolt: it is one of the 22, but until map 2 it could not be found anywhere. Four are found only on
   map 1's higher tiers:
 
@@ -913,6 +920,136 @@ hall is lit for the fight, and four soul lamps stand in it.
 Gravedigger, the Mourner), and the soul lamp as a new kind of puzzle piece (`lamp` in
 `src/world/mapdef.ts`), with levers that can be wrong (`ambush`).
 
+### Map 4: Stormwatch Pass
+
+Mountain pass into the fortress that shuts it: eight sections, seven campfires (the fourth, under
+the fortress's outwork, is the halfway one), and the first full boss: four phases, in a hall 30
+tiles by 26 with four pillars and a drop down each long side. Built on all three tiers. Everything marked **(default)** here was my
+call and is the first thing to change if it plays wrong. The registry gave the map its name, its
+country, its eight sections and its full boss; everything else in this section is **(default)**.
+
+**How hard.** The map's multipliers are x1.83 health and x2.15 damage **(default)**, which makes its
+tier 1 the same as map 2's tier 2, as section "Difficulty tiers" asks of a map two further on.
+
+**What is new.** Map 2 was about footing and map 3 about what cannot be hit. This map is about
+being moved: the wind, a ram and the Warden all put the hero somewhere they did not choose, and
+most of the map has a drop beside it.
+
+| Thing | Rule |
+|---|---|
+| Wind gusts | Each windy stretch blows one way, for 1.9 s in every 5.2 s, and shows pale streaks for 0.8 s before it starts. It pushes a hero at 58 px/s, against a walking speed of 72: a hero can walk into it and lose ground slowly, and one who stands still or fights is carried. It carries heroes over the edge of a drop, but not one in the middle of a dash. After a fall the wind leaves that hero alone for 1.6 s. Gusts on one ledge are out of step with the next. Monsters are not moved |
+| Drops | Pits, as before: a fall costs health and puts the hero back on the lip. Shots and flyers cross them |
+| Shields | A Watchman keeps its shield toward the hero it is after, and a blow from that side that would push it is turned. A blow from behind gets in, so a second hero can. It is open while it winds up a swing, recovers from one or reels. A heavy weapon (club, cleaver, the Gravedigger's Spade, either maul) is turned too but staggers it, and the next blow gets in. Frost, a wave, lightning and anything that does not push go through |
+| Rams | A ram's butt throws the hero nearly twice as hard as an ordinary blow: over an edge, if there is one behind |
+| Lightning | A Stormcaller does not shoot. A red ring appears where the hero stands and a bolt lands in it 0.9 s later |
+| Gargoyles | Sit as statues until a hero is about three tiles off. Their eyes light a moment before they move |
+| The drawbridge | Stands up over the moat until its winch is turned, then is down for good: on later turns and after a death too |
+
+**Sections.**
+
+| # | Section | What it asks |
+|---|---|---|
+| 1 | The Foothills | Rams for the first time, on a pasture with no drops, and wolves. The Shepherd warns about the wind |
+| 2 | The Goat Track | Harpies and the first roost. At the outer picket, the first Watchmen, and a stone to park on a plate to lift the gate |
+| 3 | The Windy Ledges | A chasm crossed on ledges, each with its own gust, and rams waiting on the wider ones |
+| 4 | The Eyrie | A bowl of roosts. The postern in the fortress's outwork is locked: the red key is on a spur to the north-west, kept by a Stormcaller. The Deserter waits by the halfway fire |
+| 5 | The Gatehouse | The winch in the watchtower lowers the drawbridge. A gust crosses the bridge. Inside, a hall of statues, some of which are not |
+| 6 | The Barracks | A timed lever in the armoury lifts the north gate for 12 s. Past it, a passage of arrow traps and spikes |
+| 7 | The Wall-Walk | Open walkways over the drop with the wind across them, Stormcallers at range and gargoyles and harpies that do not need the walkway |
+| 8 | The Warden's Keep | A hall of banners with a last guard, then the Warden |
+
+**Monsters.** Wolves and bats return as filler. Base numbers, before the map and the tier:
+
+| Monster | HP / hit | What it does |
+|---|---|---|
+| Crag Ram | 11 / 4 | Lowers its head and charges. Its butt throws the hero a long way |
+| Harpy | 6 / 4 | Flies over drop and crag alike and swoops to claw. Frail |
+| Gargoyle | 15 / 5 | A statue until the hero is close. Flies, and does not back off after it strikes |
+| Watchman | 14 / 5 | An empty suit of plate behind a tall shield. Slow |
+| Stormcaller | 9 / 5 | Calls lightning down on where the hero stands |
+| Harpy Roost, Armour Rack | 32, 36 | Generators (tier 2 and up) for harpies and watchmen |
+
+| Variant | Replaces | Trick | Tiers |
+|---|---|---|---|
+| Thunder Ram (black, sparks on its horns) | Crag Ram | Charges twice before it rests | 2: 30% of rams, 3: 45% |
+| Storm Fury (pale, a red crest) | Harpy | Does not back off after it strikes, and its claws throw the hero | 2: 30% of harpies, 3: 45% |
+| Bulwark (black plate, a gilded shield) | Watchman | Slow, hard to stagger, and its swing is wide and long | 3: 30% of watchmen |
+| Tempest (white robes, a golden rod) | Stormcaller | Three bolts at once: one on the hero and two beside | 3: 40% of stormcallers |
+
+The shared roster is 85 monsters. Tier 2 adds 20 and tier 3 adds 37.
+
+**The Storm Warden.** The first full boss: four phases, of 52, 58, 66 and 78 HP before the map and
+the tier, where a mini-boss has three. The Chief is made to run into walls, the Priest is caught
+spent on dry stone and the Sexton is led into the light. The Warden is fought with the pass's own
+wind, and shares no attack with any of them. His hall is lit for the fight, has four pillars, and
+has a drop down each of its long sides.
+
+- **The tower shield** (first two phases): every pushed blow from the side he holds it to is turned.
+  He brings it round toward the hero he is after only slowly, so a second hero can get behind him,
+  and one hero can while he is busy. He is open while he swings it and while he recovers. What does
+  not push goes through, as with a Watchman.
+- **Shield bash:** when a hero is close he swings the shield at them. It does half his harm and
+  throws the hero further than a ram does: toward a drop, if one is behind. It is narrow, and he is
+  open for about a second after it.
+- **The gale:** he plants his feet and calls the wind across the hall, east or west. Streaks show
+  for 1.1 s, then it blows for 3.4 s and pushes as a gust on the ledges does: it can be walked
+  against, and a whole blow carries an idle hero about eleven tiles, which is over the edge from
+  most of the downwind half of the hall and never from the upwind half. The six tiles downwind of
+  a pillar are calm. While he has the shield he must set it to the wind and cannot turn until it
+  drops: his back is open, and the three tiles behind him are calm too. This is the opening the
+  fight is built round. In the first two phases the wind sends the hero the long way across the
+  hall, so it takes a throw or a walk downwind to go over; later it blows either way.
+- **Floor lightning:** a line from him through the hero to the first wall or pillar, marked for
+  0.9 s and fixed for the last 0.3 s. Once in the first phase, twice running from the second, three
+  times in the last. A pillar stops it.
+- **The shield goes** at the second break. From then on nothing is turned, he keeps his feet in his
+  own gale and goes on fighting through it, and two things are added. **The maul:** his close attack
+  is now a narrow overhead blow, and lightning runs on from where it lands to the wall. **The
+  cross:** lightning along a whole row and a whole column through where the hero stands.
+- **The storm comes in** at the third break: every 3.6 s it strikes the pillar nearest a hero, with
+  1.2 s of warning, and for 4.2 s that pillar shocks whoever stands within about two tiles of it.
+  The nearest shelter from the gale is now the one that bites.
+- **Helpers:** two Watchmen at the first break; on tier 2 a Stormcaller as well, and two Harpies at
+  the third; on tier 3 a Bulwark and a Tempest at the second and two Storm Furies at the third.
+- **The wind veers** (tiers 2 and 3): halfway through, the gale drops for 0.6 s and comes back the
+  other way. Behind the shield he turns about with it.
+- **Live lines** (tier 3): a line his lightning has run along stays live for 2.4 s, a fence across
+  the hall that hurts whoever crosses it.
+
+When the hall seals he says "None pass. None ever have." The party's trophy at camp is his riven
+shield.
+
+**Secrets and items.** As on the other maps, a tier's secrets are sealed on the other tiers.
+
+| Tier | Secret | How it opens | Prize |
+|---|---|---|---|
+| 1 | The shepherds' cache | Bomb the cracked rock east of the track, on the climb out of the pasture | Iron Crampons |
+| 1 | Behind the crooked torch | Turn the odd torch on the barracks hall's north wall | Grounding Charm |
+| 1 | Across the gap | Dash over the gap north of the first landing on the Windy Ledges | Tailwind Cloak |
+| 2 | The far turret | A turret north of the wall-walk with a drawbridge of its own. Its winch stands on a stump of wall out in the drop: hit it with something thrown or shot | Storm Rod |
+| 2 | The bricked-up cell | Bomb the cracked wall on the south side of the gatehouse hall | A rare or better item |
+| 3 | Behind the bent torch | Turn the bent torch on the north wall of the hall of banners | Eye of the Storm |
+| 3 | The goat's leap | Dash over the gap south of the rams' landing on the Windy Ledges | A rare or better item, and a life shrine |
+
+| Item | Rarity | Power | Found |
+|---|---|---|---|
+| Iron Crampons | Uncommon, passive | The wind cannot move the hero, and a blow throws them half as far | Adventurer secret |
+| Grounding Charm | Uncommon, passive | Lightning does half its harm | Adventurer secret |
+| Tailwind Cloak | Uncommon, passive | Walks a tenth faster | Adventurer secret |
+| Watch Halberd | Uncommon | A long cut that reaches a fifth further than a longsword, in a narrower arc | The Warden's first defeat on Adventurer |
+| Watch Maul | Uncommon | A crushing blow that staggers what it hits, shield or no shield. Held to full charge it shakes the ground | The Warden's first defeat on Adventurer |
+| Storm Rod | Rare | Calls a bolt down at the cursor. It strikes through any guard and stuns | Veteran secret |
+| Storm Mantle | Rare, passive | Whatever hurts the hero, lightning answers: everything standing near is struck | The Warden's first defeat on Veteran |
+| Eye of the Storm | Legendary, passive | Every fourth blow landed calls lightning on what was struck, and it leaps on to two more monsters | Legend secret |
+| Stormbreaker | Legendary | The Warden's maul. Every blow shakes the ground where it lands. Held to full charge, a thunderclap all the way round | The Warden's first defeat on Legend |
+
+**Also built with it:** two music tracks (pass, fortress) and a gust sound, two NPCs (the Shepherd,
+the Deserter), three elites (Thunderhorn, the Gale Matriarch, the Watch Captain), eight overheard
+garrison conversations, a cairn and a storm-only split pine to discover, the pennants on the pine at
+the trailhead as the map's landmark, and two new kinds of map piece (`gust` and `bridge` in
+`src/world/mapdef.ts`). The map takes part in everything the first three do: errands, practice,
+monster tempers, small life, the camp screen and the atlas.
+
 ### The Sunken Bell
 
 The first hidden place with a map: the drowned harbour town the Mire's temple once served. The sea
@@ -980,7 +1117,8 @@ and 68 HP in its three phases, before the map and the tier. The belfry is lit fo
   the quarter after the hero's and ending on the hero's own. It is walked round ahead of.
 
 Nothing else in the game is fought by counting, nothing else is rooted, and no other warning is a
-half or a quarter of the room.
+half or a quarter of the room. The Warden's cross is two strips through where the hero stands; the
+peal's quarters are whole areas of floor, fixed on the Bell.
 
 **Secrets.** As on the other maps, a tier's secrets are sealed on the other tiers. Each holds a
 rare or better item, once per save.
@@ -1303,6 +1441,7 @@ upgrades, so map 2 is close to impossible on a first run.
   | 1. Whispering Woods | A breeze with leaves blown across on gusts (5 runs in 10), clear (3), a rain shower that passes and comes back (2) |
   | 2. The Drowned Mire | Low mist, thickest over the water (5), thin steady rain through a little mist (2), storm (1), clear (2) |
   | 3. Hollow Graves | Banks of fog and a few dead leaves (5), a storm: driving rain, leaves, lightning and thunder (3), clear (2) |
+  | 4. Stormwatch Pass | A storm (5), a breeze (3), clear (2). The wind gusts on the ledges blow whatever the weather |
 
   Rain darkens the open ground a little and leaves a fleck of spray where each drop lands; it makes
   no rings on water, which would hide the ripples over the drowned. Mist and fog are grey, never
@@ -1360,6 +1499,7 @@ upgrades, so map 2 is close to impossible on a first run.
   | 1. Whispering Woods | Day | None: it is played in daylight, under the cloud shadows (see Depth) |
   | 2. The Drowned Mire | Dusk | Murky green: the light sinking into the bog |
   | 3. Hollow Graves | Night | Cold blue-grey: moonlight on the stones |
+  | 4. Stormwatch Pass | Dusk | Slate blue: storm light on bare rock |
 
   `?grade=dusk` or `?grade=night` in the address forces that hour on every map, in the hour's
   own colour rather than the map's, for looking at it; `?grade=off` turns the hour off and
@@ -1445,7 +1585,7 @@ upgrades, so map 2 is close to impossible on a first run.
 - About 12-15 items across the three categories.
 - Three music tracks (hub, map, boss) and core sound effects.
 
-Maps 4-8 and the two full bosses follow. Maps 2 and 3 and the tier system are built (section 6).
+Maps 5-8 and the final boss follow. Maps 2, 3 and 4, the first full boss and the tier system are built (section 6).
 Of the 2026-11-25 revision, the starter kit rework (Prowess, offers by role,
 one pinned item, re-rolls) is built on map 1. Prowess for the halfway campfire
 is awarded when the run ends, not at the campfire itself. First-time secret
@@ -1565,9 +1705,9 @@ earnest. Its words and its phrase are first drafts.
 
 ## 14. Still open
 
-- Story: which area of the psyche each map is. First guesses for the three that are built
+- Story: which area of the psyche each map is. First guesses for the first three
   **(default)**: the Whispering Woods and its bandits are fear and what is taken from us, the
-  Drowned Mire is what has been pushed under, Hollow Graves is loss.
+  Drowned Mire is what has been pushed under, Hollow Graves is loss. Stormwatch Pass has no guess yet.
 - Story: who the heroes are. Rescue says nobody survives without others, yet up to four heroes
   walk one inner world, and solo a player runs back to their own body. Are they separate
   people, or parts of one self?
@@ -1606,6 +1746,22 @@ earnest. Its words and its phrase are first drafts.
   times, the Sexton. It has a third more monsters than map 2; that may be too many.
 - Map 3's lamps: whether a puzzle's lamps should stay lit across turns once solved (they do), and
   whether shades are fun or only a chore for a hero with no light of their own.
+- Map 4 has been checked by the map validator, the rule checks, and in a browser on tier 1: a
+  gust carrying an idle hero off a ledge, a Watchman's shield against each kind of blow, the
+  drawbridge coming down, and the Warden driven through all four phases to the win screen by
+  scripted damage, with his gale, its shelter, his braced back, the lines, the cross and the live
+  pillars each seen to work. His two higher-tier attacks were switched on by hand in that tier 1
+  fight. Nobody has played the map start to finish or fought the Warden by hand, tiers 2 and 3 and
+  their secrets have not been run in a browser, co-op on it has not been tried, and its music and
+  sounds have not been listened to. Its numbers are all first guesses: the map's multipliers, every
+  monster and item, the gusts, the Warden.
+- Map 4's wind: whether 58 px/s is the right push (it cannot be out-walked by much), whether
+  monsters should be moved by it too, and whether Iron Crampons make the ledges too easy.
+- The full boss: whether a fourth phase and a larger hall are enough to set the Warden apart from
+  the mini-bosses. Whether a lone hero can get behind a braced Warden in time, whether the gale's
+  3.4 s is too long an opening, and whether the last phase leaves anywhere to stand have not been
+  found out by play. A hero standing in the hall's entrance is out of the gale and the lines and
+  can draw him out of the hall proper; whether that needs closing is open.
 - Depth: the cloud shadows and the boughs have been looked at in a browser and not played with.
   Open: how dark and how fast the shadows should be, how many trees should hold a bough out, and
   whether the boughs show enough, since most of the edge of the view is in the dark of the fog of

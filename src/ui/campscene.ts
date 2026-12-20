@@ -34,7 +34,7 @@ const HORIZON = 46;
 const WALL_FACE = 32;
 const SQUASH = 0.5;
 
-export type Biome = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'shore';
+export type Biome = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'shore';
 /** Something in the scene that can be pressed. */
 export type CampSpot = 'packs' | 'merchant' | 'pot' | 'cat';
 
@@ -183,6 +183,9 @@ const BIOMES: Record<Biome, BiomeDef> = {
   temple: { ground: [T.TempleFloor, T.TempleFloor, T.TempleFloor, T.TempleFloor, T.TempleFloor2, T.TempleFloor3], wall: { face: T.TempleWallFace, top: T.TempleWall } },
   graveyard: { ground: [T.Sod, T.Sod, T.Sod, T.Sod, T.Sod2, T.Sod2, T.Sod3], clearing: [T.Dirt, T.Dirt, T.Dirt2], trees: 'graveyard', deep: ['Q', '0'], motes: ['T', 'c'] },
   crypt: { ground: [T.CryptFloor, T.CryptFloor, T.CryptFloor, T.CryptFloor, T.CryptFloor2, T.CryptFloor3], wall: { face: T.CryptWallFace, top: T.CryptWall } },
+  // the pass has no trees to speak of: its fires are lit in the lee of a rock face
+  pass: { ground: [T.Scree, T.Scree, T.Scree, T.Scree, T.Scree2, T.Scree2, T.Scree3], clearing: [T.Dirt, T.Dirt, T.Dirt2], wall: { face: T.CragWallFace, top: T.CragWall } },
+  fortress: { ground: [T.FortFloor, T.FortFloor, T.FortFloor, T.FortFloor, T.FortFloor2, T.FortFloor3], wall: { face: T.FortWallFace, top: T.FortWall } },
   shore: { ground: [T.Sand, T.Sand, T.Sand, T.Sand, T.Sand2, T.Sand3], deep: ['J', 'l'], motes: ['c', '5'] },
 };
 
@@ -195,6 +198,8 @@ for (const [biome, tiles] of [
   ['temple', [T.TempleFloor, T.TempleFloor2, T.TempleFloor3, T.TempleWall, T.TempleWallFace, T.TempleCracked, T.TempleRubble, T.Flood, T.Drained, T.Raft, T.Crumble]],
   ['graveyard', [T.Sod, T.Sod2, T.Sod3, T.YewTree, T.BareTree, T.Fence, T.Puddle]],
   ['crypt', [T.CryptFloor, T.CryptFloor2, T.CryptFloor3, T.CryptWall, T.CryptWallFace, T.CryptCracked, T.CryptRubble]],
+  ['pass', [T.Scree, T.Scree2, T.Scree3, T.Snow, T.CragPine, T.Tor, T.CragWall, T.CragWallFace, T.CragCracked, T.CragRubble]],
+  ['fortress', [T.FortFloor, T.FortFloor2, T.FortFloor3, T.FortWall, T.FortWallFace, T.FortCracked, T.FortRubble]],
   ['shore', [T.Sand, T.Sand2, T.Sand3, T.Shoal, T.Sea, T.Swell, T.Roof, T.Roof2, T.Reef]],
 ] as [Biome, T[]][]) {
   for (const t of tiles) TILE_BIOME.set(t, biome);
@@ -419,7 +424,7 @@ export class CampPainter {
       }
       // the wall's own shadow along its foot
       for (let y = foot; y < foot + 5; y++) for (let x = 0; x < CAMP_W; x++) this.light[y * CAMP_W + x] -= (foot + 5 - y) * 0.22;
-      const decor = this.setup.biome === 'cave' ? [O.Mushroom, O.Bones, O.Mushroom] : this.setup.biome === 'crypt' ? [O.Skulls, O.Bones, O.Tomb] : [O.Statue, O.Pot, O.Statue];
+      const decor = this.setup.biome === 'cave' ? [O.Mushroom, O.Bones, O.Mushroom] : this.setup.biome === 'crypt' ? [O.Skulls, O.Bones, O.Tomb] : this.setup.biome === 'pass' ? [O.Cairn, O.Pot, O.Cairn] : this.setup.biome === 'fortress' ? [O.Suit, O.Banner, O.Suit] : [O.Statue, O.Pot, O.Statue];
       [18, 92, 150].forEach((x, k) => this.stand(objectArt![decor[k]], x + Math.floor(rand() * 10), foot + 2 + Math.floor(rand() * 5)));
       return;
     }

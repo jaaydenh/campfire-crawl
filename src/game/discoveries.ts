@@ -41,5 +41,9 @@ export function discoveries(w: World, r: RunState): void {
     add('namesake', 14, 106, O.Headstone);
     add('watcher', 19, 78, O.Statue);
     if (weather === 'fog') add('fog-offering', 18, 83, O.Mushroom);
+  } else if (r.mapId === 'map4') {
+    add('waymark', 16, 110, O.Cairn);
+    // a storm brings down a pine in the high pasture, and what a shepherd once hid in it
+    if (weather === 'storm') add('split-pine', 29, 88, O.Stump);
   }
 }

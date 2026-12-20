@@ -264,6 +264,10 @@ const MAP_COLORS: Record<number, string> = {
   [T.Sod]: '#4a6650', [T.Sod2]: '#4a6650', [T.Sod3]: '#4a6650', [T.YewTree]: '#14291f', [T.BareTree]: '#262a2c', [T.Fence]: '#5a5a66',
   [T.CryptFloor]: '#5e6480', [T.CryptFloor2]: '#5e6480', [T.CryptFloor3]: '#5e6480', [T.CryptWall]: '#1e2030', [T.CryptWallFace]: '#30344a',
   [T.CryptCracked]: '#30344a', [T.CryptRubble]: '#6e7490', [T.Puddle]: '#3c5072', [T.Pool]: '#2a3c78',
+  [T.Scree]: '#6a6c78', [T.Scree2]: '#6a6c78', [T.Scree3]: '#6a6c78', [T.Snow]: '#d8dee6', [T.CragPine]: '#1c3230', [T.Tor]: '#4a4c58',
+  [T.CragWall]: '#25262e', [T.CragWallFace]: '#383a46', [T.CragCracked]: '#383a46', [T.CragRubble]: '#7a7c88',
+  [T.FortFloor]: '#70624f', [T.FortFloor2]: '#70624f', [T.FortFloor3]: '#70624f', [T.FortWall]: '#2b2521', [T.FortWallFace]: '#453a32',
+  [T.FortCracked]: '#453a32', [T.FortRubble]: '#857664',
   [T.Sand]: '#c8a468', [T.Sand2]: '#c8a468', [T.Sand3]: '#c8a468', [T.Shoal]: '#4aa3a8', [T.Sea]: '#2e6876', [T.Swell]: '#163a46',
   [T.Roof]: '#a8644a', [T.Roof2]: '#a8644a', [T.Reef]: '#5a5a66',
 };

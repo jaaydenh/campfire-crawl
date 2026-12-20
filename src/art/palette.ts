@@ -82,6 +82,16 @@ export const PALETTE_HEX: Record<string, string> = {
   '9': '#5c6b86', // paving light
   E: '#8c9bb6', // cold stone highlight
   T: '#c3a8f0', // pale violet: curses and soul-fire
+  // map 4: the pass
+  'È': '#5b5d68', // scree
+  'É': '#494b56', // scree shade
+  'Ê': '#757781', // scree light
+  // map 4: the fortress
+  'Ì': '#2b2521', // fortress wall top
+  'Í': '#4c4239', // flagstone shade
+  'Î': '#605448', // flagstone
+  'Ï': '#786a5b', // flagstone light
+  'Ð': '#a59279', // warm stone highlight
   // the Sunken Bell: the sea
   'ê': '#4aa3a8', // shallow sea over sand, and the light on the sound
 };

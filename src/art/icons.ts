@@ -3,6 +3,7 @@
 import { IC } from './manifest';
 import { type Img, line, ol, outline, recolour, shift, spr } from './draw';
 import { addGraveIcons } from './graves';
+import { addStormIcons } from './storm';
 import { addMireIcons } from './mire';
 
 const FISTS = `
@@ -697,5 +698,6 @@ export function buildIcons(): Img[] {
   i[IC.WarBow] = ol('WarBow', WAR_BOW);
   addMireIcons(i);
   addGraveIcons(i);
+  addStormIcons(i);
   return i;
 }

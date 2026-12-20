@@ -12,6 +12,7 @@ import { buildFx, buildSwing } from './fx';
 import { buildIcons } from './icons';
 import { buildGraveMonsters, buildSexton } from './graves';
 import { buildMireMonsters, buildPriest } from './mire';
+import { buildStormMonsters, buildWarden } from './storm';
 import { buildBell, buildSeaMonsters, buildSkiff } from './sea';
 import { buildChief, buildDigits, buildHero, buildMonsters, buildNpcs } from './sprites';
 
@@ -25,6 +26,8 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     priest: buildPriest(),
     ...buildGraveMonsters(),
     sexton: buildSexton(),
+    ...buildStormMonsters(),
+    warden: buildWarden(),
     ...buildSeaMonsters(),
     skiff: buildSkiff(),
     bell: buildBell(),

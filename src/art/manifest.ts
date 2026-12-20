@@ -66,6 +66,25 @@ export enum T {
   // --- standing water, only to look at: walked through like the ground it lies on ---
   Puddle, // rainwater standing on the graveyard's sod
   Pool, // a seep lying on the floor of a cave or a crypt
+  // --- map 4: the mountain pass ---
+  Scree, // plain mountain ground: loose grey stones
+  Scree2, // scree with a few larger stones
+  Scree3, // scree with tufts of dry mountain grass
+  Snow, // old snow lying on the scree: walked on like the ground it lies on
+  CragPine, // the foot of a pine standing in scree. Its top is drawn over the tile behind it (solid, blocks sight)
+  Tor, // a boulder on scree (solid, does not block sight)
+  CragWall, // top of a crag: grey mountain rock with snow on it (solid, blocks sight)
+  CragWallFace, // the face of a crag, drawn where ground lies directly below (solid, blocks sight)
+  CragCracked, // a crag face with obvious cracks, can be bombed (solid, blocks sight)
+  CragRubble, // scree strewn with rubble where a cracked crag was blown open
+  // --- map 4: the fortress ---
+  FortFloor, // warm grey flagstones, worn by boots
+  FortFloor2, // flagstones with a cracked slab
+  FortFloor3, // flagstones with a scatter of straw
+  FortWall, // top of a fortress wall: big dressed blocks (solid, blocks sight)
+  FortWallFace, // front face of a fortress wall, coursed stone, drawn where floor lies directly below (solid, blocks sight)
+  FortCracked, // fortress wall face with obvious cracks, can be bombed (solid, blocks sight)
+  FortRubble, // flagstones strewn with rubble where a cracked wall was blown open
   // --- the Sunken Bell: a drowned town out at sea ---
   Sand, // plain shore sand
   Sand2, // sand with shells and pebbles
@@ -83,7 +102,7 @@ export enum T {
  * Ground that the wind moves. Each has two more frames after the terrain in sheet 'tiles': what grows there leaning
  * to the left, then to the right.
  */
-export const SWAYING = [T.Grass2, T.Grass3, T.Bush, T.Mud3, T.Reeds, T.Sod3] as const;
+export const SWAYING = [T.Grass2, T.Grass3, T.Bush, T.Mud3, T.Reeds, T.Sod3, T.Scree3] as const;
 /**
  * Water. Each is the first frame of a loop of RIPPLE_FRAMES, and the rest come after the leaning ground in sheet
  * 'tiles': the same water with its glints slid along.
@@ -175,6 +194,14 @@ export enum O {
   Bedroll, // a blanket and a pillow laid out on the ground (non-blocking)
   CookPot, // a black pot hung on three sticks over the ash of a small fire (solid)
   Washing, // a line between two poles with a shirt and two socks on it (solid)
+  // --- map 4 ---
+  Roost, // harpy roost: a nest of sticks and bones on a rock (monster generator, the pass)
+  Rack, // armour rack: a stand of helms and breastplates that the storm fills (monster generator, fortress)
+  FSconce, // wall torch on a fortress wall face background
+  FSconceOdd, // the same, unlit and slightly tilted: a hidden switch
+  Cairn, // a heap of stacked stones marking the way (solid)
+  Banner, // the Watch's banner on a pole: storm-blue with a white bolt (solid)
+  Suit, // an empty suit of armour on a stand (solid)
   // --- the Sunken Bell ---
   Bollard, // a mooring post with a turn of rope round it (solid)
   Anchor, // a rusted anchor half sunk in the sand (solid)
@@ -262,6 +289,10 @@ export enum F {
   Owl0, // an owl in flight seen from the side, facing right: wings up
   Owl1, // wings down
   Drop, // a drop of water falling from a roof
+  // --- map 4 ---
+  Lightning, // a bolt of lightning coming straight down: its foot is at the bottom of the frame
+  Perch0, // a gargoyle sat as still as carved stone
+  Perch1, // the same with its eyes lit
   COUNT,
 }
 
@@ -340,6 +371,16 @@ export enum IC {
   PaleLantern, // The Pale Lantern: a silver lantern burning with cold white light
   Scythe, // Harrow, the Sexton's scythe: a long black scythe with a moon-pale blade
   WarBow, // War Bow: a tall recurved bow bound in red, with an arrow on the string
+  // --- map 4 ---
+  Crampons, // Iron Crampons: a boot sole with spikes
+  Ground, // Grounding Charm: a copper spike on a cord
+  Cloak, // Tailwind Cloak: a blue cloak streaming sideways
+  Halberd, // Watch Halberd: an axe blade and spike on a long shaft
+  Maul, // Watch Maul: a square iron hammer head on a long haft
+  StormRod, // Storm Rod: a rod with a forked tip and a spark between the tines
+  Mantle, // Storm Mantle: a dark shoulder cape edged with sparks
+  StormEye, // Eye of the Storm: a blue-white gem in a ring of cloud
+  Stormbreaker, // Stormbreaker, the Warden's maul: a great hammer crackling with lightning
   COUNT,
 }
 
@@ -367,7 +408,7 @@ export const FRINGE_SHAPES: number[] = (() => {
 })();
 
 /** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones) and what it reaches over. */
-export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt', 'sodPuddle', 'rockPool', 'slabPool', 'sandShoal', 'sandSea', 'shoalSea', 'roofSea', 'seaSwell', 'sandSwell'] as const;
+export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt', 'sodPuddle', 'rockPool', 'slabPool', 'screeDirt', 'snowScree', 'sandShoal', 'sandSea', 'shoalSea', 'roofSea', 'seaSwell', 'sandSwell'] as const;
 export type FringeKind = (typeof FRINGES)[number];
 
 /**
@@ -416,6 +457,25 @@ export enum D {
   Crystal,
   Mask,
   Ossuary,
+  // map 4
+  CragPineDeep, // pine on scree with more rock or pines in front of it
+  CragEdgeW,
+  CragEdgeE,
+  CragEdgeWE,
+  CragFaceW,
+  CragFaceE,
+  CragFaceWE,
+  FortEdgeW,
+  FortEdgeE,
+  FortEdgeWE,
+  FortFaceW,
+  FortFaceE,
+  FortFaceWE,
+  ScreeTuft, // a few stones and a dry tuft, scattered over plain scree
+  FortSeam,
+  Icicles, // icicles under the brow of a crag face
+  Slit, // an arrow slit in a fortress wall face
+  Flags, // a string of faded pennants tied round the pine at the foot of the pass
   // What hangs down a wall's face under a roof, and stirs in the draught: hanging still, then blown to the left, then to the right.
   Roots, // tree roots come through the rock of a cave
   RootsL,
@@ -457,6 +517,14 @@ export enum C {
   CryptLipW,
   CryptLipE,
   CryptLipWE,
+  CragLip,
+  CragLipW,
+  CragLipE,
+  CragLipWE,
+  FortLip,
+  FortLipW,
+  FortLipE,
+  FortLipWE,
   Sway, // first of the treetops leaning in the wind
 }
 /** The treetops the wind moves, in sheet order. A dead tree and a bare one stand stiff. */
@@ -606,6 +674,18 @@ export const SHEETS = {
   priest: { w: 32, h: 32, frames: 9 }, // the Drowned Priest: robed, mitred, weed-hung, holding a censer
   // Mini-boss of map 3, same frame layout: [walk0, walk1, scythe raised, then the three again, enraged]
   sexton: { w: 32, h: 32, frames: 9 }, // the Pale Sexton: a gaunt gravedigger in a long black coat and a wide hat, with a scythe and a lantern
+  // Map 4: the pass and the fortress
+  ram: { w: 16, h: 16, frames: 2 }, // crag ram: a shaggy grey ram with curled horns, in profile
+  harpy: { w: 16, h: 16, frames: 2 }, // harpy: a ragged brown bird-woman, wings up / wings down
+  gargoyle: { w: 16, h: 16, frames: 2 }, // gargoyle: a stone-grey winged imp, wings up / wings down
+  watchman: { w: 16, h: 16, frames: 2 }, // watchman: an empty suit of plate lit blue from inside, with a tall shield
+  stormcaller: { w: 16, h: 16, frames: 2 }, // stormcaller: a hooded figure in storm-blue with a forked rod
+  thunderram: { w: 16, h: 16, frames: 2 }, // Thunder Ram: a black ram with sparking horns
+  fury: { w: 16, h: 16, frames: 2 }, // Storm Fury: a pale harpy with a red crest
+  bulwark: { w: 16, h: 16, frames: 2 }, // Bulwark: a watchman in black and gold plate
+  tempest: { w: 16, h: 16, frames: 2 }, // Tempest: a stormcaller in white and gold
+  // Boss of map 4: four phases of [walk0, walk1, maul raised]. He carries his tower shield in the first two and has thrown it down in the last two.
+  warden: { w: 32, h: 32, frames: 12 }, // the Storm Warden: a huge suit of plate with a horned helm, a tower shield and a maul
   // The Sunken Bell
   gull: { w: 16, h: 16, frames: 2 }, // storm gull: a grey-backed gull, wings up / wings down
   crab: { w: 16, h: 16, frames: 2 }, // wrecker crab: a broad red crab seen from above, claws wide / claws in
@@ -614,8 +694,8 @@ export const SHEETS = {
   skiff: { w: 32, h: 16, frames: 2 },
   // The boss of the Sunken Bell, same frame layout: [hanging still, swung, tolling, then the three again cracked, and again split and glowing]
   bell: { w: 32, h: 32, frames: 9 },
-  // NPCs: frames [hermit, merchant, ferryman, penitent, gravedigger, mourner]
-  npc: { w: 16, h: 16, frames: 6 },
+  // NPCs: frames [hermit, merchant, ferryman, penitent, gravedigger, mourner, shepherd, deserter]
+  npc: { w: 16, h: 16, frames: 8 },
   // Damage-number digits 0-9, tiny bold white digits with a dark outline
   digits: { w: 5, h: 7, frames: 10 },
 } as const satisfies Record<string, SheetDef>;

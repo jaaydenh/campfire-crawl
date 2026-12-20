@@ -698,6 +698,139 @@ const CRYPT = makeTrack(80, 'C minor', 16, [
   drumCh(0.2, CRYPT_DRUMS, 'fight'),
 ], true);
 
+// --- pass: a lone whistle over a bare fifth, D dorian, 4/4, 16 bars ----------
+
+const PASS_CHORDS = 'Dm Dm C G Dm Dm Am G F C G Dm Am C G Dm';
+
+// Long notes and wide leaps, with the B natural that keeps the key from settling into plain minor.
+const PASS_LEAD = [
+  'A5:8 D6:6 -:2',
+  'C6:2 B5:2 A5:8 -:4',
+  'G5:6 E5:2 G5:8',
+  'B5:4 D6:4 B5:6 -:2',
+  'A5:8 D6:4 E6:4',
+  'F6:6 E6:2 D6:8',
+  'C6:4 A5:4 E5:6 -:2',
+  'G5:4 B5:4 D6:8',
+  'C6:6 A5:2 F5:8',
+  'E5:4 G5:4 C6:6 -:2',
+  'B5:6 A5:2 G5:4 D5:4',
+  'A5:12 -:4',
+  'E6:6 C6:2 A5:8',
+  'G5:4 C6:4 E6:6 -:2',
+  'D6:6 B5:2 G5:4 B5:4',
+  'D6:10 -:2 A5:2 C6:2',
+];
+
+/** The drone: a root and its fifth with nothing between them, swelling and sinking once a bar like the wind. */
+const bare = (r: string, f: string): string => `${r}+${f}:16`;
+const PASS_DRONE: Record<string, string> = {
+  Dm: bare('D2', 'A2'),
+  C: bare('C3', 'G3'),
+  G: bare('G2', 'D3'),
+  Am: bare('A2', 'E3'),
+  F: bare('F2', 'C3'),
+};
+
+/** Two plucked notes a bar, off the beat and far apart. */
+const lone = (a: string, b: string): string => `-:6 ${a}:2 -:4 ${b}:2 -:2`;
+const PASS_PLUCK: Record<string, string> = {
+  Dm: lone('D4', 'A4'),
+  C: lone('C4', 'G4'),
+  G: lone('G3', 'D4'),
+  Am: lone('A3', 'E4'),
+  F: lone('F3', 'C4'),
+};
+
+const P_STEP = 'k.....h.k...h...';
+const P_TURN = 'k.....h.k...t.t.';
+const PASS_DRUMS = [
+  P_STEP, P_STEP, P_STEP, P_TURN,
+  P_STEP, P_STEP, P_STEP, P_TURN,
+  P_STEP, P_STEP, P_STEP, P_TURN,
+  P_STEP, P_STEP, P_STEP, P_TURN,
+];
+
+const PASS = makeTrack(84, 'D dorian', 16, [
+  toneCh(
+    'lead',
+    { wave: 'sine', vol: 0.15, gate: 0.96, sus: 0.85, echo: [6, 0.14], layer: { wave: 'tri', vol: 0.02, semis: 12 }, attack: 0.05, release: 0.12 },
+    PASS_LEAD,
+  ),
+  toneCh('pluck', { wave: 'tri', vol: 0.12, gate: 0.9, sus: 0.12, echo: [3, 0.3] }, byChord(PASS_CHORDS, PASS_PLUCK)),
+  toneCh(
+    'drone',
+    { wave: 'tri', vol: 0.17, gate: 1, sus: 1, layer: { wave: 'sine', vol: 0.04, semis: 12 }, attack: 0.5, release: 0.6 },
+    byChord(PASS_CHORDS, PASS_DRONE),
+  ),
+  drumCh(0.2, PASS_DRUMS, 'fight'),
+], true);
+
+// --- fortress: a slow march under a stern horn, E minor, 4/4, 16 bars --------
+
+const FORTRESS_CHORDS = 'Em Em C D Em Em Am B G D C B Em Am B Em';
+
+// Horn calls: dotted steps and plain fourths and fifths, kept low.
+const FORTRESS_LEAD = [
+  'E4:6 B3:2 E4:4 G4:4',
+  'F#4:3 G4:1 F#4:4 E4:8',
+  'G4:6 E4:2 C4:4 E4:4',
+  'F#4:4 A4:4 D4:6 -:2',
+  'E4:6 B3:2 E4:4 G4:4',
+  'B4:8 G4:3 A4:1 B4:4',
+  'C5:6 B4:2 A4:4 E4:4',
+  'F#4:4 D#4:4 B3:6 -:2',
+  'D5:6 B4:2 G4:4 B4:4',
+  'A4:3 B4:1 A4:4 F#4:6 -:2',
+  'G4:6 E4:2 G4:4 C5:4',
+  'B4:8 F#4:4 D#4:4',
+  'E5:6 B4:2 G4:4 E4:4',
+  'A4:3 B4:1 C5:4 A4:6 -:2',
+  'B4:4 A4:4 F#4:4 D#4:4',
+  'E4:12 -:2 B3:2',
+];
+
+/** The tread: a boot down on every beat, root and fifth by turns, and two quick steps to bring the next bar in. */
+const tread = (r: string, f: string): string => `${r}:3 -:1 ${f}:3 -:1 ${r}:3 -:1 ${f}:2 ${r}:2`;
+const FORTRESS_BASS: Record<string, string> = {
+  Em: tread('E2', 'B2'),
+  C: tread('C3', 'G2'),
+  D: tread('D3', 'A2'),
+  Am: tread('A2', 'E2'),
+  B: tread('B2', 'F#2'),
+  G: tread('G2', 'D3'),
+};
+
+// Two held pipes a bar, as from an organ at the far end of a hall.
+const FORTRESS_PIPES: Record<string, string> = {
+  Em: 'G3+B3:16',
+  C: 'G3+C4:16',
+  D: 'F#3+A3:16',
+  Am: 'A3+C4:16',
+  B: 'F#3+B3:16',
+  G: 'B3+D4:16',
+};
+
+const W_MARCH = 'k...s.s.k...s...';
+const W_ROLL = 'k...s.s.k.s.s.ss';
+const FORTRESS_DRUMS = [
+  W_MARCH, W_MARCH, W_MARCH, W_ROLL,
+  W_MARCH, W_MARCH, W_MARCH, W_ROLL,
+  W_MARCH, W_MARCH, W_MARCH, W_ROLL,
+  W_MARCH, W_MARCH, W_MARCH, W_ROLL,
+];
+
+const FORTRESS = makeTrack(76, 'E minor', 16, [
+  toneCh(
+    'lead',
+    { wave: 'saw', vol: 0.065, gate: 0.9, sus: 0.7, layer: { wave: 'tri', vol: 0.1, semis: -12 }, attack: 0.03, release: 0.08 },
+    FORTRESS_LEAD,
+  ),
+  toneCh('pipes', { wave: 'p50', vol: 0.03, gate: 1, sus: 1, attack: 0.15, release: 0.3 }, byChord(FORTRESS_CHORDS, FORTRESS_PIPES)),
+  toneCh('bass', { wave: 'tri', vol: 0.36, gate: 0.9, sus: 0.6 }, byChord(FORTRESS_CHORDS, FORTRESS_BASS)),
+  drumCh(0.2, FORTRESS_DRUMS, 'fight'),
+], true);
+
 /** Exported for tooling and tests; the game only needs `audio`. */
 export const MUSIC: Record<MusicTrack, TrackData> = {
   hub: HUB,
@@ -707,6 +840,8 @@ export const MUSIC: Record<MusicTrack, TrackData> = {
   temple: TEMPLE,
   graveyard: GRAVEYARD,
   crypt: CRYPT,
+  pass: PASS,
+  fortress: FORTRESS,
   boss: BOSS,
 };
 
@@ -1498,6 +1633,12 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
   vent: (x) => {
     N(x, 'bandpass', 500 * x.k, 0, 0.3, 0.1, { f2: 1400, q: 0.8, a: 0.06, s: 0.4 });
   },
+  // longer than the rest, but with no edge at all: a body of air that swells, lifts as it goes by, and thins away
+  gust: (x) => {
+    N(x, 'lowpass', 300 * x.k, 0, 0.8, 0.1, { f2: 180, a: 0.32, r: 0.32, s: 0.8 });
+    N(x, 'bandpass', 520 * x.k, 0.04, 0.72, 0.13, { f2: 1150 * x.k, q: 1.1, a: 0.28, r: 0.3, s: 0.8 });
+    N(x, 'highpass', 3400, 0.15, 0.45, 0.01, { a: 0.18, r: 0.18, s: 0.8 });
+  },
 
   // --- the sky ---
   // the crack, then the roll after it, tumbling lower
@@ -1795,6 +1936,74 @@ function cryptBed(e: Engine, dest: AudioNode): Amb {
   const drips = scatter(bed.now + 2, () => between(4, 12), (t) => (waterDrop(e, bed.gain, t), tellAir(e, 'drip', t)));
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), drips(now)) };
 }
+
+/** Thunder a long way off: no crack to it, only the roll, low and slow. */
+function farThunder(e: Engine, dest: AudioNode, t: number): void {
+  const v = between(0.05, 0.11);
+  noise(e, dest, t, { ft: 'lowpass', f: between(260, 380), f2: 90, d: between(1.6, 2.4), v, a: 0.3, r: 0.8, s: 0.5 });
+  noise(e, dest, t + between(0.5, 0.9), { ft: 'lowpass', f: 200, f2: 60, d: between(1.8, 2.6), v: v * 0.8, a: 0.4, r: 1, s: 0.5 });
+  tone(e, dest, t + 0.05, { w: 'sine', f: between(48, 60), f2: 32, d: 1.8, v: v * 0.7, a: 0.2, r: 0.7, s: 0.5 });
+}
+/**
+ * A hard wind over bare rock: it comes in long gusts, keener than the graveyard's and with a whistle in it when it
+ * blows hardest, and thunder rolls somewhere beyond the peaks. Nothing lives up here to sing.
+ */
+function passBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const wind = bed.group(0.6);
+  bed.loop(0.39, 'lowpass', 520, 0.4, 0.38, wind);
+  bed.loop(0.83, 'bandpass', 900, 1.2, 0.06, wind);
+  bed.loop(1, 'highpass', 3800, 0.4, 0.012, wind);
+  const whistle = bed.group(0);
+  bed.loop(0.67, 'bandpass', 1500, 9, 0.05, whistle);
+  const gust = wander(wind.gain, 0.3, 1.2, () => between(1.2, 3.5), 0.7);
+  const keen = wander(whistle.gain, 0, 1, () => between(2, 6), 1);
+  const rumbles = scatter(bed.now + 8, () => between(16, 40), (t) => farThunder(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (gust(now), keen(now), rumbles(now)) };
+}
+
+/** A link or two of chain shifting somewhere down a passage: a few small, dull rings of iron. */
+function chainClink(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(1700, 2600);
+  const v = between(0.008, 0.02);
+  const n = 2 + Math.floor(Math.random() * 3);
+  let at = t;
+  for (let i = 0; i < n; i++) {
+    const link = f * between(0.9, 1.12);
+    tone(e, dest, at, { w: 'sine', f: link, d: 0.09, v, a: 0.001, r: 0.03, s: 0.1 });
+    tone(e, dest, at, { w: 'sine', f: link * 2.76, d: 0.05, v: v * 0.5, a: 0.001, s: 0.05 });
+    noise(e, dest, at, { ft: 'bandpass', f: link * 1.5, q: 4, d: 0.012, v: v * 1.5, a: 0.0005 });
+    at += between(0.07, 0.22);
+  }
+}
+/** Iron taking a strain: a slow, dry creak that climbs a little and stops. */
+function ironCreak(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(190, 280);
+  const d = between(0.35, 0.7);
+  tone(e, dest, t, { w: 'p12', f, f2: f * between(1.15, 1.4), d, v: between(0.006, 0.012), a: 0.08, r: 0.15, s: 0.8, vib: [between(17, 26), f * 0.05] });
+}
+/**
+ * A draught through stone halls: the low air of a cave, and over it one narrow band of the wind outside that slides
+ * up and down as it leans on the walls, which is the moan. Now and then iron stirs: a chain, or something creaking.
+ */
+function fortressBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const air = bed.group(0.5);
+  bed.loop(0.27, 'lowpass', 130, 0.5, 0.55, air);
+  const voice = bed.group(0.2);
+  const moan = e.c.createBiquadFilter();
+  moan.type = 'bandpass';
+  moan.frequency.value = 220;
+  moan.Q.value = 7;
+  moan.connect(voice);
+  bed.loop(0.53, 'lowpass', 900, 0.4, 0.5, moan);
+  const draught = wander(air.gain, 0.45, 1, () => between(3, 6), 1.5);
+  const pitch = wander(moan.frequency, 170, 300, () => between(2.5, 6), 1.8);
+  const swell = wander(voice.gain, 0.05, 0.5, () => between(3, 8), 2);
+  const iron = scatter(bed.now + 5, () => between(7, 20), (t) => (Math.random() < 0.6 ? chainClink(e, bed.gain, t) : ironCreak(e, bed.gain, t)));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), pitch(now), swell(now), iron(now)) };
+}
+
 /** A drowned hall: the air of a cave, water running somewhere out of sight, and slow drips. */
 function templeBed(e: Engine, dest: AudioNode): Amb {
   const bed = openBed(e, dest, PLACE);
@@ -1827,7 +2036,7 @@ function rainBed(e: Engine, dest: AudioNode): Amb & { muffle: BiquadFilterNode }
   return { gain: bed.gain, sources: bed.sources, muffle, tick: patter };
 }
 
-const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed, graveyard: graveyardBed, crypt: cryptBed };
+const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed, graveyard: graveyardBed, crypt: cryptBed, pass: passBed, fortress: fortressBed };
 
 /** Fades a bed out and lets go of it. */
 function stopBed(e: Engine, a: Amb): void {

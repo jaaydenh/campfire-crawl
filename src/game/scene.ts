@@ -30,13 +30,13 @@ import { heardChest } from './chatter';
 import { clearing } from './practice';
 import { Scenery } from './scenery';
 import { ferry } from './discoveries';
-import { lampTeeth } from './warnings';
+import { gustForce, lampTeeth } from './warnings';
 import { Fog, groundLight } from './fog';
 import { gradeOf } from './dusk';
 import { viewZoom, worldPoint } from './view';
 import { Guard } from './guard';
 import { stripVeil } from './sexton';
-import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
+import { CRUMBLE, LAMP, World, type Obj, type TileChange, GUST } from './world';
 
 type Img = Phaser.GameObjects.Image;
 
@@ -44,7 +44,7 @@ export const DEPTH = { floor: 2, ent: 10, fx: 60, fog: 100, top: 110 };
 export const entDepth = (y: number) => DEPTH.ent + y / 100;
 const DUST_STRIDE = 18; // pixels a hero walks between puffs of dust at their heels
 /** Grass with something growing in it, to brush through. */
-const LEAFY = new Set<T>([T.Grass2, T.Grass3, T.Sod2, T.Sod3]);
+const LEAFY = new Set<T>([T.Grass2, T.Grass3, T.Sod2, T.Sod3, T.Scree3]);
 /** The colour of the dust a hero kicks up from each kind of dry ground. Nothing rises from the rest. */
 const DUST: Partial<Record<T, number>> = {
   [T.Dirt]: 0xdab274, [T.Dirt2]: 0xdab274, [T.Planks]: 0xdab274,
@@ -52,6 +52,8 @@ const DUST: Partial<Record<T, number>> = {
   [T.TempleFloor]: 0x8a9a8a, [T.TempleFloor2]: 0x8a9a8a, [T.TempleFloor3]: 0x8a9a8a, [T.TempleRubble]: 0x8a9a8a,
   [T.CryptFloor]: 0x8c9bb6, [T.CryptFloor2]: 0x8c9bb6, [T.CryptFloor3]: 0x8c9bb6, [T.CryptRubble]: 0x8c9bb6,
   [T.Mud]: 0x6a6440, [T.Mud2]: 0x6a6440, [T.Mud3]: 0x6a6440,
+  [T.Scree]: 0x9a9ca6, [T.Scree2]: 0x9a9ca6, [T.Scree3]: 0x9a9ca6, [T.CragRubble]: 0x9a9ca6, [T.Snow]: 0xffffff,
+  [T.FortFloor]: 0xa59279, [T.FortFloor2]: 0xa59279, [T.FortFloor3]: 0xa59279, [T.FortRubble]: 0xa59279,
   [T.Sand]: 0xf2d9a0, [T.Sand2]: 0xf2d9a0, [T.Sand3]: 0xf2d9a0,
 };
 const spread = (r: number): number => (Math.random() * 2 - 1) * r;
@@ -90,6 +92,8 @@ const FOOTING: Partial<Record<T, SfxName>> = {
   [T.CaveFloor]: 'stepStone', [T.CaveFloor2]: 'stepStone', [T.CaveFloor3]: 'stepStone', [T.Rubble]: 'stepStone',
   [T.TempleFloor]: 'stepStone', [T.TempleFloor2]: 'stepStone', [T.TempleFloor3]: 'stepStone', [T.TempleRubble]: 'stepStone', [T.Raft]: 'stepStone', [T.Crumble]: 'stepStone',
   [T.CryptFloor]: 'stepStone', [T.CryptFloor2]: 'stepStone', [T.CryptFloor3]: 'stepStone', [T.CryptRubble]: 'stepStone',
+  [T.Scree]: 'stepStone', [T.Scree2]: 'stepStone', [T.Scree3]: 'stepStone', [T.CragRubble]: 'stepStone', [T.Snow]: 'stepGrass',
+  [T.FortFloor]: 'stepStone', [T.FortFloor2]: 'stepStone', [T.FortFloor3]: 'stepStone', [T.FortRubble]: 'stepStone',
   [T.Planks]: 'stepWood', [T.Sinking]: 'stepWood',
   [T.Mud]: 'stepMud', [T.Mud2]: 'stepMud', [T.Mud3]: 'stepMud', [T.Drained]: 'stepMud',
   [T.Bog]: 'stepWater', [T.Bog2]: 'stepWater', [T.Puddle]: 'stepWater', [T.Pool]: 'stepWater',
@@ -108,6 +112,10 @@ const CAMP_EARSHOT = 4 * TILE; // this near a burning campfire, with no fight on
 const SPOTS = [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14], [14, 14], [-14, 14], [14, -14], [-14, -14], [28, 0], [-28, 0], [0, 28], [0, -28]];
 /** What hangs in a wall bracket: a torch, or in the crypt a candle. */
 const sconceName = (o: Obj): string => (o.def.frame === O.CSconce || o.def.frame === O.CSconceOdd ? 'candle' : 'torch');
+/** Which way a gust blows, by its `dir`: down, left, up, right. */
+const GUST_DIRS = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+/** How long a hero hauled back onto a ledge has hold of it: the wind cannot take them again at once. */
+const GUST_HOLD = 1600;
 const tx = (px: number) => Math.floor(px / TILE);
 const center = (t: number) => t * TILE + TILE / 2;
 
@@ -144,6 +152,9 @@ const MELEE: Record<string, Swing> = {
   spade: { range: 22, half: 1.05, dmg: 5.5, knock: 220, stun: 500, heft: 0.85, look: SWING_LOOKS.spade, heavy: true, sfx: 'swing', final: true },
   sickle: { range: 22, half: 1.5, dmg: 4, knock: 90, stun: 300, heft: 0.35, look: SWING_LOOKS.sickle, sfx: 'swing', tint: 0xbfe8ff, burst: 3 },
   scythe: { range: 30, half: Math.PI, dmg: 6, knock: 150, stun: 400, heft: 0.7, look: SWING_LOOKS.scythe, sfx: 'swing', tint: 0xcfd8ff, reset: true },
+  halberd: { range: 38, half: 0.8, dmg: 5, knock: 130, stun: 350, heft: 0.6, look: SWING_LOOKS.halberd, sfx: 'swing' },
+  maul: { range: 23, half: 1.05, dmg: 6, knock: 240, stun: 520, heft: 0.9, look: SWING_LOOKS.maul, heavy: true, sfx: 'swing' },
+  stormbreaker: { range: 26, half: 1.15, dmg: 7, knock: 250, stun: 520, heft: 1, look: SWING_LOOKS.stormbreaker, heavy: true, sfx: 'swing', tint: 0xb0e8f6, quake: 22 },
 };
 for (const id of BLADES) MELEE[id].edge = true;
 
@@ -153,6 +164,12 @@ const BURST_R = 24;
 const REAP_READY = 130;
 /** The Mourner's Bell: how far its toll carries, what it does to the living, and how long shades stay bare after it. */
 const BELL = { r: 58, dmg: 1, stun: 1400, bare: 3500 };
+/** The Storm Rod: how far off its bolt can be called, how wide it lands, and what it does there. */
+const ROD = { reach: 112, r: 20, dmg: 6, stun: 900 };
+/** Storm Mantle: how far the answering lightning reaches, and what it does. */
+const MANTLE = { r: 34, dmg: 3, stun: 500 };
+/** Eye of the Storm: the bolt on what was struck, and the two it leaps on to. */
+const EYE = { dmg: 4, leap: 3, reach: 64, stun: 350 };
 
 /** Dawnbreaker's wave of light: it starts where the slash ends and passes through monsters. */
 const WAVE = { speed: 210, dmg: 3, life: 560 };
@@ -212,6 +229,16 @@ const WINDS: Record<string, { ms: number; heave?: boolean; charge?: Charge }> = 
     ms: 150,
     heave: true,
     charge: { part: 1.4, swing: { range: 26, half: 1.2, dmg: 11, knock: 300, stun: 1200, quake: 30, full: true }, hint: "Gravedigger's Spade: tap {key} to swing it. Hold {key} to raise it, and let go when it flashes to slam the ground." },
+  },
+  maul: {
+    ms: 170,
+    heave: true,
+    charge: { part: 1.4, swing: { range: 27, half: 1.2, dmg: 12, knock: 320, stun: 1300, quake: 34, full: true }, hint: 'Watch Maul: tap {key} to swing it. Hold {key} to raise it, and let go when it flashes to shake the ground.' },
+  },
+  stormbreaker: {
+    ms: 190,
+    heave: true,
+    charge: { part: 1.4, swing: { range: 30, half: Math.PI, dmg: 14, knock: 340, stun: 1300, quake: 40, full: true, look: { ...SWING_LOOKS.stormbreaker, round: true } }, hint: 'Stormbreaker: tap {key} to bring it down. Hold {key} to raise it, and let go when it flashes for a thunderclap all the way round you.' },
   },
   cleaver: {
     ms: 190,
@@ -500,6 +527,8 @@ export class GameScene extends Phaser.Scene {
   private valveT = 0;
   /** Things the party is told once a turn: what a shade is, and what a heap of bones is. */
   toldShade = false;
+  /** The party has been told what a watchman's shield does, this attempt. */
+  toldGuard = false;
   toldBones = false;
   /** Wrong levers that have already called up their dead this turn. */
   private ambushed = new WeakSet<Obj>();
@@ -707,7 +736,7 @@ export class GameScene extends Phaser.Scene {
     this.waded = false;
     this.cuts = new WeakMap(); // a tree half cut through is whole again
     this.ambushed = new WeakSet();
-    this.toldShade = this.toldBones = false;
+    this.toldShade = this.toldBones = this.toldGuard = false;
     this.world.bossLocked = false;
     this.world.resetPuzzlePieces();
     // the water stands where it started, fallen floors are back, and the sanctum is as flooded as the Priest's phase left it
@@ -1555,6 +1584,7 @@ export class GameScene extends Phaser.Scene {
     if (ti !== h.lastTile) this.onHeroTile(h, htx, hty);
     if (!h.dash) {
       // the floor went from under them, or the water came up: back to the last sound footing, and it hurts
+      if (h.gustT) h.gustT = Math.max(0, h.gustT - dt);
       if (!this.world.walkable(htx, hty) && !this.world.sea(htx, hty)) this.fallIn(h);
       else if (!CRUMBLE_TILES.has(this.world.tile(htx, hty))) {
         h.safeX = h.x;
@@ -1837,7 +1867,7 @@ export class GameScene extends Phaser.Scene {
     }
     // plates
     const solvedNow = w.updatePlates(this.heroTiles());
-    for (const p of solvedNow) this.solvePuzzle(p, w.ofPuzzle(p, 'hidden').length ? 'The stone settles. A slab in the rock stays open.' : 'The gate grinds open for good.');
+    for (const p of solvedNow) this.solvePuzzle(p, w.ofPuzzle(p, 'bridge').length ? 'Chains run out somewhere close. A drawbridge is down.' : w.ofPuzzle(p, 'hidden').length ? 'The stone settles. A slab in the rock stays open.' : 'The gate grinds open for good.');
     let plateChanged = false;
     for (const o of w.objs) {
       if (o.def.type !== 'plate') continue;
@@ -1907,8 +1937,9 @@ export class GameScene extends Phaser.Scene {
   private bossArrival(m: Mon, first: Hero): void {
     const chief = m.def.id === 'chief';
     const priest = m.def.id === 'priest';
+    const warden = m.def.id === 'warden';
     const bell = m.def.id === 'bell';
-    const line = chief ? 'My hall. My rules.' : priest ? 'The bell tolls below.' : 'I kept a place for you.';
+    const line = chief ? 'My hall. My rules.' : priest ? 'The bell tolls below.' : warden ? 'None pass. None ever have.' : 'I kept a place for you.';
     // The Chief's hall is unlit. His voice carries to the doorway without giving away his position.
     this.toast(chief ? m.def.name + ' — “' + line + '”' : m.def.name, 'bad');
     // the bell has nothing to say: it sounds once, low, and the gulls go up
@@ -1916,7 +1947,7 @@ export class GameScene extends Phaser.Scene {
       this.sfx('toll');
       return;
     }
-    if (!chief) this.speak(-1, m.x, m.y, 25, line, -1, 1380, priest ? 0.82 : 0.7);
+    if (!chief) this.speak(-1, m.x, m.y, 25, line, -1, 1380, priest ? 0.82 : warden ? 0.6 : 0.7);
     const entryX = first.x, entryY = first.y;
     for (let i = 0; i < 8; i++) {
       this.time.delayedCall(i * 115, () => {
@@ -1928,6 +1959,8 @@ export class GameScene extends Phaser.Scene {
         } else if (priest) {
           const r = 32 - i * 3;
           this.fx(F.Splash, m.x + r * Math.cos(a), m.y + 0.6 * r * Math.sin(a), 370);
+        } else if (warden) {
+          if (i % 2 === 0) this.lightning(m.x + Math.cos(a) * 30, m.y + Math.sin(a) * 20);
         } else {
           this.fx(F.Soul, m.x + Math.cos(a) * 22, m.y - 6 + Math.sin(a) * 13, 460);
         }
@@ -2019,7 +2052,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Damages the hero unless dodged or blocked. Returns true if it landed. */
-  hurtHero(h: Hero, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number; melee?: Mon; arrow?: Proj } = {}): boolean {
+  hurtHero(h: Hero, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number; melee?: Mon; arrow?: Proj; shock?: boolean } = {}): boolean {
     if (h.dead || h.dash || h.iframes > 0 || this.ending) return false;
     const a = Math.atan2(sy - h.y, sx - h.x);
     if (h.stoneT > 0) {
@@ -2056,13 +2089,14 @@ export class GameScene extends Phaser.Scene {
       return false;
     }
     if (h.stats.armour) dmg = Math.max(1, Math.round(dmg * 0.75));
+    if (opts.shock && h.stats.grounded) dmg = Math.max(1, Math.ceil(dmg / 2)); // the Grounding Charm carries half of it off
     const rh = this.rh(h);
     const soaked = Math.min(rh.bonusHp ?? 0, dmg); // comeback health goes first
     if (soaked) rh.bonusHp = (rh.bonusHp ?? 0) - soaked;
     if (this.world.bossLocked && rh.chiefFight) rh.chiefFight = 'hit';
     rh.hp -= dmg - soaked;
     h.iframes = h.stats.iframes;
-    const k = opts.knock ?? 150;
+    const k = (opts.knock ?? 150) * (h.stats.surefoot ? 0.5 : 1);
     h.kx = -Math.cos(a) * k;
     h.ky = -Math.sin(a) * k;
     if (opts.slow && !h.stats.ward) h.slowT = 2200;
@@ -2073,12 +2107,62 @@ export class GameScene extends Phaser.Scene {
     if (rh.hp <= 0) {
       rh.hp = 0;
       this.killHero(h);
+    } else if (h.stats.mantle) {
+      // the Storm Mantle answers: lightning on everything standing near
+      for (const m of this.mons) {
+        if (m.dead || (m.def.lurks && !m.alerted) || Math.hypot(m.x - h.x, m.y - h.y) > MANTLE.r + m.r) continue;
+        this.lightning(m.x, m.y);
+        damageMon(this, m, MANTLE.dmg * h.stats.dmgMult, 0, 0, MANTLE.stun, h);
+      }
     }
     return true;
   }
 
+  /**
+   * A bolt of lightning comes down on a spot: the bolt, the flash at its foot, the scorch it leaves and the crack of
+   * it. There is no harm in it: whoever calls it does that.
+   */
+  lightning(x: number, y: number): void {
+    for (let i = 0; i < 3; i++) this.fx(F.Lightning, x + (i % 2 ? 1 : 0), y - 8 - i * 16, 150 + i * 20);
+    this.fx(F.Spark, x, y - 2, 220);
+    this.stain(x, y, 0x1b1424);
+    this.sfxAt('thunder', x, y);
+  }
+
+  /** Eye of the Storm: a bolt on the monster its hero has just struck, leaping on to the two nearest it. */
+  stormCall(by: Hero, m: Mon): void {
+    if (by.dead || this.ending) return;
+    const mult = by.stats.dmgMult;
+    const near = this.mons
+      .filter((o) => o !== m && !o.dead && !(o.def.lurks && !o.alerted) && Math.hypot(o.x - m.x, o.y - m.y) < EYE.reach)
+      .sort((a, b) => Math.hypot(a.x - m.x, a.y - m.y) - Math.hypot(b.x - m.x, b.y - m.y))
+      .slice(0, 2);
+    this.lightning(m.x, m.y);
+    for (const o of near) {
+      this.bolt(m.x, m.y - 6, o.x, o.y - 6, 0xb0e8f6);
+      damageMon(this, o, EYE.leap * mult, 0, 0, EYE.stun, by);
+    }
+    if (!m.dead) damageMon(this, m, EYE.dmg * mult, 0, 0, EYE.stun, by);
+  }
+
+  /** A gust at work on its ledge: it carries every hero in it along, and over an edge if there is one. */
+  private blow(o: Obj, dt: number): void {
+    const d = o.def;
+    const [dx, dy] = GUST_DIRS[d.dir ?? 0];
+    const step = (GUST.push * gustForce(o.timer) * dt) / 1000;
+    for (const h of this.heroes) {
+      if (h.dead || h.dash || h.stoneT > 0 || h.gustT || h.stats.surefoot) continue;
+      const hx = h.x / TILE;
+      const hy = h.y / TILE;
+      if (hx < o.x || hx >= o.x + (d.w ?? 1) || hy < o.y || hy >= o.y + (d.h ?? 1)) continue;
+      // wind takes a hero out over a drop, which their own feet never do
+      this.moveBody(h, dx * step, dy * step, HERO_R, true);
+      h.blownAt = this.clock;
+    }
+  }
+
   /** Hurts every hero within r pixels of (x, y): a burst, a landing, a geyser. Returns true if it landed on anyone. */
-  hurtNear(x: number, y: number, r: number, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number } = {}): boolean {
+  hurtNear(x: number, y: number, r: number, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number; shock?: boolean } = {}): boolean {
     let any = false;
     for (const h of this.heroes) if (Math.hypot(h.x - x, h.y - y) < r && this.hurtHero(h, dmg, sx, sy, opts)) any = true;
     return any;
@@ -2115,12 +2199,14 @@ export class GameScene extends Phaser.Scene {
     const wet = this.world.deep(tx(h.x), tx(h.y));
     this.fx(wet ? F.Splash : F.Poof0, h.x, h.y, 350);
     this.sfx(wet ? 'splash' : 'crumble');
+    const blown = this.clock - (h.blownAt ?? -1e9) < 500;
     h.x = h.safeX;
     h.y = h.safeY;
     h.kx = h.ky = 0;
     h.iframes = 0;
+    h.gustT = GUST_HOLD;
     this.hurtHero(h, h.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
-    this.toast(wet ? 'The planks sink under you. You haul yourself out.' : 'The floor falls away. You claw your way back up.', 'bad');
+    this.toast(wet ? 'The planks sink under you. You haul yourself out.' : blown ? 'The wind takes you over the edge. You claw your way back up, and hold on.' : 'The floor falls away. You claw your way back up.', 'bad');
     if (!h.dead) this.onHeroTile(h, tx(h.x), tx(h.y));
   }
 
@@ -2409,6 +2495,17 @@ export class GameScene extends Phaser.Scene {
           this.sfx('splash');
           break;
         }
+        case 'stormrod': {
+          // a bolt at the cursor; with facing controls, on the monster ahead or a fixed distance in front. It has no push in it, so no shield turns it
+          const reach = target ? Math.hypot(target.x - h.x, target.y - h.y) : this.facingOf(h) ? 60 : Math.hypot(h.input.cx - h.x, h.input.cy - h.y);
+          const d = Math.min(ROD.reach, reach);
+          const x = h.x + Math.cos(h.aim) * d;
+          const y = h.y + Math.sin(h.aim) * d;
+          this.lightning(x, y);
+          this.shake(120, 0.004, h);
+          for (const m of this.mons) if (!m.dead && Math.hypot(m.x - x, m.y - y) < ROD.r + m.r) damageMon(this, m, ROD.dmg * mult, 0, 0, ROD.stun, h);
+          break;
+        }
         case 'bell': {
           // the toll: everything near is stunned, bones lying in wait break, and shades and the Sexton lose their dark
           this.sfx('toll');
@@ -2542,6 +2639,7 @@ export class GameScene extends Phaser.Scene {
       const result = damageMon(this, m, dmg + (sharp ? 1 : 0), Math.cos(a) * knock, Math.sin(a) * knock, sw.stun ?? 0, h, !!sw.final || !!sw.burn, sw.heavy ? 'heavy' : undefined);
       if (sharp && (m.hp < before || m.dead || m.boss?.phase !== phase) && spendActivity(run(), 'sharpen')) this.fx(F.Sparkle, m.x, m.y - 8, 220);
       struck.add(m); // keep a follow-up wave or quake from hitting the same target twice
+      if (result === 'turned') continue; // a shield took it: the sparks have flown already
       if (result === 'through') {
         passed++;
         if (sw.edge) pullWisps(this, h, m.x, m.y, a);
@@ -2939,7 +3037,7 @@ export class GameScene extends Phaser.Scene {
 
   private makeObjSprite(o: Obj): void {
     const d = o.def;
-    if (d.type === 'secret' || d.type === 'hidden') return;
+    if (d.type === 'secret' || d.type === 'hidden' || d.type === 'gust' || d.type === 'bridge') return;
     if (offerOf(d)) {
       const icon = d.encounter === 'smith' ? IC.CharmDmg : d.encounter === 'wounded' ? IC.HeartUI : IC.LifeUI;
       this.itemSpr.set(o, this.add.image(center(o.x), center(o.y) - 15, 'icons', icon)
@@ -2988,7 +3086,7 @@ export class GameScene extends Phaser.Scene {
     if (!changed.length) return;
     for (const o of changed) {
       if (opensForGood(o.def.type)) this.setTile(o.x, o.y, this.world.hiddenTile(o, o.open));
-      if (o.def.type !== 'hidden') this.refreshObjSprite(o);
+      if (o.def.type !== 'hidden' && o.def.type !== 'bridge') this.refreshObjSprite(o);
     }
     this.sfx('door');
     this.updateVision(true);
@@ -3091,7 +3189,8 @@ export class GameScene extends Phaser.Scene {
         const k = knowledgeOf(G.save!, this.def.id);
         if (!k.shortcuts.includes(p)) k.shortcuts.push(p);
         this.solvePuzzle(p, 'Shortcut opened. It will stay open on every future run.');
-      } else this.solvePuzzle(p, p === 'riddle' ? 'The gate opens. Three small handprints gleam on the central lamp.' : 'Something unlocks nearby.');
+      } else if (w.ofPuzzle(p, 'bridge').length) this.solvePuzzle(p, 'The winch turns. Chains run out, and the drawbridge comes down to stay.');
+      else this.solvePuzzle(p, p === 'riddle' ? 'The gate opens. Three small handprints gleam on the central lamp.' : 'Something unlocks nearby.');
     }
     this.applyGateChanges(w.syncGates());
   }
@@ -3226,7 +3325,8 @@ export class GameScene extends Phaser.Scene {
       if (o.def.id === 'namesake') label = 'Read the worn headstone';
       else if (o.def.id === 'ferry' && !o.open) label = 'Push the boat across';
       else if (o.def.id === 'watcher') label = 'Examine statue';
-      else if (!o.open && (o.def.id === 'hollow-stump' || o.def.id === 'storm-cache')) label = 'Search hollow wood';
+      else if (o.def.id === 'waymark') label = 'Look at the cairn';
+      else if (!o.open && (o.def.id === 'hollow-stump' || o.def.id === 'storm-cache' || o.def.id === 'split-pine')) label = 'Search hollow wood';
       else if (!o.open && (o.def.id.startsWith('rain-cap-') || o.def.id === 'fog-offering')) label = 'Gather mushroom';
       else if (offer) {
         if (o.open) continue;
@@ -3340,8 +3440,9 @@ export class GameScene extends Phaser.Scene {
       this.toast('The boat draws a chain of floats behind it. A bell glints under the water to the west.', 'info', h);
       return;
     }
+    if (d.id === 'waymark') return this.say(h, 'The waymark', ['Every traveller adds a stone on the way up. Hardly any are added on the way down.']);
     const cap = d.id.startsWith('rain-cap-') || d.id === 'fog-offering';
-    if (!o.open && (cap || d.id === 'hollow-stump' || d.id === 'storm-cache')) {
+    if (!o.open && (cap || d.id === 'hollow-stump' || d.id === 'storm-cache' || d.id === 'split-pine')) {
       o.open = true;
       setFlag(r, 'o:' + d.id);
       if (cap) this.objSpr.get(o)?.setVisible(false);
@@ -3602,6 +3703,14 @@ export class GameScene extends Phaser.Scene {
           this.sfxAt(up ? 'spikesUp' : 'spikesDown', center(o.x), center(o.y));
         }
         if (up) for (const h of this.heroes) if (!h.dead && tx(h.x) === o.x && tx(h.y) === o.y) this.hurtHero(h, h.stats.trapDmg + this.tier.trapDmg, h.x, h.y + 4, { knock: 0 });
+      } else if (d.type === 'gust') {
+        o.timer = (o.timer + dt) % (d.period ?? GUST.period);
+        const blowing = o.timer < GUST.blow;
+        if (blowing !== o.up) {
+          o.up = blowing;
+          if (blowing) this.sfxAt('gust', center(o.x) + ((d.w ?? 1) - 1) * 8, center(o.y) + ((d.h ?? 1) - 1) * 8);
+        }
+        if (blowing) this.blow(o, dt);
       } else if (d.type === 'vent' && o.exists) {
         // a gas vent breathes out a poison cloud at the start of every cycle
         const period = d.period ?? 3800;

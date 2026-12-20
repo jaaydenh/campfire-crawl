@@ -453,7 +453,7 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
 }
 
 // 4. views: the real maps round each checkpoint
-for (const id of ['map1', 'map2', 'map3', 'bell']) {
+for (const id of ['map1', 'map2', 'map3', 'map4', 'bell']) {
   const m = getMap(id, 1);
   const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= m.w || y >= m.h ? T.Void : m.tiles[y * m.w + x]);
   const W = 32;
@@ -480,6 +480,7 @@ for (const id of ['map1', 'map2', 'map3', 'bell']) {
 
 // 5. contact sheets: each frame over open ground and over a cave floor (map 3's, over sod and crypt paving)
 const GRAVE_SHEETS = new Set<SheetKey>(['skeleton', 'ghoul', 'wraith', 'gloom', 'caller', 'boneknight', 'rotghoul', 'banshee', 'prelate', 'sexton']);
+const STORM_SHEETS = new Set<SheetKey>(['ram', 'harpy', 'gargoyle', 'watchman', 'stormcaller', 'thunderram', 'fury', 'bulwark', 'tempest', 'warden']);
 function contact(file: string, cells: Array<[SheetKey, number]>, w: number, h: number, backs: number[], perRow: number, scale: number): void {
   const cellW = w + 2;
   const cellH = h + 2;
@@ -516,7 +517,7 @@ function contact(file: string, cells: Array<[SheetKey, number]>, w: number, h: n
 }
 for (const key of keys) {
   const def = SHEETS[key];
-  const backs = key === 'tiles' ? [] : GRAVE_SHEETS.has(key) ? [T.Sod, T.CryptFloor] : [T.Grass, T.CaveFloor];
+  const backs = key === 'tiles' ? [] : GRAVE_SHEETS.has(key) ? [T.Sod, T.CryptFloor] : STORM_SHEETS.has(key) ? [T.Scree, T.FortFloor] : [T.Grass, T.CaveFloor];
   const cells = Array.from({ length: def.frames }, (_, i): [SheetKey, number] => [key, i]);
   contact(`contact_${key}.png`, cells, def.w, def.h, backs, def.w >= 32 ? 3 : 8, def.w >= 32 ? 6 : key === 'digits' ? 12 : 8);
 }
@@ -526,13 +527,19 @@ for (const key of keys) {
   const cells = [...from('objects', O.LampOff, O.COUNT), ...from('fx', F.Bone, F.COUNT), ...from('icons', IC.Candle, IC.COUNT), ...from('npc', 4, 6)];
   contact('contact_graves.png', cells, 16, 16, [T.Sod, T.CryptFloor], 8, 8);
 }
+// and map 4's
+{
+  const from = (key: SheetKey, first: number, end: number): Array<[SheetKey, number]> => Array.from({ length: end - first }, (_, i): [SheetKey, number] => [key, first + i]);
+  const cells = [...from('objects', O.Roost, O.COUNT), ...from('fx', F.Lightning, F.COUNT), ...from('icons', IC.Crampons, IC.COUNT), ...from('npc', 6, 8)];
+  contact('contact_storm.png', cells, 16, 16, [T.Scree, T.FortFloor], 8, 8);
+}
 
 // 5b. the camp scene, in every kind of place. Building it also checks the camp's own art, which is on no sheet.
 {
   warmFire(bonfire);
   // the cat is a stage nearer in each: its eyes outdoors and in, at the edge of the light, nearer, asleep, and asleep and stroked
-  const CATS: Record<Biome, number> = { forest: 1, cave: 1, swamp: 2, temple: 3, graveyard: 4, crypt: 4, shore: 2 };
-  for (const biome of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'shore'] as Biome[]) {
+  const CATS: Record<Biome, number> = { forest: 1, cave: 1, swamp: 2, temple: 3, graveyard: 4, crypt: 4, pass: 2, fortress: 3, shore: 2 };
+  for (const biome of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress', 'shore'] as Biome[]) {
     const px = new CampPainter({ biome, heroes: [0, 4, 2, 1], merchant: true, props: true, cat: CATS[biome] }).paint({ glow: fireGlow(bonfire), time: bonfire.time, pet: biome === 'crypt' ? 12 : undefined });
     const s = new Surface(CAMP_W, CAMP_H);
     s.data.set(new Uint8Array(px.buffer));

@@ -3,7 +3,7 @@ import type { GameScene } from './scene';
 import type { Mon } from './ents';
 
 export function clearing(def: MapDef): MapDef {
-  const zone = def.id === 'map2' ? 'swamp' : def.id === 'map3' ? 'graveyard' : 'forest';
+  const zone = def.id === 'map2' ? 'swamp' : def.id === 'map3' ? 'graveyard' : def.id === 'map4' ? 'pass' : def.id === 'bell' ? 'shore' : 'forest';
   const b = new MapBuilder(def.w, def.h, () => zone, 517);
   b.rect(12, 15, 28, 25);
   b.rect(14, 14, 26, 26);

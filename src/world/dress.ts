@@ -15,12 +15,14 @@ export interface Dress {
 const set = (...t: T[]): Set<number> => new Set<number>(t);
 
 /** Trees: their tops are drawn over the tile behind them. */
-export const TREES = set(T.Tree, T.Tree2, T.MireTree, T.MireTree2, T.YewTree, T.BareTree);
+export const TREES = set(T.Tree, T.Tree2, T.MireTree, T.MireTree2, T.YewTree, T.BareTree, T.CragPine);
 const ROCK_WALLS = set(T.CaveWall, T.CaveWallFace, T.Cracked);
 const TEMPLE_WALLS = set(T.TempleWall, T.TempleWallFace, T.TempleCracked);
 const CRYPT_WALLS = set(T.CryptWall, T.CryptWallFace, T.CryptCracked);
-const WALL_TOPS = set(T.CaveWall, T.TempleWall, T.CryptWall);
-const isWall = (t: number): boolean => ROCK_WALLS.has(t) || TEMPLE_WALLS.has(t) || CRYPT_WALLS.has(t);
+const CRAG_WALLS = set(T.CragWall, T.CragWallFace, T.CragCracked);
+const FORT_WALLS = set(T.FortWall, T.FortWallFace, T.FortCracked);
+const WALL_TOPS = set(T.CaveWall, T.TempleWall, T.CryptWall, T.CragWall, T.FortWall);
+const isWall = (t: number): boolean => ROCK_WALLS.has(t) || TEMPLE_WALLS.has(t) || CRYPT_WALLS.has(t) || CRAG_WALLS.has(t) || FORT_WALLS.has(t);
 /** Nothing to see past: a wall's edge against one of these is not an edge. */
 const isClosed = (t: number): boolean => t === T.Void || isWall(t) || TREES.has(t);
 const PITS = set(T.Pit, T.PitEdge);
@@ -28,6 +30,8 @@ const PITS = set(T.Pit, T.PitEdge);
 const GRASS = set(T.Grass, T.Grass2, T.Grass3, T.Tree, T.Tree2, T.Bush, T.Rock);
 const MUD = set(T.Mud, T.Mud2, T.Mud3, T.MireTree, T.MireTree2, T.Reeds);
 const SOD = set(T.Sod, T.Sod2, T.Sod3, T.YewTree, T.BareTree, T.Fence);
+const SCREE = set(T.Scree, T.Scree2, T.Scree3, T.CragPine, T.Tor, T.CragRubble);
+const SNOW = set(T.Snow);
 const PATH = set(T.Dirt, T.Dirt2);
 const SHALLOWS = set(T.Bog, T.Bog2);
 const STONE = set(T.TempleFloor, T.TempleFloor2, T.TempleFloor3, T.TempleRubble, T.Crumble, T.CaveFloor, T.CaveFloor2, T.CaveFloor3, T.Rubble);
@@ -51,7 +55,7 @@ export const isTreetop = (frame: number): boolean => treetopOf(frame) >= 0;
 
 /** Which treetop (a frame of sheet 'canopy', and of sheet 'mirror') the tree on a tile has. `t` is one of TREES. */
 export const treeTopAt = (t: number, x: number, y: number): number =>
-  t === T.Tree2 ? C.Pine : t === T.MireTree ? C.Mire : t === T.MireTree2 ? C.Dead : t === T.YewTree ? C.Yew : t === T.BareTree ? C.Bare : second(x, y) ? C.Leaf2 : C.Leaf;
+  t === T.Tree2 || t === T.CragPine ? C.Pine : t === T.MireTree ? C.Mire : t === T.MireTree2 ? C.Dead : t === T.YewTree ? C.Yew : t === T.BareTree ? C.Bare : second(x, y) ? C.Leaf2 : C.Leaf;
 
 type TileAt = (x: number, y: number) => number;
 
@@ -78,22 +82,28 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     else if (t === T.MireTree2) out.under = deep ? D.DeadDeep : -1;
     else if (t === T.YewTree) out.under = deep ? D.YewDeep : -1;
     else if (t === T.BareTree) out.under = deep ? D.BareDeep : -1;
+    else if (t === T.CragPine) out.under = deep ? D.CragPineDeep : -1;
     else if (second(x, y)) out.under = deep ? D.Leaf2Deep : D.Leaf2;
     else out.under = deep ? D.LeafDeep : -1;
     if (!deep) {
       if (t === T.Tree && x === 11 && y === 45) out.over = D.HollowDoor;
       else if (t === T.MireTree && x === 13 && y === 11) out.over = D.FishingNet;
       else if (t === T.BareTree && x === 11 && y === 100) out.over = D.Wreath;
+      else if (t === T.CragPine && x === 19 && y === 104) out.over = D.Flags;
       else if (scatter < 5 && (t === T.Tree2 || t === T.MireTree || t === T.YewTree)) out.over = D.Brackets;
     }
   } else if (t === T.Grass || t === T.Mud || t === T.Sod) {
     if (scatter < 3) out.over = t === T.Grass ? D.Toadstools : t === T.Mud ? D.Rushes : D.FallenLeaves;
-  } else if (t === T.CaveFloor || t === T.TempleFloor || t === T.CryptFloor) {
-    if (scatter < 4) out.over = t === T.CaveFloor ? D.CaveSeam : t === T.TempleFloor ? D.TempleSeam : D.CryptSeam;
+  } else if (t === T.CaveFloor || t === T.TempleFloor || t === T.CryptFloor || t === T.FortFloor) {
+    if (scatter < 4) out.over = t === T.CaveFloor ? D.CaveSeam : t === T.TempleFloor ? D.TempleSeam : t === T.FortFloor ? D.FortSeam : D.CryptSeam;
+  } else if (SCREE.has(t) && !isClosed(t) && t !== T.Tor) {
+    out.under = fringe('snowScree', SNOW);
+    if (out.under < 0 && t === T.Scree && scatter < 3) out.over = D.ScreeTuft;
   } else if (PATH.has(t)) {
     out.under = fringe('grassDirt', GRASS);
     out.over = fringe('mudDirt', MUD);
     if (out.over < 0) out.over = fringe('sodDirt', SOD);
+    if (out.over < 0) out.over = fringe('screeDirt', SCREE);
   } else if (t === T.Water) {
     out.under = fringe('grassWater', BANK);
   } else if (SHALLOWS.has(t)) {
@@ -128,13 +138,13 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     const e = !isClosed(tile(x + 1, y));
     if (w || e) {
       // each kind of wall has six frames: three for its top, then three for its face
-      const first = TEMPLE_WALLS.has(t) ? D.TempleEdgeW : CRYPT_WALLS.has(t) ? D.CryptEdgeW : D.CaveEdgeW;
+      const first = TEMPLE_WALLS.has(t) ? D.TempleEdgeW : CRYPT_WALLS.has(t) ? D.CryptEdgeW : CRAG_WALLS.has(t) ? D.CragEdgeW : FORT_WALLS.has(t) ? D.FortEdgeW : D.CaveEdgeW;
       out.under = first + (WALL_TOPS.has(t) ? 0 : 3) + (w && e ? 2 : e ? 1 : 0);
     }
     // roots through the rock of a cave, a cobweb on the wall of a crypt. A cracked face is left plain, to be seen.
     if (!w && !e && scatter < 4) {
-      out.over = t === T.CaveWallFace ? D.Crystal : t === T.TempleWallFace ? D.Mask : t === T.CryptWallFace ? D.Ossuary : -1;
-    } else if (hung(x, y)) out.over = t === T.CaveWallFace ? D.Roots : t === T.CryptWallFace ? D.Web : -1;
+      out.over = t === T.CaveWallFace ? D.Crystal : t === T.TempleWallFace ? D.Mask : t === T.CryptWallFace ? D.Ossuary : t === T.FortWallFace ? D.Slit : -1;
+    } else if (hung(x, y)) out.over = t === T.CaveWallFace ? D.Roots : t === T.CryptWallFace ? D.Web : t === T.CragWallFace ? D.Icicles : -1;
   }
 
   // the shadow of the walls to the north and west
@@ -155,7 +165,7 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     const ends = (dx: number): boolean => !isWall(tile(x + dx, y + 1)) && !isWall(tile(x + dx, y)) && tile(x + dx, y) !== T.Void;
     const w = ends(-1);
     const e = ends(1);
-    out.canopy = (TEMPLE_WALLS.has(below) ? C.TempleLip : CRYPT_WALLS.has(below) ? C.CryptLip : C.CaveLip) + (w && e ? 3 : e ? 2 : w ? 1 : 0);
+    out.canopy = (TEMPLE_WALLS.has(below) ? C.TempleLip : CRYPT_WALLS.has(below) ? C.CryptLip : CRAG_WALLS.has(below) ? C.CragLip : FORT_WALLS.has(below) ? C.FortLip : C.CaveLip) + (w && e ? 3 : e ? 2 : w ? 1 : 0);
   }
   return out;
 }
