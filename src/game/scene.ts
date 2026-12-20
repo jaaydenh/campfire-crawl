@@ -1280,10 +1280,27 @@ export class GameScene extends Phaser.Scene {
     return this.world.heroBlocked(x, y, r);
   }
 
-  /** True if a body centred at (x, y) is anywhere but on the sound: what lives in it never leaves it. */
+  /**
+   * True if a body centred at (x, y) is anywhere but on open sound: what lives in it never leaves it, and a buoy
+   * or a mast standing in it stops an eel as it stops a skiff.
+   */
   seaHits(x: number, y: number, r: number): boolean {
-    for (let yy = tx(y - r); yy <= tx(y + r); yy++) for (let xx = tx(x - r); xx <= tx(x + r); xx++) if (!this.world.sea(xx, yy)) return true;
+    for (let yy = tx(y - r); yy <= tx(y + r); yy++) for (let xx = tx(x - r); xx <= tx(x + r); xx++) if (this.world.solid(xx, yy) || !this.world.sea(xx, yy)) return true;
     return false;
+  }
+
+  /** As moveBody, for what lives in the sound: one axis at a time, so it slides along the water's edge. */
+  moveAfloat(e: { x: number; y: number }, dx: number, dy: number, r: number): boolean {
+    let free = true;
+    if (dx !== 0) {
+      if (!this.seaHits(e.x + dx, e.y, r)) e.x += dx;
+      else free = false;
+    }
+    if (dy !== 0) {
+      if (!this.seaHits(e.x, e.y + dy, r)) e.y += dy;
+      else free = false;
+    }
+    return free;
   }
 
   /** True for a hero who is in a skiff: out on the sound, not standing at its edge. */
@@ -1942,7 +1959,7 @@ export class GameScene extends Phaser.Scene {
     const line = chief ? 'My hall. My rules.' : priest ? 'The bell tolls below.' : warden ? 'None pass. None ever have.' : 'I kept a place for you.';
     // The Chief's hall is unlit. His voice carries to the doorway without giving away his position.
     this.toast(chief ? m.def.name + ' — “' + line + '”' : m.def.name, 'bad');
-    // the bell has nothing to say: it sounds once, low, and the gulls go up
+    // the bell has nothing to say: it sounds once, low
     if (bell) {
       this.sfx('toll');
       return;

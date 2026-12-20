@@ -469,11 +469,12 @@ export function buildSkiff(): Img[] {
   return [1, -1].map((reach, i) => {
     const img = spr(`Skiff${i}`, SKIFF, 32, 16);
     // an oar from each rowlock amidships, out over the side, its blade a little lighter
-    for (let k = 1; k <= 4; k++) {
+    // three long, so the upper one ends on the frame's top row and not above it
+    for (let k = 1; k <= 3; k++) {
       const x = 13 + Math.round((reach * k) / 2);
-      set(img, x, 3 - k, k === 4 ? 'D' : 'e');
-      set(img, x, 10 + k, k === 4 ? 'D' : 'e');
-      if (k === 4) {
+      set(img, x, 3 - k, k === 3 ? 'D' : 'e');
+      set(img, x, 10 + k, k === 3 ? 'D' : 'e');
+      if (k === 3) {
         set(img, x + reach, 3 - k, 'D');
         set(img, x + reach, 10 + k, 'D');
       }

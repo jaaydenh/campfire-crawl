@@ -2310,7 +2310,8 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
     }
   }
   // the border of the map is open sea: nothing stands on it, and nothing rows it
-  for (let x = 0; x < def.w; x++) assert.equal(def.tiles[x], T.Swell);
+  for (let x = 0; x < def.w; x++) for (const y of [0, def.h - 1]) assert.equal(def.tiles[y * def.w + x], T.Swell);
+  for (let y = 0; y < def.h; y++) for (const x of [0, def.w - 1]) assert.equal(def.tiles[y * def.w + x], T.Swell);
 
   const s = newSave();
   s.heroes = [{ name: 'Ash', color: 0, kit: [], renown: 0, upgrades: {} }];

@@ -49,7 +49,10 @@ function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) =
   }
   const hidden = new Set(m.objects.filter((o) => opensForGood(o.type)).map((o) => o.y * m.w + o.x));
   const byJetty = (i: number): boolean => {
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (JETTY_TILES.has(m.tiles[i + dy * m.w + dx])) return true;
+    const x = i % m.w;
+    const y = (i - x) / m.w;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) if (x + dx >= 0 && x + dx < m.w && y + dy >= 0 && y + dy < m.h && JETTY_TILES.has(m.tiles[i + dy * m.w + dx])) return true;
     return false;
   };
   const walk = (j: number, mask: number, from: number): boolean => {

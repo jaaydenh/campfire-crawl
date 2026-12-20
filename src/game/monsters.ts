@@ -146,13 +146,7 @@ const flies = (def: MonsterDef): boolean => def.ai === 'flyer' || def.ai === 'wi
 function moveMon(s: GameScene, m: Mon, dx: number, dy: number, r: number, fly: boolean): boolean {
   if (m.def.rooted) return false;
   if (m.def.sea) {
-    // what lives in the sound keeps to it: one axis at a time, as anything else slides along a wall
-    let free = true;
-    if (dx !== 0 && !s.seaHits(m.x + dx, m.y, r)) m.x += dx;
-    else if (dx !== 0) free = false;
-    if (dy !== 0 && !s.seaHits(m.x, m.y + dy, r)) m.y += dy;
-    else if (dy !== 0) free = false;
-    return free;
+    return s.moveAfloat(m, dx, dy, r);
   }
   if (!m.def.phases) return s.moveBody(m, dx, dy, r, fly);
   const w = s.world;
@@ -443,7 +437,7 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
  * `final`: what this kills stays dead, bones and all.
  * Returns 'through' when a shade offers no resistance to the blade, and 'turned' when a shield stops it.
  */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy'): 'through' | 'turned' | void {
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy' | 'tick'): 'through' | 'turned' | void {
   if (m.dead) return;
   // the way the blow came, before anything too heavy to shove shrugs it off
   const push = Math.hypot(kx, ky);
@@ -549,7 +543,8 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     s.fx(F.Spark, m.x + m.face * 5, m.y - 4, 170);
   }
   m.hp -= dmg;
-  if (m.boss && m.def.id === 'bell') bellStruck(s, m, by);
+  // fire and venom working on it are not blows: only a blow rings the bell
+  if (m.boss && m.def.id === 'bell' && effect !== 'tick') bellStruck(s, m, by);
   if (m.elite === 'brood' && !m.usedTrait && m.hp > 0 && m.hp <= m.maxHp / 2) {
     m.usedTrait = true;
     for (const side of [-1, 1]) summon(s, 'leech', m.x + side * TILE, m.y, null);
@@ -1083,7 +1078,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.burnTick -= dt;
       if (m.burnTick <= 0) {
         m.burnTick = BURN_EVERY;
-        damageMon(s, m, BURN_DMG * (m.burnBy?.stats.dmgMult ?? 1), 0, 0, 0, m.burnBy);
+        damageMon(s, m, BURN_DMG * (m.burnBy?.stats.dmgMult ?? 1), 0, 0, 0, m.burnBy, false, 'tick');
         s.sfxAt('sizzle', m.x, m.y);
         if (m.dead || isDown(m)) continue; // beaten, or bones laid out in a heap: the heap is drawn from the next frame
       }
@@ -1098,7 +1093,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.poisonTick -= dt;
       if (m.poisonTick <= 0) {
         m.poisonTick = VENOM_EVERY;
-        damageMon(s, m, m.poisonBy?.stats.dmgMult ?? 1, 0, 0, 0, m.poisonBy);
+        damageMon(s, m, m.poisonBy?.stats.dmgMult ?? 1, 0, 0, 0, m.poisonBy, false, 'tick');
         if (m.spr.visible) s.fx(F.Poison, m.x + (Math.random() - 0.5) * 6, m.y - 9, 300);
         if (m.dead || isDown(m)) continue;
       }

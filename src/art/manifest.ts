@@ -207,7 +207,7 @@ export enum O {
   Anchor, // a rusted anchor half sunk in the sand (solid)
   CrabPot, // a wicker crab pot with a cork float (non-blocking)
   Mast, // the stump of a broken mast with a rag of sail (solid)
-  Buoy, // a cork-and-barrel marker afloat on the sound (non-blocking, stands in the water)
+  Buoy, // a cork-and-barrel marker afloat on the sound (solid: it stands in the water, and a skiff steers round it)
   COUNT,
 }
 
@@ -407,7 +407,7 @@ export const FRINGE_SHAPES: number[] = (() => {
   return out;
 })();
 
-/** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones) and what it reaches over. */
+/** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones, sand, the sound, a roof's eaves) and what it reaches over. */
 export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt', 'sodPuddle', 'rockPool', 'slabPool', 'screeDirt', 'snowScree', 'sandShoal', 'sandSea', 'shoalSea', 'roofSea', 'seaSwell', 'sandSwell'] as const;
 export type FringeKind = (typeof FRINGES)[number];
 

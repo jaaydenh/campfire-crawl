@@ -1110,7 +1110,8 @@ and 68 HP in its three phases, before the map and the tier. The belfry is lit fo
   later. The second half is outlined while the first is red, so the hero crosses and crosses back.
 - **Gulls** (from the second phase): each toll startles a gull down from the rafters, up to a few
   at a time.
-- **Helpers:** drowned and a crab climb the stair at the first break; on tier 3 more at the second.
+- **Helpers:** a drowned and a crab climb the stair at the first break; tiers 2 and 3 send a second
+  drowned with them, and tier 3 a crab and a drowned more at the second break.
 - **Echo** (tiers 2 and 3): the half that tolled last sounds once more, a little softer, so the
   side that was just crossed into is wrong once.
 - **Peal** (tier 3): the four quarters of the belfry one after another, clockwise, starting with
