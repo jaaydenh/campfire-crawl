@@ -985,15 +985,16 @@ has a drop down each of its long sides.
   and one hero can while he is busy. He is open while he swings it and while he recovers. What does
   not push goes through, as with a Watchman.
 - **Shield bash:** when a hero is close he swings the shield at them. It does half his harm and
-  throws the hero as far as a ram does: toward a drop, if one is behind. It is narrow, and he is
+  throws the hero further than a ram does: toward a drop, if one is behind. It is narrow, and he is
   open for about a second after it.
 - **The gale:** he plants his feet and calls the wind across the hall, east or west. Streaks show
   for 1.1 s, then it blows for 3.4 s and pushes as a gust on the ledges does: it can be walked
-  against, and an idle hero in the middle of the hall goes over the edge. The six tiles downwind of
+  against, and a whole blow carries an idle hero about eleven tiles, which is over the edge from
+  most of the downwind half of the hall and never from the upwind half. The six tiles downwind of
   a pillar are calm. While he has the shield he must set it to the wind and cannot turn until it
   drops: his back is open, and the three tiles behind him are calm too. This is the opening the
   fight is built round. In the first two phases the wind sends the hero the long way across the
-  hall; later it blows either way.
+  hall, so it takes a throw or a walk downwind to go over; later it blows either way.
 - **Floor lightning:** a line from him through the hero to the first wall or pillar, marked for
   0.9 s and fixed for the last 0.3 s. Once in the first phase, twice running from the second, three
   times in the last. A pillar stops it.
@@ -1031,7 +1032,7 @@ shield.
 | Iron Crampons | Uncommon, passive | The wind cannot move the hero, and a blow throws them half as far | Adventurer secret |
 | Grounding Charm | Uncommon, passive | Lightning does half its harm | Adventurer secret |
 | Tailwind Cloak | Uncommon, passive | Walks a tenth faster | Adventurer secret |
-| Watch Halberd | Uncommon | A long cut that reaches half as far again as a longsword, in a narrower arc | The Warden's first defeat on Adventurer |
+| Watch Halberd | Uncommon | A long cut that reaches a fifth further than a longsword, in a narrower arc | The Warden's first defeat on Adventurer |
 | Watch Maul | Uncommon | A crushing blow that staggers what it hits, shield or no shield. Held to full charge it shakes the ground | The Warden's first defeat on Adventurer |
 | Storm Rod | Rare | Calls a bolt down at the cursor. It strikes through any guard and stuns | Veteran secret |
 | Storm Mantle | Rare, passive | Whatever hurts the hero, lightning answers: everything standing near is struck | The Warden's first defeat on Veteran |

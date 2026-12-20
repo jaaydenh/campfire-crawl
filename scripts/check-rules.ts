@@ -25,7 +25,7 @@ import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
 import { MELEE_CONE, RANGED_CONE, leadAngle, pickTarget } from '../src/game/aim';
 import { controlSign } from '../src/input';
-import { GALE, GUST, chargePath, drawTraps, galeCalm, galeForce, gustForce, urgency } from '../src/game/warnings';
+import { GALE, chargePath, drawTraps, galeCalm, galeForce, gustForce, urgency } from '../src/game/warnings';
 import { afterStrike, attackCooldown, COMBO_MS, nextBeat, sequenceSwing } from '../src/game/sequence';
 import { boneFrame, flameScale } from '../src/game/status';
 import { clearing } from '../src/game/practice';
@@ -33,7 +33,7 @@ import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
 import { Guard } from '../src/game/guard';
 import { edge, throwBody } from '../src/game/impact';
-import { CRUMBLE, LAMP, World } from '../src/game/world';
+import { CRUMBLE, GUST, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, remember, shopStock, takePrize, takeRoadOffer, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, placeOf, placeState } from '../src/atlas';
@@ -1945,14 +1945,20 @@ for (const tier of [1, 2, 3]) {
   for (const id of ['chief', 'priest', 'sexton']) assert.ok(BOSS_PHASES[id].length < BOSS_PHASES.warden.length, `${id} is a mini-boss`);
   assert.ok(BOSS_PHASES.warden.every((hp, i, all) => i === 0 || hp > all[i - 1]));
   assert.equal(MONSTERS.warden.hp, BOSS_PHASES.warden[0]);
-  // his gale rises, holds and falls like a gust, and lasts long enough to carry an idle hero from the middle of the hall to the drop
+  // his gale rises, holds and falls like a gust
   assert.equal(galeForce(0, GALE.ms), 0);
   assert.equal(galeForce(GALE.ms / 2, GALE.ms), 1);
   assert.equal(galeForce(GALE.ms, GALE.ms), 0);
   {
     const a = p1.boss.arena;
+    // how far a whole blow carries a hero who does nothing, against how far the middle of the hall's floor is from a drop
     const carried = (GUST.push * (GALE.ms - GALE.ramp)) / 1000;
-    assert.ok(carried > ((a.x1 - a.x0 - 3) / 2 - 2) * TILE && carried < (a.x1 - a.x0 - 3) * TILE, `an idle hero is carried ${Math.round(carried / TILE)} tiles: over the edge from the middle, never from the far side`);
+    const mid = Math.floor((a.y0 + a.y1) / 2);
+    let floor = 0;
+    for (let x = a.x0; x <= a.x1; x++) if (!PIT_TILES.has(p1.tiles[mid * p1.w + x]) && !blocksWalk(p1.tiles[mid * p1.w + x])) floor++;
+    const half = (floor / 2) * TILE;
+    assert.ok(carried < half, `sent the long way, as behind the shield, an idle hero is never carried all of it: ${Math.round(carried)} of ${half} px`);
+    assert.ok(carried > half * 0.75, `but with the wind an idle hero goes over from most of the downwind half: ${Math.round(carried)} of ${half} px`);
     assert.ok(GUST.push < BASE_SPEED, 'and it can be walked against');
   }
   // what its monsters do
@@ -1988,7 +1994,7 @@ for (const tier of [1, 2, 3]) {
     for (const a of gusts) for (const b of gusts) {
       if (a === b || Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 6) continue;
       const gap = Math.abs(a.phase! - b.phase!);
-      assert.ok(Math.min(gap, 1 - gap) * GUST.period >= GUST.blow * 0.8, `${a.id} and ${b.id} take turns`);
+      assert.ok(Math.min(gap, 1 - gap) * GUST.period >= GUST.blow, `${a.id} and ${b.id} take turns`);
     }
   }
 

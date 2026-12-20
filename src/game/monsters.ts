@@ -1454,7 +1454,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
           }
           break;
         case 'flyer':
-          if (m.state === 'flee') {
+          if (m.state === 'recover') {
+            // a gargoyle whose eyes have just lit has not yet let go of its perch
+            if (m.t <= 0) m.state = 'chase';
+          } else if (m.state === 'flee') {
             steer(s, m, m.x - dx, m.y - dy, speed, dt, true, false);
             if (m.t <= 0) m.state = 'chase';
           } else {

@@ -3,7 +3,7 @@
 import type Phaser from 'phaser';
 import { TILE } from '../types';
 import type { BossState } from './ents';
-import type { World } from './world';
+import { GUST, type World } from './world';
 import type { GameScene } from './scene';
 
 type Pen = Phaser.GameObjects.Graphics;
@@ -160,8 +160,6 @@ export function lampTeeth(g: Pen, x: number, y: number, r: number, k: number): v
 }
 
 const DIRS = [[0, 1], [-1, 0], [0, -1], [1, 0]];
-/** Wind across a ledge: how often it comes, how long it blows, how long it can be seen coming, and how fast it carries a hero. */
-export const GUST = { period: 5200, blow: 1900, warn: 800, push: 58, ramp: 260 };
 /** How hard a gust is blowing, 0 to 1, `t` ms into its cycle: it rises, holds and falls away. */
 export const gustForce = (t: number): number => (t < GUST.blow ? Math.max(0, Math.min(1, t / GUST.ramp, (GUST.blow - t) / GUST.ramp)) : 0);
 

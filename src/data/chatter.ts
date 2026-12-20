@@ -130,7 +130,7 @@ export const CHATS: Chat[] = [
 ];
 
 /** What is said over one who was just felled beside them, before they look up: `{0}` is the fallen one's name. */
-export const LOSS: Record<Voice, Said> = { outlaw: { text: '...{0}?' }, slime: { text: '?' }, marsh: { text: 'Under again?' }, bones: { text: 'Stay in one piece!' }, watch: { text: 'Man down! ...{0}?' } };
+export const LOSS: Record<Voice, Said> = { outlaw: { text: '...{0}?' }, slime: { text: '?' }, marsh: { text: 'Under again?' }, bones: { text: 'Stay in one piece!' }, watch: { text: 'Man down!' } };
 
 export const CHEST: Record<Voice, Said> = {
   outlaw: { text: 'Did you hear that?' },

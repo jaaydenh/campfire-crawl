@@ -1,6 +1,7 @@
 // Checks that a map can actually be played: everything is reachable in the intended
 // order and every gate really gates. Run with: npm run validate
 import { T } from '../src/art/manifest';
+import { GUST } from '../src/game/world';
 import { MAPS } from '../src/data/maps';
 import { DEEP_TILES, PIT_TILES, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, blocksWalk, opensForGood, type MapDef, type MapObject } from '../src/world/mapdef';
 
@@ -97,7 +98,27 @@ for (const info of MAPS)
     const onWall = SOLID_TILES.has(t);
     const wantsWall = o.type === 'arrowtrap' || o.type === 'sconce' || opensForGood(o.type);
     // a secret and a gust are areas, not things; a drawbridge spans a drop and nothing else
-    if (o.type === 'secret' || o.type === 'gust') continue;
+    if (o.type === 'secret') continue;
+    if (o.type === 'gust') {
+      // the game reads a gust's rectangle as it stands: it must be whole, on the map, over ground to stand on and never over a wall
+      const w = o.w ?? 1, h = o.h ?? 1;
+      if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) fail(`${o.id} at ${o.x},${o.y} has no size: ${w} by ${h}`);
+      else if (o.x < 0 || o.y < 0 || o.x + w > m.w || o.y + h > m.h) fail(`${o.id} at ${o.x},${o.y}, ${w} by ${h}, runs off the map`);
+      else {
+        let floor = 0;
+        for (let y = o.y; y < o.y + h; y++)
+          for (let x = o.x; x < o.x + w; x++) {
+            const g = m.tiles[y * m.w + x];
+            if (SOLID_TILES.has(g)) fail(`${o.id} blows through ${T[g]} at ${x},${y}`);
+            else if ((!PIT_TILES.has(g) && !DEEP_TILES.has(g)) || m.objects.some((b) => b.type === 'bridge' && b.x === x && b.y === y)) floor++; // a drawbridge is ground once it is down
+          }
+        if (!floor) fail(`${o.id} at ${o.x},${o.y} blows over nothing a hero can stand on`);
+      }
+      if (![0, 1, 2, 3].includes(o.dir ?? 0)) fail(`${o.id} blows no way at all: ${o.dir}`);
+      if (o.phase !== undefined && !(o.phase >= 0 && o.phase < 1)) fail(`${o.id} starts outside its own cycle: ${o.phase}`);
+      if (o.period !== undefined && !(o.period > GUST.blow)) fail(`${o.id} never stops blowing: every ${o.period} ms`);
+      continue;
+    }
     if (o.type === 'bridge') {
       if (!PIT_TILES.has(t)) fail(`${o.id} at ${o.x},${o.y} bridges ${T[t]}, not a drop`);
       if (!o.puzzle) fail(`${o.id} has nothing to lower it`);
@@ -179,9 +200,22 @@ for (const info of MAPS)
   }
   // Secrets must not be reachable without their trick. Turning the water is a trick: the search leaves the wheels alone.
   // A drawbridge on the road is no trick: its winch is walked up to. One whose winch cannot be walked to is.
-  const worked = new Set(m.objects.filter((o) => (o.type === 'lever' || o.type === 'plate') && near(m, all, o.x, o.y)).map((o) => o.puzzle));
-  for (const o of m.objects) if (o.type === 'bridge' && !m.objects.some((l) => (l.type === 'lever' || l.type === 'plate') && l.puzzle === o.puzzle)) fail(`${o.id} has no winch: ${o.puzzle}`);
-  const secretSeen = reach(m, m.checkpoints[0], (g) => (g.type === 'bridge' ? worked.has(g.puzzle) : !opensForGood(g.type)), false);
+  // "Walked to" is judged by this same search, with no trick done: a winch behind a secret's own wall lowers nothing.
+  const winches = m.objects.filter((o) => (o.type === 'lever' || o.type === 'plate') && m.objects.some((g) => g.type === 'bridge' && g.puzzle === o.puzzle));
+  for (const o of m.objects) if (o.type === 'bridge' && !winches.some((l) => l.puzzle === o.puzzle)) fail(`${o.id} has no winch: ${o.puzzle}`);
+  const worked = new Set<string | undefined>();
+  const untricked = () => reach(m, m.checkpoints[0], (g) => (g.type === 'bridge' ? worked.has(g.puzzle) : !opensForGood(g.type)), false);
+  let secretSeen = untricked();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const o of winches) {
+      if (worked.has(o.puzzle) || !near(m, secretSeen, o.x, o.y)) continue;
+      worked.add(o.puzzle);
+      grew = true;
+    }
+    // a bridge that came down may lead to the next winch
+    if (grew) secretSeen = untricked();
+  }
   for (const o of m.objects) {
     if (o.type !== 'secret') continue;
     const seen = secretSeen;
@@ -200,7 +234,7 @@ for (const info of MAPS)
       [T.CragPine]: '#', [T.Tor]: 'O', [T.CragWall]: '%', [T.CragWallFace]: '=', [T.CragCracked]: 'X', [T.FortWall]: '%', [T.FortWallFace]: '=', [T.FortCracked]: 'X', [T.Snow]: '*',
       [T.YewTree]: '#', [T.BareTree]: '#', [T.Fence]: '|', [T.CryptWall]: '%', [T.CryptWallFace]: '=', [T.CryptCracked]: 'X', [T.Puddle]: ';', [T.Pool]: ';',
     };
-    const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', tree: 'T', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd', lamp: 'l', bridge: 'H' };
+    const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', tree: 'T', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd', lamp: 'l', bridge: 'U' };
     const grid: string[][] = [];
     for (let y = 0; y < m.h; y++) grid.push(Array.from({ length: m.w }, (_, x) => ch[m.tiles[y * m.w + x]] ?? '.'));
     for (const o of m.objects) if (sym[o.type]) grid[o.y][o.x] = sym[o.type];

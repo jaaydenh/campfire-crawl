@@ -4,7 +4,8 @@
 // is his own: braced against his own wind he cannot turn, and his back is open. Close in front he answers with the
 // shield, which throws. His lightning runs along the floor in lines. When the shield goes he keeps his feet in the
 // gale and the maul comes out, and in the last phase the storm strikes the pillars, so that shelter bites.
-import { GALE, GUST, galeCalm, galeForce, warnCircle, warnRush, warnSwing, windStreaks } from './warnings';
+import { GALE, galeCalm, galeForce, warnCircle, warnRush, warnSwing, windStreaks } from './warnings';
+import { GUST } from './world';
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { TILE } from '../types';
@@ -140,7 +141,7 @@ export function updateWarden(s: GameScene, m: Mon, h: Hero, dt: number, dist: nu
     // behind the shield he sends the hero the long way across the hall; later the storm does as it likes
     const dir = bare ? (Math.random() < 0.5 ? 1 : -1) : h.x < mid ? 1 : -1;
     const veer = moves.includes('veer');
-    gale = b.gale = { dir, warn: GALE.warn, t: 0, len: veer ? GALE.ms / 2 : GALE.ms, again: veer };
+    gale = b.gale = { dir, warn: GALE.warn, lead: GALE.warn, t: 0, len: veer ? GALE.ms / 2 : GALE.ms, again: veer };
     s.sfx('bossRoar');
     if (!bare) b.mode = 'brace';
   }
@@ -162,7 +163,7 @@ export function updateWarden(s: GameScene, m: Mon, h: Hero, dt: number, dist: nu
           // tier 2: it drops for a breath and comes back the other way
           gale.again = false;
           gale.dir = gale.dir > 0 ? -1 : 1;
-          gale.warn = GALE.lull;
+          gale.warn = gale.lead = GALE.lull;
           gale.t = 0;
         } else {
           b.gale = gale = null;
@@ -341,7 +342,7 @@ export function drawWarden(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon,
   const gale = b.gale;
   if (gale) {
     const blowing = gale.warn <= 0;
-    const k = blowing ? Math.max(0.25, galeForce(gale.t, gale.len)) : 0.35 + 0.4 * (1 - Math.max(0, gale.warn) / GALE.warn);
+    const k = blowing ? Math.max(0.25, galeForce(gale.t, gale.len)) : 0.35 + 0.4 * (1 - Math.max(0, gale.warn) / gale.lead);
     windStreaks(g, s.world, visible, ar.x0 * TILE, ar.y0 * TILE, (ar.x1 + 1 - ar.x0) * TILE, (ar.y1 + 1 - ar.y0) * TILE, gale.dir > 0 ? 3 : 1, blowing, blowing ? gale.t : -gale.warn, k, 4801, 0.3,
       (x, y) => galeCalm(s.world, ar, gale.dir, x, y, b.mode === 'brace' ? m : null));
   }

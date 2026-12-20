@@ -8,7 +8,6 @@ import { seeded } from '../rng';
 import { TILE, type RunState, type SaveFile } from '../types';
 import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, OPAQUE_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
 import { discoveries } from './discoveries';
-import { GUST } from './warnings';
 import { unpackBits } from '../run';
 
 export interface Obj {
@@ -30,6 +29,8 @@ export const FLOW_MAX = 30;
 export const LAMP = { r: 46, burn: 14, gutter: 3 };
 /** A floor that gives way: how long it shakes underfoot, and how long it stays gone. */
 export const CRUMBLE = { shake: 600, gone: 4500 };
+/** Wind across a ledge: how often it comes, how long it blows, how long it can be seen coming, and how fast it carries a hero. */
+export const GUST = { period: 5200, blow: 1900, warn: 800, push: 58, ramp: 260 };
 
 /** A tile that has to be redrawn. */
 export interface TileChange {
@@ -335,7 +336,8 @@ export class World {
 
   /**
    * What a hidden wall is drawn as: the floor of its kind of wall once open, the wall it was authored as while shut.
-   * A felled tree leaves the ground of its wood: mud for a mire tree, grass for any other.
+   * A felled tree leaves the ground of its wood: mud for a mire tree, sod for a yew or a bare tree, scree for a crag
+   * pine, grass for any other. A lowered drawbridge is planks.
    */
   hiddenTile(o: Obj, open: boolean): T {
     const shut = this.def.tiles[this.idx(o.x, o.y)] as T;

@@ -30,13 +30,13 @@ import { heardChest } from './chatter';
 import { clearing } from './practice';
 import { Scenery } from './scenery';
 import { ferry } from './discoveries';
-import { GUST, gustForce, lampTeeth } from './warnings';
+import { gustForce, lampTeeth } from './warnings';
 import { Fog, groundLight } from './fog';
 import { gradeOf } from './dusk';
 import { viewZoom, worldPoint } from './view';
 import { Guard } from './guard';
 import { stripVeil } from './sexton';
-import { CRUMBLE, LAMP, World, type Obj, type TileChange } from './world';
+import { CRUMBLE, LAMP, World, type Obj, type TileChange, GUST } from './world';
 
 type Img = Phaser.GameObjects.Image;
 
