@@ -3,7 +3,7 @@
 import type Phaser from 'phaser';
 import { TILE } from '../types';
 import type { BossState } from './ents';
-import type { World } from './world';
+import { GUST, type World } from './world';
 import type { GameScene } from './scene';
 
 type Pen = Phaser.GameObjects.Graphics;
@@ -160,7 +160,71 @@ export function lampTeeth(g: Pen, x: number, y: number, r: number, k: number): v
 }
 
 const DIRS = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+/** How hard a gust is blowing, 0 to 1, `t` ms into its cycle: it rises, holds and falls away. */
+export const gustForce = (t: number): number => (t < GUST.blow ? Math.max(0, Math.min(1, t / GUST.ramp, (GUST.blow - t) / GUST.ramp)) : 0);
+
+/** The Storm Warden's gale across his hall: how long it shows, blows and rests, how long it drops for when it turns, and how many tiles of calm lie behind a pillar and behind him. It pushes as hard as a gust does. */
+export const GALE = { warn: 1100, ms: 3400, cd: 11500, lull: 600, ramp: 300, lee: 6, own: 3 };
+/** How hard the gale is blowing, 0 to 1, `t` ms into a blow `len` ms long: it rises, holds and falls away. */
+export const galeForce = (t: number, len: number): number => Math.max(0, Math.min(1, t / GALE.ramp, (len - t) / GALE.ramp));
+/**
+ * True where the gale does not reach: within a few tiles downwind of a pillar of the hall `ar`, or of the Warden
+ * himself, at `brace`, while he stands braced against it. `dir` is the way the wind blows: 1 east, -1 west.
+ */
+export function galeCalm(w: Pick<World, 'solid'>, ar: { x0: number; x1: number }, dir: number, x: number, y: number, brace: { x: number; y: number } | null): boolean {
+  const tx = Math.floor(x / TILE);
+  const ty = Math.floor(y / TILE);
+  for (let i = 1; i <= GALE.lee; i++) {
+    const cx = tx - dir * i;
+    if (cx <= ar.x0 || cx >= ar.x1) break;
+    if (w.solid(cx, ty)) return true;
+  }
+  if (!brace) return false;
+  const back = (x - brace.x) * dir;
+  return back > 0 && back <= GALE.own * TILE && Math.abs(y - brace.y) < 12;
+}
+
+/**
+ * Streaks of wind over the ground `zw` by `zh` pixels at (zx, zy), going the way of DIRS[dir]: a few, short, while it
+ * gathers, and many long ones while it blows. `t` is how far along it is, in ms, and `k` how strong, 0 to 1. Nothing is
+ * drawn where `calm` says the air is still.
+ */
+export function windStreaks(g: Pen, w: World, visible: Uint8Array, zx: number, zy: number, zw: number, zh: number, dir: number, blowing: boolean, t: number, k: number, seed: number, density = 1, calm?: (x: number, y: number) => boolean): void {
+  const [dx, dy] = DIRS[dir];
+  const along = dx ? zw : zh, across = dx ? zh : zw;
+  const n = Math.max(3, Math.round(((zw * zh) / 256) * (blowing ? 0.7 : 0.3) * density));
+  for (let i = 0; i < n; i++) {
+    const hash = (Math.imul(i + 1, 73856093) ^ Math.imul(seed, 19349663)) >>> 0;
+    const run = ((hash % 1000) / 1000) * along + t * 0.17 * (0.7 + ((hash >>> 10) % 100) / 160);
+    const pos = ((run % along) + along) % along;
+    const side = (((hash >>> 4) % 1000) / 1000) * across;
+    const px = zx + (dx ? (dx > 0 ? pos : along - pos) : side);
+    const py = zy + (dy ? (dy > 0 ? pos : along - pos) : side);
+    if (!visible[w.idx(Math.floor(px / TILE), Math.floor(py / TILE))] || calm?.(px, py)) continue;
+    // long and bright, so that it is never taken for the rain of a storm, which falls short and aslant
+    const len = blowing ? 8 + ((hash >>> 7) % 8) : 3;
+    g.fillStyle(0xf4f8fb, (blowing ? 0.8 : 0.6) * k);
+    if (dx) g.fillRect(Math.round(px) - (dx > 0 ? len : 0), Math.round(py), len, 1);
+    else g.fillRect(Math.round(px), Math.round(py) - (dy > 0 ? len : 0), 1, len);
+  }
+}
+
+/** The wind across each gust's ledge. */
+function drawGusts(g: Pen, w: World, visible: Uint8Array): void {
+  for (const o of w.objs) {
+    if (o.def.type !== 'gust') continue;
+    const period = o.def.period ?? GUST.period;
+    const blowing = o.timer < GUST.blow;
+    if (!blowing && o.timer < period - GUST.warn) continue;
+    // the same streaks carry on from the gathering into the blow
+    const t = blowing ? o.timer : o.timer - period;
+    const k = blowing ? Math.max(0.25, gustForce(o.timer)) : 0.35 + (0.4 * (o.timer - (period - GUST.warn))) / GUST.warn;
+    windStreaks(g, w, visible, o.x * TILE, o.y * TILE, (o.def.w ?? 1) * TILE, (o.def.h ?? 1) * TILE, o.def.dir ?? 0, blowing, t, k, o.x * 31 + o.y);
+  }
+}
+
 export function drawTraps(g: Pen, w: World, visible: Uint8Array): void {
+  drawGusts(g, w, visible);
   for (const [i, c] of w.crumbling) {
     if (c.gone || !visible[i]) continue;
     const x = (i % w.w) * TILE, y = Math.floor(i / w.w) * TILE;

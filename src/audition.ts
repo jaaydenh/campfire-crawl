@@ -4,7 +4,7 @@ import { audio, classicMusic, renderMusic } from './audio/audio';
 import type { Ambience, Mood, MusicTrack, Room } from './audio/manifest';
 import { SCAPES } from './audio/scape';
 
-const TRACKS: MusicTrack[] = ['hub', 'forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'boss'];
+const TRACKS: MusicTrack[] = ['hub', 'forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress', 'boss'];
 const MOODS: Array<[Mood, string]> = [['calm', 'Calm'], ['fight', 'Fight'], ['camp', 'At a campfire']];
 const ROOMS: Array<[Room, string]> = [['open', 'Open air'], ['stone', 'Stone walls']];
 

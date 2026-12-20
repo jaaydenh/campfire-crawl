@@ -7,6 +7,7 @@ const traits = {
   slime: 'collector', brood: 'collector', wolf: 'circler', dire: 'circler',
   lizard: 'angler', stalker: 'angler', shaman: 'sleepy', witch: 'sleepy',
   skeleton: 'gardener', boneknight: 'gardener', caller: 'timid', prelate: 'timid',
+  watchman: 'sleepy', bulwark: 'sleepy', stormcaller: 'timid', tempest: 'timid',
 } as const;
 export type Trait = typeof traits[keyof typeof traits];
 

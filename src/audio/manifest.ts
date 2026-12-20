@@ -69,6 +69,7 @@ export type SfxName =
   | 'spikesDown' // and draw back
   | 'dart' // an arrow trap looses a dart
   | 'vent' // a gas vent starts to breathe out
+  | 'gust' // a burst of wind crossing a ledge
   | 'thunder' // a storm's thunder: pitched up for a strike close by, down for one far off
   | 'settle' // the last monster of a section has fallen: three soft, rising notes, like a bird trying the air
   | 'purr' // the camp's cat, stroked
@@ -80,13 +81,14 @@ export type SfxName =
  */
 export type Mood = 'calm' | 'fight' | 'camp';
 
-export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'boss';
+export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'boss';
 
 /**
  * A continuous background sound, played under the music on the sound-effects volume: the title screen's fire, or the
- * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark, a cold wind and an owl).
+ * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark, a cold wind and an owl, a
+ * gale over a mountain pass, a draught moaning through a fortress).
  */
-export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt';
+export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress';
 
 /** One of the small sounds the air of a place makes that something on the screen can be seen to make (see critters.ts). */
 export type AirSound = 'frog' | 'owl' | 'drip';

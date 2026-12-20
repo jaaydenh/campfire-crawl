@@ -1,4 +1,4 @@
-// Monster behaviour, including generators and the Bandit Chief. The Drowned Priest and the Pale Sexton have their own files.
+// Monster behaviour, including generators and the Bandit Chief. The Drowned Priest, the Pale Sexton and the Storm Warden have their own files.
 import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, warnCircle, warnRush, warnSwing, warnVolley } from './warnings';
 import { throwBody } from './impact';
 import { F, O } from '../art/manifest';
@@ -17,6 +17,7 @@ import { finish } from './finish';
 import { drawPriest, priestBreak, updatePriest } from './priest';
 import { dummy } from './practice';
 import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
+import { WARDEN_CDS, drawWarden, updateWarden, wardenBreak, wardenTurns } from './warden';
 import { DEPTH, type GameScene } from './scene';
 
 const tx = (px: number) => Math.floor(px / TILE);
@@ -51,6 +52,8 @@ const TOAD = { range: 84, from: 100, wind: 540, lock: 240, air: 360, r: 13, rest
 const WISP = { from: 30, wind: 680, r: 27, rest: 900, cd: 1400, blink: [52, 84] }; // a wisp's flare and burst, and how far it blinks afterwards
 const HEAL = { reach: 84, wind: 620, cd: 3000, under: 0.75 }; // a shaman mending an ally that is below this share of its health
 const RAISE = { reach: 92, wind: 700, cd: 3600 }; // a gravecaller standing fallen bones back up
+const GUARD = { half: 1.15, stagger: 800, heavy: 450 }; // a watchman's shield: how wide it covers, and how long a heavy blow on it leaves the watchman reeling
+const STRIKE_OFF = 26; // how far to either side of the hero a tempest's other two bolts land
 const PALE_DRAG = 0.6; // what the Pale Lantern's cold light does to a monster's walk
 
 const REEL_MS = 190; // how long a struck monster leans away from the blow
@@ -77,6 +80,7 @@ const GORE: Record<string, Gore> = {
   slime: GOO, brood: GOO, spider: ICHOR, nest: ICHOR, wisp: SPARKS, gravelight: SPARKS, drowned: BILE, ghoul: BILE, rotghoul: BILE,
   skeleton: BONE, boneknight: BONE, caller: BONE, prelate: BONE, wraith: MIST, banshee: MIST, shade: MIST, sexton: MIST, priest: WATER,
   den: WOOD, clutch: WOOD, coffin: WOOD, grave: STONE, urn: STONE,
+  gargoyle: STONE, watchman: SPARKS, bulwark: SPARKS, warden: SPARKS, stormcaller: MIST, tempest: MIST, roost: WOOD, rack: WOOD,
 };
 const goreOf = (m: Mon): Gore => GORE[m.def.id] ?? BLOOD;
 const pick = (list: number[]): number => list[Math.floor(Math.random() * list.length)];
@@ -239,7 +243,7 @@ export function spawnMonsters(s: GameScene): void {
     m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
     m.boss = {
       phase: r.bossPhase, mode: 'idle', t: 0, ang: 0, chargeCd: 3500, throwCd: 2500, whirlCd: 4000, chain: 0, slamCd: 4500, leapCd: 6000, sx: 0, sy: 0, tx: 0, ty: 0,
-      cd: b.type === 'sexton' ? SEXTON_CDS(r.bossPhase) : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
+      cd: b.type === 'sexton' ? SEXTON_CDS(r.bossPhase) : b.type === 'warden' ? WARDEN_CDS(r.bossPhase) : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
     };
     s.mons.push(m);
     s.boss = m;
@@ -424,9 +428,9 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
  * `by` is the hero who dealt it: their damage bonuses apply, the monster turns on them, and a kill is theirs.
  * It is null for what no hero did: a floor giving way, rising water.
  * `final`: what this kills stays dead, bones and all.
- * Returns 'through' when a shade offers no resistance to the blade.
+ * Returns 'through' when a shade offers no resistance to the blade, and 'turned' when a shield stops it.
  */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy'): 'through' | void {
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy'): 'through' | 'turned' | void {
   if (m.dead) return;
   // the way the blow came, before anything too heavy to shove shrugs it off
   const push = Math.hypot(kx, ky);
@@ -450,7 +454,8 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
       m.boss.told = true;
       return;
     }
-    if (m.boss.mode === 'stun') dmg *= 1.5; // reeling: the Chief off a wall, the Priest spent, the Sexton stripped of his dark
+    if (m.def.id === 'warden' && push > 0.5 && wardenTurns(s, m, ux, uy, by)) return 'turned';
+    if (m.boss.mode === 'stun') dmg *= 1.5; // reeling: the Chief or the Warden off a wall, the Priest spent, the Sexton stripped of his dark
     kx *= 0.12;
     ky *= 0.12;
   }
@@ -464,6 +469,26 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     if (by && !s.toldShade) s.toast('Your blow passes through the shade. It can only be hurt in soul light: light a lamp.', 'info', by);
     s.toldShade = true;
     return 'through';
+  }
+  if (guarding(m) && push > 0.5 && effect !== 'frost' && effect !== 'tide') {
+    // a watchman keeps its shield toward whoever it is after: a blow from that side is turned. Spells go round it
+    const t = m.target!;
+    if (angDiff(Math.atan2(-uy, -ux), Math.atan2(t.y - m.y, t.x - m.x)) < GUARD.half) {
+      s.fx(F.Spark, m.x - ux * 6, m.y - 4 - uy * 6, 170);
+      s.sfxAt('block', m.x, m.y);
+      alert(s, m);
+      m.kx += kx * 0.2;
+      m.ky += ky * 0.2;
+      if (effect === 'heavy') {
+        // something heavy knocks the shield aside, and the next blow gets in
+        m.stunT = Math.max(m.stunT, m.def.heavy ? GUARD.heavy : GUARD.stagger);
+        s.fx(F.Punch, m.x - ux * 5, m.y - 5 - uy * 5, 200);
+      } else if (by && !s.toldGuard) {
+        s.toldGuard = true;
+        s.toast('Its shield turns your blow. Strike as it swings, or stagger it with something heavy.', 'info', by);
+      }
+      return 'turned';
+    }
   }
   if (m.def.heavy) {
     // Heavy foes resist a blow's stun and shove. Freezing fixes them in place for the full duration.
@@ -497,6 +522,14 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
     else if (!m.alerted) dmg *= by.stats.ambushMult; // Opening Strike
     if (!by.dead) m.target = by;
+    // Eye of the Storm: every fourth blow that lands calls a bolt down on what it struck
+    if (by.stats.stormeye && push > 0.5 && !by.dead) {
+      by.stormN = (by.stormN ?? 0) + 1;
+      if (by.stormN >= 4) {
+        by.stormN = 0;
+        s.time.delayedCall(70, () => s.stormCall(by, m));
+      }
+    }
   }
   if (m.elite === 'armour' && kx * m.face < -1) {
     dmg *= 0.55;
@@ -548,6 +581,19 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     else if (wall) finish(s, m, 'wall');
     else if (effect === 'heavy' && m.burnT > 0) finish(s, m, 'ember');
   }
+}
+
+/** True while a shield-bearer has its shield up: awake, on its feet, after somebody, and not in the middle of its own swing. */
+const guarding = (m: Mon): boolean => !!m.def.guard && m.alerted && m.stunT <= 0 && m.state === 'chase' && !!m.target && !m.target.dead;
+
+/** Where a stormcaller's bolts are about to land: where the hero stood when it began, and for a tempest one to either side. */
+function strikeMarks(m: Mon): { x: number; y: number }[] {
+  const out = [{ x: m.wx, y: m.wy }];
+  for (let i = 1; i < (m.def.volley ?? 1); i++) {
+    const side = i % 2 ? 1 : -1;
+    out.push({ x: m.wx - m.dirY * STRIKE_OFF * side * Math.ceil(i / 2), y: m.wy + m.dirX * STRIKE_OFF * side * Math.ceil(i / 2) });
+  }
+  return out;
 }
 
 /** True of bones lying in a heap. A function, so that it can be asked again after something may have felled them. */
@@ -705,6 +751,7 @@ function bossBreak(s: GameScene, m: Mon): void {
   b.t = 1700;
   if (m.def.id === 'priest') priestBreak(s, m);
   if (m.def.id === 'sexton') sextonBreak(s, m);
+  if (m.def.id === 'warden') wardenBreak(s, m);
   b.chargeCd = 3000;
   b.throwCd = 1500;
   b.whirlCd = 2500;
@@ -1087,6 +1134,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     } else if (m.boss) {
       if (m.def.id === 'priest') updatePriest(s, m, h, dt, dist, toHero, los);
       else if (m.def.id === 'sexton') updateSexton(s, m, h, dt, dist, toHero, los);
+      else if (m.def.id === 'warden') updateWarden(s, m, h, dt, dist, toHero, los);
       else updateBoss(s, m, h, dt, dist, toHero, los);
     } else if (ai === 'generator') {
       if (m.alerted) {
@@ -1155,7 +1203,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
           } else if (m.state === 'attack') {
             const step = LUNGE_SPEED * slow * sec;
             s.moveBody(m, m.dirX * step, m.dirY * step, BODY, false);
-            if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { poison: m.def.poison })) m.hitCd = 600;
+            if (m.hitCd <= 0 && touchHurt(s, m, m.r + 5, { poison: m.def.poison, knock: m.def.shove })) m.hitCd = 600;
             if (m.t <= 0) {
               if (m.chain + 1 < (m.def.lunges ?? 1)) {
                 // a dire wolf gathers itself and lunges again at once
@@ -1248,6 +1296,14 @@ export function updateMonsters(s: GameScene, dt: number): void {
               }
               m.cd = HEAL.cd;
               m.state = 'chase';
+            } else if (m.t <= 0 && m.def.strike) {
+              // a stormcaller's lightning lands where the hero stood when the ring appeared
+              for (const k of strikeMarks(m)) {
+                s.lightning(k.x, k.y);
+                s.hurtNear(k.x, k.y, m.def.strike.r + 3, m.def.dmg, k.x, k.y + 4, { knock: 70, shock: true });
+              }
+              m.cd = 2500;
+              m.state = 'chase';
             } else if (m.t <= 0) {
               const n = m.def.volley ?? 1;
               const bolt = m.def.bolt;
@@ -1275,7 +1331,14 @@ export function updateMonsters(s: GameScene, dt: number): void {
               m.t = RAISE.wind;
             } else if (m.cd <= 0 && los && dist < ARCHER_RANGE) {
               m.state = 'windup';
-              m.t = 520;
+              m.t = m.def.strike?.wind ?? 520;
+              if (m.def.strike) {
+                m.wx = h.x;
+                m.wy = h.y;
+                m.dirX = Math.cos(toHero);
+                m.dirY = Math.sin(toHero);
+                s.sfxAt('zap', m.x, m.y);
+              }
             }
           }
           break;
@@ -1391,13 +1454,16 @@ export function updateMonsters(s: GameScene, dt: number): void {
           }
           break;
         case 'flyer':
-          if (m.state === 'flee') {
+          if (m.state === 'recover') {
+            // a gargoyle whose eyes have just lit has not yet let go of its perch
+            if (m.t <= 0) m.state = 'chase';
+          } else if (m.state === 'flee') {
             steer(s, m, m.x - dx, m.y - dy, speed, dt, true, false);
             if (m.t <= 0) m.state = 'chase';
           } else {
             const off = Math.sin(s.clock / 280 + m.seed) * Math.min(26, dist * 0.6);
             steer(s, m, h.x - Math.sin(toHero) * off, h.y + Math.cos(toHero) * off, speed, dt, true, true);
-            if (m.hitCd <= 0 && touchHurt(s, m, 9, { knock: 80, slow: m.def.chill })) {
+            if (m.hitCd <= 0 && touchHurt(s, m, 9, { knock: m.def.shove ?? 80, slow: m.def.chill })) {
               m.hitCd = m.def.relentless ? 950 : 500;
               if (!m.def.relentless) {
                 m.state = 'flee';
@@ -1554,6 +1620,10 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       drawSexton(s, g, m);
       continue;
     }
+    if (m.boss && m.def.id === 'warden') {
+      drawWarden(s, g, m, visible);
+      continue;
+    }
     if (m.boss) {
       const b = m.boss;
       if (b.mode === 'cleaveWind') {
@@ -1588,6 +1658,15 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       // On its first wind-up frame wx/wy still hold the last wander destination.
       if (!aiming || m.t < TOAD.wind) warnCircle(g, m.wx, m.wy, TOAD.r + 3, m.t + (aiming ? TOAD.air : 0), aiming && m.t > TOAD.lock);
     }
+    if (guarding(m)) {
+      // the shield it keeps toward whoever it is after
+      const t = m.target!;
+      const a = Math.atan2(t.y - m.y, t.x - m.x);
+      g.lineStyle(2, m.def.heavy ? 0xf8cb3a : 0x5fa9ec, 0.75);
+      g.beginPath();
+      g.arc(Math.round(m.x), Math.round(m.y) - 3, m.r + 5, a - 0.8, a + 0.8);
+      g.strokePath();
+    }
     if (m.state !== 'windup') continue;
     if (m.def.ai === 'wisp') {
       warnCircle(g, m.x, m.y, WISP.r + 3, m.t);
@@ -1601,6 +1680,8 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       const d = 8 + Math.round((1 - m.t / 300) * 5);
       const x = Math.round(m.x - Math.cos(a) * d), y = Math.round(m.y - Math.sin(a) * d);
       g.fillStyle(0xe7c08a, 0.9).fillRect(x - 2, y, 2, 1).fillRect(x + 1, y - 2, 1, 1);
+    } else if (m.def.strike && !m.aid) {
+      for (const k of strikeMarks(m)) warnCircle(g, k.x, k.y, m.def.strike.r + 3, m.t);
     } else if ((m.def.ai === 'ranged' || m.def.ai === 'spitter') && !m.aid) {
       const n = m.def.volley ?? 1;
       const a = Math.atan2(h.y - m.y, h.x - m.x);

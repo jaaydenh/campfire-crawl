@@ -109,6 +109,10 @@ export const sodOnDirt = (sod: Img): FringeStyle => ({ land: sod, lip: (s) => (s
 export const sodAtPuddle = (sod: Img): FringeStyle => ({ land: sod, lip: (s) => (s === 'n' ? 'X' : 'f'), beyond: bands(['N', '6', '(6)'], ['6', '(6)']) });
 /** Cave floor at a pool: wet rock going down into it. */
 export const rockAtPool = (rock: Img): FringeStyle => ({ land: rock, lip: (s) => (s === 'n' ? 'x' : 'v'), beyond: bands(['v', '1', '(0)'], ['1', '(0)']) });
+/** Scree onto a dirt path: loose stones spilling over the edge of the trodden way. */
+export const screeOnDirt = (scree: Img): FringeStyle => ({ land: scree, lip: (s) => (s === 'n' ? 'É' : 'Ê'), beyond: bands(['e'], ['(e)']) });
+/** Snow lying over scree: a soft white edge, and a thin shadow where its bank faces us. */
+export const snowOnScree = (snow: Img): FringeStyle => ({ land: snow, lip: (s) => (s === 'n' ? '4' : '5'), beyond: bands(['É', '(É)'], ['(É)']) });
 /** Crypt paving at a pool: the edge of a slab, and the water lying a finger deep against it. */
 export const slabAtPool: FringeStyle = { beyond: bands(['7', '6', '(0)'], ['6', '(0)']) };
 
@@ -131,6 +135,8 @@ export interface WallStyle {
 export const ROCK_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['3', '2'], dim: '2', corner: ['4', '2'], rough: true });
 export const TEMPLE_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['I', 'F'], dim: 'f', corner: ['A', 'f'], rough: false });
 export const CRYPT_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['9', '8'], dim: '7', corner: ['E', '7'], rough: false });
+export const CRAG_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['5', '4'], dim: '2', corner: ['4', '2'], rough: true });
+export const FORT_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['Ï', 'Î'], dim: 'Í', corner: ['Ð', 'Í'], rough: false });
 
 const fleck = (i: number, style: WallStyle): string => (style.rough && (i * 7 + 3) % 5 === 0 ? style.lit[1] : style.lit[0]);
 

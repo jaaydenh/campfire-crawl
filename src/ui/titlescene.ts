@@ -228,7 +228,7 @@ function party(g: Pen) {
   });
 }
 
-const pennants: Record<Trophy, string> = { helm: '#ff6052', bell: '#60f4dc', lamp: '#dca1ff' };
+const pennants: Record<Trophy, string> = { helm: '#ff6052', bell: '#60f4dc', lamp: '#dca1ff', shield: '#8fd0ff' };
 
 function castle(g: Pen, progress: TitleProgress, t: number) {
   progress.trophies.forEach((kind, i) => {

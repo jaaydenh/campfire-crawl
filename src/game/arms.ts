@@ -69,6 +69,7 @@ const LIGHT = [0xffffff, 0xfff3a8, 0xf8cb3a];
 const VENOM = [0xc6e066, 0x86bf4e];
 const SOUL = [0xffffff, 0xbfe8ff, 0x9fd0ff];
 const BONE = [0xffffff, 0xe8e0c8, 0xb8ae94];
+const STORM = [0xffffff, 0xb0e8f6, 0x5fa9ec];
 
 export const SWING_LOOKS = {
   fists: { held: { sheet: 'fx', frame: F.Fist, ox: 0.5, oy: 0.5, tilt: 0, scale: 1 }, move: 'jab', sparks: KNUCKLE, blunt: true },
@@ -82,6 +83,9 @@ export const SWING_LOOKS = {
   spade: { held: icon(IC.Spade, 0.22, 0.72, 1.15), move: 'chop', sparks: STEEL, blunt: true },
   sickle: { held: icon(IC.Sickle, 0.38, 0.84, 1), move: 'slash', sparks: SOUL, shed: SOUL },
   scythe: { held: icon(IC.Scythe, 0.28, 0.81, 1.25), move: 'slash', sparks: SOUL, round: true, echo: true },
+  halberd: { held: icon(IC.Halberd, 0.2, 0.8, 1.35), glint: true, move: 'slash', sparks: STEEL },
+  maul: { held: icon(IC.Maul, 0.16, 0.78, 1.2), move: 'chop', sparks: STEEL, blunt: true },
+  stormbreaker: { held: icon(IC.Stormbreaker, 0.14, 0.8, 1.3), move: 'chop', sparks: STORM, shed: STORM, blunt: true },
 } satisfies Record<string, SwingLook>;
 
 export const SHOT_LOOKS = {

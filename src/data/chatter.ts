@@ -1,12 +1,12 @@
 // What monsters say to each other while they think nobody is listening (design document, section 10, "Overheard").
-// The Woods, Mire and Graves each have their own voices. Slimes talk in pictures.
+// The Woods, Mire, Graves and Pass each have their own voices. Slimes talk in pictures.
 //
 // Like the story (section 13), nothing here explains anything. A conversation reads as fantasy first; the deeper
 // layers read a second way as well, and never say which.
 import { IC } from '../art/manifest';
 
 /** Who can hold a conversation with whom: monsters of one voice talk among themselves. */
-export type Voice = 'outlaw' | 'slime' | 'marsh' | 'bones';
+export type Voice = 'outlaw' | 'slime' | 'marsh' | 'bones' | 'watch';
 
 /** What one bubble holds: words, a picture off the icon sheet, or a picture with a mark after it. */
 export interface Said {
@@ -43,16 +43,21 @@ export const VOICE_OF: Record<string, { voice: Voice; pitch: number }> = {
   boneknight: { voice: 'bones', pitch: 0.72 },
   caller: { voice: 'bones', pitch: 0.96 },
   prelate: { voice: 'bones', pitch: 0.66 },
+  watchman: { voice: 'watch', pitch: 0.78 },
+  bulwark: { voice: 'watch', pitch: 0.6 },
+  stormcaller: { voice: 'watch', pitch: 1.1 },
+  tempest: { voice: 'watch', pitch: 0.98 },
 };
 
 /** The maps monsters talk on. Elsewhere nobody gathers, so nobody's hearing changes. */
-export const CHAT_MAPS = ['map1', 'map2', 'map3'];
+export const CHAT_MAPS = ['map1', 'map2', 'map3', 'map4'];
 
 /** First words when the party finds a pair guarding the wayside chest. */
 export const QUARRELS: Record<string, Chat> = {
   map1: { id: 'split', voice: 'outlaw', lines: [[0, 'Half the chest is mine!'], [1, 'Fine. Take the lid.'], [0, 'I meant the gold, {1}.']] },
   map2: { id: 'sunk', voice: 'marsh', lines: [[0, 'I fished it out. Mine.'], [1, 'I sank it first!'], [0, 'Then take the water.']] },
   map3: { id: 'inherit', voice: 'bones', lines: [[0, 'Over my dead body.'], [1, 'We’ve done that bit.'], [0, 'The chest stays shut.']] },
+  map4: { id: 'backpay', voice: 'watch', lines: [[0, 'That chest is back pay.'], [1, 'Yours or mine?'], [0, 'Eleven years. Both.']] },
 };
 
 /** What the outlaws call each other. One is a monster's own for the whole run. */
@@ -106,6 +111,16 @@ export const CHATS: Chat[] = [
   { id: 'names', voice: 'bones', layer: 2, lines: [[0, 'They changed my stone.'], [1, 'Better spelling?'], [0, 'Later date.']] },
   { id: 'songbirds', voice: 'bones', layer: 3, lines: [[0, 'There were birds here.'], [1, 'You remember them too?']] },
 
+  // ---- the garrison of the pass
+  { id: 'relief', voice: 'watch', lines: [[0, 'When is the relief due?'], [1, 'Eleven years ago.'], [0, 'Any day, then.']] },
+  { id: 'numb', voice: 'watch', lines: [[0, 'My arm has gone numb.'], [1, 'Put the shield down.'], [0, 'It will not go down.']] },
+  { id: 'rain', voice: 'watch', lines: [[0, 'Looks like rain.'], [1, 'It always looks like rain.'], [0, 'Still. Looks like rain.']] },
+  { id: 'password', voice: 'watch', lines: [[0, "What's the password?"], [1, 'Nobody ever comes.'], [0, 'Correct.']] },
+  { id: 'statue', voice: 'watch', lines: [[0, 'That statue moved.'], [1, 'They do that.'], [2, 'Do not feed it.']] },
+  { id: 'post', voice: 'watch', back: 1, lines: [[0, 'You left your post.'], [1, 'I was killed.'], [0, 'That is no excuse.']] },
+  { id: 'orders', voice: 'watch', layer: 2, lines: [[0, 'Who gave the order?'], [1, 'To hold the pass?'], [0, 'I never saw a face.']] },
+  { id: 'garden', voice: 'watch', layer: 3, lines: [[0, 'I held a gate shut, once.'], [1, 'This one?'], [0, 'A small one. A garden.']] },
+
   // ---- slimes: pictures
   { id: 'hearts', voice: 'slime', lines: [[0, pic(IC.HeartUI)], [1, pic(IC.HeartUI)], [0, pic(IC.HeartUI, '!')]] },
   { id: 'coin', voice: 'slime', lines: [[0, pic(IC.GoldUI, '?')], [1, '...'], [0, pic(IC.GoldUI, '!')]] },
@@ -115,13 +130,14 @@ export const CHATS: Chat[] = [
 ];
 
 /** What is said over one who was just felled beside them, before they look up: `{0}` is the fallen one's name. */
-export const LOSS: Record<Voice, Said> = { outlaw: { text: '...{0}?' }, slime: { text: '?' }, marsh: { text: 'Under again?' }, bones: { text: 'Stay in one piece!' } };
+export const LOSS: Record<Voice, Said> = { outlaw: { text: '...{0}?' }, slime: { text: '?' }, marsh: { text: 'Under again?' }, bones: { text: 'Stay in one piece!' }, watch: { text: 'Man down!' } };
 
 export const CHEST: Record<Voice, Said> = {
   outlaw: { text: 'Did you hear that?' },
   slime: pic(IC.GoldUI, '?!'),
   marsh: { text: 'That was our bait money.' },
   bones: { text: 'There goes my burial fund.' },
+  watch: { text: 'That was the pay chest!' },
 };
 
 /** How many speakers a conversation needs. */

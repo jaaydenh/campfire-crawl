@@ -29,6 +29,8 @@ export const FLOW_MAX = 30;
 export const LAMP = { r: 46, burn: 14, gutter: 3 };
 /** A floor that gives way: how long it shakes underfoot, and how long it stays gone. */
 export const CRUMBLE = { shake: 600, gone: 4500 };
+/** Wind across a ledge: how often it comes, how long it blows, how long it can be seen coming, how fast it carries a hero, and how long it takes to rise and to fall away. */
+export const GUST = { period: 5200, blow: 1900, warn: 800, push: 58, ramp: 260 };
 
 /** A tile that has to be redrawn. */
 export interface TileChange {
@@ -87,6 +89,7 @@ export class World {
         o.exists = d.chance === undefined || seeded(run.seed, d.id).next() < d.chance + tierDef(run.tier).trapChance;
         o.timer = (d.phase ?? 0) * (d.period ?? 2000);
       }
+      if (d.type === 'gust') o.timer = (d.phase ?? 0) * (d.period ?? GUST.period);
       this.objs.push(o);
     }
     discoveries(this, run);
@@ -333,11 +336,14 @@ export class World {
 
   /**
    * What a hidden wall is drawn as: the floor of its kind of wall once open, the wall it was authored as while shut.
-   * A felled tree leaves the ground of its wood: mud for a mire tree, grass for any other.
+   * A felled tree leaves the ground of its wood: mud for a mire tree, sod for a yew or a bare tree, scree for a crag
+   * pine, grass for any other. A lowered drawbridge is planks.
    */
   hiddenTile(o: Obj, open: boolean): T {
     const shut = this.def.tiles[this.idx(o.x, o.y)] as T;
     if (!open) return shut;
+    if (o.def.type === 'bridge') return T.Planks;
+    if (shut === T.CragPine) return T.Scree;
     if (TREE_TILES.has(shut)) return shut === T.MireTree || shut === T.MireTree2 ? T.Mud : shut === T.YewTree || shut === T.BareTree ? T.Sod : (o.x + o.y) % 2 ? T.Grass2 : T.Grass;
     return (wallKind(shut) ?? ROCK).floor;
   }
