@@ -8,7 +8,7 @@ export function clearing(def: MapDef): MapDef {
   b.rect(12, 15, 28, 25);
   b.rect(14, 14, 26, 26);
   b.obj('campfire', 15, 20, { index: 0 });
-  return { ...def, name: 'Practice clearing', tiles: b.tiles, water: {}, objects: b.objects,
+  return { ...def, coast: undefined, name: 'Practice clearing', tiles: b.tiles, water: {}, objects: b.objects,
     checkpoints: [{ x: 19, y: 20 }], spawns: [], secrets: [], sectionNames: ['Practice clearing'] };
 }
 

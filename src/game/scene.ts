@@ -12,6 +12,7 @@ import { ERRANDS, offerOf } from '../data/encounters';
 import { G, andList, profileOf, run, seatOf } from '../core';
 import { BLADES, ITEMS } from '../data/items';
 import { SECRETS as MIRE_SECRETS } from '../data/map2';
+import { flies } from '../data/monsters';
 import { getMap } from '../data/maps';
 import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { SECOND_KEYS, SLOT_KEYS, controlSign, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
@@ -28,6 +29,7 @@ import { clearMon, damageMon, drawTelegraphs, jolt, spawnMonsters, summon, updat
 import { TREES } from '../world/dress';
 import { heardChest } from './chatter';
 import { clearing } from './practice';
+import { current, driftThrough } from './tides';
 import { Scenery } from './scenery';
 import { ferry } from './discoveries';
 import { gustForce, lampTeeth } from './warnings';
@@ -37,7 +39,7 @@ import { viewZoom, worldPoint } from './view';
 import { Echo } from './echo';
 import { Guard } from './guard';
 import { stripVeil } from './sexton';
-import { CRUMBLE, LAMP, World, type Obj, type TileChange, GUST } from './world';
+import { CRUMBLE, HERO_R, LAMP, World, type Obj, type TileChange, GUST } from './world';
 
 type Img = Phaser.GameObjects.Image;
 
@@ -60,7 +62,6 @@ const DUST: Partial<Record<T, number>> = {
 const spread = (r: number): number => (Math.random() * 2 - 1) * r;
 /** How far off the ground a dropped coin or heart is, this many ms after it fell: one hop, then a smaller one. */
 const dropLift = (age: number): number => (age < 320 ? Math.sin((age / 320) * Math.PI) * 9 : age < 520 ? Math.sin(((age - 320) / 200) * Math.PI) * 3 : 0);
-const HERO_R = 4;
 const NOSE_RANGE = 7; // tiles at which Treasure Nose notices a secret
 const BOMB_THROW = 88; // furthest a bomb can be thrown, in pixels
 const STRIDE = 22; // pixels a hero walks between footfalls
@@ -749,7 +750,7 @@ export class GameScene extends Phaser.Scene {
     this.world.bossLocked = false;
     this.world.resetPuzzlePieces();
     // the water stands where it started, fallen floors are back, and the sanctum is as flooded as the Priest's phase left it
-    this.applyTiles([...this.world.resetWater(), ...this.world.resetCrumble(), ...this.world.floodArena(hasFlag(r, 'boss:dead') ? 0 : r.bossPhase)]);
+    this.applyTiles([...this.world.tide(this.clock, []), ...this.world.resetWater(), ...this.world.resetCrumble(), ...this.world.floodArena(hasFlag(r, 'boss:dead') ? 0 : r.bossPhase)]);
     for (const o of this.world.objs) {
       if (o.def.type === 'block') this.objSpr.get(o)?.setPosition(center(o.x), center(o.y));
       this.refreshObjSprite(o);
@@ -1191,6 +1192,14 @@ export class GameScene extends Phaser.Scene {
       this.updateBombs(dt);
       this.updatePickups(dt);
       this.updateObjects(dt);
+      if (this.def.coast) {
+        const changes = this.world.tide(this.clock, this.heroes);
+        if (changes.length) {
+          this.applyTiles(changes);
+          const i = changes[0].i;
+          this.sfxAt('splash', center(i % this.world.w), center(Math.floor(i / this.world.w)));
+        }
+      }
       this.updateVision(false);
       this.followGuests();
       drawTelegraphs(this);
@@ -1342,7 +1351,7 @@ export class GameScene extends Phaser.Scene {
   private sweepMonsters(): void {
     for (const m of this.mons) {
       const ai = m.def.ai;
-      if (m.dead || m.boss || ai === 'flyer' || ai === 'wisp' || ai === 'generator' || (ai === 'leaper' && m.state === 'attack')) continue;
+      if (m.dead || m.boss || flies(m.def) || ai === 'generator' || (ai === 'leaper' && m.state === 'attack')) continue;
       const mx = tx(m.x);
       const my = tx(m.y);
       if (this.world.walkable(mx, my) || (m.def.swims && this.world.deep(mx, my))) continue;
@@ -1514,8 +1523,10 @@ export class GameScene extends Phaser.Scene {
     h.blocking = !winding && this.shieldHeld(h, inp);
     const len = Math.hypot(mx, my) || 1;
     const wading = this.world.bog(tx(h.x), tx(h.y));
-    const sp = h.stats.speed * (h.blocking ? 0.5 : 1) * (winding ? WIND_SLOW : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !h.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1) * (this.afloat(h) ? ROW_SLOW : 1);
-    const free = this.moveBody(h, ((mx / len) * sp + h.kx) * s, ((my / len) * sp + h.ky) * s, HERO_R, false, true);
+    const aboard = this.afloat(h);
+    const sp = h.stats.speed * (h.blocking ? 0.5 : 1) * (winding ? WIND_SLOW : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !h.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1) * (aboard ? ROW_SLOW : 1);
+    const drift = this.def.coast && aboard ? current(this.def.coast.race, h.x, h.y) : undefined;
+    const free = this.moveBody(h, ((mx / len) * sp + h.kx + (drift?.vx ?? 0)) * s, ((my / len) * sp + h.ky + (drift?.vy ?? 0)) * s, HERO_R, false, true);
     const damp = Math.min(1, dt * 0.012);
     h.kx -= h.kx * damp;
     h.ky -= h.ky * damp;
@@ -1577,6 +1588,7 @@ export class GameScene extends Phaser.Scene {
     this.hintGear(h);
     h.moving = mx !== 0 || my !== 0 || !!h.dash;
 
+    if (this.def.coast && this.played(h)) driftThrough(this, h, this.def.coast, dt);
     if (h.offer && !this.isSafe(h)) h.offer = undefined;
     this.findPrompt(h);
     if (h.offer && h.offer !== h.promptObj) h.offer = undefined;
@@ -1951,6 +1963,15 @@ export class GameScene extends Phaser.Scene {
         if (!hero.dead && this.played(hero)) this.rh(hero).chiefFight ??= 'clean';
       }
       this.gatherInHall(h);
+      if (this.def.coast) {
+        // Clear the steps before they flood, including a partner dashing through the entrance.
+        const edge = (a.y1 + 1) * TILE - HERO_R - 1;
+        for (const hero of this.heroes) {
+          hero.y = hero.safeY = Math.min(hero.y, edge);
+          if (hero.dash && hero.dash.y1 > edge) hero.dash = null;
+          hero.visionKey = -1;
+        }
+      }
       this.applyGateChanges(w.syncGates());
       this.boss.alerted = true;
       this.boss.boss!.mode = 'break';
@@ -2082,7 +2103,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Damages the hero unless dodged or blocked. Returns true if it landed. */
-  hurtHero(h: Hero, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number; melee?: Mon; arrow?: Proj; shock?: boolean } = {}): boolean {
+  hurtHero(h: Hero, dmg: number, sx: number, sy: number, opts: { slow?: boolean; knock?: number; poison?: number; melee?: Mon; arrow?: Proj; shock?: boolean; ground?: boolean } = {}): boolean {
     if (h.dead || h.dash || h.iframes > 0 || this.ending) return false;
     const a = Math.atan2(sy - h.y, sx - h.x);
     if (h.stoneT > 0) {
@@ -2092,7 +2113,7 @@ export class GameScene extends Phaser.Scene {
       h.iframes = 150;
       return false;
     }
-    if (h.blocking && angDiff(a, h.aim) < 1.15) {
+    if (h.blocking && !opts.ground && angDiff(a, h.aim) < 1.15) {
       if ((opts.melee || opts.arrow?.archer) && h.guard.take(this.clock)) {
         this.counter(h, a, opts.melee, opts.arrow);
         h.iframes = 150;
@@ -3887,7 +3908,9 @@ export class GameScene extends Phaser.Scene {
         if (!m.boss && d > 3) {
           // dragged in and held: it wades against the pull, slowly
           const step = (Math.min(POOL.pull, d * 6) * dt) / 1000;
-          this.moveBody(m, ((p.x - m.x) / d) * step, ((p.y - m.y) / d) * step, 4, m.def.ai === 'flyer' || m.def.ai === 'wisp');
+          const dx = ((p.x - m.x) / d) * step, dy = ((p.y - m.y) / d) * step;
+          if (m.def.sea) this.moveAfloat(m, dx, dy, 4);
+          else this.moveBody(m, dx, dy, 4, flies(m.def));
           m.slowT = Math.max(m.slowT, 250);
         }
         if (bite) {
@@ -4331,7 +4354,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   lightRadius(h: Hero): number {
-    return h.stats.light + (this.world.indoor(tx(h.x), tx(h.y)) ? 0 : 2);
+    return h.stats.light + (this.world.indoor(tx(h.x), tx(h.y)) ? 0 : this.def.coast ? 5 : 2);
   }
 
   /** Work out every hero's sight. The local fog draws those results once the camera settles. */

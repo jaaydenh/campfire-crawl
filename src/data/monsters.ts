@@ -1,6 +1,9 @@
 import { F, O, type SheetKey } from '../art/manifest';
 
-export type MonsterAi = 'hopper' | 'lunger' | 'melee' | 'ranged' | 'flyer' | 'spitter' | 'leaper' | 'swimmer' | 'creeper' | 'wisp' | 'generator' | 'boss';
+export type MonsterAi = 'hopper' | 'lunger' | 'melee' | 'ranged' | 'flyer' | 'spitter' | 'leaper' | 'swimmer' | 'creeper' | 'wisp' | 'generator' | 'boss' | 'bombard' | 'pincer' | 'arc' | 'pulse' | 'grapple';
+
+export const flies = (def: MonsterDef): boolean =>
+  def.ai === 'flyer' || def.ai === 'wisp' || def.ai === 'bombard' || def.ai === 'pulse';
 
 export interface MonsterDef {
   id: string;
@@ -55,7 +58,7 @@ export const PRIEST_PHASES = [48, 56, 66];
 export const SEXTON_PHASES = [54, 62, 74];
 /** A full boss: four phases to a mini-boss's three. */
 export const WARDEN_PHASES = [52, 58, 66, 78];
-export const BELL_PHASES = [50, 58, 68];
+export const BELL_PHASES = [64, 74, 86];
 
 const defs: MonsterDef[] = [
   { id: 'slime', name: 'Slime', desc: 'Hops at you. Harmless alone, a nuisance in groups.', sheet: 'slime', ai: 'hopper', hp: 6, dmg: 3, speed: 34, aggro: 6, radius: 5, gold: [1, 3] },
@@ -105,9 +108,11 @@ const defs: MonsterDef[] = [
   { id: 'bulwark', name: 'Bulwark', desc: 'A watchman in heavier plate. Slow and hard to stagger, and its swing is wide and long: back right out of it.', sheet: 'bulwark', ai: 'melee', hp: 26, dmg: 7, speed: 38, aggro: 7, radius: 6, gold: [7, 11], scale: 1.25, heavy: true, guard: true },
   { id: 'tempest', name: 'Tempest', desc: 'Calls three bolts at once: one on you and two beside you.', sheet: 'tempest', ai: 'ranged', hp: 12, dmg: 5, speed: 46, aggro: 10, radius: 5, gold: [7, 11], strike: { r: 13, wind: 900 }, volley: 3 },
   // The Sunken Bell: the drowned town
-  { id: 'gull', name: 'Wreck Gull', desc: 'Stoops on whoever is out on the water, where there is no room to step aside. Fragile: meet it with a blow as it comes in.', sheet: 'gull', ai: 'flyer', hp: 5, dmg: 3, speed: 92, aggro: 8, radius: 4, gold: [1, 3] },
-  { id: 'crab', name: 'Wrecker Crab', desc: 'Holds still on the sand, then rushes. Shallow water does not slow it: fight it on the dry.', sheet: 'crab', ai: 'lunger', hp: 12, dmg: 5, speed: 76, aggro: 6, radius: 5, gold: [3, 5], swims: true },
-  { id: 'eel', name: 'Sound Eel', desc: 'Hunts the open water and cannot leave it. Land at a jetty and it must let you go, or turn the boat and fight.', sheet: 'eel', ai: 'swimmer', hp: 7, dmg: 4, speed: 78, aggro: 6, radius: 4, gold: [2, 4], swims: true, sea: true },
+  { id: 'gull', name: 'Wreck Gull', desc: 'Banks across your path and drops three shells in a row. Step off the trail of shadows.', sheet: 'gull', ai: 'bombard', hp: 6, dmg: 3, speed: 84, aggro: 7, radius: 4, gold: [1, 3] },
+  { id: 'crab', name: 'Wrecker Crab', desc: 'Sidesteps to line up its claws, then snips twice. Slip behind it while the pincers close.', sheet: 'crab', ai: 'pincer', hp: 12, dmg: 5, speed: 65, aggro: 6, radius: 5, gold: [3, 5], swims: true },
+  { id: 'eel', name: 'Sound Eel', desc: 'Stretches a live wire through the water. Row across its wake before it flashes or land on a jetty.', sheet: 'eel', ai: 'arc', hp: 9, dmg: 4, speed: 82, aggro: 7, radius: 4, gold: [2, 4], swims: true, sea: true },
+  { id: 'jelly', name: 'Chime Jelly', desc: 'Drifts on the sea air. Its stinging skirt reaches out in a ring. Stand close under the cap to strike.', sheet: 'jelly', ai: 'pulse', hp: 10, dmg: 4, speed: 45, aggro: 7, radius: 5, gold: [3, 5] },
+  { id: 'hookhand', name: 'Hookhand', desc: 'A lost salvage diver. Sidestep the chain or get hauled into the path of the anchor.', sheet: 'hookhand', ai: 'grapple', hp: 17, dmg: 5, speed: 42, aggro: 7, radius: 6, gold: [5, 8], swims: true },
   { id: 'den', name: 'Wolf Den', desc: 'Wolves keep coming until the den is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Den },
   { id: 'nest', name: 'Spider Nest', desc: 'Hatches spiders until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Nest },
   { id: 'clutch', name: 'Leech Clutch', desc: 'A rotten log full of eggs. Leeches keep hatching until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 30, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [9, 13], frame: O.Clutch },
@@ -118,7 +123,7 @@ const defs: MonsterDef[] = [
   { id: 'rack', name: 'Armour Rack', desc: 'The storm keeps filling the suits on it until it is broken.', sheet: 'objects', ai: 'generator', hp: 36, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [11, 15], frame: O.Rack },
   { id: 'chief', name: 'The Bandit Chief', desc: 'Lord of the cave. Cleaves, charges and hurls axes.', sheet: 'chief', ai: 'boss', hp: CHIEF_PHASES[0], dmg: 6, speed: 40, aggro: 30, radius: 10, gold: [40, 40] },
   { id: 'priest', name: 'The Drowned Priest', desc: 'Keeper of the sunken temple. Hurls water, calls geysers and floods his own sanctum: keep to dry ground.', sheet: 'priest', ai: 'boss', hp: PRIEST_PHASES[0], dmg: 6, speed: 26, aggro: 30, radius: 9, gold: [50, 50] },
-  { id: 'bell', name: 'The Sunken Bell', desc: 'It hangs where it always hung. Every blow rings it, and every fourth it answers: its voice fills the half of the belfry its striker stands in. Strike, count, and get behind it.', sheet: 'bell', ai: 'boss', hp: BELL_PHASES[0], dmg: 6, speed: 0, aggro: 30, radius: 10, gold: [55, 55], rooted: true },
+  { id: 'bell', name: 'The Sunken Bell', desc: 'It hangs where it always hung. Count your blows. Dodge the red floor and find the quiet ring when the surf rises. Strike as the sound fades.', sheet: 'bell', ai: 'boss', hp: BELL_PHASES[0], dmg: 7, speed: 0, aggro: 30, radius: 10, gold: [55, 55], rooted: true },
   { id: 'sexton', name: 'The Pale Sexton', desc: 'Keeper of the crypt. He reaps, hurls bones and calls up the dead, and when he draws the dark round him only soul light will strip it off.', sheet: 'sexton', ai: 'boss', hp: SEXTON_PHASES[0], dmg: 6, speed: 36, aggro: 30, radius: 9, gold: [60, 60] },
   { id: 'warden', name: 'The Storm Warden', desc: 'Lord of Stormwatch. His tower shield turns every blow from in front, and he brings it round slowly. He calls a gale across his hall: shelter behind a pillar, or get behind him while he stands braced against it. When the shield goes down the storm comes in.', sheet: 'warden', ai: 'boss', hp: WARDEN_PHASES[0], dmg: 6, speed: 34, aggro: 30, radius: 10, gold: [80, 80] },
 ];
@@ -131,7 +136,7 @@ export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, prie
 export const BOSS_LINES: Record<string, { short: string; breaks: string[]; help: string; beaten: string; ahead: string }> = {
   chief: { short: 'The Chief', breaks: ["The Chief's guard is broken", 'The Chief is enraged! His guard is broken again'], help: 'He calls for help!', beaten: 'The Bandit Chief is beaten.', ahead: "The Chief's hall lies ahead." },
   priest: { short: 'The Priest', breaks: ['The Priest falters and the water rises', 'The Priest howls and the sanctum floods'], help: 'The drowned answer him!', beaten: 'The Drowned Priest sinks for the last time.', ahead: 'The Drowned Sanctum lies ahead.' },
-  bell: { short: 'The Bell', breaks: ['The Bell cracks, and its voice comes twice', 'The Bell splits, and answers sooner'], help: 'The drowned climb the stair!', beaten: 'The Sunken Bell is silent.', ahead: 'The belfry lies ahead.' },
+  bell: { short: 'The Bell', breaks: ['The Bell cracks, and its voice comes twice', 'The Bell splits, and answers sooner'], help: 'The tide brings company!', beaten: 'The Sunken Bell is silent.', ahead: 'The belfry lies ahead.' },
   sexton: { short: 'The Sexton', breaks: ['The Sexton staggers, and the graves stir', 'The Sexton shrieks and pulls the dark about him'], help: 'The dead answer him!', beaten: 'The Pale Sexton is laid to rest.', ahead: "The Sexton's hall lies ahead." },
   warden: { short: 'The Warden', breaks: ['The Warden reels, and the storm in him burns brighter', 'The Warden hurls his shield aside', 'The Warden roars and the storm breaks into the hall'], help: 'The Watch answers him!', beaten: 'The Storm Warden falls, and the wind drops.', ahead: "The Warden's keep lies ahead." },
 };

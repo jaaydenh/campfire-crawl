@@ -7,6 +7,7 @@ import { hasFlag, setFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
 import { TILE, type RunState, type SaveFile } from '../types';
 import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, JETTY_TILES, OPAQUE_TILES, SEA_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
+import { TIDE } from './tides';
 import { discoveries } from './discoveries';
 import { unpackBits } from '../run';
 
@@ -24,6 +25,7 @@ export interface Obj {
   timer: number; // trap clock, ms. For a lit lamp, the ms it has left to burn
 }
 
+export const HERO_R = 4;
 export const FLOW_MAX = 30;
 /** A soul lamp: how far its light reaches, in pixels, how many seconds it burns, and for how many seconds before the end it gutters. */
 export const LAMP = { r: 46, burn: 14, gutter: 3 };
@@ -71,7 +73,8 @@ export class World {
     this.flow = new Int16Array(this.w * this.h).fill(999);
     this.explored = unpackBits(run.explored, this.w * this.h);
     for (const f of run.flags) {
-      if (f.startsWith('crack:')) {
+      // An older harbour save can have a breached wall where a well now stands.
+      if (!def.coast && f.startsWith('crack:')) {
         const [x, y] = f.slice(6).split(',').map(Number);
         this.tiles[y * this.w + x] = (wallKind(this.tiles[y * this.w + x]) ?? ROCK).rubble;
       }
@@ -190,6 +193,28 @@ export class World {
     const out = changes.filter((c) => this.tiles[c.i] !== c.t);
     for (const c of out) this.tiles[c.i] = c.t;
     return out;
+  }
+
+  /** The bar shows on the ebb. Never take it from under a party, including the end of a dash.
+   * The entrance to the belfry is washed away as the first hero reaches the hall. */
+  tide(clock: number, heroes: ReadonlyArray<{ x: number; y: number; dash?: { x1: number; y1: number } | null }>): TileChange[] {
+    const coast = this.def.coast;
+    if (!coast) return [];
+    const { bar, steps } = coast;
+    const changes: TileChange[] = [];
+    const high = clock % TIDE.period >= TIDE.low;
+    if (high !== (this.tiles[bar[0]] === T.Swell)) {
+      const touches = (x: number, y: number) => bar.some(i =>
+        Math.abs((i % this.w + 0.5) * TILE - x) <= TILE / 2 + HERO_R &&
+        Math.abs((Math.floor(i / this.w) + 0.5) * TILE - y) <= TILE / 2 + HERO_R);
+      if (!high || !heroes.some(h => touches(h.x, h.y) || (h.dash && touches(h.dash.x1, h.dash.y1)))) {
+        for (const i of bar) changes.push({ i, t: high ? T.Swell : T.Shoal });
+      }
+    }
+    if (this.bossLocked !== (this.tiles[steps[0]] === T.Swell)) {
+      for (const i of steps) changes.push({ i, t: this.bossLocked ? T.Swell : this.def.tiles[i] });
+    }
+    return changes.length ? this.put(changes) : changes;
   }
 
   /** Raises or lowers a channel. Returns the tiles that changed. */

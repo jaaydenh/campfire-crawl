@@ -60,7 +60,7 @@ export const treeTopAt = (t: number, x: number, y: number): number =>
 type TileAt = (x: number, y: number) => number;
 
 /** The scenery for one tile, from what the terrain is there and round it. `tile` gives T.Void outside the map. */
-export function dressTile(tile: TileAt, x: number, y: number): Dress {
+export function dressTile(tile: TileAt, x: number, y: number, ocean = false): Dress {
   const t = tile(x, y);
   const below = tile(x, y + 1);
   const out: Dress = { under: -1, over: -1, shade: -1, canopy: -1 };
@@ -114,6 +114,9 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     out.over = fringe('mudMurk', BANK);
   } else if (t === T.Flood) {
     out.under = fringe('stoneFlood', STONE);
+  } else if (ocean && (t === T.Sea || t === T.Swell || t === T.Shoal)) {
+    // The continuous surf replaces the tiled beach fringes. Keep the footings under man-made structures.
+    out.under = fringe('roofSea', QUAY);
   } else if (t === T.Shoal) {
     out.under = fringe('sandShoal', SAND);
     out.over = fringe('roofSea', QUAY);

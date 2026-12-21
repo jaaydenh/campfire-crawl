@@ -16,10 +16,10 @@ const fail = (msg: string) => {
 /**
  * Every tile that can be walked to, or rowed to: the sound is entered and left only across a jetty's planks.
  * Water is part of the search: a state is a tile and the level of every
- * channel, and standing next to a sluice wheel lets the level of its channel change. With `wheels` false the
- * water stays where it starts.
+ * channel, and standing next to a sluice wheel lets the level of its channel change. With `tricks` false the
+ * water stays where it starts and the search never dives into a well.
  */
-function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) => boolean, wheels = true): Uint8Array {
+function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) => boolean, tricks = true): Uint8Array {
   const chans = Object.keys(m.water);
   const kind = new Map<number, { bit: number; float: boolean }>();
   let start = 0;
@@ -37,6 +37,11 @@ function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) =
       const j = (o.y + dy) * m.w + o.x + dx;
       turn.set(j, (turn.get(j) ?? 0) | bit);
     }
+  }
+  const wells = new Map<number, number>();
+  if (tricks) for (const [a, b] of m.coast?.pools ?? []) {
+    wells.set(a, b);
+    wells.set(b, a);
   }
   const masks = 1 << chans.length;
   const size = m.w * m.h;
@@ -88,7 +93,9 @@ function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) =
       const j = (y + dy) * m.w + x + dx;
       if (walk(j, mask, i)) push(j, mask);
     }
-    const bits = wheels ? (turn.get(i) ?? 0) : 0;
+    const other = wells.get(i);
+    if (other !== undefined && !blocked[other]) push(other, mask);
+    const bits = tricks ? (turn.get(i) ?? 0) : 0;
     for (let n = 0; n < chans.length; n++) if (bits & (1 << n)) push(i, mask ^ (1 << n));
   }
   return seen;
@@ -238,6 +245,26 @@ for (const info of MAPS)
     if (o.type !== 'secret') continue;
     const seen = secretSeen;
     if (seen[(o.y + 1) * m.w + o.x + 1]) fail(`secret ${o.secret} is reachable without its trick`);
+  }
+  if (m.coast) {
+    // With the bar submerged, the next fire must be out of reach even by boat.
+    const tiles = m.tiles.slice();
+    for (const i of m.coast.bar) tiles[i] = T.Swell;
+    const high = reach({ ...m, tiles }, m.checkpoints[1], () => true);
+    const fire = m.checkpoints[2];
+    if (high[fire.y * m.w + fire.x]) fail('the tidal crossing can be bypassed');
+    if (needsGear.size) fail('the harbour should be fully accessible by skiff, on foot and through wells');
+    for (const [mouth, pool] of m.coast.pools) {
+      if (!secretSeen[mouth] || !all[pool] || secretSeen[pool]) fail('well must connect accessible water to an isolated pool');
+      for (const i of [mouth, pool]) {
+        if (![T.Shoal, T.Sea].includes(m.tiles[i]) || taken0(m, i % m.w, Math.floor(i / m.w))) fail('blocked or dry well');
+      }
+    }
+    for (const o of m.objects) if (o.type === 'secret') {
+      for (let y = o.y; y < o.y + o.h!; y++) for (let x = o.x; x < o.x + o.w!; x++) {
+        if (secretSeen[y * m.w + x]) fail(`secret ${o.secret} can be entered without its well at ${x},${y}`);
+      }
+    }
   }
   // Every secret this tier lists has its zone, and the other way round.
   const zones = new Set(m.objects.filter((o) => o.type === 'secret').map((o) => o.secret));

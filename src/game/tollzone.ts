@@ -3,13 +3,22 @@
 import { TILE } from '../types';
 
 /** Blows that make it answer (`enraged` in its last phase), the least ms between two that count, and how long it waits before it tolls unasked. */
-export const STROKES = { need: 4, enraged: 3, apart: 200, own: 6000 };
+export const STROKES = { need: 4, enraged: 3, apart: 170, own: 3200 };
 /**
  * A toll: its warning, the gap before the other half is struck when it tolls twice, and how long it hangs still
  * afterwards. Its voice reaches `band` pixels past the bell into the other half, so being beside the bell is not
  * being behind it.
  */
-export const TOLL = { wind: 1100, second: 980, rest: 1000, band: 18, knock: 210 };
+export const TOLL = { wind: 1080, second: 910, rest: 960, band: 17, knock: 180 };
+
+/** The first note spares a band between two circles. The next draws the party back under the Bell. */
+export const UNDERTONE = { inner: 38, outer: 70, return: 29, wind: 1060, second: 850 };
+
+export function quietBand(back: boolean) {
+  return back ? { inner: 0, outer: UNDERTONE.return } : { inner: UNDERTONE.inner, outer: UNDERTONE.outer };
+}
+
+export const ringing = (mode: string) => mode === 'tollWind' || mode === 'echoWind' || mode === 'pealWind' || mode === 'undertone';
 
 export type Box = { x0: number; y0: number; x1: number; y1: number };
 type Arena = { x0: number; y0: number; x1: number; y1: number };
@@ -18,9 +27,10 @@ type At = { x: number; y: number };
 /** The belfry, in pixels. */
 export const hallOf = (a: Arena): Box => ({ x0: a.x0 * TILE, y0: a.y0 * TILE, x1: (a.x1 + 1) * TILE, y1: (a.y1 + 1) * TILE });
 
-/** The half a toll fills: 0 the west, 1 the east, each with the band past the bell. */
+/** The half a toll fills: west and east are 0/1, north and south are 2/3. Flip the low bit to cross back. */
 export function tollHalf(a: Arena, bell: At, side: number): Box {
   const h = hallOf(a);
+  if (side >= 2) return side === 2 ? { ...h, y1: bell.y + TOLL.band } : { ...h, y0: bell.y - TOLL.band };
   return side === 0 ? { ...h, x1: bell.x + TOLL.band } : { ...h, x0: bell.x - TOLL.band };
 }
 

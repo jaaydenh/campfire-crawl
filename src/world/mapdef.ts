@@ -78,12 +78,25 @@ export interface MonsterSpawn {
   section: number;
   options: string[]; // one is chosen per run
   /** Roadside guards have a fixed starting behaviour, skip random chatter and stay dead for the run. */
-  role?: 'quarrel' | 'sleep' | 'wolf';
+  role?: 'quarrel' | 'sleep' | 'rescue';
   /** The lowest difficulty tier this monster appears on. Missing means every tier. */
   minTier?: number;
 }
 
+export interface Coast {
+  /** Indices of the tidal sandbar and of the steps the sea reclaims during the fight. */
+  bar: number[];
+  steps: number[];
+  /** An eastbound jet between two westbound streams. One centre line height per column. */
+  race: { x: number; ys: number[] };
+  /** Ridge centres and half-widths of roofs still above the water. */
+  roofs: { x: number; y: number; r: number }[];
+  /** Paired pools. Let the water take you from either end. */
+  pools: [number, number][];
+}
+
 export interface MapDef {
+  coast?: Coast;
   id: string;
   /** The difficulty tier this build of the map is for. */
   tier: number;

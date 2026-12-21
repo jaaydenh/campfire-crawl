@@ -93,19 +93,19 @@ export function buildMap3(tier = 1): MapDef {
   b.obj('pot', 25, 79);
   b.spawn(17, 80, 'skeleton');
   b.spawn(21, 81, 'skeleton');
-  b.spawn(20, 76, 'bat');
-  b.spawn(24, 81, 'skeleton', 'wolf');
+  b.spawn(20, 76, 'wraith');
+  b.spawn(24, 81, 'skeleton', 'ghoul');
   b.extra(2, 19, 84, 'skeleton');
   b.extra(3, 22, 76, 'caller');
-  // the wolves' field, and the first grave that is not asleep
+  // the ghouls' field, and the first grave that is not asleep
   b.path([[19, 80], [24, 74], [26, 71]], 3);
   b.blob(26, 71, 8, 5);
   b.obj('chest', 21, 70, { loot: 'weapon' });
-  b.spawn(24, 71, 'wolf');
-  b.spawn(28, 73, 'wolf');
-  b.spawn(30, 70, 'wolf', 'skeleton');
+  b.spawn(24, 71, 'ghoul');
+  b.spawn(28, 73, 'skeleton');
+  b.spawn(30, 70, 'ghoul', 'skeleton');
   b.spawn(22, 73, 'ghoul');
-  b.extra(2, 27, 74, 'wolf');
+  b.extra(2, 27, 74, 'caller');
   b.extra(3, 31, 72, 'ghoul');
   // secret (tier 1): a mausoleum north of the field, with a cracked wall
   b.rect(27, 57, 35, 63, T.CryptWall);
@@ -120,8 +120,8 @@ export function buildMap3(tier = 1): MapDef {
     b.obj('secret', 28, 58, { secret: 'p1', w: 7, h: 5 });
   }
   b.path([[26, 71], [22, 60], [20, 50], [20, 46]], 3);
-  b.spawn(22, 61, 'skeleton', 'bat');
-  b.spawn(21, 54, 'wolf');
+  b.spawn(22, 61, 'skeleton', 'wraith');
+  b.spawn(21, 54, 'ghoul');
   b.extra(2, 23, 57, 'skeleton');
   b.blob(20, 44, 5, 4);
   b.campfire(1, 20, 44);
@@ -130,7 +130,7 @@ export function buildMap3(tier = 1): MapDef {
   b.section(1);
   b.path([[20, 44], [26, 36], [34, 28], [40, 25]], 3);
   b.spawn(27, 35, 'skeleton');
-  b.spawn(33, 29, 'bat', 'wolf');
+  b.spawn(33, 29, 'wraith', 'ghoul');
   b.blob(49, 24, 13, 10);
   b.rect(38, 17, 60, 31);
   b.obj('sign', 41, 22, { text: "THE PAUPERS' FIELD. The lever by the south hedge lifts the east gate, but not for long. Mind the open graves, and what sleeps in the closed ones." });
@@ -150,7 +150,7 @@ export function buildMap3(tier = 1): MapDef {
   b.spawn(42, 27, 'ghoul', 'skeleton');
   b.spawn(49, 21, 'skeleton');
   b.spawn(54, 22, 'skeleton');
-  b.spawn(60, 25, 'skeleton', 'wolf');
+  b.spawn(60, 25, 'skeleton', 'ghoul');
   b.spawn(57, 18, 'grave');
   b.extra(2, 47, 28, 'ghoul');
   b.extra(2, 53, 27, 'skeleton');
@@ -179,10 +179,10 @@ export function buildMap3(tier = 1): MapDef {
   stone(94, 28, O.Angel);
   b.spawn(79, 22, 'skeleton');
   b.spawn(86, 25, 'skeleton');
-  b.spawn(89, 25, 'skeleton', 'wolf');
+  b.spawn(89, 25, 'skeleton', 'ghoul');
   b.spawn(88, 27, 'caller');
-  b.spawn(96, 24, 'wolf');
-  b.extra(2, 82, 23, 'wolf');
+  b.spawn(96, 24, 'ghoul');
+  b.extra(2, 82, 23, 'ghoul');
   b.extra(3, 92, 25, 'caller');
   // the ruined chapel yard
   b.blob(104, 24, 7, 5);
@@ -194,7 +194,7 @@ export function buildMap3(tier = 1): MapDef {
   b.spawn(108, 23, 'caller');
   b.spawn(100, 24, 'ghoul');
   b.extra(2, 109, 26, 'skeleton');
-  b.extra(2, 101, 22, 'wolf');
+  b.extra(2, 101, 22, 'ghoul');
   b.extra(3, 104, 28, 'ghoul');
   // secret (tier 1): a sepulchre north of the yard, opened by a stone left on a plate
   b.rect(100, 8, 108, 14, T.CryptWall);
@@ -210,13 +210,13 @@ export function buildMap3(tier = 1): MapDef {
     b.obj('pot', 106, 12);
     b.obj('secret', 101, 9, { secret: 'p2', w: 7, h: 5 });
   }
-  // Leave a pause at the fork for the procession, even with a dire wolf.
-  b.spawn(113, 26, 'wolf', 'bat');
+  // Leave a pause at the fork for the procession, even with a wraith.
+  b.spawn(113, 26, 'ghoul', 'wraith');
   b.blob(122, 24, 4, 3);
   // north-east, the Sexton's lodge and the key
   b.path([[122, 24], [132, 17], [144, 13]], 2);
-  b.spawn(133, 16, 'bat');
-  b.spawn(137, 15, 'wolf');
+  b.spawn(133, 16, 'wraith');
+  b.spawn(137, 15, 'ghoul');
   b.blob(150, 12, 7, 4);
   stone(152, 9, O.Angel);
   stone(155, 14, O.Cross);
@@ -258,7 +258,7 @@ export function buildMap3(tier = 1): MapDef {
   b.spawn(130, 72, 'shade');
   b.spawn(144, 67, 'shade');
   b.spawn(138, 72, 'skeleton');
-  b.spawn(133, 67, 'skeleton', 'bat');
+  b.spawn(133, 67, 'skeleton', 'wraith');
   b.spawn(140, 71, 'wraith');
   b.extra(2, 143, 73, 'shade');
   b.extra(3, 136, 74, 'skeleton');
@@ -330,7 +330,7 @@ export function buildMap3(tier = 1): MapDef {
   b.spawn(82, 70, 'caller');
   b.spawn(94, 76, 'skeleton');
   b.spawn(89, 77, 'wraith');
-  b.spawn(95, 72, 'bat', 'wraith');
+  b.spawn(95, 72, 'caller', 'wraith');
   b.extra(2, 85, 70, 'skeleton');
   b.extra(2, 92, 77, 'caller');
   b.extra(3, 83, 77, 'skeleton');
