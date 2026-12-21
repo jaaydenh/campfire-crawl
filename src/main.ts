@@ -104,6 +104,10 @@ game = new Phaser.Game({
   scene: [GameScene],
 });
 
+// `?debug` in the address adds a debug menu for testing: renown, Prowess, items, maps, cheats and teleports.
+// Asked for before the title screen, so the menu still comes up if anything after this throws.
+if (new URLSearchParams(location.search).has('debug')) void import('./debug').then((m) => m.initDebug());
+
 titleScreen();
 
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__game = { G, app, audio, get scene() { return scene; } };
