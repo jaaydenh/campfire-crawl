@@ -51,6 +51,7 @@ export interface Hero {
   /** The skiff under a hero who is on the sound, and which way it last went: 0 right, 1 down, 2 left, 3 up. */
   boat?: Img | null;
   boatDir?: number;
+  well?: { i: number; ms: number; arrived?: boolean };
   boatAt?: { x: number; y: number };
   wasRaging: boolean;
   rageTold: boolean; // the Berserker Charm explains itself once a turn
@@ -124,9 +125,10 @@ export interface BossState {
     // the Storm Warden
     | 'bashWind' | 'maulWind' | 'lineWind' | 'crossWind' | 'brace'
     // the Sunken Bell
-    | 'tollWind' | 'echoWind' | 'pealWind'
+    | 'tollWind' | 'echoWind' | 'pealWind' | 'undertone'
     // the Silvered Regent
     | 'discWind' | 'answerWind';
+  answers?: number; // answers started by the Sunken Bell in this phase
   t: number;
   ang: number;
   chargeCd: number;

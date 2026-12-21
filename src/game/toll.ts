@@ -1,21 +1,20 @@
-// The Sunken Bell, mini-boss of the drowned town. It hangs where it has always hung and goes nowhere: the fight is
-// in when it sounds. Every blow that lands on it rings it, and on the fourth it answers with a toll that fills
-// one half of the belfry, the half its last striker stands in. So the party sets the pace of its own danger:
-// strike, count, and be on the far side of the bell before it answers.
+// The Sunken Bell counts blows and answers on a beat of its own if left alone. Alternate
+// across the room and in and out of the surf. The bronze is most vulnerable after the last note.
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { TILE } from '../types';
-import type { Hero, Mon } from './ents';
+import { exposeBoss, type Hero, type Mon } from './ents';
 import { summon } from './monsters';
 import { DEPTH, type GameScene } from './scene';
-import { STROKES, TOLL, hallOf, pealQuarter, quarterOf, strokesNeeded, tollHalf, within, type Box } from './tollzone';
-import { urgency } from './warnings';
+import { STROKES, TOLL, UNDERTONE, quietBand, ringing, hallOf, pealQuarter, quarterOf, strokesNeeded, tollHalf, undertoneKnock, within, type Box } from './tollzone';
+import { fillRing, urgency } from './warnings';
+import { HERO_R } from './world';
 
 const center = (t: number) => t * TILE + TILE / 2;
 
-const ECHO = { wait: 900 }; // tier 2: the walls give a toll back, into the same half
+const ECHO = { wait: 750 }; // tier 2: the walls give a toll back, into the same half
 const PEAL = { wind: 950, step: 600, cd: 15000 }; // tier 3: the four quarters of the belfry, struck in turn round the bell
-const GULLS = { max: 2 }; // each toll from the second phase on startles one off the rafters, up to this many and one more in the last phase
+const GULLS = { max: 2 };
 const BODY = 10; // nobody walks through it
 /** One note higher with every stroke counted, so the count can be heard. */
 const NOTES = ['bellEast', 'bellNorth', 'bellWest', 'bellSouth'] as const;
@@ -27,6 +26,7 @@ export const BELL_CDS = (): Record<string, number> => ({ own: STROKES.own, peal:
 export function bellBreak(_s: GameScene, m: Mon): void {
   const b = m.boss!;
   b.cd = BELL_CDS();
+  b.answers = 0;
   b.chain = 0;
   b.near = 0;
   b.sx = 0;
@@ -55,6 +55,8 @@ function sound(s: GameScene, m: Mon, box: Box, dmg: number, tint: number): void 
 
 export function updateBell(s: GameScene, m: Mon, h: Hero, dt: number): void {
   const b = m.boss!;
+  // A Storm Mantle can crack the Bell during a hit. Keep the new phase's protected arrival.
+  const phase = b.phase;
   const fast = b.phase >= 2 ? 0.82 : 1;
   const moves = s.tier.bossMoves.bell ?? [];
   b.t -= dt;
@@ -67,11 +69,10 @@ export function updateBell(s: GameScene, m: Mon, h: Hero, dt: number): void {
   m.kx = m.ky = 0;
   for (const v of s.heroes) {
     const d = Math.hypot(v.x - m.x, v.y - m.y);
-    if (!v.dead && d < BODY && d > 0.01) s.moveBody(v, ((v.x - m.x) / d) * (BODY - d), ((v.y - m.y) / d) * (BODY - d), 4, false, true);
+    if (!v.dead && d < BODY && d > 0.01) s.moveBody(v, ((v.x - m.x) / d) * (BODY - d), ((v.y - m.y) / d) * (BODY - d), HERO_R, false, true);
   }
   const rest = () => {
-    b.mode = 'recover';
-    b.t = TOLL.rest * fast;
+    exposeBoss(b, TOLL.rest * fast);
     b.chain = 0;
     b.cd.own = STROKES.own * fast;
   };
@@ -86,33 +87,66 @@ export function updateBell(s: GameScene, m: Mon, h: Hero, dt: number): void {
       break;
     case 'walk': {
       if (h.dead) break;
-      if (b.chain >= strokesNeeded(b.phase) || b.cd.own <= 0) {
-        // it answers whoever struck it last: their half first, and from its second phase the other half after
-        b.mode = 'tollWind';
-        b.t = TOLL.wind * fast;
-        b.wave = { side: h.x >= m.x ? 1 : 0, gap: b.phase >= 1 ? 1 : 0 };
-        if (!b.told) s.toast(`The bell answers every ${strokesNeeded(b.phase) === 4 ? 'fourth' : 'third'} blow. Its voice fills half the belfry: be on the far side of it.`, 'info');
-        b.told = true;
-      } else if (moves.includes('peal') && b.cd.peal <= 0) {
-        // the quarter after the one its quarry stands in goes first, and theirs last
+      if (moves.includes('peal') && b.cd.peal <= 0) {
         b.mode = 'pealWind';
         b.t = PEAL.wind * fast;
         b.wave = { side: (quarterOf(m, h) + 1) % 4, gap: 3 };
         s.sfx('bossRoar');
+      } else if (b.chain >= strokesNeeded(b.phase) || b.cd.own <= 0) {
+        const n = b.answers ?? 0;
+        b.answers = n + 1;
+        if (n % 2 === 1) {
+          b.mode = 'undertone';
+          b.t = UNDERTONE.wind * fast;
+          b.wave = { side: 0, gap: b.phase };
+          s.sfx('valve');
+        } else {
+          const vertical = b.phase >= 1 && (n + b.phase) % 4 >= 2;
+          const side = vertical ? 2 + Number(h.y >= m.y) : Number(h.x >= m.x);
+          b.mode = 'tollWind';
+          b.t = TOLL.wind * fast;
+          b.wave = { side, gap: b.phase >= 1 ? 1 : 0 };
+        }
+        if (!b.told) s.toast('Leave the red floor. Strike when the bronze goes quiet.', 'info');
+        b.told = true;
       }
       break;
     }
+    case 'undertone':
+      if (b.t <= 0) {
+        const hall = hallOf(s.def.boss.arena);
+        const band = quietBand(b.wave.side === 1);
+        s.sfx('toll');
+        s.shake(200, 0.005);
+        for (let i = 0; i < 16; i++) {
+          const a = i * Math.PI / 8;
+          s.fx(F.Splash, m.x + band.outer * Math.cos(a), m.y + band.outer * Math.sin(a), 300);
+        }
+        b.sx = 220;
+        for (const v of s.heroes) {
+          if (v.dead) continue;
+          const knock = undertoneKnock(hall, m, v, band);
+          if (knock) s.hurtHero(v, m.def.dmg, m.x, m.y, { ground: true, knock });
+        }
+        if (m.dead || b.phase !== phase) break;
+        if (b.wave.gap > 0) {
+          b.wave = { side: 1 - b.wave.side, gap: b.wave.gap - 1 };
+          b.t = UNDERTONE.second * fast;
+        } else rest();
+      }
+      break;
     case 'tollWind':
       if (b.t <= 0) {
         sound(s, m, tollHalf(s.def.boss.arena, m, b.wave.side), m.def.dmg, 0xfff3a8);
+        if (m.dead || b.phase !== phase) break;
         b.sx = 260;
-        if (b.phase >= 1) {
+        if (b.phase >= 1 && b.wave.gap > 0) {
           const ar = s.def.boss.arena;
           const gulls = s.mons.filter((o) => !o.dead && !o.spawnId && o.def.id === 'gull').length;
-          if (gulls < GULLS.max + (b.phase >= 2 ? 1 : 0)) summon(s, 'gull', center(b.wave.side ? ar.x0 + 1 : ar.x1 - 1), center(ar.y0 + 1), null);
+          if (gulls < GULLS.max) summon(s, 'gull', center(b.wave.side % 2 ? ar.x0 + 2 : ar.x1 - 2), center(ar.y0 + 2), null);
         }
         if (b.wave.gap > 0) {
-          b.wave = { side: 1 - b.wave.side, gap: b.wave.gap - 1 };
+          b.wave = { side: b.wave.side ^ 1, gap: b.wave.gap - 1 };
           b.t = TOLL.second * fast;
         } else if (moves.includes('echo')) {
           b.mode = 'echoWind';
@@ -123,6 +157,7 @@ export function updateBell(s: GameScene, m: Mon, h: Hero, dt: number): void {
     case 'echoWind':
       if (b.t <= 0) {
         sound(s, m, tollHalf(s.def.boss.arena, m, b.wave.side), Math.max(1, m.def.dmg - 2), 0xb0e8f6);
+        if (m.dead || b.phase !== phase) break;
         b.sx = 200;
         rest();
       }
@@ -130,6 +165,7 @@ export function updateBell(s: GameScene, m: Mon, h: Hero, dt: number): void {
     case 'pealWind':
       if (b.t <= 0) {
         sound(s, m, pealQuarter(s.def.boss.arena, m, b.wave.side), m.def.dmg, 0xfff3a8);
+        if (m.dead || b.phase !== phase) break;
         b.sx = 200;
         if (b.wave.gap > 0) {
           b.wave = { side: (b.wave.side + 1) % 4, gap: b.wave.gap - 1 };
@@ -144,7 +180,7 @@ export function updateBell(s: GameScene, m: Mon, h: Hero, dt: number): void {
 
   // it draws back toward the half it is about to fill, and is thrown the other way as it sounds
   const base = b.phase * 3;
-  const winding = b.mode === 'tollWind' || b.mode === 'echoWind' || b.mode === 'pealWind';
+  const winding = ringing(b.mode);
   const east = b.mode === 'pealWind' ? b.wave.side < 2 : b.wave.side === 1;
   if (b.sx > 0) {
     m.spr.setFrame(base + 2);
@@ -163,15 +199,29 @@ export function drawBell(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon): 
   const b = m.boss!;
   const fill = (box: Box, colour: number, alpha: number) => g.fillStyle(colour, alpha).fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
   const k = urgency(b.t);
-  if (b.mode === 'tollWind' || b.mode === 'echoWind') {
+  if (b.mode === 'undertone') {
+    const { inner, outer } = quietBand(b.wave.side === 1);
+    const alpha = 0.22 + 0.19 * k;
+    const hall = hallOf(s.def.boss.arena);
+    const reach = Math.max(m.x - hall.x0, hall.x1 - m.x, m.y - hall.y0, hall.y1 - m.y);
+    g.fillStyle(0xff3020, alpha);
+    if (inner) g.fillCircle(m.x, m.y, inner);
+    fillRing(g, m.x, m.y, outer, reach + TILE);
+    for (const r of [inner, outer]) if (r) g.lineStyle(1, 0xfff5d3, 0.95).strokeCircle(m.x, m.y, r);
+    if (b.wave.gap > 0) {
+      const next = quietBand(b.wave.side === 0);
+      for (const r of [next.inner, next.outer]) if (r) g.lineStyle(1, 0x90feff, 0.6).strokeCircle(m.x, m.y, r);
+    }
+  } else if (b.mode === 'tollWind' || b.mode === 'echoWind') {
     const box = tollHalf(s.def.boss.arena, m, b.wave.side);
     fill(box, b.mode === 'echoWind' ? 0xff7a50 : 0xff3020, 0.16 + 0.2 * k);
     // where its voice stops
-    const edge = b.wave.side === 0 ? box.x1 : box.x0 - 1;
-    g.fillStyle(0xfff5d3, 0.95).fillRect(edge, box.y0, 1, box.y1 - box.y0);
+    g.fillStyle(0xfff5d3, 0.95);
+    if (b.wave.side < 2) g.fillRect(b.wave.side === 0 ? box.x1 : box.x0 - 1, box.y0, 1, box.y1 - box.y0);
+    else g.fillRect(box.x0, b.wave.side === 2 ? box.y1 : box.y0 - 1, box.x1 - box.x0, 1);
     // the half it will fill next, so the way back can be planned
     if (b.mode === 'tollWind' && b.wave.gap > 0) {
-      const next = tollHalf(s.def.boss.arena, m, 1 - b.wave.side);
+      const next = tollHalf(s.def.boss.arena, m, b.wave.side ^ 1);
       g.lineStyle(1, 0xff9b72, 0.55).strokeRect(next.x0 + 1.5, next.y0 + 1.5, next.x1 - next.x0 - 3, next.y1 - next.y0 - 3);
     }
   } else if (b.mode === 'pealWind') {
@@ -183,9 +233,10 @@ export function drawBell(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon): 
   if (b.mode === 'idle' || b.mode === 'break') return;
   // the count: a pip for each blow it has taken toward its answer
   const need = strokesNeeded(b.phase);
-  const x0 = Math.round(m.x) - (need * 5 - 2) / 2;
+  const x0 = Math.round(m.x - (need * 5 - 2) / 2);
+  const y = m.y - (b.mode === 'stun' ? 39 : 30); // leave the broken guard visible
   for (let i = 0; i < need; i++) {
-    g.fillStyle(0x1b1424, 0.9).fillRect(x0 + i * 5 - 1, m.y - 31, 5, 5);
-    g.fillStyle(i < b.chain ? 0xf8cb3a : 0x45405a, 1).fillRect(x0 + i * 5, m.y - 30, 3, 3);
+    g.fillStyle(0x1b1424, 0.9).fillRect(x0 + i * 5 - 1, y - 1, 5, 5);
+    g.fillStyle(i < b.chain ? 0xf8cb3a : 0x45405a, 1).fillRect(x0 + i * 5, y, 3, 3);
   }
 }

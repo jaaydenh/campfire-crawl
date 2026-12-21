@@ -3,7 +3,7 @@ import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, w
 import { throwBody } from './impact';
 import { F, O } from '../art/manifest';
 import { G, run } from '../core';
-import { BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
+import { flies, BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
 import { drawElite, elitesFor, promote } from './elites';
 import { scaleBossHp, scaleDmg, spawnOn, tierMonster } from '../data/tiers';
 import { bowEquipped, hasFlag, setFlag } from '../run';
@@ -18,6 +18,8 @@ import { drawPriest, priestBreak, updatePriest } from './priest';
 import { dummy } from './practice';
 import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
 import { WARDEN_CDS, drawWarden, updateWarden, wardenBreak, wardenTurns } from './warden';
+import { drawHunt, hunt, onCoast } from './harbour';
+import { ringing } from './tollzone';
 import { BELL_CDS, bellBreak, bellStruck, drawBell, updateBell } from './toll';
 import { REGENT_CDS, drawRegent, regentBreak, regentStruck, updateRegent } from './regent';
 import { echoBlow, updateReflection } from './glass';
@@ -88,7 +90,7 @@ const GORE: Record<string, Gore> = {
   skeleton: BONE, boneknight: BONE, caller: BONE, prelate: BONE, wraith: MIST, banshee: MIST, shade: MIST, sexton: MIST, priest: WATER,
   den: WOOD, clutch: WOOD, coffin: WOOD, grave: STONE, urn: STONE,
   gargoyle: STONE, watchman: SPARKS, bulwark: SPARKS, warden: SPARKS, stormcaller: MIST, tempest: MIST, roost: WOOD, rack: WOOD,
-  bell: SPARKS, eel: WATER,
+  bell: SPARKS, eel: WATER, jelly: MIST, hookhand: SPARKS,
   scarab: GLASSY, mirrorscarab: GLASSY, shardling: GLASSY, prism: GLASSY, regent: GLASSY, glazier: SAND, master: SAND, bearer: SAND, knight: SAND, burrow: STONE, kiln: STONE,
 };
 const goreOf = (m: Mon): Gore => GORE[m.def.id] ?? BLOOD;
@@ -145,9 +147,6 @@ export function clearMon(m: Mon): void {
   m.mark?.destroy();
   snuff(m);
 }
-
-/** True for a monster that passes over pits and deep water. */
-const flies = (def: MonsterDef): boolean => def.ai === 'flyer' || def.ai === 'wisp';
 
 /** A wraith goes where it likes: walls are nothing to it. It only keeps inside the map. */
 function moveMon(s: GameScene, m: Mon, dx: number, dy: number, r: number, fly: boolean): boolean {
@@ -339,12 +338,13 @@ let flow: Int16Array | null = null;
 function targetOf(s: GameScene, m: Mon): Hero {
   const t = m.target;
   if (s.heroes.length === 1) return (m.target = s.heroes[0]);
-  if (m.alerted && t && !t.dead && Math.hypot(t.x - m.x, t.y - m.y) <= 15 * TILE) return t;
+  const aboard = m.def.sea && s.heroes.some(h => !h.dead && s.afloat(h) && Math.hypot(h.x - m.x, h.y - m.y) <= 15 * TILE);
+  if (m.alerted && t && !t.dead && (!aboard || s.afloat(t)) && Math.hypot(t.x - m.x, t.y - m.y) <= 15 * TILE) return t;
   let best: Hero | null = null;
   let near = Infinity;
   for (const h of s.heroes) {
     const d = Math.hypot(h.x - m.x, h.y - m.y);
-    if (h.dead || d >= near) continue;
+    if (h.dead || d >= near || (aboard && !s.afloat(h))) continue;
     near = d;
     best = h;
   }
@@ -478,6 +478,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
       return;
     }
     if (m.def.id === 'warden' && push > 0.5 && wardenTurns(s, m, ux, uy, by)) return 'turned';
+    if (m.def.id === 'bell' && ringing(m.boss.mode)) dmg *= 0.2;
     if (m.boss.mode === 'stun' && !settled) dmg *= 1.5; // reeling: the Chief or the Warden off a wall, the Priest spent, the Sexton stripped of his dark
     kx *= 0.12;
     ky *= 0.12;
@@ -827,7 +828,7 @@ function bossBreak(s: GameScene, m: Mon): void {
   s.shake(500, 0.008);
   s.flash(200, 255, 240, 200);
   s.dropHeart(m.x + 12, m.y);
-  s.dropHeart(m.x - 12, m.y);
+  if (m.def.id !== 'bell') s.dropHeart(m.x - 12, m.y);
   // his men arrive in the corners of the hall, the far side first
   const ar = s.def.boss.arena;
   const corners = [[ar.x0 + 2, ar.y0 + 2], [ar.x0 + 2, ar.y1 - 2], [ar.x1 - 2, ar.y0 + 2], [ar.x1 - 2, ar.y1 - 2]];
@@ -1233,7 +1234,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
       if (!m.doze && m.trait !== 'angler' && !sleepy) steer(s, m, m.wx, m.wy, m.def.speed * 0.3, dt, fly, false);
     } else {
       m.t -= dt;
-      switch (ai) {
+      if (onCoast(ai)) {
+        hunt(s, m, h, ai, dt, speed, dist, toHero, los);
+        windup = m.state === 'windup';
+      } else switch (ai) {
         case 'hopper':
           if (m.state === 'chase') {
             // A wounded treasure bearer bounds back once, then fights again.
@@ -1600,7 +1604,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       if (!m.boss) spr.y -= idleLook(s, m, spr, Number(spr.frame.name) || 0, dt);
     }
     if (airborne) spr.y -= Math.sin((1 - Math.max(0, m.t) / TOAD.air) * Math.PI) * 12;
-    if (ai === 'wisp') spr.y -= 3 + Math.round(Math.sin(s.clock / 240 + m.seed) * 2);
+    if (ai === 'wisp' || ai === 'pulse') spr.y -= 3 + Math.round(Math.sin(s.clock / 240 + m.seed) * 2);
     if (m.def.phases) spr.setAlpha(0.85).y -= 2 + Math.round(Math.sin(s.clock / 300 + m.seed) * 1.5);
     const dark = !!m.def.shade && !bared(s, m);
     if (m.def.shade) {
@@ -1639,7 +1643,12 @@ export function updateMonsters(s: GameScene, dt: number): void {
     m.mark?.setPosition(m.x, m.y - 15);
   }
 
-  // keep alerted monsters from stacking on one spot
+  // Keep alerted monsters from stacking, without nudging an eel off the sound.
+  const separate = (m: Mon, dx: number, dy: number) => {
+    if (m.boss) return;
+    if (m.def.sea) s.moveAfloat(m, dx, dy, BODY);
+    else s.moveBody(m, dx, dy, BODY, flies(m.def));
+  };
   const live = s.mons.filter((m) => !m.dead && m.alerted && m.state !== 'down' && m.def.ai !== 'generator' && !(m.def.ai === 'leaper' && m.state === 'attack'));
   for (let i = 0; i < live.length; i++)
     for (let j = i + 1; j < live.length; j++) {
@@ -1651,8 +1660,8 @@ export function updateMonsters(s: GameScene, dt: number): void {
       const min = a.r + b.r;
       if (d >= min || d < 0.01) continue;
       const push = (min - d) / 2;
-      if (!a.boss) s.moveBody(a, (-dx / d) * push, (-dy / d) * push, BODY, flies(a.def));
-      if (!b.boss) s.moveBody(b, (dx / d) * push, (dy / d) * push, BODY, flies(b.def));
+      separate(a, (-dx / d) * push, (-dy / d) * push);
+      separate(b, (dx / d) * push, (dy / d) * push);
     }
 
   if (s.mons.some((m) => m.dead)) {
@@ -1759,7 +1768,9 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       g.strokePath();
     }
     if (m.state !== 'windup') continue;
-    if (m.def.ai === 'wisp') {
+    if (onCoast(m.def.ai)) {
+      drawHunt(g, m, m.def.ai);
+    } else if (m.def.ai === 'wisp') {
       warnCircle(g, m.x, m.y, WISP.r + 3, m.t);
     } else if (m.def.ai === 'melee') {
       const swing = m.def.thrust ?? (m.def.heavy ? BRUTE : { reach: 27, half: 1.1 });

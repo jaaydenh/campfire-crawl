@@ -23,6 +23,14 @@ export function warnCircle(g: Pen, x: number, y: number, r: number, ms: number, 
   if (k) g.lineStyle(1, EDGE, 0.9).strokeCircle(x, y, Math.max(2, Math.round(r * (1 - k))));
 }
 
+/** Two half-rings leave a true hole. A thick circle stroke overlaps itself at the inner rim. */
+export function fillRing(g: Pen, x: number, y: number, inner: number, outer: number): void {
+  for (const a of [0, Math.PI]) {
+    g.beginPath().arc(x, y, outer, a, a + Math.PI);
+    g.arc(x, y, inner, a + Math.PI, a, true).closePath().fillPath();
+  }
+}
+
 /** A glint runs out to the edge of the swing, leaving its full reach visible throughout. */
 export function warnSwing(g: Pen, x: number, y: number, a: number, r: number, half: number, ms: number): void {
   const k = urgency(ms);

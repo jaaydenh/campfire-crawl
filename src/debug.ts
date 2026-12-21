@@ -11,6 +11,7 @@ import { UPGRADES } from './data/upgrades';
 import { GameScene, scene } from './game/scene';
 import type { Hero } from './game/ents';
 import { damageMon } from './game/monsters';
+import { HERO_R } from './game/world';
 import { giveItem, heroStats, knowledgeOf, prowess, runTier } from './run';
 import { TILE, type HeroProfile, type SaveFile } from './types';
 import * as ui from './ui/ui';
@@ -200,8 +201,6 @@ function runAct(what: string, fn: () => void): void {
   render(true);
 }
 
-/** The radius of a hero's body, as the scene moves it (HERO_R in game/scene.ts). */
-const HERO_R = 4;
 /** True when a hero's whole body fits at (x, y), by the same check the scene moves them with. */
 const fits = (x: number, y: number): boolean => !scene.heroHits(x, y, HERO_R);
 

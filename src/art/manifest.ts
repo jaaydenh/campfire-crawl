@@ -761,6 +761,8 @@ export const SHEETS = {
   // Boss of map 4: four phases of [walk0, walk1, maul raised]. He carries his tower shield in the first two and has thrown it down in the last two.
   warden: { w: 32, h: 32, frames: 12 }, // the Storm Warden: a huge suit of plate with a horned helm, a tower shield and a maul
   // The Sunken Bell
+  hookhand: { w: 16, h: 16, frames: 2 }, // brass diving helmet, rusty hooked winch
+  jelly: { w: 16, h: 16, frames: 2 }, // rose cap and trailing tentacles
   gull: { w: 16, h: 16, frames: 2 }, // storm gull: a grey-backed gull, wings up / wings down
   crab: { w: 16, h: 16, frames: 2 }, // wrecker crab: a broad red crab seen from above, claws wide / claws in
   eel: { w: 16, h: 16, frames: 2 }, // harbour eel: a dark back arching out of the water, with its wake

@@ -5,7 +5,7 @@
 // shield, which throws. His lightning runs along the floor in lines. When the shield goes he keeps his feet in the
 // gale and the maul comes out, and in the last phase the storm strikes the pillars, so that shelter bites.
 import { GALE, galeCalm, galeForce, warnCircle, warnRush, warnSwing, windStreaks } from './warnings';
-import { GUST } from './world';
+import { GUST, HERO_R } from './world';
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
 import { TILE } from '../types';
@@ -20,7 +20,6 @@ const MAUL = { from: 32, wind: 640, lock: 260, reach: 44, half: 0.8, knock: 280,
 const LINE = { wind: 900, lock: 280, again: 560, r: 8, cd: 4800, min: 40, live: 2400, tick: 500 }; // lightning along the floor, from him to the wall. Tier 3: it stays, a fence across the hall
 const CROSS = { wind: 1100, cd: 9000 }; // without the shield: a row and a column through where the hero stands
 const LIVE = { every: 3600, wind: 1200, ms: 4200, r: 46, tick: 600 }; // the last phase: the storm strikes a pillar, and for a while it shocks whoever stands near it
-const HERO_R = 4;
 
 /** His cooldowns at the start of a phase. */
 export const WARDEN_CDS = (phase: number): Record<string, number> => ({ line: 2200, cross: phase >= 2 ? 3600 : 1e9, gale: phase ? 4200 : 5200 });

@@ -10,7 +10,7 @@ import { GOLD, heroLook, preset, setLook } from '../src/art/looks';
 import { PALETTE } from '../src/art/palette';
 import { buildPriest } from '../src/art/mire';
 import { buildGraveMonsters, buildSexton } from '../src/art/graves';
-import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS, REGENT_PHASES } from '../src/data/monsters';
+import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS, REGENT_PHASES, flies } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { ERRANDS, visitor, roadEvents, offerOf } from '../src/data/encounters';
 import { elitesFor, promote } from '../src/game/elites';
@@ -34,14 +34,16 @@ import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
 import { Guard } from '../src/game/guard';
 import { edge, throwBody } from '../src/game/impact';
-import { BEAM, CRUMBLE, GLASS, GUST, LAMP, REBOUNDS, World, rebound } from '../src/game/world';
+import { BEAM, CRUMBLE, GLASS, GUST, HERO_R, LAMP, REBOUNDS, World, rebound } from '../src/game/world';
 import { mirrored, traceBeam } from '../src/world/beam';
 import { BOUNCE_TILES, GLASS as GLASS_WALLS, MIRROR as MIRROR_WALLS } from '../src/world/mapdef';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, remember, shopStock, takePrize, takeRoadOffer, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, mapOpen, placeOf, placeState } from '../src/atlas';
 import { buildBell as buildBellArt, buildSeaMonsters, buildSkiff } from '../src/art/sea';
-import { STROKES, TOLL, pealQuarter, quarterOf, strokesNeeded, tollHalf, within } from '../src/game/tollzone';
+import { OceanField } from '../src/art/ocean';
+import { current, TIDE } from '../src/game/tides';
+import { STROKES, TOLL, UNDERTONE, quietBand, ringing, hallOf, pealQuarter, quarterOf, strokesNeeded, tollHalf, undertoneKnock, within } from '../src/game/tollzone';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { campHero, campPortrait, trophyArt } from '../src/art/camp';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
@@ -1007,16 +1009,16 @@ for (const tier of [1, 2, 3]) {
   ] as const) {
     const m = getMap(id, tier);
     const tile = (x: number, y: number) => x < 0 || x >= m.w ? T.Void : m.tiles[y * m.w + x] ?? T.Void;
-    assert.equal(dressTile(tile, x, y).over, landmark);
+    assert.equal(dressTile(tile, x, y, !!m.coast).over, landmark);
     assert.equal(hangingOf(landmark), -1);
     const frames = new Set<number>();
     for (let i = 0; i < m.tiles.length; i++) {
-      const frame = dressTile(tile, i % m.w, Math.floor(i / m.w)).over;
+      const frame = dressTile(tile, i % m.w, Math.floor(i / m.w), !!m.coast).over;
       if ([T.Cracked, T.TempleCracked, T.CryptCracked, T.CragCracked, T.FortCracked, T.GlassCracked, T.MirrorCracked].includes(m.tiles[i])) assert.equal(frame, -1);
       frames.add(frame);
     }
     assert(frames.has(niche) && frames.has(seam));
-    if (id === 'map1') assert.equal(dressTile(tile, 92, 17).over, -1);
+    if (id === 'map1') assert.equal(dressTile(tile, 92, 17, !!m.coast).over, -1);
   }
 }
 
@@ -1488,7 +1490,7 @@ for (const id of ['map1', 'map2', 'map3', 'map4', 'map5']) {
     assert([1, 2].includes(road.objects.length));
     const [early, late] = road.objects;
     assert.deepEqual(early, visitor(id, seed));
-    assert.equal(road.spawns.some(sp => sp.role === 'wolf'), early.encounter === 'rescue');
+    assert.equal(road.spawns.some(sp => sp.role === 'rescue'), early.encounter === 'rescue');
     if (late) {
       secondStops++;
       assert(early.section < late.section);
@@ -2635,6 +2637,29 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert.deepEqual(pixels, still, 'the resting frame is repeatable without trails from the previous frame');
 }
 
+// Include wandering encounters, reinforcements, variants and hatchlings in each map's roster.
+{
+  const native = new Map<string, string>();
+  for (const { id, build } of MAPS) if (build) {
+    const visitors = new Set<string>();
+    for (let seed = 1; seed <= 64; seed++)
+      for (const sp of roadEvents(id, seed).spawns) for (const opt of sp.options) visitors.add(opt);
+    for (const tier of TIERS) {
+      const map = getMap(id, tier.tier);
+      const roster = new Set([map.boss.type, ...visitors, ...map.spawns.flatMap(sp => sp.options), ...tier.bossHelp[map.boss.type].flat()]);
+      for (const type of roster) {
+        for (const child of [tier.variants[type]?.[0], GENERATOR_SPAWN[type], MONSTERS[type].split]) if (child) roster.add(child);
+        assert.equal(native.get(type) ?? id, id, `${type} found in both ${native.get(type)} and ${id}`);
+        native.set(type, id);
+      }
+    }
+  }
+  const sea = [...native.keys()].filter(id => native.get(id) === 'bell' && id !== 'bell');
+  const attacks = new Set(sea.map(id => MONSTERS[id].ai));
+  assert.ok(sea.length >= 5 && attacks.size === sea.length);
+  for (const [id, map] of native) if (map !== 'bell') assert.ok(!attacks.has(MONSTERS[id].ai), `${id} borrows a harbour attack`);
+}
+
 // The Sunken Bell: a hidden place with a map of its own. The sound is rowed, from a jetty and to one; what lives
 // in it stays in it; and the bell answers the blows it takes.
 {
@@ -2650,6 +2675,9 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   for (const t of [1, 2, 3]) {
     const m = getMap('bell', t);
     assert.deepEqual(m.tiles.length, def.tiles.length);
+    assert.equal(m.coast!.pools.length, m.secrets.length);
+    assert.ok(!m.objects.some(o => o.puzzle || o.loot?.startsWith('key:') || ['lever', 'gate', 'valve', 'plate', 'door', 'block', 'bridge'].includes(o.type)));
+    assert.ok(!m.tiles.includes(T.TempleCracked) && !m.tiles.includes(T.Cracked));
     for (const sp of m.spawns) {
       const sea = sp.options.every((id) => MONSTERS[id].sea);
       assert.equal(m.tiles[sp.y * m.w + sp.x] === T.Sea, sea, `${sp.id} on tier ${t}: what swims the sound is put in it, and nothing else is`);
@@ -2667,7 +2695,7 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert.ok(w.walkable(20, 13) && w.jetty(24, 13) && w.walkable(24, 13) && w.sea(24, 12) && w.sea(28, 13));
   assert.ok(w.deep(24, 12) && !w.walkable(24, 12), 'to anything on foot the sound is deep water');
   assert.ok(w.deep(2, 2) && !w.sea(2, 2), 'the open sea is deep, and not for rowing');
-  const R = 4;
+  const R = HERO_R;
   assert.ok(!w.heroBlocked(mid(24), mid(13), R), 'a hero stands on a jetty');
   assert.ok(!w.heroBlocked(mid(24), 13 * TILE - 1, R), 'steps off its side, half over the water');
   assert.ok(!w.heroBlocked(mid(24), mid(12), R), 'and is afloat');
@@ -2699,8 +2727,79 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   w.computeFlow(24, 12);
   assert.ok(w.flow[w.idx(24, 13)] === 1 && w.flow[w.idx(11, 13)] < 999, 'one lying alongside the jetty can be come at along it');
 
+  // The tide waits until every footprint is clear, including an incoming dash.
+  const { bar, race, steps } = def.coast!;
+  const at = (i: number) => ({ x: mid(i % w.w), y: mid(Math.floor(i / w.w)) });
+  const foot = at(bar[0]);
+  const dash = (x0: number, y0: number, x1: number, y1: number) => ({
+    x: foot.x + x0, y: foot.y + y0,
+    dash: { x0: foot.x + x0, y0: foot.y + y0, x1: foot.x + x1, y1: foot.y + y1 },
+  });
+  assert.deepEqual(w.tide(TIDE.low, [{ x: 0, y: 0 }, { ...foot, y: foot.y - TILE / 2 - 3 }]), []);
+  assert.deepEqual(w.tide(TIDE.low, [dash(0, -TILE, 0, 0)]), []);
+  assert.deepEqual(w.tide(TIDE.low, [dash(0, -TILE, 0, TILE)]), [], 'both ends clear but the dash crosses the bar');
+  const corner = 2 * (TILE / 2 + HERO_R);
+  assert.deepEqual(w.tide(TIDE.low, [dash(-corner, 0, 0, -corner)]), [], 'a dash grazes the corner');
+  assert.equal(w.tide(TIDE.low, [dash(-corner, -1, -1, -corner)]).length, bar.length, 'a diagonal misses by a pixel');
+  assert.ok(bar.every(i => w.tiles[i] === T.Swell && def.tiles[i] === T.Shoal));
+  assert.deepEqual(w.tide(TIDE.low + 1, []), []);
+  w.bossLocked = true;
+  w.tide(TIDE.period, []);
+  assert.ok(bar.every(i => w.tiles[i] === T.Shoal) && steps.every(i => w.tiles[i] === T.Swell));
+  w.bossLocked = false;
+  w.tide(TIDE.period + 1, []);
+  assert.ok(steps.every(i => w.tiles[i] === def.tiles[i]));
+  for (let i = 0; i < race.ys.length - 1; i++) {
+    const x = mid(race.x + i), y = mid(race.ys[i]);
+    assert.ok(!w.heroBlocked(x, y, R) && current(race, x, y)!.vx > 0);
+    for (const side of [-1, 1]) {
+      assert.ok(current(race, x, y + side * TILE * 2)!.vx < -BASE_SPEED);
+      const edge = y + side * (race.halfWidth + 0.5) * TILE;
+      assert.ok(current(race, x, edge - side)!.vx < 0);
+      assert.equal(current(race, x, edge + side), undefined);
+    }
+  }
+  assert.equal(current(race, mid(35), mid(12)), undefined);
+  // Fish Street shares the harbour's columns. A skiff must be able to row east to the chapel.
+  for (let x = 68; x <= 70; x++) {
+    assert.ok(w.sea(x, 38));
+    assert.equal(current(race, mid(x), mid(38)), undefined);
+  }
+  assert.ok(w.jetty(71, 38));
+
+  // Adjacent tiles differ, while panning a camera across the same water keeps the same pixels.
+  const field = new OceanField(w.tiles, w.w);
+  const sea = (x: number, frame: number) => {
+    const out = new Uint32Array(2 * TILE * TILE);
+    field.paint(out, 2 * TILE, x, 13, frame);
+    return out;
+  };
+  const a = sea(34, 0), b = sea(35, 0);
+  for (let y = 0; y < TILE; y++) {
+    const off = y * 2 * TILE;
+    assert.deepEqual(a.slice(off + TILE, off + 2 * TILE), b.slice(off, off + TILE));
+  }
+  assert.notDeepEqual(a, b);
+  assert.notDeepEqual(a, sea(34, 23));
+  assert.deepEqual(a, sea(34, 0));
+
+  // Retiling a live bar gives exactly the same coast as loading a new screen at that tide.
+  const crossing = (f: OceanField) => {
+    const pixels = new Uint32Array(10 * TILE * 10 * TILE);
+    f.paint(pixels, 10 * TILE, 57, 59, 5);
+    return pixels;
+  };
+  const ebb = crossing(field);
+  for (const time of [TIDE.low, TIDE.period]) {
+    for (const { i } of w.tide(time, [])) field.dirty(i % w.w, Math.floor(i / w.w));
+    const pixels = crossing(field);
+    assert.deepEqual(pixels, crossing(new OceanField(w.tiles, w.w)));
+    if (time === TIDE.low) assert.notDeepEqual(pixels, ebb);
+    else assert.deepEqual(pixels, ebb);
+  }
+
   // the monsters of the sound, and the skiff
-  assert.ok(MONSTERS.eel.sea && MONSTERS.eel.swims && !MONSTERS.crab.sea && MONSTERS.gull.ai === 'flyer');
+  assert.ok(MONSTERS.eel.sea && MONSTERS.eel.swims && !MONSTERS.crab.sea && flies(MONSTERS.gull) && flies(MONSTERS.jelly));
   for (const [id, frames] of Object.entries(buildSeaMonsters())) assert.equal(frames.length, SHEETS[id as 'gull'].frames);
   assert.equal(buildSkiff().length, SHEETS.skiff.frames);
   assert.ok(buildSkiff().every((f) => f.w === SHEETS.skiff.w && f.h === SHEETS.skiff.h));
@@ -2711,6 +2810,21 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert.deepEqual([0, 1, 2].map(strokesNeeded), [STROKES.need, STROKES.need, STROKES.enraged]);
   const ar = def.boss.arena;
   const bell = { x: mid(def.boss.x), y: mid(def.boss.y) };
+  for (const mode of ['tollWind', 'undertone', 'pealWind', 'echoWind']) assert.ok(ringing(mode));
+  for (const mode of ['walk', 'stun', 'break']) assert.ok(!ringing(mode));
+  const band = quietBand(false), back = quietBand(true);
+  const hall = hallOf(ar);
+  const knockAt = (x: number) => undertoneKnock(hall, bell, { x, y: bell.y }, band);
+  assert.equal(knockAt(bell.x + band.inner - 1), UNDERTONE.knock);
+  assert.equal(knockAt(bell.x + band.outer + 1), -UNDERTONE.knock);
+  assert.equal(knockAt(bell.x + band.inner), 0);
+  assert.equal(knockAt(bell.x + band.outer), 0);
+  assert.ok(knockAt(hall.x1 - 1) < 0);
+  assert.equal(knockAt(hall.x1), 0, 'the undertone spares a partner outside the belfry');
+  assert.equal(undertoneKnock(hall, bell, { x: bell.x, y: hall.y0 - 1 }, back), 0);
+  assert.ok(back.outer < band.inner && band.inner < band.outer && back.outer > MONSTERS.bell.radius);
+  assert.ok((band.outer - back.outer) / BASE_SPEED < UNDERTONE.second * 0.82 / 1000, 'even the far edge can reach the return note');
+  assert.ok(!within(tollHalf(ar, bell, 2), bell.x, bell.y + 40) && !within(tollHalf(ar, bell, 3), bell.x, bell.y - 40));
   const west = tollHalf(ar, bell, 0);
   const east = tollHalf(ar, bell, 1);
   assert.ok(within(west, bell.x - 40, bell.y) && !within(east, bell.x - 40, bell.y), 'a toll fills one half of the belfry and spares the other');

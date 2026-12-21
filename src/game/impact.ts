@@ -1,3 +1,4 @@
+import { flies } from '../data/monsters';
 import { F } from '../art/manifest';
 import { TILE } from '../types';
 import type { Mon } from './ents';
@@ -72,7 +73,7 @@ export function throwBody(s: GameScene, m: Mon, sec: number, radius: number, hur
       return true;
     }
     const other = s.mons.find(o => o !== m && !o.dead && !o.boss && !o.def.phases && !o.def.shade &&
-      !['generator', 'flyer', 'wisp'].includes(o.def.ai) && o.state !== 'down' && o.state !== 'attack' &&
+      o.def.ai !== 'generator' && !flies(o.def) && o.state !== 'down' && o.state !== 'attack' &&
       (o.x - m.x) * dx + (o.y - m.y) * dy > 0 && Math.hypot(o.x - nx, o.y - ny) < m.r + o.r &&
       w.los(tile(m.x), tile(m.y), tile(o.x), tile(o.y)));
     if (other) {

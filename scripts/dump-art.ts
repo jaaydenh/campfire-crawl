@@ -20,6 +20,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { artWarnings, buildArtPixels } from '../src/art/art';
+import { OceanField } from '../src/art/ocean';
 import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey, type SheetPixels } from '../src/art/manifest';
 import { PALETTE, PALETTE_HEX } from '../src/art/palette';
 import { getMap } from '../src/data/maps';
@@ -212,6 +213,10 @@ seams(allTiles.slice(T.Sod), 4).save(join(outDir, 'seams_c.png'), 4);
 /** Draws one tile of ground with the scenery that lies on it. */
 function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: number, py: number): void {
   s.frame(art.tiles, 16, tile, px, py);
+  details(s, d, px, py);
+}
+
+function details(s: Surface, d: ReturnType<typeof dressTile>, px: number, py: number): void {
   if (d.under >= 0) s.frame(art.detail, 16, d.under, px, py);
   if (d.over >= 0) s.frame(art.detail, 16, d.over, px, py);
   if (d.shade >= 0) s.frame(art.shade, 16, d.shade, px, py, 0.36);
@@ -276,7 +281,7 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
 
   const s = new Surface(W * 16, H * 16, [0, 0, 0, 255]);
   const at = (x: number, y: number): number => map[y]?.[x] ?? T.Void;
-  const dressed = map.map((row, y) => row.map((_, x) => dressTile(at, x, y)));
+  const dressed = map.map((row, y) => row.map((_, x) => dressTile(at, x, y, false)));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ground(s, map[y][x], dressed[y][x], x * 16, y * 16);
 
   const put = (key: SheetKey, index: number, tx: number, ty: number) => {
@@ -393,7 +398,7 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
 
   const s = new Surface(W * 16, H * 16, [0, 0, 0, 255]);
   const at = (x: number, y: number): number => map[y]?.[x] ?? T.Void;
-  const dressed = map.map((row, y) => row.map((_, x) => dressTile(at, x, y)));
+  const dressed = map.map((row, y) => row.map((_, x) => dressTile(at, x, y, false)));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) ground(s, map[y][x], dressed[y][x], x * 16, y * 16);
 
   const put = (key: SheetKey, index: number, tx: number, ty: number) => {
@@ -455,6 +460,7 @@ function ground(s: Surface, tile: number, d: ReturnType<typeof dressTile>, px: n
 // 4. views: the real maps round each checkpoint
 for (const id of ['map1', 'map2', 'map3', 'map4', 'map5', 'bell']) {
   const m = getMap(id, 1);
+  const ocean = m.coast && new OceanField(m.tiles, m.w, m);
   const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= m.w || y >= m.h ? T.Void : m.tiles[y * m.w + x]);
   const W = 32;
   const H = 22;
@@ -463,11 +469,19 @@ for (const id of ['map1', 'map2', 'map3', 'map4', 'map5', 'bell']) {
     const x0 = Math.max(0, Math.min(m.w - W, cp.x - W / 2));
     const y0 = Math.max(0, Math.min(m.h - H, cp.y - H / 2));
     const s = new Surface(W * 16, H * 16, [0, 0, 0, 255]);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) s.frame(art.tiles, 16, at(x0 + x, y0 + y), x * 16, y * 16);
+    // As in the game, the surf lies over the terrain and under the scenery.
+    if (ocean) {
+      const pixels = new Uint32Array(s.data.buffer);
+      const surf = new Uint32Array(pixels.length);
+      ocean.paint(surf, s.width, x0, y0, 0);
+      for (let i = 0; i < surf.length; i++) if (surf[i]) pixels[i] = surf[i];
+    }
     const tops: Array<[number, number, number]> = [];
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
-        const d = dressTile(at, x0 + x, y0 + y);
-        ground(s, at(x0 + x, y0 + y), d, x * 16, y * 16);
+        const d = dressTile(at, x0 + x, y0 + y, !!m.coast);
+        details(s, d, x * 16, y * 16);
         if (d.canopy >= 0) tops.push([d.canopy, x * 16, y * 16]);
       }
     }
