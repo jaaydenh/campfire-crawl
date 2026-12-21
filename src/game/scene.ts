@@ -39,7 +39,7 @@ import { viewZoom, worldPoint } from './view';
 import { Echo } from './echo';
 import { Guard } from './guard';
 import { stripVeil } from './sexton';
-import { REBOUNDS, glanceOff, rebound, showRebound, sunLens, throwBack, updateBeams, updateGlasses } from './glass';
+import { REBOUNDS, glanceOff, handBack, rebound, showRebound, sunLens, throwBack, updateBeams, updateGlasses } from './glass';
 import { splitDisc } from './regent';
 import { updateGlassfolk, type Shard, type Spot } from './glassfolk';
 import { CRUMBLE, HERO_R, LAMP, World, type Obj, type TileChange, GUST } from './world';
@@ -2978,6 +2978,7 @@ export class GameScene extends Phaser.Scene {
             // a pane of glass: a thrown axe starts home early, and anything else comes straight back at whoever loosed it
             if (b) {
               b.turned = true;
+              handBack(this, p); // a guest's own picture of it flies on outward: from here the host's is the one they see
               p.hit.clear();
               p.hit.add(m);
               this.fx(F.Glint, p.x, p.y, 160);

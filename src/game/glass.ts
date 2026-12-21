@@ -33,10 +33,11 @@ export function showRebound(s: GameScene, p: Proj): void {
 }
 
 /**
- * A guest draws their own shot ahead of the host, flying straight. Once something turns it (a pane, a mirror shell)
- * that picture is wrong: the guest's copy ends here, and the host's shot is shown to them like anyone else's.
+ * A guest draws their own shot ahead of the host, flying straight. Once something turns it (a pane, a mirror shell,
+ * a thrown axe sent home early) that picture is wrong: the guest's copy ends here, and the host's shot is shown to
+ * them like anyone else's.
  */
-function handBack(s: GameScene, p: Proj): void {
+export function handBack(s: GameScene, p: Proj): void {
   if (!p.tag) return;
   s.net?.event({ k: 'shotEnd', ...p.tag });
   s.ownFx.delete(p.spr);

@@ -19,7 +19,7 @@ type Seam = 'x' | 'y' | 'both';
 const SEAMS: Seam[] = ['x', 'y', 'both'];
 const WALK = [46, 54, 62]; // how fast he keeps his place, by phase: always slower than a hero walks
 /** His answer to a blow: how long it is coming by phase, the cut he gives back, and the sliver he gives back for a shot. */
-const ANSWER = { wind: [480, 420, 360], reach: 36, half: 1.2, knock: 240, cd: 900, rest: 420, near: 46, shard: 215, life: 1500 };
+const ANSWER = { wind: [480, 420, 360], reach: 38, half: 1.2, knock: 240, cd: 900, rest: 420, shard: 215, life: 1500 };
 /** His discs: the throw, how often and how many by phase, how they fly, how often they rebound, and how many may be in the air. */
 const DISC = { wind: 620, cd: [4200, 3600, 3000], n: [1, 2, 3], speed: 84, life: 9500, rebounds: [4, 5, 6], r: 5, max: [2, 4, 6], off: 0.5, dmg: 4 };
 const REEL = 2600; // how long his own disc leaves him reeling
@@ -70,7 +70,8 @@ function shatterFx(s: GameScene, x: number, y: number): void {
 export function regentStruck(s: GameScene, m: Mon, by: Hero | null): void {
   const b = m.boss!;
   if (!by || by.dead || b.mode === 'stun' || b.mode === 'break' || b.mode === 'idle' || b.mode === 'answerWind' || (b.answerCd ?? 0) > 0 || m.hp <= 0) return;
-  const shot = Math.hypot(by.x - m.x, by.y - m.y) > ANSWER.near; // out of his reach: see above
+  // out of his reach: the same reach his cut lands within, so nobody stands where the cut is chosen and misses
+  const shot = Math.hypot(by.x - m.x, by.y - m.y) > ANSWER.reach;
   b.answer = { x: by.x, y: by.y, shot };
   b.mode = 'answerWind';
   b.t = ANSWER.wind[b.phase] ?? ANSWER.wind[2];
@@ -207,7 +208,7 @@ export function updateRegent(s: GameScene, m: Mon, h: Hero, dt: number, _dist: n
           const spr = s.add.image(m.x + Math.cos(b.ang) * 17, m.y - 6 + Math.sin(b.ang) * 17, 'fx', F.Slash0).setRotation(b.ang).setScale(2).setTint(SILVER).setDepth(DEPTH.fx);
           s.tweens.add({ targets: spr, alpha: 0, duration: 180, onComplete: () => spr.destroy() });
           for (const v of s.heroes) {
-            if (v.dead || Math.hypot(v.x - m.x, v.y - m.y) > ANSWER.reach + 2 || angDiff(Math.atan2(v.y - m.y, v.x - m.x), b.ang) > ANSWER.half) continue;
+            if (v.dead || Math.hypot(v.x - m.x, v.y - m.y) > ANSWER.reach || angDiff(Math.atan2(v.y - m.y, v.x - m.x), b.ang) > ANSWER.half) continue;
             s.hurtHero(v, m.def.dmg, m.x, m.y, { knock: ANSWER.knock, glass: true });
           }
         }

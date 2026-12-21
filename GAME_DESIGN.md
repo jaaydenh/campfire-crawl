@@ -1165,8 +1165,8 @@ is lit for the fight and has four pillars, each two tiles square and faced with 
   and walks to keep there, a little slower than a hero walks (46, 54 and 62 px/s by phase against
   72). A small ring on the floor shows the place. Moving the hero is how he is moved.
 - **He never strikes first.** Every blow that lands on him he gives back about half a second later
-  (0.48, 0.42 and 0.36 s by phase): a cut at whoever struck him from within his reach (about
-  three tiles), or a sliver at whoever struck from further off. It goes by where the striker stands,
+  (0.48, 0.42 and 0.36 s by phase): a cut at whoever struck him from within his reach (a little
+  over two tiles), or a sliver at whoever struck from further off. It goes by where the striker stands,
   not by what they struck with. Strike, then be somewhere else. Blows landed while he is already
   answering, or just after, are not answered again.
 - **Discs:** what he does of his own accord. Every 4.2 s (3.6, then 3.0) he throws one disc of

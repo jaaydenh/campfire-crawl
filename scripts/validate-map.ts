@@ -133,10 +133,11 @@ function beamsOf(m: MapDef, mirrors: MapObject[], turned: number): Beam[] {
  * step is one tile: the hero takes it if the tile is theirs to walk, and the reflection takes its mirror image
  * unless something solid stops it. It is never walked over a drop (that ends it), onto the hero, or off its leash.
  */
-// The reflection is given no help: every gate, hidden wall and felled tree counts as shut for it and every bridge as
-// down, whatever the party may have opened on the way. A walk found that way works however the map is met. It can
-// only err by failing a map that could be solved, which is loud, and never by passing one that cannot.
 function twinSteps(m: MapDef, glass: MapObject, plate: MapObject, walk: Uint8Array): number {
+  // The reflection is given no help: every gate, hidden wall and felled tree stands shut in its way, and a gap that
+  // a bridge would cover is still the drop under it, whatever the party may have opened on the way. A walk found
+  // that way works however the map is met. It can only err by failing a map that could be solved, which is loud,
+  // and never by passing one that cannot.
   const solid = new Uint8Array(m.w * m.h);
   for (let i = 0; i < solid.length; i++) if (SOLID_TILES.has(m.tiles[i])) solid[i] = 1;
   for (const o of m.objects) if ((SOLID_OBJECTS.has(o.type) || (o.type === 'decor' && o.solid) || opensForGood(o.type)) && o.type !== 'bridge') solid[o.y * m.w + o.x] = 1;
