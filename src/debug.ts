@@ -103,7 +103,14 @@ function patchScene(): void {
   wrap('refreshStats', (orig, self, args) => {
     const out = orig.apply(self, args);
     applyStatCheats(self);
+    // the original worked out sight with the old light radius: work it out again with the cheat's
+    if (self.loaded) self.updateVision(true);
     return out;
+  });
+  // leaving the world disarms a click-teleport, so the next run's first click is an ordinary click
+  wrap('unloadRun', (orig, self, args) => {
+    clickTeleport = false;
+    return orig.apply(self, args);
   });
   wrap('addHero', (orig, self, args) => {
     const h = orig.apply(self, args) as Hero;
@@ -193,11 +200,16 @@ function runAct(what: string, fn: () => void): void {
   render(true);
 }
 
+/** The radius of a hero's body, as the scene moves it (HERO_R in game/scene.ts). */
+const HERO_R = 4;
+/** True when a hero's whole body fits at (x, y), by the same check the scene moves them with. */
+const fits = (x: number, y: number): boolean => !scene.heroHits(x, y, HERO_R);
+
 /** Moves this screen's hero. Refuses ground they cannot stand on: the game hurts a hero stuck in a wall. */
 function teleport(x: number, y: number): boolean {
   const h = myHero();
   if (!h) return false;
-  if (!scene.world.walkable(Math.floor(x / TILE), Math.floor(y / TILE))) {
+  if (!fits(x, y)) {
     ui.toast('Debug: no ground to stand on there', 'bad');
     return false;
   }
@@ -215,7 +227,8 @@ function standable(tx: number, ty: number): { x: number; y: number } | null {
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        if (scene.world.walkable(tx + dx, ty + dy)) return { x: (tx + dx + 0.5) * TILE, y: (ty + dy + 0.5) * TILE };
+        const p = { x: (tx + dx + 0.5) * TILE, y: (ty + dy + 0.5) * TILE };
+        if (fits(p.x, p.y)) return p;
       }
   return null;
 }
@@ -234,6 +247,8 @@ function killMonsters(near: boolean): number {
   for (const m of scene.mons) {
     if (m.dead || m.boss) continue;
     if (near && h && Math.hypot(m.x - h.x, m.y - h.y) > 12 * TILE) continue;
+    // a shade in the dark turns every blow: strip its dark for a moment, as the Mourner's Bell does
+    if (m.def.shade) m.bareT = Math.max(m.bareT, 1);
     // through the game's own damage so kills, drops and dens all count as usual
     damageMon(scene, m, 1e6, 0, 0, 0, h, true);
     if (m.dead) n++;
@@ -274,7 +289,14 @@ function buildPanel(): void {
   panel = document.createElement('div');
   panel.id = 'dbg';
   panel.innerHTML = `<div class="bar"><h3>Debug</h3><span class="note" style="margin:0">\` hides</span><span>${btn('side', '⇆')} ${btn('close', '×')}</span></div><div class="info"></div><div class="body"></div>`;
-  panel.querySelector('[data-k="side"]')!.setAttribute('title', 'Move to the other side of the screen');
+  // the two icon buttons say what they do, to a screen reader and on hover
+  const name = (k: string, label: string) => {
+    const b = panel.querySelector(`[data-k="${k}"]`)!;
+    b.setAttribute('aria-label', label);
+    b.setAttribute('title', label);
+  };
+  name('side', 'Move the debug menu to the other side of the screen');
+  name('close', 'Close the debug menu');
   try {
     if (localStorage.getItem(SIDE_KEY) === 'left') panel.classList.add('left');
   } catch {
@@ -357,6 +379,8 @@ function campHtml(s: SaveFile): string {
 
 function runHtml(): string {
   const d = scene.def;
+  // a campfire picked on a longer map may not exist on this one
+  if (tpSel !== 'boss' && !d.checkpoints[Number(tpSel)]) tpSel = '0';
   const fires = d.checkpoints.map((_, i) => `<option value="${i}" ${tpSel === String(i) ? 'selected' : ''}>${i === 0 ? 'Start' : `Fire ${i}`}${d.sectionNames[i] ? ` · ${esc(d.sectionNames[i])}` : ''}</option>`).join('');
   const items = [3, 2, 1, 0]
     .map((r) => `<optgroup label="${RARITY_NAMES[r]}">${ITEM_LIST.filter((x) => x.rarity === r).map((x) => `<option value="${x.id}" ${itemSel === x.id ? 'selected' : ''}>${esc(x.name)}${x.slot === 'passive' ? ' (passive)' : ''}</option>`).join('')}</optgroup>`)
