@@ -7,8 +7,9 @@ import type { GameScene } from './scene';
 
 const SCALE = 2;
 const N = TILE / SCALE;
-const COLS = Math.ceil(VIEW_W / WIDE_ZOOM / TILE) + 6;
-const ROWS = Math.ceil(VIEW_H / WIDE_ZOOM / TILE) + 6;
+// sized for the view as it is now: the fog grows and shrinks with the window
+const cols = (): number => Math.ceil(VIEW_W / WIDE_ZOOM / TILE) + 6;
+const rows = (): number => Math.ceil(VIEW_H / WIDE_ZOOM / TILE) + 6;
 const PEEL = 480;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (k: number) => k * k * (3 - 2 * k);
@@ -189,8 +190,8 @@ export class Fog {
 
   constructor(private scene: GameScene, light: Uint8Array, depth: number) {
     this.field = new FogField(scene.world, light);
-    this.tex = scene.textures.createCanvas('fog', COLS * N, ROWS * N)!;
-    this.pixels = this.tex.context.createImageData(COLS * N, ROWS * N);
+    this.tex = scene.textures.createCanvas('fog', cols() * N, rows() * N)!;
+    this.pixels = this.tex.context.createImageData(cols() * N, rows() * N);
     this.image = scene.add.image(0, 0, 'fog').setOrigin(0).setScale(SCALE).setDepth(depth);
     scene.localOnly.add(this.image);
   }
@@ -200,10 +201,22 @@ export class Fog {
     this.dirty = true;
   }
 
+  /** Follows the window: a view that grew or shrank since the last paint gets fog of its own size. */
+  private resize(): void {
+    const w = cols() * N;
+    const h = rows() * N;
+    if (this.pixels.width === w && this.pixels.height === h) return;
+    this.tex.setSize(w, h);
+    this.pixels = this.tex.context.createImageData(w, h);
+    this.image.setSizeToFrame();
+    this.dirty = true;
+  }
+
   paint(still: boolean, checkpoint: number): void {
+    this.resize();
     const cam = this.scene.cameras.main;
-    const x = Math.floor((cam.scrollX + VIEW_W / 2) / TILE) - Math.floor(COLS / 2);
-    const y = Math.floor((cam.scrollY + VIEW_H / 2) / TILE) - Math.floor(ROWS / 2);
+    const x = Math.floor((cam.scrollX + VIEW_W / 2) / TILE) - Math.floor(cols() / 2);
+    const y = Math.floor((cam.scrollY + VIEW_H / 2) / TILE) - Math.floor(rows() / 2);
     const now = this.scene.clock;
     if (!this.dirty && this.still === still && this.checkpoint === checkpoint && this.image.x === x * TILE && this.image.y === y * TILE && (still || now - this.last < 70)) return;
     this.still = still;

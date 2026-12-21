@@ -9,8 +9,8 @@ import type { SheetKey } from './art/manifest';
 import { audio, classicMusic } from './audio/audio';
 import { G } from './core';
 import { GameScene, scene } from './game/scene';
-import { initInput } from './input';
-import { UI_SCALE, VIEW_H, VIEW_W } from './types';
+import { initInput, repoint } from './input';
+import { BASE_VIEW_H, BASE_VIEW_W, UI_SCALE, VIEW_H, VIEW_W, setView } from './types';
 import { HERO_COLORS, hudFrame, initHud } from './ui/hud';
 import { applyVolumes } from './ui/sound';
 import { initUi, titleScreen } from './ui/ui';
@@ -19,18 +19,56 @@ const stage = document.getElementById('stage')!;
 const gameEl = document.getElementById('game')!;
 const uiEl = document.getElementById('ui')!;
 
-// Scale the fixed-size stage to the window, in steps that keep game pixels square and crisp.
+let game: Phaser.Game | null = null;
+
+// Fit the stage to the window. Above all, a game pixel covers a whole number of device pixels, so the art stays square
+// and crisp. That scale rarely fills the window exactly, so the view then widens by whole game pixels, at the same
+// scale, and the leftover space shows more of the world instead of black bars.
 function fit(): void {
-  const raw = Math.min(window.innerWidth / (VIEW_W * UI_SCALE), window.innerHeight / (VIEW_H * UI_SCALE));
-  const k = raw >= 1 ? Math.floor(raw * UI_SCALE) / UI_SCALE : raw;
-  stage.style.transform = `translate(-50%, -50%) scale(${k})`;
+  const dpr = window.devicePixelRatio || 1;
+  const winW = window.innerWidth;
+  const winH = window.innerHeight;
+  const raw = Math.min(winW / (BASE_VIEW_W * UI_SCALE), winH / (BASE_VIEW_H * UI_SCALE));
+  let w = BASE_VIEW_W;
+  let h = BASE_VIEW_H;
+  let k = raw; // a window smaller than the stage shrinks it smoothly: sharp pixels cannot fit
+  if (raw >= 1) {
+    const px = Math.floor(Math.min((winW * dpr) / BASE_VIEW_W, (winH * dpr) / BASE_VIEW_H)); // device pixels per game pixel
+    k = px / (UI_SCALE * dpr);
+    w = Math.floor((winW * dpr) / px);
+    h = Math.floor((winH * dpr) / px);
+  }
+  setView(w, h);
+  const stageW = VIEW_W * UI_SCALE;
+  const stageH = VIEW_H * UI_SCALE;
+  stage.style.width = `${stageW}px`;
+  stage.style.height = `${stageH}px`;
+  // centred, with its corner on a whole device pixel so no game pixel straddles two
+  const at = (win: number, size: number): number => Math.round(((win - size * k) / 2) * dpr) / dpr;
+  stage.style.left = `${at(winW, stageW)}px`;
+  stage.style.top = `${at(winH, stageH)}px`;
+  stage.style.transform = `scale(${k})`;
   // How far the window reaches past the stage on each side, in stage pixels: a screen that should
   // cover the whole window, not just the stage, grows by this much.
-  const spill = (view: number, size: number): string => `${Math.max(0, Math.ceil((view / k - size) / 2))}px`;
-  stage.style.setProperty('--spill-x', spill(window.innerWidth, VIEW_W * UI_SCALE));
-  stage.style.setProperty('--spill-y', spill(window.innerHeight, VIEW_H * UI_SCALE));
+  const spill = (win: number, size: number): string => `${Math.max(0, Math.ceil((win / k - size) / 2))}px`;
+  stage.style.setProperty('--spill-x', spill(winW, stageW));
+  stage.style.setProperty('--spill-y', spill(winH, stageH));
+  if (game && (game.scale.width !== VIEW_W || game.scale.height !== VIEW_H)) game.scale.resize(VIEW_W, VIEW_H);
+  repoint(); // the pointer has not moved, but the game pixel under it has
+}
+// Zooming the page or moving to another screen changes the device pixel size, and not always with a resize.
+let dprQuery: MediaQueryList | null = null;
+function watchPixels(): void {
+  dprQuery?.removeEventListener('change', onPixels);
+  dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  dprQuery.addEventListener('change', onPixels);
+}
+function onPixels(): void {
+  fit();
+  watchPixels();
 }
 window.addEventListener('resize', fit);
+watchPixels();
 fit();
 
 G.art = buildArtCanvases();
@@ -52,7 +90,7 @@ const unlock = () => audio.unlock();
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 
-new Phaser.Game({
+game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: gameEl,
   width: VIEW_W,

@@ -5,7 +5,7 @@
 // what stands in a pool keeps its own colours, lit warm, and what stands outside it falls into the dusk. The
 // additive glows in scenery.ts still go on top, as the bloom in the air.
 import Phaser from 'phaser';
-import { TILE, VIEW_H, VIEW_W } from '../types';
+import { MAX_VIEW_H, MAX_VIEW_W, TILE } from '../types';
 import type { Grade, MapDef } from '../world/mapdef';
 import { DEPTH, type GameScene } from './scene';
 import type { World } from './world';
@@ -123,7 +123,7 @@ export class Dusk {
     this.sky = s.make.image({ key: 'dusk-sky', origin: 0 }, false).setScale(TILE).setTint(ambient);
     this.pool = s.make.image({ key: 'dusk-pool' }, false).setBlendMode(Phaser.BlendModes.ADD);
     // Under the warning circles and the effects, as the weather's tints are: the dusk never hides a blow coming.
-    this.map = s.add.renderTexture(0, 0, VIEW_W + MARGIN * 2, VIEW_H + MARGIN * 2).setOrigin(0).setDepth(DEPTH.fx - 3.5).setBlendMode(Phaser.BlendModes.MULTIPLY);
+    this.map = s.add.renderTexture(0, 0, MAX_VIEW_W + MARGIN * 2, MAX_VIEW_H + MARGIN * 2).setOrigin(0).setDepth(DEPTH.fx - 3.5).setBlendMode(Phaser.BlendModes.MULTIPLY);
     s.localOnly.add(this.map);
     s.cameras.main.on(Phaser.Cameras.Scene2D.Events.FOLLOW_UPDATE, this.follow, this);
     s.events.on(Phaser.Scenes.Events.PRE_RENDER, this.settle, this);
