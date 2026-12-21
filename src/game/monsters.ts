@@ -563,9 +563,10 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     }
   }
   if (by) {
-    if (settled) dmg *= 1;
-    else if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
-    else if (!m.alerted) dmg *= by.stats.ambushMult; // Opening Strike
+    if (!settled) {
+      if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
+      else if (!m.alerted) dmg *= by.stats.ambushMult; // Opening Strike
+    }
     if (!by.dead) m.target = by;
     // Eye of the Storm: every fourth blow that lands calls a bolt down on what it struck
     if (by.stats.stormeye && push > 0.5 && !by.dead) {
