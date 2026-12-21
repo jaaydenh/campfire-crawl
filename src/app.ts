@@ -253,13 +253,13 @@ export function wireHooks(): void {
 /** Every browser must speak the same version of the messages below and in `net/sync`. Raise it when they change. */
 const NET_VERSION = 7;
 
-/** What the party will set out for next, as the camp shows it: the map, its tier, and the heroes, in seat order. */
 /** A player's vote at the camp: the map and tier they would like the party to set out for next. */
 export interface Vote {
   map: string;
   tier: number;
 }
 
+/** What the party will set out for next, as the camp shows it: the map, its tier, and the heroes, in seat order. */
 export interface CampChoice {
   map: string;
   tier: number;

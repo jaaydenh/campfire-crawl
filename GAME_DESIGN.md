@@ -225,8 +225,9 @@ here. The numbers are first guesses and have not been tuned by play.
   follows, with a note saying who chose it. When another player chooses a map or a
   tier, it is their vote: every screen shows it, as their hero beside the place on the
   map and on the tier, and under their name in the room panel, with a note when it
-  changes. The host can take up a vote with one click, or keep their own choice. Votes
-  are cleared when a run starts. The host starts the run.
+  changes. The host can take up a vote with one click, or keep their own choice. A
+  vote is cleared when its player leaves the room, and every vote is cleared when a
+  run starts. The host starts the run.
   **(default)** The host can change the party, but a hero whose player is in the
   room keeps their place in it.
 - The host plays the party's first hero, and each player who joins plays the next
