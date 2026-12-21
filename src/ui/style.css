@@ -15,7 +15,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
 body { font-family: 'Fredoka', system-ui, sans-serif; color: var(--text); font-size: 20px; line-height: 1.25; user-select: none; -webkit-user-select: none; }
-#stage { position: absolute; left: 50%; top: 50%; width: 1152px; height: 648px; transform-origin: center; }
+/* main.ts sizes and places the stage: its size follows the game view, its corner lands on a whole device pixel */
+#stage { position: absolute; left: 0; top: 0; width: 1152px; height: 648px; transform-origin: 0 0; }
 #game, #ui { position: absolute; inset: 0; }
 #game canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
 #ui { pointer-events: none; }

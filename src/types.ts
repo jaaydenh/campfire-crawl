@@ -2,8 +2,18 @@
 
 export const GAME_TITLE = 'Campfire Crawl';
 export const TILE = 16;
-export const VIEW_W = 384;
-export const VIEW_H = 216;
+// The game view in game pixels. It is 384×216 unless the window has room for more of the world at a crisp scale:
+// then main.ts widens it, up to MAX_VIEW. Read it where it is used, never copy it at load time.
+export const BASE_VIEW_W = 384;
+export const BASE_VIEW_H = 216;
+export const MAX_VIEW_W = 512;
+export const MAX_VIEW_H = 320;
+export let VIEW_W = BASE_VIEW_W;
+export let VIEW_H = BASE_VIEW_H;
+export function setView(w: number, h: number): void {
+  VIEW_W = Math.max(BASE_VIEW_W, Math.min(MAX_VIEW_W, w));
+  VIEW_H = Math.max(BASE_VIEW_H, Math.min(MAX_VIEW_H, h));
+}
 export const UI_SCALE = 3; // CSS pixels per game pixel at stage scale 1
 export const SAVE_VERSION = 1;
 export const MAX_HEROES = 4;

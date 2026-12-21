@@ -13,7 +13,7 @@ import { hitPause, shedTrail } from '../game/arms';
 import type { Hero, Mon } from '../game/ents';
 import { DEPTH, comeBack, scene, windsUp, type OwnShot, type WorldEvent } from '../game/scene';
 import type { HeroCmd } from '../input';
-import { TILE, VIEW_H, VIEW_W, controlsOf, type ControlMode } from '../types';
+import { MAX_VIEW_H, MAX_VIEW_W, TILE, controlsOf, type ControlMode } from '../types';
 
 type Img = Phaser.GameObjects.Image;
 type Arc = Phaser.GameObjects.Arc;
@@ -24,8 +24,8 @@ type Rec = Record<string, Val>;
 
 const SNAP_MS = 50; // the host sends a snapshot this often
 const INPUT_MS = 33; // the guest sends its frames of controls this often
-const RANGE_X = VIEW_W / 2 + 96; // how far from the guest's hero a sprite is still sent
-const RANGE_Y = VIEW_H / 2 + 96;
+const RANGE_X = MAX_VIEW_W / 2 + 96; // how far from the guest's hero a sprite is still sent: the guest's view may be the widest
+const RANGE_Y = MAX_VIEW_H / 2 + 96;
 const TELE_ID = 0; // the warning shapes travel as sprite 0
 const SEQ_WINDOW = 600; // how far ahead of the last frame's number a guest's next frame may be
 

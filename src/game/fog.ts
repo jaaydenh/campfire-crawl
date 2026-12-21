@@ -1,14 +1,15 @@
 // Local, world-anchored fog. The simulation owns both sight grids. Painting never writes to either.
 import type Phaser from 'phaser';
-import { TILE, VIEW_H, VIEW_W } from '../types';
+import { MAX_VIEW_H, MAX_VIEW_W, TILE, VIEW_H, VIEW_W } from '../types';
 import { WIDE_ZOOM } from './view';
 import type { World } from './world';
 import type { GameScene } from './scene';
 
 const SCALE = 2;
 const N = TILE / SCALE;
-const COLS = Math.ceil(VIEW_W / WIDE_ZOOM / TILE) + 6;
-const ROWS = Math.ceil(VIEW_H / WIDE_ZOOM / TILE) + 6;
+// sized for the widest view, so a window that grows never runs past the painted fog
+const COLS = Math.ceil(MAX_VIEW_W / WIDE_ZOOM / TILE) + 6;
+const ROWS = Math.ceil(MAX_VIEW_H / WIDE_ZOOM / TILE) + 6;
 const PEEL = 480;
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const smooth = (k: number) => k * k * (3 - 2 * k);

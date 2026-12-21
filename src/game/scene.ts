@@ -16,7 +16,7 @@ import { getMap } from '../data/maps';
 import { TIERS, spawnOn, tierDef, tierForParty, tierOnMap, type TierDef } from '../data/tiers';
 import { SECOND_KEYS, SLOT_KEYS, controlSign, idleInput, input, readHeroInput, readSecondInput, type HeroInput } from '../input';
 import { ARROW_MAX, ARROW_PILE, PALE_LIGHT, RESCUE_REACH, spendActivity, addArrows, coopRegroup, discoverItem, fallenOf, fillMissingCharges, giveItem, heroDown, isCoop, knowledgeOf, outfit, hasFlag, remember, heroStats, isBow, packBits, reviveDown, takePrize, rescueFallen, rollChanceChest, rollChest, setFlag, type LootTier } from '../run';
-import { TILE, VIEW_H, VIEW_W, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
+import { TILE, controlsOf, type Fallen, type GroundItem, type ItemStack, type RunHero } from '../types';
 import { CRUMBLE_TILES, ROCK, opensForGood, wallKind, type MapDef } from '../world/mapdef';
 import { MELEE_CONE, MELEE_SLACK, RANGED_CONE, leadAngle, pickTarget, type AimTarget } from './aim';
 import { SHOT_LOOKS, SWING_LOOKS, dropHand, hitPause, poseWind, pullWisps, shedTrail, showHit, showShot, showSwing, type ShotLook, type SwingLook } from './arms';
@@ -4388,4 +4388,3 @@ export class GameScene extends Phaser.Scene {
   }
 }
 
-export const VIEW = { w: VIEW_W, h: VIEW_H };
