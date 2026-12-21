@@ -8,6 +8,8 @@ type Pen = CanvasRenderingContext2D;
 const W = 576, H = 324;
 const X = 96, Y = 54; // top left of the 384 × 216 playfield
 const dark = '#090d1b';
+/** Where each boss's keepsake stands in the clearing, in the order the bosses are beaten. */
+const KEEPSAKE_X = [98, 286, 78, 306];
 
 export interface TitleProgress {
   trophies: Trophy[];
@@ -283,7 +285,8 @@ export function mountTitle(stage: HTMLElement, saves: TitleProgress[], initial: 
     castle(g, progress, t);
     g.drawImage(near.canvas, -X, -Y);
     glow(g, 192, 90, 62 + 8 * warmth, '#ff771d45');
-    prizes[selected].forEach((art, i) => keepsake(g, art, [98, 286, 78][i], 96));
+    // in pairs either side of the fire; a trophy with no spot yet is left off rather than drawn nowhere
+    prizes[selected].forEach((art, i) => i < KEEPSAKE_X.length && keepsake(g, art, KEEPSAKE_X[i], 96));
     const count = Math.min(flies.length, 28 + progress.secrets * 2);
     for (let i = 0; i < count; i++) {
       const { x, y, phase } = flies[i];
