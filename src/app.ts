@@ -251,9 +251,15 @@ export function wireHooks(): void {
 // room, and keeping every browser on the same screen between attempts.
 
 /** Every browser must speak the same version of the messages below and in `net/sync`. Raise it when they change. */
-const NET_VERSION = 6;
+const NET_VERSION = 7;
 
 /** What the party will set out for next, as the camp shows it: the map, its tier, and the heroes, in seat order. */
+/** A player's vote at the camp: the map and tier they would like the party to set out for next. */
+export interface Vote {
+  map: string;
+  tier: number;
+}
+
 export interface CampChoice {
   map: string;
   tier: number;
@@ -273,7 +279,8 @@ type FlowMsg =
   | { t: 'setup'; save: SaveFile; hero: number; seat: number; note?: string }
   | { t: 'camp'; save: SaveFile }
   | ({ t: 'choice'; by?: string } & CampChoice)
-  | { t: 'choose'; map: string; tier: number }
+  | { t: 'vote'; map: string; tier: number }
+  | { t: 'votes'; votes: (Vote | null)[]; by?: number }
   | { t: 'profile'; idx: number; p: HeroProfile }
   | { t: 'start'; save: SaveFile; seat: number }
   | { t: 'seats'; on: number[]; keys: number }
@@ -309,6 +316,11 @@ const S = {
   seats: [] as number[],
   /** Host: the camp's choice as it was last sent to the guests, as JSON. */
   choice: '',
+  /**
+   * Each seat's vote for the next run, as the host last said: the map and tier that player would like the party to set
+   * out for. Only a guest votes; the host's own pick is the choice itself. Cleared when a run starts.
+   */
+  votes: [] as (Vote | null)[],
   /** Host: the save as the guests at the camp last had it, as JSON. */
   campSent: '',
   /** Guest: which of the save's heroes this browser plays, or -1. At the camp the guest sets this hero up themselves. */
@@ -439,7 +451,8 @@ export interface RoomView {
   open: boolean;
   /** Why the room could not be opened, on the host. */
   note: string;
-  seats: { name: string; here: boolean; you: boolean }[];
+  /** Each seat of the party: its hero of the save, and the vote of its player, if they have voted. */
+  seats: { name: string; hero: number; here: boolean; you: boolean; vote: Vote | null }[];
 }
 
 /** The co-op room this browser is in at the camp, or null when it is in none. */
@@ -454,7 +467,7 @@ export function roomView(): RoomView | null {
     code: S.code,
     open: host ? S.open : true,
     note: host ? S.note : '',
-    seats: heroes.map((hero, seat) => ({ name: s.heroes[hero]?.name ?? '?', here: seat === me || online(seat), you: seat === me })),
+    seats: heroes.map((hero, seat) => ({ name: s.heroes[hero]?.name ?? '?', hero, here: seat === me || online(seat), you: seat === me, vote: s.run ? null : (S.votes[seat] ?? null) })),
   };
 }
 
@@ -487,9 +500,21 @@ export function shareChoice(c: CampChoice, by = myName()): void {
   send({ t: 'choice', ...c, ...(first ? {} : { by }) });
 }
 
-/** Guest: this player chose a map or a tier at the camp. The host decides, and tells everyone. */
-export function choose(map: string, tier: number): void {
-  if (G.role === 'guest' && S.link) send({ t: 'choose', map, tier });
+/**
+ * Guest: this player chose a map or a tier at the camp. It is their vote, not the party's choice: every screen shows
+ * it at once, and the host decides where the party sets out for.
+ */
+export function vote(map: string, tier: number): void {
+  if (G.role !== 'guest' || !S.link) return;
+  const mine = S.votes[G.seat];
+  if (mine?.map === map && mine.tier === tier) return;
+  S.votes[G.seat] = { map, tier };
+  send({ t: 'vote', map, tier });
+}
+
+/** Host: tells every guest how the room has voted. `by` is the seat whose vote changed, for the note on their screens. */
+function shareVotes(by?: number): void {
+  if (G.role === 'host') send({ t: 'votes', votes: S.votes, ...(by !== undefined ? { by } : {}) });
 }
 
 /**
@@ -528,7 +553,7 @@ function campForAll(note = ''): void {
 /**
  * Opens a co-op room at the camp and gives it a code. `seats` are the heroes of the save in the party, in order: the
  * host plays the first, and each guest who joins takes the next one nobody is playing. Guests arrive at the camp,
- * where everyone sees the map and tier the party will set out for and can change them; the host starts the run.
+ * where everyone sees the map and tier the party will set out for and can vote for another; the host decides, and starts the run.
  */
 export function openRoom(seats: number[]): void {
   endSession('');
@@ -538,6 +563,7 @@ export function openRoom(seats: number[]): void {
   S.open = false;
   S.note = '';
   S.choice = '';
+  S.votes = [];
   // Opening a room takes a moment. If this room is closed and another opened meanwhile, the first must not arrive
   // late and pass for the second: everything it does is checked against this token.
   const mine = (S.hosting = {});
@@ -572,10 +598,11 @@ export function openRoom(seats: number[]): void {
         S.guests.set(seat, t);
         t.onClose = () => guestLeft(seat, t);
         t.send({ t: 'hello', v: NET_VERSION });
-        // at the camp the guest sets up their hero and helps choose the next run; out in the world they join the attempt
+        // at the camp the guest sets up their hero and votes on the next run; out in the world they join the attempt
         if (!scene.loaded) {
           sendSetup(seat, t);
           if (S.choice) t.send({ t: 'choice', ...(JSON.parse(S.choice) as CampChoice) });
+          if (S.votes.some(Boolean)) t.send({ t: 'votes', votes: S.votes });
           ui.toast(`${seatName(seat)}'s player has joined.`, 'good');
           ui.campChanged();
         } else welcomeLate(seat, t);
@@ -608,6 +635,7 @@ function startGuest(seat: number, t: Transport): void {
 /** Host: tells every guest which run to load. */
 function sendStart(): void {
   if (G.role !== 'host') return;
+  S.votes = []; // a vote is for the run that has now started: the next one is voted for afresh
   for (const [seat, t] of S.guests) startGuest(seat, t);
   seatsChanged();
 }
@@ -632,6 +660,10 @@ function guestLeft(seat: number, t: Transport): void {
   const name = seatName(seat);
   sync.dropGuest(seat);
   seatsChanged();
+  if (S.votes[seat]) {
+    S.votes[seat] = null;
+    shareVotes();
+  }
   if (!scene.loaded) {
     ui.toast(`${name}'s player has left the room.`, 'info');
     return ui.campChanged();
@@ -663,10 +695,16 @@ function hostMessage(seat: number, m: FlowMsg | sync.SyncMsg): void {
     if (scene.loaded) ui.runChanged();
     else ui.campChanged();
   } else if (f.t === 'profile') takeProfile(seat, f.idx, f.p);
-  else if (f.t === 'choose') {
-    // a guest at the camp chose a map or a tier: the host's camp takes it if it can, and otherwise puts them back in step
+  else if (f.t === 'vote') {
+    // A guest at the camp voted for a map and a tier. Every screen shows it; the host decides. A vote the camp could
+    // not set out for is not counted, and the guest is put back in step.
     if (scene.loaded || typeof f.map !== 'string' || !Number.isInteger(f.tier)) return;
-    if (!ui.pickChoice(f.map, f.tier, seatName(seat)) && S.choice) S.guests.get(seat)?.send({ t: 'choice', ...(JSON.parse(S.choice) as CampChoice) });
+    if (!ui.canVote(f.map, f.tier)) return S.guests.get(seat)?.send({ t: 'votes', votes: S.votes });
+    const was = S.votes[seat];
+    if (was?.map === f.map && was.tier === f.tier) return;
+    S.votes[seat] = { map: f.map, tier: f.tier };
+    shareVotes(seat);
+    ui.voted(seatName(seat), f.map, f.tier);
   }
   else if (f.t === 'act') {
     // A guest's menus can change the run in two places only: out in the world, where it is their own hero's gear,
@@ -734,6 +772,7 @@ function endSession(why: string): void {
   S.open = false;
   S.note = '';
   S.choice = '';
+  S.votes = [];
   S.campSent = '';
   S.seats = [];
   S.ready = [];
@@ -811,7 +850,7 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
   if (f.t === 'hello') joined();
   else if (f.t === 'setup') {
     // The party is at the host's camp: this player has just joined, or the run has ended, or the host has left the
-    // world. Here they set up their own hero and help choose the next run.
+    // world. Here they set up their own hero and vote on the next run.
     if (!f.save || typeof f.save !== 'object') return;
     leaveRun();
     G.role = 'guest';
@@ -838,6 +877,15 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
     const party = f.party.filter((x) => Number.isInteger(x));
     S.seats = party;
     ui.takeChoice({ map: f.map, tier: f.tier, party }, typeof f.by === 'string' ? f.by.slice(0, 40) : '');
+  } else if (f.t === 'votes') {
+    if (!Array.isArray(f.votes)) return;
+    const votes = f.votes.map((v) => (v && typeof v === 'object' && typeof v.map === 'string' && Number.isInteger(v.tier) ? { map: v.map, tier: v.tier } : null));
+    const by = Number.isInteger(f.by) ? f.by! : -1;
+    S.votes = votes;
+    // a vote of this player's own is shown already; someone else's gets a note
+    const v = votes[by];
+    if (v && by !== G.seat) ui.voted(seatName(by), v.map, v.tier);
+    ui.campChanged();
   } else if (f.t === 'seats') {
     S.online = Array.isArray(f.on) ? f.on.filter((x) => Number.isInteger(x)) : [];
     S.keys = Number.isInteger(f.keys) ? f.keys : -1;
@@ -850,6 +898,7 @@ function guestMessage(m: FlowMsg | sync.SyncMsg, joined: () => void, refused: (w
     refused(f.why);
   } else if (f.t === 'start') {
     if (!f.save?.run) return; // nothing to load: a run that has ended is not started again
+    S.votes = [];
     G.role = 'guest';
     G.seat = seatFrom(f.seat);
     keepSeat();
@@ -907,6 +956,7 @@ function leaveWorld(): void {
   G.save = null;
   G.role = 'solo';
   S.guestHero = -1;
+  S.votes = [];
   S.online = [];
   S.keys = -1;
 }

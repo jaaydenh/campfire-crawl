@@ -259,6 +259,14 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .hubside .modes { grid-template-columns: 1fr 1fr; }
 .hubside .tiers .pick { flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.1; font-size: 16px; padding: 3px 5px; }
 .hubside .tiers .pick .cost { margin-left: 0; font-size: 14px; }
+/* co-op votes: the heroes of the players who voted for a tier, and on a guest's screen the tier the host has chosen */
+.voters { display: flex; flex-wrap: wrap; min-height: 0; }
+.voters:empty { display: none; }
+.voter .heroico, .wm-votes .heroico { width: 24px; height: 24px; background-size: auto 24px; margin: 0 -2px; }
+.pick.chosen { border-style: dashed; border-color: var(--good); }
+.pick.chosen.on { border-style: solid; border-color: var(--gold); }
+.pickflag { position: absolute; top: -7px; right: -3px; font-size: 12px; line-height: 1; color: #000; background: var(--good); padding: 1px 3px; }
+.hubside .room .vote { padding-left: 12px; margin-top: -3px; }
 /* who is going, and the button that sets out: always in reach, however much the panel holds above it */
 .hubside .go { position: sticky; bottom: -12px; margin: 0 -12px -12px; padding: 6px 12px 12px; display: flex; flex-direction: column; gap: 5px; background: var(--panel); box-shadow: 0 -6px 6px -4px rgba(0, 0, 0, 0.5); }
 .hubside .room { display: flex; flex-direction: column; gap: 4px; }
@@ -325,6 +333,9 @@ button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-st
 /* the party's pieces, stood on the place they are headed for */
 .wm-party { position: absolute; left: 0; bottom: calc(var(--z) * 9px); transform: translateX(-50%); display: flex; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(58, 35, 23, 0.45)); }
 .wm-party .heroico { width: 32px; height: 32px; background-size: auto 32px; margin: 0 -3px; }
+/* the votes for a place, beside it: faded, since the party is not headed there unless the host chooses it */
+.wm-votes { position: absolute; left: calc(var(--z) * 13px); top: calc(var(--z) * -11px); display: flex; pointer-events: none; opacity: 0.85; filter: drop-shadow(0 2px 0 rgba(58, 35, 23, 0.45)); }
+.wm-votes:empty { display: none; }
 /* a hidden place the save has just earned is inked in */
 .wm-mark.fresh .wm-label, .wm-mark.fresh .wm-ring { animation: inked 1.4s ease-out; }
 .wm-mark.fresh .wm-ring { border-color: #a8322b; }

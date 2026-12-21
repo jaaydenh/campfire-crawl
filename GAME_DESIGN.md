@@ -221,8 +221,12 @@ here. The numbers are first guesses and have not been tuned by play.
   screen and types it. The room sits in the camp's side panel and lists the party and
   who has joined.
 - Everyone in the room is at the host's camp and sees its world map, and the map and
-  tier the party will set out for. Any player can choose another map or tier, and
-  every screen follows, with a note saying who chose it. The host starts the run.
+  tier the party will set out for. Only the host chooses them, and every screen
+  follows, with a note saying who chose it. When another player chooses a map or a
+  tier, it is their vote: every screen shows it, as their hero beside the place on the
+  map and on the tier, and under their name in the room panel, with a note when it
+  changes. The host can take up a vote with one click, or keep their own choice. Votes
+  are cleared when a run starts. The host starts the run.
   **(default)** The host can change the party, but a hero whose player is in the
   room keeps their place in it.
 - The host plays the party's first hero, and each player who joins plays the next
