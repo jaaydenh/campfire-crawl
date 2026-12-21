@@ -12,7 +12,7 @@ export const STROKES = { need: 4, enraged: 3, apart: 170, own: 3200 };
 export const TOLL = { wind: 1080, second: 910, rest: 960, band: 17, knock: 180 };
 
 /** The first note spares a band between two circles. The next draws the party back under the Bell. */
-export const UNDERTONE = { inner: 38, outer: 70, return: 29, wind: 1060, second: 850 };
+export const UNDERTONE = { inner: 38, outer: 70, return: 29, wind: 1060, second: 850, knock: 145 };
 
 export function quietBand(back: boolean) {
   return back ? { inner: 0, outer: UNDERTONE.return } : { inner: UNDERTONE.inner, outer: UNDERTONE.outer };
@@ -48,7 +48,7 @@ export const within = (b: Box, x: number, y: number): boolean => x >= b.x0 && x 
 export function undertoneKnock(hall: Box, bell: At, hero: At, band: ReturnType<typeof quietBand>): number {
   if (!within(hall, hero.x, hero.y)) return 0;
   const d = Math.hypot(hero.x - bell.x, hero.y - bell.y);
-  return d < band.inner ? 145 : d > band.outer ? -145 : 0;
+  return d < band.inner ? UNDERTONE.knock : d > band.outer ? -UNDERTONE.knock : 0;
 }
 
 /** The quarter someone stands in, as pealQuarter numbers them. */

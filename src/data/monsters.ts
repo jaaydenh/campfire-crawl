@@ -110,7 +110,7 @@ const defs: MonsterDef[] = [
   // The Sunken Bell: the drowned town
   { id: 'gull', name: 'Wreck Gull', desc: 'Banks across your path and drops three shells in a row. Step off the trail of shadows.', sheet: 'gull', ai: 'bombard', hp: 6, dmg: 3, speed: 84, aggro: 7, radius: 4, gold: [1, 3] },
   { id: 'crab', name: 'Wrecker Crab', desc: 'Sidesteps to line up its claws, then snips twice. Slip behind it while the pincers close.', sheet: 'crab', ai: 'pincer', hp: 12, dmg: 5, speed: 65, aggro: 6, radius: 5, gold: [3, 5], swims: true },
-  { id: 'eel', name: 'Sound Eel', desc: 'Stretches a live wire through the water. Row across its wake before it flashes or land on a jetty.', sheet: 'eel', ai: 'arc', hp: 9, dmg: 4, speed: 82, aggro: 7, radius: 4, gold: [2, 4], swims: true, sea: true },
+  { id: 'eel', name: 'Sound Eel', desc: 'Stretches a live wire through the water. Row across its wake before it flashes, or land on a jetty.', sheet: 'eel', ai: 'arc', hp: 9, dmg: 4, speed: 82, aggro: 7, radius: 4, gold: [2, 4], swims: true, sea: true },
   { id: 'jelly', name: 'Chime Jelly', desc: 'Drifts on the sea air. Its stinging skirt reaches out in a ring. Stand close under the cap to strike.', sheet: 'jelly', ai: 'pulse', hp: 10, dmg: 4, speed: 45, aggro: 7, radius: 5, gold: [3, 5] },
   { id: 'hookhand', name: 'Hookhand', desc: 'A lost salvage diver. Sidestep the chain or get hauled into the path of the anchor.', sheet: 'hookhand', ai: 'grapple', hp: 17, dmg: 5, speed: 42, aggro: 7, radius: 6, gold: [5, 8], swims: true },
   { id: 'den', name: 'Wolf Den', desc: 'Wolves keep coming until the den is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Den },

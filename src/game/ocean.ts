@@ -2,13 +2,14 @@ import type Phaser from 'phaser';
 import { hash } from '../art/map-ink';
 import { T } from '../art/manifest';
 import { OceanField } from '../art/ocean';
-import { MAX_VIEW_H, MAX_VIEW_W, TILE } from '../types';
+import { TILE } from '../types';
 import type { Coast } from '../world/mapdef';
 import type { GameScene } from './scene';
 import type { World } from './world';
 import { RACE_RADIUS, streamAt } from './tides';
 
-const W = MAX_VIEW_W + TILE * 10, H = MAX_VIEW_H + TILE * 10;
+// Leave two tiles on each edge for alignment and camera movement between paints.
+const span = (pixels: number) => (Math.ceil(pixels / TILE) + 4) * TILE;
 const mid = (t: number) => (t + 0.5) * TILE;
 
 /** Local, below reflections. Movement cues keep their shape with motion reduced. */
@@ -21,8 +22,10 @@ export class Ocean {
   private frame = -1;
 
   constructor(private s: GameScene, private w: World, private coast: Coast) {
-    this.tex = s.textures.createCanvas('ocean', W, H)!;
-    this.pixels = this.tex.context.createImageData(W, H);
+    const cam = s.cameras.main;
+    const width = span(cam.width / cam.zoom), height = span(cam.height / cam.zoom);
+    this.tex = s.textures.createCanvas('ocean', width, height)!;
+    this.pixels = this.tex.context.createImageData(width, height);
     this.image = s.add.image(0, 0, 'ocean').setOrigin(0).setDepth(0.2);
     this.g = s.add.graphics().setDepth(1.6);
     s.localOnly.add(this.image).add(this.g);
@@ -41,16 +44,29 @@ export class Ocean {
 
   update(still: boolean): void {
     const cam = this.s.cameras.main;
-    const x = Math.floor((cam.scrollX + cam.width / 2 - W / 2) / TILE);
-    const y = Math.floor((cam.scrollY + cam.height / 2 - H / 2) / TILE);
+    const width = span(cam.width / cam.zoom), height = span(cam.height / cam.zoom);
+    if (width !== this.pixels.width || height !== this.pixels.height) {
+      this.tex.setSize(width, height);
+      this.image.setSizeToFrame();
+      this.pixels = this.tex.context.createImageData(width, height);
+      this.frame = -1;
+    }
+    const x = Math.round((cam.scrollX + cam.width / 2 - width / 2) / TILE);
+    const y = Math.round((cam.scrollY + cam.height / 2 - height / 2) / TILE);
     const frame = still ? 0 : Math.floor(this.s.clock / 100);
-    if (this.field && this.frame === frame && Math.abs(x * TILE - this.image.x) < TILE * 2 && Math.abs(y * TILE - this.image.y) < TILE * 2) return;
+    const moved = Math.abs(x * TILE - this.image.x) >= TILE * 2 || Math.abs(y * TILE - this.image.y) >= TILE * 2;
+    if (!moved && this.frame === frame) return;
+    // Keep the current arrows and fish at 10 Hz. Upload the slower surf every other beat,
+    // or immediately when the camera moves beyond the margin or the tide changes.
+    const surf = Math.floor(frame / 2);
+    if (moved || surf !== Math.floor(this.frame / 2)) {
+      this.field ??= new OceanField(this.w.tiles, this.w.w, this.w.def);
+      this.field.paint(new Uint32Array(this.pixels.data.buffer), width, x, y, surf * 2);
+      this.tex.context.putImageData(this.pixels, 0, 0);
+      this.tex.refresh();
+      this.image.setPosition(x * TILE, y * TILE);
+    }
     this.frame = frame;
-    this.field ??= new OceanField(this.w.tiles, this.w.w, this.w.def);
-    this.field.paint(new Uint32Array(this.pixels.data.buffer), W, x, y, frame);
-    this.tex.context.putImageData(this.pixels, 0, 0);
-    this.tex.refresh();
-    this.image.setPosition(x * TILE, y * TILE);
     this.g.clear();
     this.life(x, y, frame);
     this.streams(frame);
@@ -60,7 +76,8 @@ export class Ocean {
 
   private life(left: number, top: number, frame: number): void {
     const g = this.g;
-    for (let y = top; y < top + H / TILE; y++) for (let x = left; x < left + W / TILE; x++) {
+    const right = left + this.pixels.width / TILE, bottom = top + this.pixels.height / TILE;
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
       if (this.w.tile(x, y) !== T.Sea) continue;
       const n = hash(x, y, 513), seed = hash(x, y, 514);
       const px = mid(x), py = mid(y);

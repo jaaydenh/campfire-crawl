@@ -2442,9 +2442,16 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   const { bar, race, steps } = def.coast!;
   const at = (i: number) => ({ x: mid(i % w.w), y: mid(Math.floor(i / w.w)) });
   const foot = at(bar[0]);
+  const dash = (x0: number, y0: number, x1: number, y1: number) => ({
+    x: foot.x + x0, y: foot.y + y0,
+    dash: { x0: foot.x + x0, y0: foot.y + y0, x1: foot.x + x1, y1: foot.y + y1 },
+  });
   assert.deepEqual(w.tide(TIDE.low, [{ x: 0, y: 0 }, { ...foot, y: foot.y - TILE / 2 - 3 }]), []);
-  assert.deepEqual(w.tide(TIDE.low, [{ x: 0, y: 0, dash: { x1: foot.x, y1: foot.y } }]), []);
-  assert.equal(w.tide(TIDE.low, []).length, bar.length);
+  assert.deepEqual(w.tide(TIDE.low, [dash(0, -TILE, 0, 0)]), []);
+  assert.deepEqual(w.tide(TIDE.low, [dash(0, -TILE, 0, TILE)]), [], 'both ends clear but the dash crosses the bar');
+  const corner = 2 * (TILE / 2 + HERO_R);
+  assert.deepEqual(w.tide(TIDE.low, [dash(-corner, 0, 0, -corner)]), [], 'a dash grazes the corner');
+  assert.equal(w.tide(TIDE.low, [dash(-corner, -1, -1, -corner)]).length, bar.length, 'a diagonal misses by a pixel');
   assert.ok(bar.every(i => w.tiles[i] === T.Swell && def.tiles[i] === T.Shoal));
   assert.deepEqual(w.tide(TIDE.low + 1, []), []);
   w.bossLocked = true;
@@ -2519,7 +2526,8 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   const band = quietBand(false), back = quietBand(true);
   const hall = hallOf(ar);
   const knockAt = (x: number) => undertoneKnock(hall, bell, { x, y: bell.y }, band);
-  assert.ok(knockAt(bell.x + band.inner - 1) > 0 && knockAt(bell.x + band.outer + 1) < 0);
+  assert.equal(knockAt(bell.x + band.inner - 1), UNDERTONE.knock);
+  assert.equal(knockAt(bell.x + band.outer + 1), -UNDERTONE.knock);
   assert.equal(knockAt(bell.x + band.inner), 0);
   assert.equal(knockAt(bell.x + band.outer), 0);
   assert.ok(knockAt(hall.x1 - 1) < 0);

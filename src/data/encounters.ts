@@ -95,6 +95,7 @@ export function roadEvents(map: string, seed: number) {
   if (!first) return { objects, spawns };
   objects.push(first);
   if (first.encounter === 'rescue') {
+    // Saved runs record this spawn as roadWolf in r.dead, even when the map uses a different guard.
     spawns.push({ id: 'roadWolf', section: first.section, x: first.x + 1, y: first.y, options: [GUARDS[map][1]], role: 'rescue' });
   }
   const roll = seeded(seed, 'wayside:' + map);

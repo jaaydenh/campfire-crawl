@@ -26,6 +26,21 @@ export interface Obj {
 }
 
 export const HERO_R = 4;
+
+type TideHero = { x: number; y: number; dash?: { x0: number; y0: number; x1: number; y1: number } | null };
+
+/** Test a hero's footprint, swept along the whole dash, against a tile centred at (cx, cy). */
+function crossesTile(h: TideHero, cx: number, cy: number): boolean {
+  const r = TILE / 2 + HERO_R;
+  if (!h.dash) return Math.abs(h.x - cx) <= r && Math.abs(h.y - cy) <= r;
+  const { x0, y0, x1, y1 } = h.dash;
+  if (Math.max(x0, x1) < cx - r || Math.min(x0, x1) > cx + r ||
+      Math.max(y0, y1) < cy - r || Math.min(y0, y1) > cy + r) return false;
+  // The bounds overlap. Project onto the dash's normal to rule out a diagonal near miss.
+  const dx = x1 - x0, dy = y1 - y0;
+  return Math.abs(dx * (cy - y0) - dy * (cx - x0)) <= r * (Math.abs(dx) + Math.abs(dy));
+}
+
 export const FLOW_MAX = 30;
 /** A soul lamp: how far its light reaches, in pixels, how many seconds it burns, and for how many seconds before the end it gutters. */
 export const LAMP = { r: 46, burn: 14, gutter: 3 };
@@ -195,19 +210,18 @@ export class World {
     return out;
   }
 
-  /** The bar shows on the ebb. Never take it from under a party, including the end of a dash.
+  /** The bar shows on the ebb. Never take it from under a party crossing on foot or dashing.
    * The entrance to the belfry is washed away as the first hero reaches the hall. */
-  tide(clock: number, heroes: ReadonlyArray<{ x: number; y: number; dash?: { x1: number; y1: number } | null }>): TileChange[] {
+  tide(clock: number, heroes: readonly TideHero[]): TileChange[] {
     const coast = this.def.coast;
     if (!coast) return [];
     const { bar, steps } = coast;
     const changes: TileChange[] = [];
     const high = clock % TIDE.period >= TIDE.low;
     if (high !== (this.tiles[bar[0]] === T.Swell)) {
-      const touches = (x: number, y: number) => bar.some(i =>
-        Math.abs((i % this.w + 0.5) * TILE - x) <= TILE / 2 + HERO_R &&
-        Math.abs((Math.floor(i / this.w) + 0.5) * TILE - y) <= TILE / 2 + HERO_R);
-      if (!high || !heroes.some(h => touches(h.x, h.y) || (h.dash && touches(h.dash.x1, h.dash.y1)))) {
+      const crossing = high && heroes.some(h => bar.some(i =>
+        crossesTile(h, (i % this.w + 0.5) * TILE, (Math.floor(i / this.w) + 0.5) * TILE)));
+      if (!crossing) {
         for (const i of bar) changes.push({ i, t: high ? T.Swell : T.Shoal });
       }
     }

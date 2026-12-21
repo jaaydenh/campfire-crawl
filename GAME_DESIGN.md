@@ -1065,7 +1065,7 @@ monster tempers, small life, the camp screen and the atlas.
 Clearing the Drowned Mire on Veteran reveals this hidden harbour. The sea took the streets
 and left the roofs, and the bell in the harbour tower still rings. There are four sections
 and three campfires. The merchant waits at the second fire on the fish quay. Clearing this
-map opens no further roads. The map multiplies base health by 1.3 and damage by 1.36.
+map opens no further roads. The map multiplies base health by 1.3 and damage by 1.36 **(default)**.
 
 **Reading the water**
 
@@ -1119,9 +1119,11 @@ between notes, openings and subsequent cooldowns are 18% shorter.
   29 pixels for the second note. In phase three move back out for a third.
 - On Veteran and Legend the last half echoes at reduced damage. Legend also adds a
   clockwise peal through all four quarters, ending in the hero's starting quarter.
-- The Bell takes 20% damage while sounding. After the last note the broken shield marks
-  a 960 ms opening for 150% damage. Each phase break drops one heart and calls harbour
-  enemies. Higher tiers add more dangerous groups.
+- The Bell takes 20% damage while sounding. After the last note, a gold shield icon
+  appears in two halves above the Bell. The halves draw together as the opening closes.
+  Hits deal 150% damage for 960 ms in phases one and two and about 787 ms in phase three.
+  Each phase break drops one heart and calls harbour enemies. Higher tiers add more
+  dangerous groups.
 
 **Secrets**
 
