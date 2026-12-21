@@ -313,7 +313,7 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 /* the light of the fire reaches the middle of the table and not its corners */
 .wm::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 60%, transparent 45%, rgba(10, 8, 25, 0.52) 100%); }
 .wm-sheet { position: absolute; left: 0; top: 0; --z: 2; }
-.wm-sheet canvas { display: block; image-rendering: pixelated; box-shadow: 0 12px 24px rgba(0, 0, 0, 0.35); }
+.wm-sheet canvas { display: block; image-rendering: pixelated; filter: drop-shadow(0 12px 12px rgba(0, 0, 0, 0.35)); }
 .wm-marks { position: absolute; left: 0; top: 0; }
 .wm-mark { position: absolute; width: 0; height: 0; padding: 0; border: 0; background: none; font: inherit; color: #fff2ce; }
 button.wm-mark { cursor: pointer; }
@@ -328,13 +328,13 @@ button.wm-mark { cursor: pointer; }
 .wm-pips { display: flex; gap: 5px; margin-top: 5px; }
 .wm-pips i { width: 10px; height: 10px; background: #3d2930; border: 2px solid #f9cb70; box-shadow: 0 0 0 2px #271826; transform: rotate(45deg); }
 .wm-pips i.on { background: #ef563e; border-color: #fff1a0; }
-/* Keep the entrance visible between two gold markers. The selected name sits on a notched ribbon. */
+/* Gold diamonds flank selected, hovered or keyboard-focused entrances. Only the selection gets a ribbon. */
 .wm-ring { position: absolute; left: 0; top: 0; width: calc(var(--z) * 38px); height: calc(var(--z) * 26px); transform: translate(-50%, -50%); }
-.wm-ring::before, .wm-ring::after { position: absolute; top: 50%; width: 10px; height: 10px; background: #ffe690;
+button.wm-mark:is(.sel, :hover, :focus-visible) .wm-ring::before,
+button.wm-mark:is(.sel, :hover, :focus-visible) .wm-ring::after { content: ''; position: absolute; top: 50%; width: 10px; height: 10px; background: #ffe690;
   border: 2px solid #9b571d; box-shadow: 0 0 0 2px #301827, 0 0 9px #ffad42; transform: translate(-50%, -50%) rotate(45deg); }
 .wm-ring::before { left: 0; }
 .wm-ring::after { left: 100%; }
-button.wm-mark:is(.sel, :hover, :focus-visible) .wm-ring::before, button.wm-mark:is(.sel, :hover, :focus-visible) .wm-ring::after { content: ''; }
 button.wm-mark:is(:hover, :focus-visible) .wm-label { color: #ffdf78; }
 .wm-mark.sel .wm-ring { animation: ring 2s ease-in-out infinite; }
 .wm-mark.sel .wm-label b { color: #fff0bd; padding: 5px 21px 6px; background: linear-gradient(#442029 0 2px, #ffcd68 2px 4px, #953830 4px, #602037 calc(100% - 5px), #e29649 calc(100% - 5px) calc(100% - 3px), #301829 calc(100% - 3px));
