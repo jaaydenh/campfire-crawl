@@ -89,6 +89,23 @@ export function readSecondInput(x: number, y: number): HeroInput {
 
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'KeyE', 'Tab', 'KeyI', 'KeyM', 'Escape', 'Slash']);
 
+let surface: HTMLElement | null = null;
+/** Where the pointer last was in the window, or null before it has moved over the page. */
+let pointer: { x: number; y: number } | null = null;
+
+/** Works out the game pixel under the pointer again: after it moves, or after the view or the stage changes under it.
+ * Before the pointer has moved at all, it aims at the middle of the view. */
+export function repoint(): void {
+  if (!surface || !pointer) {
+    input.mx = VIEW_W / 2;
+    input.my = VIEW_H / 2;
+    return;
+  }
+  const r = surface.getBoundingClientRect();
+  input.mx = ((pointer.x - r.left) / r.width) * VIEW_W;
+  input.my = ((pointer.y - r.top) / r.height) * VIEW_H;
+}
+
 export function initInput(gameEl: HTMLElement): void {
   window.addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement | null;
@@ -100,10 +117,10 @@ export function initInput(gameEl: HTMLElement): void {
   });
   window.addEventListener('keyup', (e) => input.down.delete(e.code));
   window.addEventListener('blur', () => input.reset());
+  surface = gameEl;
   window.addEventListener('mousemove', (e) => {
-    const r = gameEl.getBoundingClientRect();
-    input.mx = ((e.clientX - r.left) / r.width) * VIEW_W;
-    input.my = ((e.clientY - r.top) / r.height) * VIEW_H;
+    pointer = { x: e.clientX, y: e.clientY };
+    repoint();
   });
   gameEl.addEventListener('mousedown', (e) => {
     if (e.button > 2) return;

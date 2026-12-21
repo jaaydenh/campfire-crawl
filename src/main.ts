@@ -9,7 +9,7 @@ import type { SheetKey } from './art/manifest';
 import { audio, classicMusic } from './audio/audio';
 import { G } from './core';
 import { GameScene, scene } from './game/scene';
-import { initInput } from './input';
+import { initInput, repoint } from './input';
 import { BASE_VIEW_H, BASE_VIEW_W, UI_SCALE, VIEW_H, VIEW_W, setView } from './types';
 import { HERO_COLORS, hudFrame, initHud } from './ui/hud';
 import { applyVolumes } from './ui/sound';
@@ -33,7 +33,7 @@ function fit(): void {
   let h = BASE_VIEW_H;
   let k = raw; // a window smaller than the stage shrinks it smoothly: sharp pixels cannot fit
   if (raw >= 1) {
-    const px = Math.floor(raw * UI_SCALE * dpr); // device pixels per game pixel
+    const px = Math.floor(Math.min((winW * dpr) / BASE_VIEW_W, (winH * dpr) / BASE_VIEW_H)); // device pixels per game pixel
     k = px / (UI_SCALE * dpr);
     w = Math.floor((winW * dpr) / px);
     h = Math.floor((winH * dpr) / px);
@@ -54,6 +54,7 @@ function fit(): void {
   stage.style.setProperty('--spill-x', spill(winW, stageW));
   stage.style.setProperty('--spill-y', spill(winH, stageH));
   if (game && (game.scale.width !== VIEW_W || game.scale.height !== VIEW_H)) game.scale.resize(VIEW_W, VIEW_H);
+  repoint(); // the pointer has not moved, but the game pixel under it has
 }
 // Zooming the page or moving to another screen changes the device pixel size, and not always with a resize.
 let dprQuery: MediaQueryList | null = null;
