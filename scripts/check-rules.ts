@@ -2324,6 +2324,26 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   for (const id of ['map3', 'map4', 'cove', 'bell', 'barrow']) assert.notEqual(at(first, id), at(later, id), `${id} is drawn once the save knows it`);
   for (const id of ['map6', 'map7', 'map8']) assert.equal(at(first, id), at(later, id), `${id} is not drawn yet`);
   assert.equal(first.data[3], 0, 'the sheet has a ragged edge: its very corner is not paper');
+
+  // Reuse the browser's frame buffer. Water moves even on a new save, while distant places stay concealed.
+  const pixels = new Uint32Array(SHEET_W * SHEET_H);
+  const still = new Uint32Array(first.data.buffer);
+  first.frame(pixels, 7);
+  const changed = (x: number, y: number, w: number, h: number) => {
+    for (let row = y; row < y + h; row++) for (let i = row * SHEET_W + x; i < row * SHEET_W + x + w; i++) {
+      if (pixels[i] !== still[i]) return true;
+    }
+    return false;
+  };
+  assert(changed(206, 310, 7, 16), 'water falls from the ridge above the Woods');
+  const next = placeOf('map2')!;
+  assert(changed(next.x - 12, next.y - 40, 24, 40), 'there is movement in the mist at the next place');
+  for (const id of ['map6', 'map7', 'map8']) {
+    const p = placeOf(id)!;
+    assert(!changed(p.x - 12, p.y - 12, 24, 24), 'no beacons above hidden places');
+  }
+  first.frame(pixels, 0);
+  assert.deepEqual(pixels, still, 'the resting frame is repeatable without trails from the previous frame');
 }
 
 // The Sunken Bell: a hidden place with a map of its own. The sound is rowed, from a jetty and to one; what lives

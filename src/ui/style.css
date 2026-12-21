@@ -311,43 +311,49 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
   background: #1a120c repeating-linear-gradient(90deg, transparent 0 177px, rgba(0, 0, 0, 0.4) 177px 180px), repeating-linear-gradient(0deg, #241810 0 3px, #20150e 3px 9px, #281b12 9px 12px); }
 .wm.drag { cursor: grabbing; }
 /* the light of the fire reaches the middle of the table and not its corners */
-.wm::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 60%, transparent 45%, rgba(12, 8, 5, 0.5) 100%); }
+.wm::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 60%, transparent 45%, rgba(10, 8, 25, 0.52) 100%); }
 .wm-sheet { position: absolute; left: 0; top: 0; --z: 2; }
-.wm-sheet canvas { display: block; image-rendering: pixelated; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 22px rgba(0, 0, 0, 0.55)); }
+.wm-sheet canvas { display: block; image-rendering: pixelated; box-shadow: 0 12px 24px rgba(0, 0, 0, 0.35); }
 .wm-marks { position: absolute; left: 0; top: 0; }
-.wm-mark { position: absolute; width: 0; height: 0; padding: 0; border: 0; background: none; font: inherit; color: #3a2317; --paper: #ecd6a4; }
+.wm-mark { position: absolute; width: 0; height: 0; padding: 0; border: 0; background: none; font: inherit; color: #fff2ce; }
 button.wm-mark { cursor: pointer; }
 .wm.drag button.wm-mark { cursor: grabbing; }
-/* the name under a place, in ink, with the paper showing round each letter so it reads over the drawing */
-.wm-label { position: absolute; left: 0; top: calc(var(--z) * 9px + 3px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; line-height: 1.05; font-size: 17px;
-  text-shadow: 1px 1px 0 var(--paper), -1px -1px 0 var(--paper), 1px -1px 0 var(--paper), -1px 1px 0 var(--paper), 0 2px 0 var(--paper), 2px 0 0 var(--paper), -2px 0 0 var(--paper), 0 -2px 0 var(--paper); }
-.wm-label span { font-size: 14px; color: #6a4028; }
-.wm-mark.next .wm-label, .wm-mark.rumour .wm-label { color: #8a6238; font-style: italic; }
-.wm-mark.unbuilt .wm-label b { color: #6a4028; }
-.wm-mark.camp .wm-label { font-size: 15px; }
-.wm-pips { display: flex; gap: 3px; margin-top: 2px; }
-.wm-pips i { width: 9px; height: 9px; background: var(--paper); border: 2px solid #6a4028; transform: rotate(45deg); }
-.wm-pips i.on { background: #a8322b; border-color: #5c1712; }
-/* the ring round a place: faint under the pointer, red ink round the one the camp is turned to */
-.wm-ring { position: absolute; left: 0; top: 0; width: calc(var(--z) * 26px); height: calc(var(--z) * 22px); transform: translate(-50%, -50%); border: 3px solid transparent; border-radius: 50%; }
-button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-style: dashed; }
-.wm-mark.sel .wm-ring, button.wm-mark.sel:hover .wm-ring { border: 3px solid #a8322b; box-shadow: 0 0 0 2px rgba(236, 214, 164, 0.7), inset 0 0 0 2px rgba(236, 214, 164, 0.5); animation: ring 1.8s ease-in-out infinite; }
-.wm-mark.sel .wm-label b { color: #8a1f1b; }
-@keyframes ring { 50% { transform: translate(-50%, -50%) scale(1.08); } }
+.wm-mark.sel { z-index: 1; }
+.wm-label { position: absolute; left: 0; top: calc(var(--z) * 11px + 4px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; line-height: 1.05; font-size: 18px;
+  --ink: #21182a; text-shadow: 2px 2px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink), 0 3px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink); }
+.wm-label span { font-size: 14px; }
+.wm-mark.next, .wm-mark.rumour { color: #bafaff; }
+.wm-mark.next b { letter-spacing: 2px; font-size: 21px; }
+.wm-mark.camp .wm-label { font-size: 16px; }
+.wm-pips { display: flex; gap: 5px; margin-top: 5px; }
+.wm-pips i { width: 10px; height: 10px; background: #3d2930; border: 2px solid #f9cb70; box-shadow: 0 0 0 2px #271826; transform: rotate(45deg); }
+.wm-pips i.on { background: #ef563e; border-color: #fff1a0; }
+/* Keep the entrance visible between two gold markers. The selected name sits on a notched ribbon. */
+.wm-ring { position: absolute; left: 0; top: 0; width: calc(var(--z) * 38px); height: calc(var(--z) * 26px); transform: translate(-50%, -50%); }
+.wm-ring::before, .wm-ring::after { position: absolute; top: 50%; width: 10px; height: 10px; background: #ffe690;
+  border: 2px solid #9b571d; box-shadow: 0 0 0 2px #301827, 0 0 9px #ffad42; transform: translate(-50%, -50%) rotate(45deg); }
+.wm-ring::before { left: 0; }
+.wm-ring::after { left: 100%; }
+button.wm-mark:is(.sel, :hover, :focus-visible) .wm-ring::before, button.wm-mark:is(.sel, :hover, :focus-visible) .wm-ring::after { content: ''; }
+button.wm-mark:is(:hover, :focus-visible) .wm-label { color: #ffdf78; }
+.wm-mark.sel .wm-ring { animation: ring 2s ease-in-out infinite; }
+.wm-mark.sel .wm-label b { color: #fff0bd; padding: 5px 21px 6px; background: linear-gradient(#442029 0 2px, #ffcd68 2px 4px, #953830 4px, #602037 calc(100% - 5px), #e29649 calc(100% - 5px) calc(100% - 3px), #301829 calc(100% - 3px));
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%); text-shadow: 0 2px 0 #41182b; }
+@keyframes ring { 50% { transform: translate(-50%, -50%) scaleX(1.09); } }
 /* the party's pieces, stood on the place they are headed for */
-.wm-party { position: absolute; left: 0; bottom: calc(var(--z) * 9px); transform: translateX(-50%); display: flex; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(58, 35, 23, 0.45)); }
+.wm-party { position: absolute; left: 0; bottom: calc(var(--z) * 12px); transform: translateX(-50%); display: flex; pointer-events: none; filter: drop-shadow(0 3px 0 rgba(58, 35, 23, 0.45)); }
 .wm-party .heroico { width: 32px; height: 32px; background-size: auto 32px; margin: 0 -3px; }
 /* the votes for a place, beside it: faded, since the party is not headed there unless the host chooses it */
-.wm-votes { position: absolute; left: calc(var(--z) * 13px); top: calc(var(--z) * -11px); display: flex; pointer-events: none; opacity: 0.85; filter: drop-shadow(0 2px 0 rgba(58, 35, 23, 0.45)); }
+.wm-votes { position: absolute; left: max(54px, calc(var(--z) * 20px)); bottom: calc(var(--z) * 6px); display: flex; pointer-events: none; opacity: 0.85; filter: drop-shadow(0 2px 0 rgba(58, 35, 23, 0.45)); }
 .wm-votes:empty { display: none; }
 /* a hidden place the save has just earned is inked in */
 .wm-mark.fresh .wm-label, .wm-mark.fresh .wm-ring { animation: inked 1.4s ease-out; }
-.wm-mark.fresh .wm-ring { border-color: #a8322b; }
+
 @keyframes inked { from { opacity: 0; transform: translateX(-50%) scale(1.6); } 40% { opacity: 1; } }
 /* lettering on the sheet itself */
 .wm-mark.lettering { pointer-events: none; }
-.wm-mark.lettering { width: auto; height: auto; transform: translate(-50%, -50%); white-space: nowrap; font-size: calc(var(--z) * 5px); font-style: italic; color: #a07a4c; letter-spacing: 1px; }
-.wm-mark.lettering.big { font-size: calc(var(--z) * 9px); font-style: normal; font-weight: 700; color: #7a5230; letter-spacing: calc(var(--z) * 1.5px); text-transform: uppercase; }
+.wm-mark.lettering { width: auto; height: auto; transform: translate(-50%, -50%); white-space: nowrap; font-size: calc(var(--z) * 5px); font-style: italic; color: #f8ddb5; letter-spacing: 1px; text-shadow: 0 2px 0 #19172b; }
+.wm-mark.lettering.big { font-size: calc(var(--z) * 9px); font-style: normal; font-weight: 700; color: #ffe1a7; letter-spacing: calc(var(--z) * 1.5px); text-transform: uppercase; }
 @media (prefers-reduced-motion: reduce) { .wm-mark.sel .wm-ring, .wm-mark.fresh .wm-label, .wm-mark.fresh .wm-ring, .panel.pop { animation: none; } }
 .tiers { display: grid; gap: 3px; margin: 5px 0; }
 .tiers .pick .cost { color: var(--muted, #9a94c0); font-size: 15px; }

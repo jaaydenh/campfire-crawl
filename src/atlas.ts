@@ -110,8 +110,8 @@ export const placeOf = (id: string): Place | undefined => PLACES.find((p) => p.i
 
 /** The roads on the sheet. `bend` bows each to one side so that no two run along each other. */
 export const ROADS: { from: string; to: string; bend: number }[] = [
-  { from: CAMP, to: 'map1', bend: -8 },
-  { from: 'map1', to: 'map2', bend: 14 },
+  { from: CAMP, to: 'map1', bend: -22 },
+  { from: 'map1', to: 'map2', bend: 1 },
   { from: 'map2', to: 'map3', bend: 12 },
   { from: 'map3', to: 'map4', bend: -18 },
   { from: 'map4', to: 'map5', bend: -34 },

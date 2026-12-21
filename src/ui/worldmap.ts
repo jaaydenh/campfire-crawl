@@ -1,7 +1,7 @@
 // The world map on the camp's table: the painted sheet, the names and marks laid over it, and the dragging,
 // scrolling and zooming. The camp screen redraws itself on every click, so the map is one element that lives
 // for the whole page and is moved into each new drawing: where the player had scrolled to is not lost.
-import { SHEET_H, SHEET_W } from '../art/worldmap';
+import { SHEET_H, SHEET_W, type AtlasPainting } from '../art/worldmap';
 
 /** Something laid over the sheet at a point on it: a place's name, the party, a line of lettering. */
 export interface MapMark {
@@ -17,7 +17,7 @@ export interface MapMark {
 export interface MapModel {
   /** Changes whenever the sheet has to be painted again. */
   key: string;
-  paint: () => { data: Uint8ClampedArray };
+  paint: () => AtlasPainting;
   marks: MapMark[];
   /** How much of each edge of the view is under other parts of the screen, in stage pixels. */
   pad: { top: number; right: number; bottom: number; left: number };
@@ -41,11 +41,44 @@ const v = {
   cx: SHEET_W / 2,
   cy: SHEET_H / 2,
   step: 0, // index into the zoom steps this window offers
-  z: 2, // stage pixels to a sheet pixel, as drawn right now
+  z: GAME_PX, // stage pixels to a sheet pixel, as drawn right now
   anim: 0,
+  painting: null as AtlasPainting | null,
+  weather: 0,
 };
 
-const still = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)');
+const still = (): boolean => reduced && reduced.matches;
+
+/** One weather loop for the sheet, even when a camp action replaces all the menus. */
+function showWeather(): void {
+  if (v.weather) cancelAnimationFrame(v.weather);
+  v.weather = 0;
+  const painting = v.painting;
+  if (!painting) return;
+  const ctx = v.canvas.getContext('2d')!;
+  const img = ctx.createImageData(SHEET_W, SHEET_H);
+  const out = new Uint32Array(img.data.buffer);
+  img.data.set(painting.data);
+  ctx.putImageData(img, 0, 0);
+  if (still() || !v.el?.isConnected) return;
+  const start = performance.now();
+  let last = 0;
+  const tick = (now: number): void => {
+    if (!v.el?.isConnected) {
+      v.weather = 0;
+      return;
+    }
+    const frame = Math.floor((now - start) * 12 / 1000);
+    if (frame > last) {
+      last = frame;
+      painting.frame(out, frame / 12);
+      ctx.putImageData(img, 0, 0);
+    }
+    v.weather = requestAnimationFrame(tick);
+  };
+  v.weather = requestAnimationFrame(tick);
+}
 
 /** Screen pixels to a stage pixel: the stage is scaled to fit the window. */
 function stageScale(): number {
@@ -198,6 +231,7 @@ function build(): HTMLElement {
     { passive: false },
   );
 
+  if (reduced) reduced.addEventListener('change', showWeather);
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => fit()).observe(el);
   return el;
 }
@@ -206,7 +240,8 @@ function build(): HTMLElement {
 function fit(): void {
   if (!v.el?.isConnected) return;
   const list = zooms();
-  v.step = Math.min(list.length - 1, v.step);
+  // Resizing can merge two zoom steps. Keep the closest scale, even if its index changed.
+  v.step = list.reduce((best, z, i) => Math.abs(z - v.z) < Math.abs(list[best] - v.z) ? i : best, 0);
   v.anim++;
   v.z = list[v.step];
   place();
@@ -218,10 +253,9 @@ export function mountWorldMap(host: HTMLElement, model: MapModel): void {
   host.replaceWith(v.el);
   if (v.key !== model.key) {
     v.key = model.key;
-    const img = new ImageData(SHEET_W, SHEET_H);
-    img.data.set(model.paint().data);
-    v.canvas.getContext('2d')!.putImageData(img, 0, 0);
-  }
+    v.painting = model.paint();
+    showWeather();
+  } else if (!v.weather && !still()) showWeather();
   v.marks.innerHTML = model.marks
     .map((m) => {
       const at = `style="left:calc(var(--z) * ${m.x}px);top:calc(var(--z) * ${m.y}px)"`;
