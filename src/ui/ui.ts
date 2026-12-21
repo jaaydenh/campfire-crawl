@@ -1082,7 +1082,8 @@ export function hubScreen(): void {
     paint: () => paintAtlas(atlas.art),
     marks,
     pad: { top: 50, right: side.offsetWidth + 24, bottom: foot.offsetHeight, left: 0 },
-    focus: turned ? { x: here.x, y: here.y } : null,
+    // Leave room for the first mystery on the right, even on the narrowest stage.
+    focus: turned ? { x: here.x + (here.id === 'map1' && s.mapsUnlocked === 1 ? 26 : 0), y: here.y } : null,
   });
   const name = modal.querySelector('#heroname') as HTMLInputElement | null;
   if (name) {

@@ -514,7 +514,12 @@ table and fills the window. The party's next map is chosen by clicking its place
 - **The sheet** is pixel art made in code, like the rest: 768 by 480 game pixels, with a coast,
   rivers, a different kind of country round each place (trees, reeds, graves, peaks, dunes, snow,
   crags, ruins), a drawing of the place itself, the roads between places, a compass rose and a
-  border. One corner is torn away.
+  border. One corner is torn away. The first view fits the fire, the Woods and the road
+  across the bridge to the next place. A pair of gold diamonds and a ribbon mark the selection.
+- **Movement on the sheet.** Water spills from the ridge into the river and over the cliffs to
+  the sea. Fireflies drift between the trees, lanterns flicker at the cave and a dragon sometimes
+  crosses the pass. Rain, lightning and wandering lights gather over the next place. With reduced
+  motion the sheet holds still. None of this changes what happens on a run.
 - **Moving it:** drag to scroll in any direction, or use the arrow keys or W A S D. The mouse
   wheel zooms about the cursor, as do + and -, and there are buttons for both. The zoom rests on
   steps that put each sheet pixel on a whole number of screen pixels, from half the game's pixel
@@ -524,7 +529,7 @@ table and fills the window. The party's next map is chosen by clicking its place
   country round it, and so is the road to it: red where the party has cleared the map it leaves
   from, dotted where they have not. The road to a hidden place stays dotted until the place is
   found. The next map along is a faint sketch marked `???`.
-  Everything past that is bare paper with a few ink clouds, and a sea serpent in water nobody has
+  Everything past that lies under banks of dark cloud, with a sea serpent in water nobody has
   charted. A cleared map shows a red diamond for each tier cleared.
 - **Hidden places** are not on the sheet at all until the save has heard of them. Each then
   appears as a question mark with a rumour that says how it is found, and a road leading off
