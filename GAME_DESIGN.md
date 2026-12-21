@@ -281,8 +281,8 @@ here. The numbers are first guesses and have not been tuned by play.
   The party can move throughout. With each phase the Chief's helm cracks then comes off,
   the Priest's robes dissolve and the Sexton's scythe turns spectral. Returning heroes see
   the appearance of the phase they reached.
-- The Sunken Bell's boss does not move or aim at all: it is fought by counting. It says nothing
-  when the hall seals, and sounds once.
+- The Sunken Bell sounds once as the sea floods the steps behind the party. Count strokes,
+  cross the belfry and listen for the pause between answers.
 
 ## 4. Hero and controls
 
@@ -753,7 +753,7 @@ asks. Map 1's are x1.
 | 6 | The Ossuary | A corridor of vents, then four fires to light in the order the Penitent gives as a riddle (east, then against the sun) |
 | 7 | The Drowned Sanctum | A guard room, then the Priest |
 
-**Monsters.** Slimes and bats return as filler. Base numbers, before the map and the tier:
+**Monsters.** The table shows base values before map and tier scaling.
 
 | Monster | HP / hit | What it does |
 |---|---|---|
@@ -849,7 +849,7 @@ cannot be hit.
 
 | # | Section | What it asks |
 |---|---|---|
-| 1 | The Lych Gate | Skeletons for the first time, wolves, and the first grave that is not asleep |
+| 1 | The Lych Gate | Skeletons, ghouls and the first grave that is not asleep |
 | 2 | The Paupers' Field | A timed lever on the far side of a field of open graves and sleeping ghouls lifts the gate in the hedge for 9 s |
 | 3 | The Yew Walk | Gravecallers with skeletons to raise. The red key is at the Sexton's lodge to the north-east; the crypt door needs it |
 | 4 | The Undercroft | The first lamps and the first shades: the hall's two lamps must burn at once to lift the west gate. A side hall of shades with a chest. Past the gate, wraiths, and a lever that opens a shortcut back to the crypt door for good |
@@ -862,7 +862,7 @@ not through my lever"; Aldous, "The way is through my brother Bran's lever". Wit
 them true the way can only be Aldous's lever. The rule checks work the riddle out and fail if it
 stops having exactly one answer.
 
-**Monsters.** Wolves and bats return as filler. Base numbers, before the map and the tier:
+**Monsters.** The table shows base values before map and tier scaling.
 
 | Monster | HP / hit | What it does |
 |---|---|---|
@@ -906,7 +906,7 @@ hall is lit for the fight, and four soul lamps stand in it.
 
 | Tier | Secret | How it opens | Prize |
 |---|---|---|---|
-| 1 | The cracked mausoleum | Bomb the cracked wall of the mausoleum north of the wolves' field | Corpse Candle |
+| 1 | The cracked mausoleum | Bomb the cracked wall of the mausoleum north of the ghouls' field | Corpse Candle |
 | 1 | The sealed sepulchre | Park the chapel yard's stone on its plate | Ward Charm |
 | 1 | Across the long drop | Dash over the gap south of the first gallery | Mourner's Locket, and a life shrine |
 | 2 | Two flames at once | A lamp at each end of the first gallery, 8 s each: run the darts and spikes between them | Mourner's Bell |
@@ -959,7 +959,7 @@ most of the map has a drop beside it.
 
 | # | Section | What it asks |
 |---|---|---|
-| 1 | The Foothills | Rams for the first time, on a pasture with no drops, and wolves. The Shepherd warns about the wind |
+| 1 | The Foothills | Rams for the first time, on a pasture with no drops. The Shepherd warns about the wind |
 | 2 | The Goat Track | Harpies and the first roost. At the outer picket, the first Watchmen, and a stone to park on a plate to lift the gate |
 | 3 | The Windy Ledges | A chasm crossed on ledges, each with its own gust, and rams waiting on the wider ones |
 | 4 | The Eyrie | A bowl of roosts. The postern in the fortress's outwork is locked: the red key is on a spur to the north-west, kept by a Stormcaller. The Deserter waits by the halfway fire |
@@ -968,7 +968,7 @@ most of the map has a drop beside it.
 | 7 | The Wall-Walk | Open walkways over the drop with the wind across them, Stormcallers at range and gargoyles and harpies that do not need the walkway |
 | 8 | The Warden's Keep | A hall of banners with a last guard, then the Warden |
 
-**Monsters.** Wolves and bats return as filler. Base numbers, before the map and the tier:
+**Monsters.** The table shows base values before map and tier scaling.
 
 | Monster | HP / hit | What it does |
 |---|---|---|
@@ -1062,94 +1062,87 @@ monster tempers, small life, the camp screen and the atlas.
 
 ### The Sunken Bell
 
-The first hidden place with a map: the drowned harbour town the Mire's temple once served. The sea
-took the streets and left the roofs, and the bell in the harbour tower still rings. Four sections,
-three campfires (the second, on the fish quay, is the halfway one and has the merchant), a 3-phase
-mini-boss. Built on all three tiers. It is found by clearing the Drowned Mire on Veteran, and it is
-off the road: clearing it opens nothing further. Everything marked **(default)** here was my call.
+Clearing the Drowned Mire on Veteran reveals this hidden harbour. The sea took the streets
+and left the roofs, and the bell in the harbour tower still rings. There are four sections
+and three campfires. The merchant waits at the second fire on the fish quay. Clearing this
+map opens no further roads. The map multiplies base health by 1.3 and damage by 1.36 **(default)**.
 
-**How hard.** x1.3 health and x1.36 damage **(default)**, between map 2 and map 3, since the party
-that finds it has just cleared map 2's second tier.
+**Reading the water**
 
-**What is new.** The party goes by boat. Most of the map is water, and the land is sandbars, one
-market island, a wreck and the bell rock.
+Step from the planks onto turquoise water to board a skiff. Row at 90% of walking speed
+and fight as usual. Land on another jetty or within a tile of its foot. Dark open water
+turns the skiff back. Reefs stop boats but let shots and flyers pass. Pale green shoals
+count as land and slow the hero on foot.
 
-| Thing | Rule |
+Foam follows the curves of the sandbars. The colours of the seabed, breaking crests and
+glints continue across tiles. Schools of fish turn together above eelgrass and sea fans.
+With reduced motion, the water holds still and the current arrows remain visible.
+
+| Section | Route |
 |---|---|
-| The skiff | A hero who steps off the end of a jetty onto the sea is in a small wooden boat and rows; stepping back onto a jetty lands them. There is no key for it. Rowing is at 90% of walking pace. A hero afloat fights as on land |
-| Jetties | Planks. The only place where sea and land meet: a skiff cannot be run up a beach, a roof or a rock, and a hero cannot wade out from the sand. Ground within a tile of the planks counts as the jetty's foot, so a hero walking the edge of the planks, or knocked off beside them, still steps ashore |
-| The sound | Deep water close in to land and between the roofs. The skiff goes anywhere on it |
-| The open sea | The swell past the sound. Nothing crosses it; it is the edge of the map |
-| Shoals | Ankle-deep water over sand. Walked through slowly, like the Mire's bog. A skiff grounds on it: shoals are land |
-| Roofs | The drowned town's roofs stand out of the water as walls, with the streets between them as channels. Some have a loft or a chapel roof to land on, reached by an alley |
-| Reefs | Rocks awash. Walls to the skiff and to anything in the water; shots and flyers cross them |
+| The Strand | Meet the Old Ferryman. Board the skiff, pass the gulls' rock and land at the first fire. |
+| The Drowned Street | Follow the winding channel between the roofs. The cooper's loft and chapel are optional landings. Cross the market sandbar as the water recedes. |
+| The Old Harbour | Salvage the wreck to the west or ride the gold stream east. Steer with its bends. Blue currents carry the skiff back west. |
+| The Belfry | Cross the flooded courtyards and climb the steps. The surf cuts off the retreat when the party enters the hall. |
 
-**Sections.**
+The ebb exposes the bar for 5.4 seconds of each 9.2-second cycle. Shells mark the footing.
+High water waits until everyone has stepped clear, including anyone dashing onto the bar.
+The entire route can be travelled without keys, switches or special equipment.
 
-| # | Section | What it asks |
+**Harbour enemies**
+
+Each map has its own roster, including roadside encounters and boss reinforcements.
+These five attack patterns belong to the harbour. Values are before map and tier scaling.
+
+| Monster | HP / hit | How to evade it |
 |---|---|---|
-| 1 | The Strand | A beach with the Old Ferryman and the first jetty. Crabs on the sand (and, from tier 2, drowned in the shoal), then the roads: open water with eels, gulls off a rock, and a bar to land on |
-| 2 | The Drowned Street | Fish Street, rowed between two blocks of roofs, with gulls on the ridges. The cooper's loft and the chapel roof are side landings; the lever on the chapel roof lifts the boom across the harbour wall. Then the market island and the fish quay |
-| 3 | The Old Harbour | The widest water and the most eels. The red key is in the wreck to the west; the belfry door on the bell rock, to the east, needs it |
-| 4 | The Belfry | A hall of drowned, the stair, then the bell |
+| Wreck Gull | 6 / 3 | Step sideways off the line of three falling shells. |
+| Wrecker Crab | 12 / 5 | Circle behind it as the two claws close in turn. |
+| Sound Eel | 9 / 4 | Row across its wake before the charge goes off. The eel stays in the sea. |
+| Chime Jelly | 10 / 4 | Step inside the ring of stings or retreat beyond it. |
+| Hookhand | 17 / 5 | Sidestep the chain. If caught, get clear of the delayed anchor slam. |
 
-**Monsters.** Drowned, wisps and bats return from the Mire. Base numbers, before the map and the tier:
+**The Bell**
 
-| Monster | HP / hit | What it does |
+The Bell hangs over a brass compass rose in a lit, oval hall. Its three phases have 64, 74
+and 86 base HP. Each blow lights a pip and rings one note higher. Hits within 170 ms of a
+counted stroke share that stroke. Four strokes trigger an answer, falling to three in the
+last phase. Each phase starts with a 3.2-second timer for an unprompted answer and,
+on Legend, a 9-second timer for the first peal. In the final phase, warnings, gaps
+between notes, openings and subsequent cooldowns are 18% shorter.
+
+- The toll fills the hero's half of the hall, extending 17 pixels past the Bell. Cross the
+  chalk line before the floor flashes. From phase two the other half sounds next, the
+  axis can turn north to south and gulls descend from the rafters.
+- The undertone alternates with the toll. Water rises through the floor under shields.
+  Stand in the clear band 38–70 pixels from the Bell. In phase two return to within
+  29 pixels for the second note. In phase three move back out for a third.
+- On Veteran and Legend the last half echoes at reduced damage. Legend also adds a
+  clockwise peal through all four quarters, ending in the hero's starting quarter.
+- The Bell takes 20% damage while sounding. After the last note, a gold shield icon
+  appears in two halves above the Bell. The halves draw together as the opening closes.
+  Hits deal 150% damage for 960 ms in phases one and two and about 787 ms in phase three.
+  Each phase break drops one heart and calls harbour enemies. Higher tiers add more
+  dangerous groups.
+
+**Secrets**
+
+Rest for three quarters of a second in a silver spiral to dive through a flooded well.
+Step out of the far pool and rest in it again to return. Each tier's prizes are available
+once per save.
+
+| Tier | Secret | Where to dive |
 |---|---|---|
-| Gull | 5 / 3 | Flies. Fast, weak, and crosses roofs and reefs |
-| Crab | 12 / 5 | Scuttles and lunges. At home on sand, shoal and sea alike |
-| Eel | 7 / 4 | Lives in the sea and never leaves it. A hero on a jetty or the sand is out of its reach; a hero in a skiff is not |
+| Adventurer | The custom house strongroom | The tidal pool on the market island |
+| Adventurer | The lee of the far rock | The reef at the far east of the harbour |
+| Veteran | The beacon well | The lee of the first reef in the bay |
+| Legend | The ringers' cupboard | The pool west of the belfry stair |
 
-The validator holds every eel to the sea and every other spawn off it, and walks the map as a
-hero with a skiff would: each campfire must be reachable from the last, and no secret without
-its trick.
+**Music**
 
-**The Bell.** The Chief runs the hero down, the Priest keeps away and the Sexton walks. The Bell
-hangs in its frame in the middle of the belfry and never moves or aims. 50, 58
-and 68 HP in its three phases, before the map and the tier. The belfry is lit for the fight.
-
-- **Strokes:** every blow that lands rings it, a note higher each time, and a pip lights over the
-  frame. Blows closer together than a fifth of a second count as one.
-- **The toll:** on the fourth stroke (the third, in the last phase) the Bell answers. The half of
-  the belfry the hero stands in, west or east of the Bell, turns red, with a chalk line a little
-  past the Bell, and 1.1 s later the toll fills it. It hurts and throws the hero back. The answer
-  is to count, strike the fourth blow and get round to the other side. Left alone for 6 s it
-  tolls anyway, so standing off is no rest.
-- **Twice** (from the second phase): having tolled one half it tolls the other just under a second
-  later. The second half is outlined while the first is red, so the hero crosses and crosses back.
-- **Gulls** (from the second phase): each toll startles a gull down from the rafters, up to a few
-  at a time.
-- **Helpers:** a drowned and a crab climb the stair at the first break; tiers 2 and 3 send a second
-  drowned with them, and tier 3 a crab and a drowned more at the second break.
-- **Echo** (tiers 2 and 3): the half that tolled last sounds once more, a little softer, so the
-  side that was just crossed into is wrong once.
-- **Peal** (tier 3): the four quarters of the belfry one after another, clockwise, starting with
-  the quarter after the hero's and ending on the hero's own. It is walked round ahead of.
-
-Nothing else in the game is fought by counting, nothing else is rooted, and no other warning is a
-half or a quarter of the room. The Warden's cross is two strips through where the hero stands; the
-peal's quarters are whole areas of floor, fixed on the Bell.
-
-**Secrets.** As on the other maps, a tier's secrets are sealed on the other tiers. Each holds a
-rare or better item, once per save.
-
-| Tier | Secret | How it opens |
-|---|---|---|
-| 1 | The custom house strongroom | Bomb the cracked wall on the south side of the custom house, on the market island |
-| 1 | The lee of the far rock | A lever on a rock in the south-east of the harbour, behind the reef: pull it from the skiff, and the cellar at the far south-west opens |
-| 2 | The cold beacon | Light the beacon on its rock in the roads, from the skiff; the vault north of the crossing opens |
-| 3 | The ringers' cupboard | Bomb the cracked wall on the belfry stair |
-
-**Also built with it:** the skiff and the rule that carries it (`heroBlocked` in
-`src/game/world.ts`), a `shore` zone for the map builder, the camp's beach when a run rests here,
-and the bell's own notes. Two music tracks, each with the air of its place under it: `harbour`
-outside, a slow boat song that rocks two pulls to the bar, over swell, lapping, far gulls and
-creaking timber; and `belfry` in the tower, which is change ringing: six bells rung in rounds, then
-plain hunt, each bell moving one place a row until after twelve rows they come round, over the hum
-of the Bell below. Both are in keys that hold the Bell's four stroke notes, so a blow in the hall
-is in tune with what is playing. It has no item of its own, and the road's visitors, events and
-veterans do not come here yet.
+The harbour boat song rocks two pulls to the bar over swell, gulls and creaking wood.
+In the belfry, six bells ring in rounds and then plain hunt, each moving one place per
+row until they come round after twelve rows. Both keys fit the Bell's four stroke notes.
 
 ### Inside a section
 

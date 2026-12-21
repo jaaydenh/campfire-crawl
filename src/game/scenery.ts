@@ -13,6 +13,7 @@ import { dressTile, isTreetop } from '../world/dress';
 import { Critters } from './critters';
 import { Firelight } from './firelight';
 import { Foreground } from './foreground';
+import { Ocean } from './ocean';
 import { RouteDetails } from './routes';
 import { Reflections } from './reflect';
 import { DEPTH, type GameScene } from './scene';
@@ -135,6 +136,7 @@ export class Scenery {
   /** Frogs, moths, an owl, drips: the small life of a place. */
   private critters: Critters;
   private route?: RouteDetails;
+  private ocean?: Ocean;
 
   constructor(private scene: GameScene) {
     this.critters = new Critters(scene);
@@ -217,6 +219,7 @@ export class Scenery {
     this.castLight = new Firelight(this.scene, world);
     this.foreground.build(world);
     this.critters.build(world);
+    if (world.def.coast) this.ocean = new Ocean(this.scene, world, world.def.coast);
     this.route = new RouteDetails(this.scene, world, run().seed);
     this.firelight();
   }
@@ -225,7 +228,7 @@ export class Scenery {
   private dress(x: number, y: number): void {
     const w = this.world!;
     if (!w.inside(x, y) || !this.detail || !this.detail2 || !this.shade || !this.canopy) return;
-    const d = dressTile((tx, ty) => w.tile(tx, ty), x, y);
+    const d = dressTile((tx, ty) => w.tile(tx, ty), x, y, !!w.def.coast);
     const lay = (layer: Layer, frame: number): Phaser.Tilemaps.Tile | null => {
       if (frame >= 0) return layer.putTileAt(frame, x, y);
       layer.removeTileAt(x, y);
@@ -243,6 +246,7 @@ export class Scenery {
     if (!this.world) return;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
     this.mirror.dirty();
+    this.ocean?.dirty(x, y);
   }
 
   // ------------------------------------------------------------------ shadows
@@ -309,7 +313,8 @@ export class Scenery {
     const lit = this.firelight();
 
     this.weather.update(dt);
-    if (!this.still) this.stir.update(dt, this.weather);
+    if (!this.still && !this.ocean) this.stir.update(dt, this.weather);
+    this.ocean?.update(this.still);
     this.mirror.update(this.still);
     this.foreground.update(dt);
     if (!this.still) this.drift(dt, lit);
@@ -483,6 +488,8 @@ export class Scenery {
     this.dusk.clear();
     this.foreground.clear();
     this.critters.clear();
+    this.ocean?.destroy();
+    this.ocean = undefined;
     this.route?.destroy();
     this.route = undefined;
     this.birds = [];

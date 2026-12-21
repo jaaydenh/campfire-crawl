@@ -47,12 +47,12 @@ export function buildMap2(tier = 1): MapDef {
   b.obj('pot', 36, 20);
   b.obj('pot', 37, 25);
   b.decor(O.Stump, 42, 26, true);
-  b.spawn(20, 16, 'slime');
-  b.spawn(26, 17, 'slime', 'toad');
+  b.spawn(20, 16, 'leech');
+  b.spawn(26, 17, 'toad');
   b.spawn(29, 21, 'leech');
   b.spawn(31, 22, 'leech');
   b.spawn(38, 22, 'toad');
-  b.spawn(42, 23, 'toad', 'slime');
+  b.spawn(42, 23, 'toad', 'leech');
   b.spawn(44, 25, 'leech');
   b.extra(2, 34, 21, 'toad');
   b.extra(3, 22, 12, 'leech');
@@ -80,8 +80,8 @@ export function buildMap2(tier = 1): MapDef {
     b.obj('secret', 37, 10, { secret: 'm1', w: 7, h: 5 });
   }
   b.path([[40, 22], [50, 20], [58, 20]], 3);
-  b.spawn(49, 20, 'toad', 'slime');
-  b.spawn(53, 21, 'slime');
+  b.spawn(49, 20, 'toad', 'leech');
+  b.spawn(53, 21, 'wisp');
   b.extra(2, 51, 19, 'toad');
   b.blob(58, 20, 5, 4);
   b.campfire(1, 58, 20);
@@ -128,8 +128,8 @@ export function buildMap2(tier = 1): MapDef {
   b.spawn(78, 26, 'leech');
   b.spawn(80, 27, 'leech');
   b.spawn(79, 21, 'toad');
-  b.spawn(90, 21, 'toad', 'slime');
-  b.spawn(91, 19, 'slime', 'toad');
+  b.spawn(90, 21, 'toad', 'leech');
+  b.spawn(91, 19, 'leech', 'toad');
   b.spawn(99, 22, 'toad');
   b.extra(2, 78, 25, 'leech');
   b.extra(2, 99, 18, 'lizard');
@@ -223,8 +223,8 @@ export function buildMap2(tier = 1): MapDef {
   b.spawn(134, 77, 'drowned');
   b.spawn(136, 78, 'drowned');
   b.spawn(144, 78, 'wisp');
-  b.spawn(133, 69, 'wisp', 'bat');
-  b.spawn(149, 70, 'bat');
+  b.spawn(133, 69, 'wisp', 'leech');
+  b.spawn(149, 70, 'wisp');
   b.extra(2, 141, 77, 'drowned');
   b.extra(3, 147, 76, 'wisp');
   b.decor(O.Statue, 131, 68, true);
@@ -237,7 +237,7 @@ export function buildMap2(tier = 1): MapDef {
   b.spawn(115, 80, 'drowned');
   b.spawn(118, 75, 'wisp');
   b.spawn(121, 80, 'wisp');
-  b.spawn(114, 74, 'bat', 'wisp');
+  b.spawn(114, 74, 'leech', 'wisp');
   b.extra(2, 120, 76, 'shaman');
   b.extra(3, 117, 81, 'drowned');
   b.obj('sconce', 114, 71, { frame: O.TSconce });
@@ -280,7 +280,7 @@ export function buildMap2(tier = 1): MapDef {
   b.spawn(81, 84, 'shaman');
   b.spawn(78, 85, 'lizard', 'wisp');
   b.spawn(88, 76, 'wisp');
-  b.spawn(89, 84, 'bat', 'wisp');
+  b.spawn(89, 84, 'leech', 'wisp');
   b.extra(2, 82, 80, 'lizard');
   b.extra(3, 77, 77, 'shaman');
   b.extra(3, 90, 82, 'wisp');
@@ -303,7 +303,7 @@ export function buildMap2(tier = 1): MapDef {
   b.spawn(57, 84, 'wisp');
   b.spawn(47, 76, 'wisp');
   b.spawn(47, 85, 'lizard');
-  b.spawn(58, 75, 'bat');
+  b.spawn(58, 75, 'wisp');
   b.extra(2, 48, 87, 'shaman');
   b.extra(3, 57, 87, 'lizard');
   b.obj('pot', 46, 74);

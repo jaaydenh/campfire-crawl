@@ -85,7 +85,7 @@ export function offerOf(d: MapObject) {
 }
 
 const GUARDS: Record<string, [arguing: string, sleeper: string]> = {
-  map1: ['bandit', 'wolf'], map2: ['lizard', 'slime'], map3: ['skeleton', 'bat'],
+  map1: ['bandit', 'wolf'], map2: ['lizard', 'leech'], map3: ['skeleton', 'wraith'],
   map4: ['watchman', 'ram'],
 };
 
@@ -95,7 +95,8 @@ export function roadEvents(map: string, seed: number) {
   if (!first) return { objects, spawns };
   objects.push(first);
   if (first.encounter === 'rescue') {
-    spawns.push({ id: 'roadWolf', section: first.section, x: first.x + 1, y: first.y, options: ['wolf'], role: 'wolf' });
+    // Saved runs record this spawn as roadWolf in r.dead, even when the map uses a different guard.
+    spawns.push({ id: 'roadWolf', section: first.section, x: first.x + 1, y: first.y, options: [GUARDS[map][1]], role: 'rescue' });
   }
   const roll = seeded(seed, 'wayside:' + map);
   if (!roll.chance(0.75)) return { objects, spawns };

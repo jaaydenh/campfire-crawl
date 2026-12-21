@@ -7,6 +7,7 @@ import { hasFlag, setFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
 import { TILE, type RunState, type SaveFile } from '../types';
 import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, JETTY_TILES, OPAQUE_TILES, SEA_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
+import { TIDE } from './tides';
 import { discoveries } from './discoveries';
 import { unpackBits } from '../run';
 
@@ -22,6 +23,22 @@ export interface Obj {
   exists: boolean; // traps may be absent in a given run
   up: boolean; // spikes
   timer: number; // trap clock, ms. For a lit lamp, the ms it has left to burn
+}
+
+export const HERO_R = 4;
+
+type TideHero = { x: number; y: number; dash?: { x0: number; y0: number; x1: number; y1: number } | null };
+
+/** Test a hero's footprint, swept along the whole dash, against a tile centred at (cx, cy). */
+function crossesTile(h: TideHero, cx: number, cy: number): boolean {
+  const r = TILE / 2 + HERO_R;
+  if (!h.dash) return Math.abs(h.x - cx) <= r && Math.abs(h.y - cy) <= r;
+  const { x0, y0, x1, y1 } = h.dash;
+  if (Math.max(x0, x1) < cx - r || Math.min(x0, x1) > cx + r ||
+      Math.max(y0, y1) < cy - r || Math.min(y0, y1) > cy + r) return false;
+  // The bounds overlap. Project onto the dash's normal to rule out a diagonal near miss.
+  const dx = x1 - x0, dy = y1 - y0;
+  return Math.abs(dx * (cy - y0) - dy * (cx - x0)) <= r * (Math.abs(dx) + Math.abs(dy));
 }
 
 export const FLOW_MAX = 30;
@@ -71,7 +88,8 @@ export class World {
     this.flow = new Int16Array(this.w * this.h).fill(999);
     this.explored = unpackBits(run.explored, this.w * this.h);
     for (const f of run.flags) {
-      if (f.startsWith('crack:')) {
+      // An older harbour save can have a breached wall where a well now stands.
+      if (!def.coast && f.startsWith('crack:')) {
         const [x, y] = f.slice(6).split(',').map(Number);
         this.tiles[y * this.w + x] = (wallKind(this.tiles[y * this.w + x]) ?? ROCK).rubble;
       }
@@ -190,6 +208,27 @@ export class World {
     const out = changes.filter((c) => this.tiles[c.i] !== c.t);
     for (const c of out) this.tiles[c.i] = c.t;
     return out;
+  }
+
+  /** The bar shows on the ebb. Never take it from under a party crossing on foot or dashing.
+   * The entrance to the belfry is washed away as the first hero reaches the hall. */
+  tide(clock: number, heroes: readonly TideHero[]): TileChange[] {
+    const coast = this.def.coast;
+    if (!coast) return [];
+    const { bar, steps } = coast;
+    const changes: TileChange[] = [];
+    const high = clock % TIDE.period >= TIDE.low;
+    if (high !== (this.tiles[bar[0]] === T.Swell)) {
+      const crossing = high && heroes.some(h => bar.some(i =>
+        crossesTile(h, (i % this.w + 0.5) * TILE, (Math.floor(i / this.w) + 0.5) * TILE)));
+      if (!crossing) {
+        for (const i of bar) changes.push({ i, t: high ? T.Swell : T.Shoal });
+      }
+    }
+    if (this.bossLocked !== (this.tiles[steps[0]] === T.Swell)) {
+      for (const i of steps) changes.push({ i, t: this.bossLocked ? T.Swell : this.def.tiles[i] });
+    }
+    return changes.length ? this.put(changes) : changes;
   }
 
   /** Raises or lowers a channel. Returns the tiles that changed. */

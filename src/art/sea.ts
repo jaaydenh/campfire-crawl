@@ -129,6 +129,8 @@ const CHIMNEY = `
 ................
 `;
 
+export const chimney = (): Img => outline(spr('Chimney', CHIMNEY), '0');
+
 const REEF_ROCK = `
 ................
 ................
@@ -151,7 +153,7 @@ const REEF_ROCK = `
 const reefRock = (): Img => ol('ReefRock', REEF_ROCK, '1');
 
 /** The white water round the foot of a rock, which slides with the sea under it. */
-function reefOn(water: Img): Img {
+export function reefOn(water: Img): Img {
   const img = over(water, reefRock());
   for (const [x, y] of [[2, 13], [3, 14], [4, 14], [9, 14], [10, 14], [13, 13], [12, 14]]) set(img, x, y, 'c');
   for (const [x, y] of [[5, 14], [11, 14]]) set(img, x, y, '5');
@@ -166,7 +168,7 @@ export function addSeaTiles(t: Img[]): void {
   t[T.Sea] = seaBase();
   t[T.Swell] = swell();
   t[T.Roof] = roofTiles(5707);
-  t[T.Roof2] = over(roofTiles(5717), outline(spr('Chimney', CHIMNEY), '0'));
+  t[T.Roof2] = over(roofTiles(5717), chimney());
   t[T.Reef] = reefOn(seaBase());
   for (let f = 1; f < RIPPLE_FRAMES; f++) {
     t[rippleTile(T.Shoal, f)] = ripple(shoalBase(5404), f);
@@ -427,10 +429,53 @@ const EEL1 = `
 ................
 `;
 
-export type SeaMonster = 'gull' | 'crab' | 'eel';
+// Translucent cap with a golden clapper. The tentacles curl in as it takes a breath.
+const JELLY = `
+................
+......mkkm......
+....mkqqqqkm....
+...mkqwqqqTkm...
+..mkqTTkkTTqkm..
+..kqTkkkkkkTkm..
+.mkkkppmmppkkkm.
+.mTqkp5mmp5kqTm.
+..mkTkkkkkkTkm..
+...PmPPaaPPmP...
+...k.m.OO.m.k...
+..k..T.YY.T..k..
+..T...q..q...T..
+...q..q..q..q...
+................
+................
+`;
+
+const DIVER = `
+................
+.....aaaa.......
+....aOYYOa......
+..BaOOOaaaB.....
+..aYaB0000Ba....
+..aOa0lcJl0O....
+..Baa0JJll0a..3.
+..JBaB0000B..34.
+.JlJBaOOaaB..3..
+.JlBBJJJlJBad3..
+..JBBlJJJO..2.4.
+..JBOaaaaB..344.
+....JJ..JJ...3..
+...BlJ..JlB.....
+...aaa..aaa.....
+................
+`;
+
+export type SeaMonster = 'gull' | 'crab' | 'eel' | 'jelly' | 'hookhand';
 
 export function buildSeaMonsters(): Record<SeaMonster, Img[]> {
   return {
+    jelly: [ol('Jelly0', JELLY), ol('Jelly1', JELLY.replace('..k..T.YY.T..k..', '....kT.YY.Tk....')
+      .replace('..T...q..q...T..', '...T.q....q.T...').replace('...q..q..q..q...', '...q........q...'))],
+    hookhand: [ol('Diver0', DIVER), ol('Diver1', DIVER.replace('...BlJ..JlB.....', '...JJJ...JlB....')
+      .replace('...aaa..aaa.....', '...BBB...aaa....').replace('0lcJl0', '0Jcll0'))],
     gull: [ol('Gull0', GULL0), ol('Gull1', GULL1)],
     crab: [ol('Crab0', CRAB0), ol('Crab1', CRAB1)],
     // the wake is water: only the eel itself is outlined
