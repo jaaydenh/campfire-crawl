@@ -101,7 +101,46 @@ function show(name: string, html: string, h: Record<string, Handler>, cls = ''):
   modal.hidden = false;
   if (editor && app.canDress(Number(editor.dataset.profile))) attachWardrobe(editor);
   if (drag?.ghost) markDrops(drag.from); // a screen that redraws itself under a drag still shows where the item can go
+  fitDesc();
 }
+
+/** Heights of a window's description box that fit every item's description, by the box's width. */
+const descHeights = new Map<number, number>();
+
+/**
+ * A window's description box is as tall as the longest item description needs from the moment it opens, so pointing
+ * at items never makes the window grow or shrink. (Its width never follows its text: see .desc in style.css.)
+ * The box along the bottom of the camp is not a window, and keeps growing to fit its text.
+ */
+function fitDesc(again = true): void {
+  const box = modal.querySelector<HTMLElement>('#desc');
+  if (!box || box.closest('.campbar')) return;
+  const width = box.offsetWidth;
+  if (!width) return;
+  let height = descHeights.get(width);
+  if (height === undefined) {
+    const probe = box.cloneNode(false) as HTMLElement;
+    probe.removeAttribute('id');
+    probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:${width}px;height:auto;contain:none`;
+    box.parentElement!.append(probe);
+    height = probe.offsetHeight; // the empty box, with its hint
+    for (const d of Object.values(ITEMS)) {
+      probe.innerHTML = describe(d.id);
+      height = Math.max(height, probe.offsetHeight);
+    }
+    probe.remove();
+    descHeights.set(width, height);
+  }
+  box.style.height = `${height}px`;
+  // the taller box can bring up a scrollbar in its window, which narrows the box: fit it once more to that width
+  if (again && box.offsetWidth !== width) fitDesc(false);
+}
+
+// Heights measured before the game's font arrived are wrong: measure again once it is in.
+document.fonts?.ready.then(() => {
+  descHeights.clear();
+  if (modal && !modal.hidden) fitDesc();
+});
 
 /** Set while a screen is opened or closed because the other browser said so: there is nothing to tell it back. */
 let fromRemote = false;
