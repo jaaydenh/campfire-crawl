@@ -1,9 +1,11 @@
 // Checks that a map can actually be played: everything is reachable in the intended
 // order and every gate really gates. Run with: npm run validate
 import { T } from '../src/art/manifest';
-import { GUST } from '../src/game/world';
+import { GLASS, GUST } from '../src/game/world';
 import { MAPS } from '../src/data/maps';
 import { MONSTERS } from '../src/data/monsters';
+import { TILE } from '../src/types';
+import { BEAM_DIRS, mirrored, traceBeam, type Beam } from '../src/world/beam';
 import { DEEP_TILES, JETTY_TILES, PIT_TILES, SEA_TILES, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, blocksWalk, opensForGood, type MapDef, type MapObject } from '../src/world/mapdef';
 
 const ascii = process.argv.includes('--ascii');
@@ -96,6 +98,89 @@ function reach(m: MapDef, from: { x: number; y: number }, open: (o: MapObject) =
 
 /** True if a solid object stands on a tile. */
 const taken0 = (m: MapDef, x: number, y: number) => m.objects.some((o) => o.x === x && o.y === y && (SOLID_OBJECTS.has(o.type) || (o.type === 'decor' && !!o.solid)));
+
+/**
+ * Every sunbeam of a map with its mirrors standing as `turned` says: bit n set is mirror n swung off the way it
+ * starts. Traced as the game traces them, with every gate shut and every pot whole.
+ */
+function beamsOf(m: MapDef, mirrors: MapObject[], turned: number): Beam[] {
+  const at = new Map<number, MapObject>();
+  for (const o of m.objects) if (SOLID_OBJECTS.has(o.type) || (o.type === 'decor' && o.solid)) at.set(o.y * m.w + o.x, o);
+  return m.objects
+    .filter((o) => o.type === 'lens')
+    .map((l) =>
+      traceBeam(m.w, m.h, l.x, l.y, l.dir ?? 0, (x, y) => {
+        const i = y * m.w + x;
+        if (SOLID_TILES.has(m.tiles[i])) return 'stop';
+        const o = at.get(i);
+        if (!o) return 'open';
+        if (o.type === 'seal') return 'seal';
+        if (o.type !== 'mirror') return 'stop';
+        return !!o.turned !== !!(turned & (1 << mirrors.indexOf(o))) ? 'back' : 'slash';
+      }),
+    );
+}
+
+/**
+ * The fewest steps in which a hero can walk the reflection of `glass` onto `plate`, or -1 if they never can. A
+ * step is one tile: the hero takes it if the tile is theirs to walk, and the reflection takes its mirror image
+ * unless something solid stops it. It is never walked over a drop (that ends it), onto the hero, or off its leash.
+ */
+function twinSteps(m: MapDef, glass: MapObject, plate: MapObject, walk: Uint8Array): number {
+  const solid = new Uint8Array(m.w * m.h);
+  for (let i = 0; i < solid.length; i++) if (SOLID_TILES.has(m.tiles[i])) solid[i] = 1;
+  for (const o of m.objects) if ((SOLID_OBJECTS.has(o.type) || (o.type === 'decor' && o.solid) || opensForGood(o.type)) && o.type !== 'bridge') solid[o.y * m.w + o.x] = 1;
+  const drop = (i: number) => PIT_TILES.has(m.tiles[i]) || DEEP_TILES.has(m.tiles[i]);
+  const [fx, fy] = BEAM_DIRS[glass.dir ?? 0];
+  const front = (glass.y + fy) * m.w + glass.x + fx;
+  if (solid[front] || drop(front)) return -1;
+  const far = (i: number, lim: number) => Math.hypot((i % m.w) - glass.x, Math.floor(i / m.w) - glass.y) * TILE > lim;
+  const sees = (i: number): boolean => {
+    const x = i % m.w, y = Math.floor(i / m.w);
+    const n = Math.ceil(Math.hypot(x - glass.x, y - glass.y) * 3);
+    for (let k = 1; k < n; k++) {
+      const j = Math.round(glass.y + ((y - glass.y) * k) / n) * m.w + Math.round(glass.x + ((x - glass.x) * k) / n);
+      if (j !== glass.y * m.w + glass.x && solid[j]) return false;
+    }
+    return true;
+  };
+  const size = m.w * m.h;
+  const dist = new Map<number, number>();
+  let q: number[] = [];
+  for (let i = 0; i < size; i++) {
+    if (!walk[i] || solid[i] || i === front) continue;
+    const d = Math.hypot((i % m.w) - glass.x, Math.floor(i / m.w) - glass.y) * TILE;
+    const off = Math.hypot((i % m.w) - (front % m.w), Math.floor(i / m.w) - Math.floor(front / m.w));
+    if (d < GLASS.near && off > 1.6 && sees(i)) {
+      dist.set(i * size + front, 0);
+      q.push(i * size + front);
+    }
+  }
+  const goal = plate.y * m.w + plate.x;
+  while (q.length) {
+    const next: number[] = [];
+    for (const s of q) {
+      const r = s % size;
+      const h = (s - r) / size;
+      const d = dist.get(s)!;
+      if (r === goal) return d;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const h2 = h + dy * m.w + dx;
+        if (!walk[h2] || solid[h2] || far(h2, GLASS.far)) continue;
+        const [rx, ry] = mirrored(glass.flip, dx, dy);
+        let r2 = r + ry * m.w + rx;
+        if (solid[r2]) r2 = r;
+        if (drop(r2) || r2 === h2 || far(r2, GLASS.leash)) continue;
+        const k = h2 * size + r2;
+        if (dist.has(k)) continue;
+        dist.set(k, d + 1);
+        next.push(k);
+      }
+    }
+    q = next;
+  }
+  return -1;
+}
 
 const near = (m: MapDef, seen: Uint8Array, x: number, y: number) =>
   [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen[(y + dy) * m.w + x + dx]);
@@ -216,6 +301,63 @@ for (const info of MAPS)
       if (!near(m, seen, o.x, o.y)) fail(`key chest ${o.id} cannot be reached before its door`);
     }
   }
+  // Sunbeams. Every puzzle of seals can be lit all at once by some way of standing the mirrors, none is lit as the
+  // map starts, every mirror can be walked up to, and nothing starts its day standing in the light.
+  const lenses = m.objects.filter((o) => o.type === 'lens');
+  const mirrors = m.objects.filter((o) => o.type === 'mirror');
+  const seals = m.objects.filter((o) => o.type === 'seal');
+  for (const l of lenses) if (![0, 1, 2, 3].includes(l.dir ?? 0)) fail(`${l.id} shines no way at all: ${l.dir}`);
+  if (mirrors.length > 16) fail(`${mirrors.length} mirrors are more than the checks can try every way`);
+  else if (seals.length) {
+    const lit = (turned: number) => new Set(beamsOf(m, mirrors, turned).map((b) => b.seal).filter((i) => i >= 0));
+    for (const p of new Set(seals.map((o) => o.puzzle))) {
+      const mine = seals.filter((o) => o.puzzle === p);
+      if (!p || !m.objects.some((o) => (o.type === 'gate' || opensForGood(o.type)) && o.puzzle === p)) fail(`seal puzzle '${p}' opens nothing`);
+      let ways = 0;
+      let best = Infinity;
+      for (let t = 0; t < 1 << mirrors.length; t++) {
+        const on = lit(t);
+        if (!mine.every((o) => on.has(o.y * m.w + o.x))) continue;
+        ways++;
+        best = Math.min(best, t.toString(2).replace(/0/g, '').length);
+      }
+      if (!ways) fail(`no way of standing the mirrors lights every seal of '${p}'`);
+      else if (!best) fail(`the seals of '${p}' are lit before a mirror is turned`);
+      else console.log(`  seals '${p}': ${mine.length} lit at once after ${best} turn(s) of a mirror at the least`);
+    }
+    const first = beamsOf(m, mirrors, 0);
+    const inLight = new Set(first.flatMap((b) => b.tiles));
+    for (const s of m.spawns) if (inLight.has(s.y * m.w + s.x)) fail(`spawn ${s.id} at ${s.x},${s.y} starts in a sunbeam`);
+    for (const [i, c] of m.checkpoints.entries()) if (inLight.has(c.y * m.w + c.x)) fail(`checkpoint ${i} is in a sunbeam`);
+    for (const o of m.objects) if (o.type === 'glass') {
+      const [dx, dy] = BEAM_DIRS[o.dir ?? 0];
+      if (inLight.has((o.y + dy) * m.w + o.x + dx)) fail(`${o.id} lets its reflection out into a sunbeam`);
+    }
+    for (const o of mirrors) {
+      const seen = reach(m, m.checkpoints[o.section], (g) => g.section < o.section);
+      if (!near(m, seen, o.x, o.y)) fail(`${o.id} at ${o.x},${o.y} cannot be walked up to from checkpoint ${o.section}`);
+    }
+  }
+  // Looking-glasses. One lets its reflection out onto open floor; a twin plate has a glass whose reflection can be
+  // walked onto it by somebody who has got no further than the plate's own section.
+  for (const o of m.objects) {
+    if (o.type === 'glass') {
+      const [dx, dy] = BEAM_DIRS[o.dir ?? 0];
+      const j = (o.y + dy) * m.w + o.x + dx;
+      if (blocksWalk(m.tiles[j]) || taken0(m, o.x + dx, o.y + dy)) fail(`${o.id} at ${o.x},${o.y} has nowhere for its reflection to step out`);
+      if (o.flip && !['x', 'y', 'both'].includes(o.flip)) fail(`${o.id} mirrors no way at all: ${o.flip}`);
+    }
+    if (o.type !== 'plate' || !o.twin) continue;
+    const walk = reach(m, m.checkpoints[o.section], (g) => g.section < o.section);
+    let best = -1;
+    for (const g of m.objects) {
+      if (g.type !== 'glass' || Math.hypot(g.x - o.x, g.y - o.y) * TILE > GLASS.leash) continue;
+      const n = twinSteps(m, g, o, walk);
+      if (n >= 0 && (best < 0 || n < best)) best = n;
+    }
+    if (best < 0) fail(`no reflection can be walked onto twin plate ${o.id} at ${o.x},${o.y}`);
+    else console.log(`  twin plate '${o.puzzle}': pressed after ${best} step(s) at the least`);
+  }
   // Secrets must not be reachable without their trick. Turning the water is a trick: the search leaves the wheels alone.
   // A drawbridge on the road is no trick: its winch is walked up to. One whose winch cannot be walked to is.
   // "Walked to" is judged by this same search, with no trick done: a winch behind a secret's own wall lowers nothing.
@@ -252,8 +394,9 @@ for (const info of MAPS)
       [T.CragPine]: '#', [T.Tor]: 'O', [T.CragWall]: '%', [T.CragWallFace]: '=', [T.CragCracked]: 'X', [T.FortWall]: '%', [T.FortWallFace]: '=', [T.FortCracked]: 'X', [T.Snow]: '*',
       [T.YewTree]: '#', [T.BareTree]: '#', [T.Fence]: '|', [T.CryptWall]: '%', [T.CryptWallFace]: '=', [T.CryptCracked]: 'X', [T.Puddle]: ';', [T.Pool]: ';',
       [T.Swell]: ' ', [T.Sea]: '~', [T.Shoal]: ':', [T.Roof]: '#', [T.Roof2]: '#', [T.Reef]: '^',
+      [T.GlassWall]: '%', [T.GlassWallFace]: '=', [T.GlassCracked]: 'X', [T.MirrorWall]: '%', [T.MirrorWallFace]: '=', [T.MirrorCracked]: 'X', [T.Spire]: 'O', [T.Glaze]: '*', [T.Road]: ',',
     };
-    const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', tree: 'T', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd', lamp: 'l', bridge: 'U' };
+    const sym: Record<string, string> = { valve: 'V', vent: 'v', campfire: 'C', chest: '$', pot: 'o', sign: '?', npc: 'N', door: 'D', gate: 'G', hidden: 'H', tree: 'T', plate: '_', block: 'B', lever: 'L', brazier: 'b', spikes: '^', arrowtrap: 'A', shrine: '+', pedestal: 'P', sconce: 't', decor: 'd', lamp: 'l', bridge: 'U', lens: 'S', mirror: '/', seal: 'Q', glass: 'M' };
     const grid: string[][] = [];
     for (let y = 0; y < m.h; y++) grid.push(Array.from({ length: m.w }, (_, x) => ch[m.tiles[y * m.w + x]] ?? '.'));
     for (const o of m.objects) if (sym[o.type]) grid[o.y][o.x] = sym[o.type];

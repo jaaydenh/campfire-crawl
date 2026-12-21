@@ -5,6 +5,7 @@ import { F, SHEETS, SW, SWEEP } from './manifest';
 import { type Img, blank, ol, outline, over, recolour, runs, set, spr } from './draw';
 import { addGraveFx } from './graves';
 import { addStormFx } from './storm';
+import { addGlassFx } from './glass';
 import { addMireFx } from './mire';
 
 const SLASH0 = `
@@ -1006,5 +1007,6 @@ export function buildFx(): Img[] {
   ], 5);
   addGraveFx(f);
   addStormFx(f);
+  addGlassFx(f);
   return f;
 }

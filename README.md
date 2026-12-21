@@ -6,8 +6,9 @@ mouse between turns, or play together in co-op, each on their own browser. See [
 Built with [Phaser 3](https://phaser.io/), [TypeScript](https://www.typescriptlang.org/) and [Vite](https://vitejs.dev/), with [PeerJS](https://peerjs.com/) for browser-to-browser co-op. All art and audio are generated in code.
 
 Built so far: the hub, map 1 (Whispering Woods into the Bandit Cave), map 2 (the Drowned Mire into the
-Sunken Temple), map 3 (Hollow Graves, a graveyard into the crypt under it) and map 4 (Stormwatch Pass,
-a mountain pass into the fortress that shuts it, with the first full boss), each on three difficulty
+Sunken Temple), map 3 (Hollow Graves, a graveyard into the crypt under it), map 4 (Stormwatch Pass,
+a mountain pass into the fortress that shuts it, with the first full boss) and map 5 (the Scoured Waste,
+a desert of glass into the mausoleum of mirrors, where shots rebound and your reflection walks), each on three difficulty
 tiers, and the first hidden place, the Sunken Bell (a drowned harbour town crossed by skiff). Clearing a map opens the next; pick the map on the camp's world map (drag to scroll, wheel to
 zoom), then its tier. Places past the next map are hidden until the party gets there, and a few are
 hidden until they are earned.
@@ -48,11 +49,11 @@ move to J and K.
 
 ## Project layout
 
-- `src/data/` - items, monsters, upgrades and maps. `map1.ts`, `map2.ts`, `map3.ts` and `map4.ts` are each a whole map, and `bell.ts` is the Sunken Bell. `chatter.ts` holds what monsters say to each other. `camp.ts` holds what the campfire remarks on and how near the cat comes.
+- `src/data/` - items, monsters, upgrades and maps. `map1.ts`, `map2.ts`, `map3.ts`, `map4.ts` and `map5.ts` are each a whole map, and `bell.ts` is the Sunken Bell. `chatter.ts` holds what monsters say to each other. `camp.ts` holds what the campfire remarks on and how near the cat comes.
 - `src/world/mapdef.ts` - the map format and the builder maps are authored with.
-- `src/game/` - the world scene, monster behaviour (`priest.ts` is map 2's boss, `sexton.ts` map 3's, `warden.ts` map 4's, `toll.ts` the Sunken Bell's, `chatter.ts` monsters talking among themselves, `critters.ts` frogs, moths, the owl and drips) and puzzle state.
+- `src/game/` - the world scene, monster behaviour (`priest.ts` is map 2's boss, `sexton.ts` map 3's, `warden.ts` map 4's, `regent.ts` map 5's, `toll.ts` the Sunken Bell's, `glass.ts` map 5's rebounds, sunbeams and reflections, `glassfolk.ts` how map 5's monsters fight, `chatter.ts` monsters talking among themselves, `critters.ts` frogs, moths, the owl and drips) and puzzle state.
 - `src/ui/` - menus and HUD (plain DOM over the canvas).
-- `src/art/`, `src/audio/` - pixel art and sound, all generated in code. `src/audio/scape.ts` holds the music that is not a loop, and `voices.ts` the instruments it is played on. `src/art/mire.ts` holds map 2's art, `src/art/graves.ts` map 3's, `src/art/storm.ts` map 4's, `src/art/sea.ts` the Sunken Bell's.
+- `src/art/`, `src/audio/` - pixel art and sound, all generated in code. `src/audio/scape.ts` holds the music that is not a loop, and `voices.ts` the instruments it is played on. `src/art/mire.ts` holds map 2's art, `src/art/graves.ts` map 3's, `src/art/storm.ts` map 4's, `src/art/glass.ts` map 5's, `src/art/sea.ts` the Sunken Bell's.
 - `src/run.ts`, `src/save.ts` - run rules and save files.
 
 ## Scripts

@@ -21,8 +21,11 @@ const TEMPLE_WALLS = set(T.TempleWall, T.TempleWallFace, T.TempleCracked);
 const CRYPT_WALLS = set(T.CryptWall, T.CryptWallFace, T.CryptCracked);
 const CRAG_WALLS = set(T.CragWall, T.CragWallFace, T.CragCracked);
 const FORT_WALLS = set(T.FortWall, T.FortWallFace, T.FortCracked);
-const WALL_TOPS = set(T.CaveWall, T.TempleWall, T.CryptWall, T.CragWall, T.FortWall);
-const isWall = (t: number): boolean => ROCK_WALLS.has(t) || TEMPLE_WALLS.has(t) || CRYPT_WALLS.has(t) || CRAG_WALLS.has(t) || FORT_WALLS.has(t);
+const GLASS_WALLS = set(T.GlassWall, T.GlassWallFace, T.GlassCracked);
+const MIRROR_WALLS = set(T.MirrorWall, T.MirrorWallFace, T.MirrorCracked);
+const WALL_TOPS = set(T.CaveWall, T.TempleWall, T.CryptWall, T.CragWall, T.FortWall, T.GlassWall, T.MirrorWall);
+const isWall = (t: number): boolean =>
+  ROCK_WALLS.has(t) || TEMPLE_WALLS.has(t) || CRYPT_WALLS.has(t) || CRAG_WALLS.has(t) || FORT_WALLS.has(t) || GLASS_WALLS.has(t) || MIRROR_WALLS.has(t);
 /** Nothing to see past: a wall's edge against one of these is not an edge. */
 const isClosed = (t: number): boolean => t === T.Void || isWall(t) || TREES.has(t);
 const PITS = set(T.Pit, T.PitEdge);
@@ -32,6 +35,8 @@ const MUD = set(T.Mud, T.Mud2, T.Mud3, T.MireTree, T.MireTree2, T.Reeds);
 const SOD = set(T.Sod, T.Sod2, T.Sod3, T.YewTree, T.BareTree, T.Fence);
 const SCREE = set(T.Scree, T.Scree2, T.Scree3, T.CragPine, T.Tor, T.CragRubble);
 const SNOW = set(T.Snow);
+const GRIT = set(T.Grit, T.Grit2, T.Grit3, T.Spire, T.GlassRubble);
+const GLAZE = set(T.Glaze);
 const PATH = set(T.Dirt, T.Dirt2);
 const SHALLOWS = set(T.Bog, T.Bog2);
 const STONE = set(T.TempleFloor, T.TempleFloor2, T.TempleFloor3, T.TempleRubble, T.Crumble, T.CaveFloor, T.CaveFloor2, T.CaveFloor3, T.Rubble);
@@ -94,8 +99,13 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     }
   } else if (t === T.Grass || t === T.Mud || t === T.Sod) {
     if (scatter < 3) out.over = t === T.Grass ? D.Toadstools : t === T.Mud ? D.Rushes : D.FallenLeaves;
-  } else if (t === T.CaveFloor || t === T.TempleFloor || t === T.CryptFloor || t === T.FortFloor) {
-    if (scatter < 4) out.over = t === T.CaveFloor ? D.CaveSeam : t === T.TempleFloor ? D.TempleSeam : t === T.FortFloor ? D.FortSeam : D.CryptSeam;
+  } else if (t === T.CaveFloor || t === T.TempleFloor || t === T.CryptFloor || t === T.FortFloor || t === T.MirrorFloor) {
+    if (scatter < 4) out.over = t === T.CaveFloor ? D.CaveSeam : t === T.TempleFloor ? D.TempleSeam : t === T.FortFloor ? D.FortSeam : t === T.MirrorFloor ? D.MirrorSeam : D.CryptSeam;
+  } else if (GRIT.has(t) && t !== T.Spire) {
+    out.under = fringe('glazeGrit', GLAZE);
+    if (out.under < 0 && t === T.Grit && scatter < 3) out.over = D.GritShards;
+  } else if (t === T.Road) {
+    out.over = fringe('gritRoad', GRIT);
   } else if (SCREE.has(t) && !isClosed(t) && t !== T.Tor) {
     out.under = fringe('snowScree', SNOW);
     if (out.under < 0 && t === T.Scree && scatter < 3) out.over = D.ScreeTuft;
@@ -138,12 +148,12 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     const e = !isClosed(tile(x + 1, y));
     if (w || e) {
       // each kind of wall has six frames: three for its top, then three for its face
-      const first = TEMPLE_WALLS.has(t) ? D.TempleEdgeW : CRYPT_WALLS.has(t) ? D.CryptEdgeW : CRAG_WALLS.has(t) ? D.CragEdgeW : FORT_WALLS.has(t) ? D.FortEdgeW : D.CaveEdgeW;
+      const first = TEMPLE_WALLS.has(t) ? D.TempleEdgeW : CRYPT_WALLS.has(t) ? D.CryptEdgeW : CRAG_WALLS.has(t) ? D.CragEdgeW : FORT_WALLS.has(t) ? D.FortEdgeW : GLASS_WALLS.has(t) ? D.GlassEdgeW : MIRROR_WALLS.has(t) ? D.MirrorEdgeW : D.CaveEdgeW;
       out.under = first + (WALL_TOPS.has(t) ? 0 : 3) + (w && e ? 2 : e ? 1 : 0);
     }
     // roots through the rock of a cave, a cobweb on the wall of a crypt. A cracked face is left plain, to be seen.
     if (!w && !e && scatter < 4) {
-      out.over = t === T.CaveWallFace ? D.Crystal : t === T.TempleWallFace ? D.Mask : t === T.CryptWallFace ? D.Ossuary : t === T.FortWallFace ? D.Slit : -1;
+      out.over = t === T.CaveWallFace ? D.Crystal : t === T.TempleWallFace ? D.Mask : t === T.CryptWallFace ? D.Ossuary : t === T.FortWallFace ? D.Slit : t === T.GlassWallFace ? D.Facets : t === T.MirrorWallFace ? D.Inlay : -1;
     } else if (hung(x, y)) out.over = t === T.CaveWallFace ? D.Roots : t === T.CryptWallFace ? D.Web : t === T.CragWallFace ? D.Icicles : -1;
   }
 
@@ -165,7 +175,7 @@ export function dressTile(tile: TileAt, x: number, y: number): Dress {
     const ends = (dx: number): boolean => !isWall(tile(x + dx, y + 1)) && !isWall(tile(x + dx, y)) && tile(x + dx, y) !== T.Void;
     const w = ends(-1);
     const e = ends(1);
-    out.canopy = (TEMPLE_WALLS.has(below) ? C.TempleLip : CRYPT_WALLS.has(below) ? C.CryptLip : CRAG_WALLS.has(below) ? C.CragLip : FORT_WALLS.has(below) ? C.FortLip : C.CaveLip) + (w && e ? 3 : e ? 2 : w ? 1 : 0);
+    out.canopy = (TEMPLE_WALLS.has(below) ? C.TempleLip : CRYPT_WALLS.has(below) ? C.CryptLip : CRAG_WALLS.has(below) ? C.CragLip : FORT_WALLS.has(below) ? C.FortLip : GLASS_WALLS.has(below) ? C.GlassLip : MIRROR_WALLS.has(below) ? C.MirrorLip : C.CaveLip) + (w && e ? 3 : e ? 2 : w ? 1 : 0);
   }
   return out;
 }

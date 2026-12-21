@@ -1,10 +1,10 @@
 // The page at /music.html: a place's music on its own, for listening to while it is being written.
 
-import { audio, classicMusic, renderAir, renderMusic } from './audio/audio';
+import { audio, classicMusic, renderAir, renderMusic, renderSfx } from './audio/audio';
 import type { Ambience, Mood, MusicTrack, Room } from './audio/manifest';
 import { SCAPES } from './audio/scape';
 
-const TRACKS: MusicTrack[] = ['hub', 'forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress', 'harbour', 'belfry', 'boss'];
+const TRACKS: MusicTrack[] = ['hub', 'forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress', 'harbour', 'belfry', 'waste', 'mausoleum', 'boss'];
 const MOODS: Array<[Mood, string]> = [['calm', 'Calm'], ['fight', 'Fight'], ['camp', 'At a campfire']];
 const ROOMS: Array<[Room, string]> = [['open', 'Open air'], ['stone', 'Stone walls']];
 
@@ -93,7 +93,8 @@ app.addEventListener('input', (ev) => {
 });
 
 // for measuring a piece from the console: await renderMusic('forest', 'calm', 120) gives two minutes of it as a buffer
-// and await renderAir('swamp', 60) a minute of the air of a place
-Object.assign(window, { renderMusic, renderAir });
+// await renderAir('swamp', 60) a minute of the air of a place, and await renderSfx('coin', 1) one sound, which starts a
+// second into the buffer and has a second after that to ring in
+Object.assign(window, { renderMusic, renderAir, renderSfx });
 
 draw();

@@ -29,6 +29,10 @@ export type ObjType =
   | 'lamp' // soul lamp: burns for a while once lit. Its light bares shades; a puzzle's lamps must all burn at once
   | 'gust' // invisible zone: wind blows across it in bursts and pushes heroes along, off a ledge if there is one
   | 'bridge' // a gap in a drawbridge: a pit that turns into planks for good when its puzzle is solved
+  | 'lens' // sun lens: a sunbeam leaves it along `dir` and runs until something solid stops it
+  | 'mirror' // a mirror on a pivot: it turns a sunbeam a quarter turn, and a hero turns it between its two positions
+  | 'seal' // sun seal: lit while a sunbeam rests on it. A puzzle's seals must all be lit at once, and then it is solved for good
+  | 'glass' // looking-glass: a hero who comes near it is followed by a reflection, which moves as they do, mirrored
   | 'secret'; // invisible zone: entering it counts as finding the secret
 
 export type Errand = 'rescue' | 'herbs' | 'arrows';
@@ -60,7 +64,10 @@ export interface MapObject {
   period?: number; // traps, ms
   phase?: number; // traps, 0..1
   chance?: number; // traps: probability the trap exists in a given run
-  dir?: number; // arrowtrap, gust: 0 down, 1 left, 2 up, 3 right
+  dir?: number; // arrowtrap, gust, lens: 0 down, 1 left, 2 up, 3 right
+  turned?: boolean; // mirror: it starts as a backslash, its top to the left. Missing is a forward slash
+  flip?: 'x' | 'y' | 'both'; // glass: the way its reflection's steps are mirrored. 'x' swaps left and right, 'y' up and down
+  twin?: boolean; // plate: only a reflection's weight presses it, and once pressed it stays down for good
   item?: string; // pedestal: the item it holds
   prize?: boolean; // pedestal without `item`: holds a rare or better item from the pool, picked per run
   secret?: string; // pedestal / secret zone
@@ -172,12 +179,16 @@ export const SOLID_TILES = new Set<number>([
   T.YewTree, T.BareTree, T.Fence, T.CryptWall, T.CryptWallFace, T.CryptCracked,
   T.CragPine, T.Tor, T.CragWall, T.CragWallFace, T.CragCracked, T.FortWall, T.FortWallFace, T.FortCracked,
   T.Roof, T.Roof2, T.Reef,
+  T.Spire, T.GlassWall, T.GlassWallFace, T.GlassCracked, T.MirrorWall, T.MirrorWallFace, T.MirrorCracked,
 ]);
 export const OPAQUE_TILES = new Set<number>([
   T.Void, T.Tree, T.Tree2, T.CaveWall, T.CaveWallFace, T.Cracked, T.MireTree, T.MireTree2, T.TempleWall, T.TempleWallFace, T.TempleCracked,
   T.YewTree, T.BareTree, T.CryptWall, T.CryptWallFace, T.CryptCracked,
   T.CragPine, T.CragWall, T.CragWallFace, T.CragCracked, T.FortWall, T.FortWallFace, T.FortCracked,
+  T.GlassWall, T.GlassWallFace, T.GlassCracked, T.MirrorWall, T.MirrorWallFace, T.MirrorCracked,
 ]);
+/** Glass: a shot that meets one of these is thrown back off it instead of ending there. */
+export const BOUNCE_TILES = new Set<number>([T.Spire, T.GlassWall, T.GlassWallFace, T.GlassCracked, T.MirrorWall, T.MirrorWallFace, T.MirrorCracked]);
 export const PIT_TILES = new Set<number>([T.Pit, T.PitEdge]);
 /** Deep water: nothing walks through it or dashes over it, but shots and flyers cross. */
 export const DEEP_TILES = new Set<number>([T.Murk, T.Flood, T.Sea, T.Swell]);
@@ -208,7 +219,9 @@ export const MASONRY: WallKind = { wall: T.TempleWall, face: T.TempleWallFace, c
 export const CRYPT: WallKind = { wall: T.CryptWall, face: T.CryptWallFace, cracked: T.CryptCracked, rubble: T.CryptRubble, floor: T.CryptFloor };
 export const CRAG: WallKind = { wall: T.CragWall, face: T.CragWallFace, cracked: T.CragCracked, rubble: T.CragRubble, floor: T.Scree };
 export const FORT: WallKind = { wall: T.FortWall, face: T.FortWallFace, cracked: T.FortCracked, rubble: T.FortRubble, floor: T.FortFloor };
-const WALL_KINDS = [ROCK, MASONRY, CRYPT, CRAG, FORT];
+export const GLASS: WallKind = { wall: T.GlassWall, face: T.GlassWallFace, cracked: T.GlassCracked, rubble: T.GlassRubble, floor: T.Grit };
+export const MIRROR: WallKind = { wall: T.MirrorWall, face: T.MirrorWallFace, cracked: T.MirrorCracked, rubble: T.MirrorRubble, floor: T.MirrorFloor };
+const WALL_KINDS = [ROCK, MASONRY, CRYPT, CRAG, FORT, GLASS, MIRROR];
 /** The kind of wall a tile belongs to, or null for a tile that is not a wall. */
 export function wallKind(t: number): WallKind | null {
   for (const k of WALL_KINDS) if (t === k.wall || t === k.face || t === k.cracked) return k;
@@ -221,15 +234,15 @@ export const TREE_TILES = new Set<number>([T.Tree, T.Tree2, T.MireTree, T.MireTr
 export const opensForGood = (type: ObjType): boolean => type === 'hidden' || type === 'tree' || type === 'bridge';
 
 /** Object types the hero cannot walk through. */
-export const SOLID_OBJECTS = new Set<ObjType>(['campfire', 'chest', 'pot', 'sign', 'npc', 'door', 'gate', 'block', 'lever', 'brazier', 'shrine', 'pedestal', 'valve', 'lamp']);
+export const SOLID_OBJECTS = new Set<ObjType>(['campfire', 'chest', 'pot', 'sign', 'npc', 'door', 'gate', 'block', 'lever', 'brazier', 'shrine', 'pedestal', 'valve', 'lamp', 'lens', 'mirror', 'seal', 'glass']);
 
-export type Zone = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'shore';
-const INDOOR: Record<Zone, boolean> = { forest: false, swamp: false, graveyard: false, pass: false, shore: false, cave: true, temple: true, crypt: true, fortress: true };
+export type Zone = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'shore' | 'waste' | 'mausoleum';
+const INDOOR: Record<Zone, boolean> = { forest: false, swamp: false, graveyard: false, pass: false, shore: false, waste: false, cave: true, temple: true, crypt: true, fortress: true, mausoleum: true };
 /**
  * What a zone is cut out of without a roll of the dice: the wall of a zone under a roof, the crags of the pass,
- * which runs between them under the sky, and the open sea round a shore.
+ * which runs between them under the sky, the open sea round a shore, and the glass dunes of the waste.
  */
-const ZONE_WALL: Partial<Record<Zone, T>> = { cave: T.CaveWall, temple: T.TempleWall, crypt: T.CryptWall, pass: T.CragWall, fortress: T.FortWall, shore: T.Swell };
+const ZONE_WALL: Partial<Record<Zone, T>> = { cave: T.CaveWall, temple: T.TempleWall, crypt: T.CryptWall, pass: T.CragWall, fortress: T.FortWall, shore: T.Swell, waste: T.GlassWall, mausoleum: T.MirrorWall };
 
 /** The plain ground of each zone that standing water may lie on, and the water that lies there. */
 const POOL_GROUND: Partial<Record<Zone, { from: Set<number>; to: T }>> = {
@@ -281,6 +294,8 @@ export class MapBuilder {
     if (z === 'pass') return r < 0.7 ? T.Scree : r < 0.88 ? T.Scree2 : T.Scree3;
     if (z === 'fortress') return r < 0.82 ? T.FortFloor : r < 0.91 ? T.FortFloor2 : T.FortFloor3;
     if (z === 'shore') return r < 0.84 ? T.Sand : r < 0.95 ? T.Sand2 : T.Sand3;
+    if (z === 'waste') return r < 0.74 ? T.Grit : r < 0.88 ? T.Grit2 : T.Grit3;
+    if (z === 'mausoleum') return r < 0.89 ? T.MirrorFloor : r < 0.97 ? T.MirrorFloor2 : T.MirrorFloor3;
     return r < 0.7 ? T.Grass : r < 0.9 ? T.Grass2 : T.Grass3;
   }
 
@@ -387,7 +402,7 @@ export class MapBuilder {
     (this.water[ch] ??= { flood: [], float: [], low: false }).low = true;
   }
 
-  /** A trail through the points. Outdoors the middle is trodden dirt. */
+  /** A trail through the points. Outdoors the middle is trodden dirt, or in the waste the slabs of the old road. */
   path(pts: [number, number][], width: number): void {
     const r = width / 2;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -406,7 +421,8 @@ export class MapBuilder {
             if (z === 'shore') {
               // a spit of sand through the sea: no trodden middle, and the sea is what it is cut through
               if (SOLID_TILES.has(cur) || DEEP_TILES.has(cur)) this.set(x, y);
-            } else if (!INDOOR[z] && d < 0.8) this.set(x, y, this.rng.chance(0.25) ? T.Dirt2 : T.Dirt);
+            } else if (z === 'waste' && d < 0.8) this.set(x, y, T.Road);
+            else if (!INDOOR[z] && d < 0.8) this.set(x, y, this.rng.chance(0.25) ? T.Dirt2 : T.Dirt);
             else if (SOLID_TILES.has(cur)) this.set(x, y);
           }
       }
@@ -468,6 +484,8 @@ export class MapBuilder {
         if (tiles[i] === T.CryptWall) tiles[i] = T.CryptWallFace;
         if (tiles[i] === T.CragWall) tiles[i] = T.CragWallFace;
         if (tiles[i] === T.FortWall) tiles[i] = T.FortWallFace;
+        if (tiles[i] === T.GlassWall) tiles[i] = T.GlassWallFace;
+        if (tiles[i] === T.MirrorWall) tiles[i] = T.MirrorWallFace;
       }
     for (let y = 1; y < h; y++)
       for (let x = 0; x < w; x++) {

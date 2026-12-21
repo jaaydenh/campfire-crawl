@@ -74,6 +74,8 @@ export interface Hero {
   combo?: Combo;
   iframes: number;
   slowT: number;
+  turnT: number; // ms left dazzled by a pane bearer's flash: left is right, and right is left
+  shardT?: number; // ms until a shard underfoot can cut again
   poisonT: number; // ms left poisoned: 1 damage a second, whatever the hero is wearing
   poisonTick: number;
   stoneT: number; // ms left as stone: nothing hurts or moves the hero
@@ -99,6 +101,7 @@ export interface Hero {
   gustT?: number; // ms for which the wind cannot move them: just hauled back onto a ledge, they have hold of it
   blownAt?: number; // the scene's clock when the wind last moved them, so a fall can be put down to it
   stormN?: number; // Eye of the Storm: blows landed since the last bolt it called
+  mailT?: number; // Mirror Mail: the scene's clock when it can next throw a shot back
 }
 
 /** A counterattack opening is distinct from recovery after an ordinary attack. */
@@ -121,7 +124,9 @@ export interface BossState {
     // the Storm Warden
     | 'bashWind' | 'maulWind' | 'lineWind' | 'crossWind' | 'brace'
     // the Sunken Bell
-    | 'tollWind' | 'echoWind' | 'pealWind';
+    | 'tollWind' | 'echoWind' | 'pealWind'
+    // the Silvered Regent
+    | 'discWind' | 'answerWind';
   t: number;
   ang: number;
   chargeCd: number;
@@ -151,6 +156,12 @@ export interface BossState {
   fences?: { x: number; y: number; a: number; len: number; t: number; tick: number }[]; // tier 3: lines that stay live, with the ms each has left
   pillars?: { x: number; y: number; wind: number; t: number; tick: number }[]; // pillars the storm has struck or is about to: ms until the bolt, then ms it stays live
   liveT?: number; // ms until the storm picks its next pillar
+  // the Silvered Regent
+  seam?: 'x' | 'y' | 'both'; // the way his hall is mirrored now: he stands where the hero he is after would be seen in it
+  answer?: { x: number; y: number; shot: boolean } | null; // the blow he is about to give back: where it came from, and whether it was a shot
+  answerCd?: number; // ms until he can answer another
+  turnT?: number; // tier 3: ms until the seam next swings round, and for how long it has been seen coming
+  turnTo?: 'x' | 'y' | 'both'; // and the way it will lie then
 }
 
 /**
@@ -252,6 +263,9 @@ export interface Mon extends Marked {
   trait?: import('./temper').Trait;
   surprised?: boolean;
   talkT: number; // ms left of the bob it gives as it starts to speak
+  pane?: number; // blows the pane of glass it carries can still take. 0 once it is broken
+  glass?: Obj; // a reflection: the looking-glass it stepped out of
+  beamT?: number; // ms until a sunbeam it stands in burns it again
 }
 
 export interface Proj {
@@ -279,6 +293,11 @@ export interface Proj {
   heavy: boolean; // loosed at full charge: it lands like a heavy blow, and staggers what it hits
   hit: Set<Mon>;
   spr: Img;
+  bounces: number; // times it can still be thrown back off glass
+  skips: number; // times it can still be thrown back off any other wall
+  bounced: number; // times it has been thrown back so far
+  glass?: boolean; // made of glass: a sliver, a bead, a disc. The Glazier's Apron halves what it does
+  disc?: 'whole' | 'half'; // one of the Regent's discs. One that has rebounded breaks on him. `whole`: on tier 2 and up it splits in two at its first rebound
   /**
    * Co-op: a guest's own screen fired this shot for itself when the guest clicked, so the host does not send it
    * this sprite, only word of where the shot ended. `q` and `slot` say which click it was.

@@ -223,8 +223,28 @@ function drawGusts(g: Pen, w: World, visible: Uint8Array): void {
   }
 }
 
+/**
+ * Sunbeams: a hard white line in a soft gold one, from each lens to whatever stops it. Drawn tile by tile, so that
+ * only the lengths a screen's hero can see are shown.
+ */
+function drawBeams(g: Pen, w: World, visible: Uint8Array): void {
+  for (const b of w.beams) {
+    for (const s of b.segs) {
+      if (!visible[s.i]) continue;
+      const x = Math.round(Math.min(s.ax, s.bx) * TILE);
+      const y = Math.round(Math.min(s.ay, s.by) * TILE);
+      const len = Math.round((Math.abs(s.bx - s.ax) + Math.abs(s.by - s.ay)) * TILE);
+      const flat = s.ay === s.by;
+      g.fillStyle(0xf8cb3a, 0.3).fillRect(flat ? x : x - 3, flat ? y - 3 : y, flat ? len : 6, flat ? 6 : len);
+      g.fillStyle(0xfff3a8, 0.6).fillRect(flat ? x : x - 2, flat ? y - 2 : y, flat ? len : 4, flat ? 4 : len);
+      g.fillStyle(0xffffff, 0.95).fillRect(flat ? x : x - 1, flat ? y - 1 : y, flat ? len : 2, flat ? 2 : len);
+    }
+  }
+}
+
 export function drawTraps(g: Pen, w: World, visible: Uint8Array): void {
   drawGusts(g, w, visible);
+  drawBeams(g, w, visible);
   for (const [i, c] of w.crumbling) {
     if (c.gone || !visible[i]) continue;
     const x = (i % w.w) * TILE, y = Math.floor(i / w.w) * TILE;

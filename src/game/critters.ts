@@ -55,6 +55,7 @@ const FLUTTER_TINTS: Record<string, number[]> = {
   swamp: [0xd8f0b0, 0xf2f2d8],
   graveyard: [0xd8c8ff, 0xf0f0ff],
   pass: [0xf2f6ff, 0xcfe0f0],
+  waste: [0xfff3a8, 0xd8f4ec, 0xffffff],
 };
 /** How many may be out at once on one screen, and how many round one spot. */
 export const FLUTTERS_MAX = 7;

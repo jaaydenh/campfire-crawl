@@ -5,6 +5,7 @@ import type { HeroLook } from '../types';
 import { CLOTH, HAIR, SCARVES, SKIN } from './looks';
 import { graveNpcs } from './graves';
 import { stormNpcs } from './storm';
+import { glassNpcs } from './glass';
 import { mireNpcs } from './mire';
 
 // ---------------------------------------------------------------- heroes
@@ -948,7 +949,7 @@ const MERCHANT = `
 `;
 
 export function buildNpcs(): Img[] {
-  return [ol('Hermit', HERMIT), ol('Merchant', MERCHANT), ...mireNpcs(), ...graveNpcs(), ...stormNpcs()];
+  return [ol('Hermit', HERMIT), ol('Merchant', MERCHANT), ...mireNpcs(), ...graveNpcs(), ...stormNpcs(), ...glassNpcs()];
 }
 
 // ---------------------------------------------------------------- digits (5x7 cell, 3x5 glyph)

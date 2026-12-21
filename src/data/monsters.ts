@@ -1,6 +1,6 @@
 import { F, O, type SheetKey } from '../art/manifest';
 
-export type MonsterAi = 'hopper' | 'lunger' | 'melee' | 'ranged' | 'flyer' | 'spitter' | 'leaper' | 'swimmer' | 'creeper' | 'wisp' | 'generator' | 'boss';
+export type MonsterAi = 'hopper' | 'lunger' | 'melee' | 'ranged' | 'flyer' | 'spitter' | 'leaper' | 'swimmer' | 'creeper' | 'wisp' | 'carom' | 'wake' | 'burner' | 'dazzler' | 'reflection' | 'generator' | 'boss';
 
 export interface MonsterDef {
   id: string;
@@ -47,6 +47,12 @@ export interface MonsterDef {
   // The Sunken Bell:
   sea?: boolean; // lives in the sound: it goes only where a skiff can, and never comes ashore
   rooted?: boolean; // nothing moves it
+  // Map 5: nothing here attacks the way anything on another map does. Each has an `ai` of its own
+  wake?: { ms: number; keeps?: boolean }; // wake: how long the shards it sheds lie where it walked. `keeps`: they lie until it dies, and go with it
+  spot?: { n: number; speed: number; ms: number }; // burner: how many burning spots it walks after the hero at once, how fast they go and how long they last
+  pane?: number; // dazzler: carries a pane of glass. Any shot that reaches it is sent back at whoever loosed it, and a blow breaks the pane and does no more. This many blows break it. Without it, it has no attack
+  swaps?: boolean; // dazzler: it changes places with whoever its flash catches
+  glances?: boolean; // a shot glances off its shell and flies on. Only a blow hurts it
 }
 
 /** HP of each boss phase. A boss's entry in the table below starts with the first. */
@@ -56,6 +62,7 @@ export const SEXTON_PHASES = [54, 62, 74];
 /** A full boss: four phases to a mini-boss's three. */
 export const WARDEN_PHASES = [52, 58, 66, 78];
 export const BELL_PHASES = [50, 58, 68];
+export const REGENT_PHASES = [56, 66, 78];
 
 const defs: MonsterDef[] = [
   { id: 'slime', name: 'Slime', desc: 'Hops at you. Harmless alone, a nuisance in groups.', sheet: 'slime', ai: 'hopper', hp: 6, dmg: 3, speed: 34, aggro: 6, radius: 5, gold: [1, 3] },
@@ -108,6 +115,18 @@ const defs: MonsterDef[] = [
   { id: 'gull', name: 'Wreck Gull', desc: 'Stoops on whoever is out on the water, where there is no room to step aside. Fragile: meet it with a blow as it comes in.', sheet: 'gull', ai: 'flyer', hp: 5, dmg: 3, speed: 92, aggro: 8, radius: 4, gold: [1, 3] },
   { id: 'crab', name: 'Wrecker Crab', desc: 'Holds still on the sand, then rushes. Shallow water does not slow it: fight it on the dry.', sheet: 'crab', ai: 'lunger', hp: 12, dmg: 5, speed: 76, aggro: 6, radius: 5, gold: [3, 5], swims: true },
   { id: 'eel', name: 'Sound Eel', desc: 'Hunts the open water and cannot leave it. Land at a jetty and it must let you go, or turn the boat and fight.', sheet: 'eel', ai: 'swimmer', hp: 7, dmg: 4, speed: 78, aggro: 6, radius: 4, gold: [2, 4], swims: true, sea: true },
+  // Map 5: the glass waste and the mausoleum
+  { id: 'scarab', name: 'Glass Scarab', desc: 'Rolls itself into a ball and caroms off the walls, and never alone. It turns toward you only where it strikes one: watch the walls, not the scarab, and hit it when it stops to unroll.', sheet: 'scarab', ai: 'carom', hp: 5, dmg: 3, speed: 96, aggro: 7, radius: 4, gold: [1, 2] },
+  { id: 'shardling', name: 'Shardling', desc: 'A walking heap of broken glass. It never comes at you: it walks round you, shedding, and what it sheds cuts whoever steps on it. Break it before the ring closes.', sheet: 'shardling', ai: 'wake', hp: 12, dmg: 4, speed: 64, aggro: 7, radius: 5, gold: [3, 6], wake: { ms: 3400 } },
+  { id: 'glazier', name: 'Glazier', desc: 'Gathers the light in a glass and walks a burning spot after you. Keep moving, put something solid between you and the glazier, or stagger it: the spot goes out.', sheet: 'glazier', ai: 'burner', hp: 9, dmg: 4, speed: 46, aggro: 9, radius: 5, gold: [5, 8], spot: { n: 1, speed: 56, ms: 3200 } },
+  { id: 'bearer', name: 'Pane Bearer', desc: 'Its pane sends every shot back at whoever loosed it, and when it glints it flashes: whoever is looking at it has left for right until their eyes clear. Look away from the glint. One blow breaks the pane, and without it the bearer has nothing.', sheet: 'bearer', ai: 'dazzler', hp: 14, dmg: 3, speed: 44, aggro: 7, radius: 5, gold: [4, 7], pane: 1 },
+  { id: 'reflection', name: 'Reflection', desc: 'It steps out of a looking-glass and moves as you move, mirrored. No blow touches it. Walk it into a pit, onto raised spikes or through a sunbeam.', sheet: 'reflection', ai: 'reflection', hp: 1, dmg: 4, speed: 0, aggro: 0, radius: 5, gold: [0, 0] },
+  // Their variants on the higher tiers
+  { id: 'mirrorscarab', name: 'Mirror Scarab', desc: 'A scarab with a shell of mirror. Shots glance off it and fly on: it takes a blow to break one.', sheet: 'mirrorscarab', ai: 'carom', hp: 8, dmg: 3, speed: 100, aggro: 8, radius: 4, gold: [3, 5], glances: true },
+  { id: 'prism', name: 'Prism', desc: 'A shardling of clear glass. What it sheds does not fade while it stands: break the prism and its whole wake goes with it.', sheet: 'prism', ai: 'wake', hp: 18, dmg: 4, speed: 64, aggro: 8, radius: 6, gold: [6, 9], scale: 1.2, wake: { ms: 3400, keeps: true } },
+  { id: 'master', name: 'Master Glazier', desc: 'Walks two burning spots at once, one from either side of you. Do not let them meet.', sheet: 'master', ai: 'burner', hp: 12, dmg: 4, speed: 46, aggro: 10, radius: 5, gold: [7, 11], spot: { n: 2, speed: 56, ms: 3600 } },
+  { id: 'knight', name: 'Mirror Knight', desc: 'Its pane is a mirror, and takes two blows to break. Whoever its flash catches it changes places with: you are standing where it stood, among its friends.', sheet: 'knight', ai: 'dazzler', hp: 24, dmg: 4, speed: 40, aggro: 7, radius: 6, gold: [7, 11], scale: 1.2, pane: 2, swaps: true },
+  { id: 'inverse', name: 'Inversion', desc: 'A reflection turned right round: it goes left when you go right, and up when you go down. No blow touches it.', sheet: 'inverse', ai: 'reflection', hp: 1, dmg: 5, speed: 0, aggro: 0, radius: 5, gold: [0, 0] },
   { id: 'den', name: 'Wolf Den', desc: 'Wolves keep coming until the den is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Den },
   { id: 'nest', name: 'Spider Nest', desc: 'Hatches spiders until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 28, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [8, 12], frame: O.Nest },
   { id: 'clutch', name: 'Leech Clutch', desc: 'A rotten log full of eggs. Leeches keep hatching until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 30, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [9, 13], frame: O.Clutch },
@@ -116,22 +135,26 @@ const defs: MonsterDef[] = [
   { id: 'urn', name: 'Spirit Urn', desc: 'Wraiths keep seeping out of it until it is broken.', sheet: 'objects', ai: 'generator', hp: 34, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [11, 15], frame: O.Urn },
   { id: 'roost', name: 'Harpy Roost', desc: 'Harpies keep taking wing from it until it is destroyed.', sheet: 'objects', ai: 'generator', hp: 32, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [10, 14], frame: O.Roost },
   { id: 'rack', name: 'Armour Rack', desc: 'The storm keeps filling the suits on it until it is broken.', sheet: 'objects', ai: 'generator', hp: 36, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [11, 15], frame: O.Rack },
+  { id: 'burrow', name: 'Scarab Burrow', desc: 'Scarabs keep boiling out of it until it is broken in.', sheet: 'objects', ai: 'generator', hp: 34, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [11, 15], frame: O.Burrow },
+  { id: 'kiln', name: 'Annealing Kiln', desc: 'Shardlings keep climbing out of it until it is broken.', sheet: 'objects', ai: 'generator', hp: 38, dmg: 0, speed: 0, aggro: 9, radius: 7, gold: [12, 16], frame: O.Kiln },
   { id: 'chief', name: 'The Bandit Chief', desc: 'Lord of the cave. Cleaves, charges and hurls axes.', sheet: 'chief', ai: 'boss', hp: CHIEF_PHASES[0], dmg: 6, speed: 40, aggro: 30, radius: 10, gold: [40, 40] },
   { id: 'priest', name: 'The Drowned Priest', desc: 'Keeper of the sunken temple. Hurls water, calls geysers and floods his own sanctum: keep to dry ground.', sheet: 'priest', ai: 'boss', hp: PRIEST_PHASES[0], dmg: 6, speed: 26, aggro: 30, radius: 9, gold: [50, 50] },
   { id: 'bell', name: 'The Sunken Bell', desc: 'It hangs where it always hung. Every blow rings it, and every fourth it answers: its voice fills the half of the belfry its striker stands in. Strike, count, and get behind it.', sheet: 'bell', ai: 'boss', hp: BELL_PHASES[0], dmg: 6, speed: 0, aggro: 30, radius: 10, gold: [55, 55], rooted: true },
   { id: 'sexton', name: 'The Pale Sexton', desc: 'Keeper of the crypt. He reaps, hurls bones and calls up the dead, and when he draws the dark round him only soul light will strip it off.', sheet: 'sexton', ai: 'boss', hp: SEXTON_PHASES[0], dmg: 6, speed: 36, aggro: 30, radius: 9, gold: [60, 60] },
   { id: 'warden', name: 'The Storm Warden', desc: 'Lord of Stormwatch. His tower shield turns every blow from in front, and he brings it round slowly. He calls a gale across his hall: shelter behind a pillar, or get behind him while he stands braced against it. When the shield goes down the storm comes in.', sheet: 'warden', ai: 'boss', hp: WARDEN_PHASES[0], dmg: 6, speed: 34, aggro: 30, radius: 10, gold: [80, 80] },
+  { id: 'regent', name: 'The Silvered Regent', desc: 'He stands where your reflection would: across the seam of his hall from you, step for step. He never strikes first, and gives back every blow a beat later. His discs rebound off every wall, and one that has rebounded breaks on him: put your reflection in its way.', sheet: 'regent', ai: 'boss', hp: REGENT_PHASES[0], dmg: 6, speed: 46, aggro: 30, radius: 9, gold: [70, 70] },
 ];
 
 export const MONSTERS: Record<string, MonsterDef> = Object.fromEntries(defs.map((d) => [d.id, d]));
 /** What each generator hatches. */
-export const GENERATOR_SPAWN: Record<string, string> = { den: 'wolf', nest: 'spider', clutch: 'leech', coffin: 'drowned', grave: 'skeleton', urn: 'wraith', roost: 'harpy', rack: 'watchman' };
-export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, priest: PRIEST_PHASES, sexton: SEXTON_PHASES, warden: WARDEN_PHASES, bell: BELL_PHASES };
+export const GENERATOR_SPAWN: Record<string, string> = { den: 'wolf', nest: 'spider', clutch: 'leech', coffin: 'drowned', grave: 'skeleton', urn: 'wraith', roost: 'harpy', rack: 'watchman', burrow: 'scarab', kiln: 'shardling' };
+export const BOSS_PHASES: Record<string, number[]> = { chief: CHIEF_PHASES, priest: PRIEST_PHASES, sexton: SEXTON_PHASES, warden: WARDEN_PHASES, bell: BELL_PHASES, regent: REGENT_PHASES };
 /** What the party is told when a boss's guard breaks: one line for each break, in order. */
 export const BOSS_LINES: Record<string, { short: string; breaks: string[]; help: string; beaten: string; ahead: string }> = {
   chief: { short: 'The Chief', breaks: ["The Chief's guard is broken", 'The Chief is enraged! His guard is broken again'], help: 'He calls for help!', beaten: 'The Bandit Chief is beaten.', ahead: "The Chief's hall lies ahead." },
   priest: { short: 'The Priest', breaks: ['The Priest falters and the water rises', 'The Priest howls and the sanctum floods'], help: 'The drowned answer him!', beaten: 'The Drowned Priest sinks for the last time.', ahead: 'The Drowned Sanctum lies ahead.' },
   bell: { short: 'The Bell', breaks: ['The Bell cracks, and its voice comes twice', 'The Bell splits, and answers sooner'], help: 'The drowned climb the stair!', beaten: 'The Sunken Bell is silent.', ahead: 'The belfry lies ahead.' },
   sexton: { short: 'The Sexton', breaks: ['The Sexton staggers, and the graves stir', 'The Sexton shrieks and pulls the dark about him'], help: 'The dead answer him!', beaten: 'The Pale Sexton is laid to rest.', ahead: "The Sexton's hall lies ahead." },
+  regent: { short: 'The Regent', breaks: ['The Regent cracks, and his seam turns', 'The Regent cracks through, and stands opposite you every way at once'], help: 'His court steps out of the walls!', beaten: 'The Silvered Regent falls in pieces, and every piece shows an empty hall.', ahead: "The Regent's chamber lies ahead." },
   warden: { short: 'The Warden', breaks: ['The Warden reels, and the storm in him burns brighter', 'The Warden hurls his shield aside', 'The Warden roars and the storm breaks into the hall'], help: 'The Watch answers him!', beaten: 'The Storm Warden falls, and the wind drops.', ahead: "The Warden's keep lies ahead." },
 };

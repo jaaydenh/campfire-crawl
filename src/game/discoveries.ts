@@ -45,5 +45,7 @@ export function discoveries(w: World, r: RunState): void {
     add('waymark', 16, 110, O.Cairn);
     // a storm brings down a pine in the high pasture, and what a shepherd once hid in it
     if (weather === 'storm') add('split-pine', 29, 88, O.Stump);
+  } else if (r.mapId === 'map5') {
+    add('likeness', 14, 20, O.GlassFigure);
   }
 }

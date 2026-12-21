@@ -6,7 +6,8 @@ import { tierDef } from '../data/tiers';
 import { hasFlag, setFlag, pedestalItem, prizeTaken } from '../run';
 import { seeded } from '../rng';
 import { TILE, type RunState, type SaveFile } from '../types';
-import { BOG_TILES, CRUMBLE_TILES, DEEP_TILES, JETTY_TILES, OPAQUE_TILES, SEA_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
+import { traceBeam, type Beam } from '../world/beam';
+import { BOG_TILES, BOUNCE_TILES, CRUMBLE_TILES, DEEP_TILES, JETTY_TILES, OPAQUE_TILES, SEA_TILES, PIT_TILES, ROCK, SOLID_OBJECTS, SOLID_TILES, TREE_TILES, opensForGood, wallKind, type MapDef, type MapObject } from '../world/mapdef';
 import { discoveries } from './discoveries';
 import { unpackBits } from '../run';
 
@@ -16,8 +17,8 @@ export interface Obj {
   y: number;
   open: boolean; // door/gate open, chest opened, pot broken, shrine used, pedestal taken
   item?: string; // pedestal: the item it holds in this run
-  lit: boolean; // brazier
-  on: boolean; // lever
+  lit: boolean; // brazier, lamp, sun seal
+  on: boolean; // lever. A mirror: it has been turned from the way it started
   pressed: boolean; // plate
   exists: boolean; // traps may be absent in a given run
   up: boolean; // spikes
@@ -31,6 +32,15 @@ export const LAMP = { r: 46, burn: 14, gutter: 3 };
 export const CRUMBLE = { shake: 600, gone: 4500 };
 /** Wind across a ledge: how often it comes, how long it blows, how long it can be seen coming, how fast it carries a hero, and how long it takes to rise and to fall away. */
 export const GUST = { period: 5200, blow: 1900, warn: 800, push: 58, ramp: 260 };
+
+/**
+ * A looking-glass: how near a hero must come for a reflection to step out, how long the glass stands empty after
+ * one is gone, how far a reflection may stray from its glass and its hero from it before it fades, and how long
+ * between the times its touch can hurt.
+ */
+export const GLASS = { near: 4.5 * TILE, rest: 2600, leash: 9 * TILE, far: 13 * TILE, touch: 900 };
+/** A sunbeam: what it does to whoever stands in it (on top of what a trap does), and how often it burns a monster. */
+export const BEAM = { dmg: 1, mon: 3, tick: 450 };
 
 /** A tile that has to be redrawn. */
 export interface TileChange {
@@ -57,6 +67,9 @@ export class World {
   crumbling = new Map<number, { t: number; gone: boolean; duration: number }>();
   /** How many of the boss arena's flood stages are under water. */
   flooded = 0;
+  /** The sunbeams as they run now, and every open tile one of them crosses. */
+  beams: Beam[] = [];
+  beamTiles = new Set<number>();
 
   constructor(
     public def: MapDef,
@@ -97,6 +110,7 @@ export class World {
     for (const o of this.objs) if (o.def.type === 'valve') o.on = this.low.has(o.def.channel!);
     this.resetPuzzlePieces();
     this.syncGates();
+    this.updateBeams();
   }
 
   idx(tx: number, ty: number): number {
@@ -164,6 +178,10 @@ export class World {
   }
   walkable(tx: number, ty: number): boolean {
     return !this.solid(tx, ty) && !this.pit(tx, ty) && !this.deep(tx, ty);
+  }
+  /** Glass: a shot is thrown back off it. */
+  glass(tx: number, ty: number): boolean {
+    return BOUNCE_TILES.has(this.tile(tx, ty));
   }
   opaque(tx: number, ty: number): boolean {
     if (!this.inside(tx, ty)) return true;
@@ -291,6 +309,53 @@ export class World {
     return false;
   }
 
+  // ---------------------------------------------------------------- sunbeams
+
+  /** True for a mirror standing as a backslash, its top to the left. */
+  mirrorBack(o: Obj): boolean {
+    return !!o.def.turned !== o.on;
+  }
+
+  /**
+   * Traces every beam again from where the mirrors stand now, and lights the seals they rest on. A solved puzzle's
+   * seals hold their light for good. Returns the seals that lit or went dark, and the puzzles whose seals have just
+   * all been lit at once.
+   */
+  updateBeams(): { changed: Obj[]; solved: string[] } {
+    const lenses = this.objs.filter((o) => o.def.type === 'lens');
+    if (!lenses.length) return { changed: [], solved: [] };
+    const at = new Map<number, Obj>();
+    for (const o of this.objs) if (o.def.type === 'mirror' || o.def.type === 'seal') at.set(this.idx(o.x, o.y), o);
+    this.beams = lenses.map((l) =>
+      traceBeam(this.w, this.h, l.x, l.y, l.def.dir ?? 0, (x, y) => {
+        const i = this.idx(x, y);
+        if (SOLID_TILES.has(this.tiles[i])) return 'stop';
+        if (!this.blocked[i]) return 'open';
+        const o = at.get(i);
+        return !o ? 'stop' : o.def.type === 'seal' ? 'seal' : this.mirrorBack(o) ? 'back' : 'slash';
+      }),
+    );
+    this.beamTiles.clear();
+    const rests = new Set<number>();
+    for (const b of this.beams) {
+      for (const i of b.tiles) this.beamTiles.add(i);
+      if (b.seal >= 0) rests.add(b.seal);
+    }
+    const changed: Obj[] = [];
+    const open = new Map<string, boolean>();
+    for (const [i, o] of at) {
+      if (o.def.type !== 'seal') continue;
+      const p = o.def.puzzle;
+      const lit = rests.has(i) || (!!p && this.solved(p));
+      if (lit !== o.lit) {
+        o.lit = lit;
+        changed.push(o);
+      }
+      if (p && !this.solved(p)) open.set(p, (open.get(p) ?? true) && lit);
+    }
+    return { changed, solved: [...open].filter(([, all]) => all).map(([p]) => p) };
+  }
+
   solve(puzzle: string): void {
     setFlag(this.run, 'pz:' + puzzle);
     delete this.timers[puzzle];
@@ -314,6 +379,8 @@ export class World {
       const p = o.def.puzzle;
       // a lamp that belongs to no puzzle has burnt out by the next turn
       if (o.def.type === 'lamp') o.lit = false;
+      // every mirror swings back to where it started
+      if (o.def.type === 'mirror') o.on = false;
       if (!p) continue;
       const done = this.solved(p);
       if (o.def.type === 'lever') o.on = done;
@@ -335,8 +402,9 @@ export class World {
     const byPuzzle = new Map<string, Obj[]>();
     for (const o of this.objs) {
       if (o.def.type !== 'plate') continue;
-      const hasBlock = this.objs.some((b) => b.def.type === 'block' && b.x === o.x && b.y === o.y);
-      o.pressed = hasBlock || heroes.some((h) => h.x === o.x && h.y === o.y);
+      // a twin plate answers only to a reflection, which settles it for good: see `pressTwin`
+      const hasBlock = o.def.twin ? this.solved(o.def.puzzle!) : this.objs.some((b) => b.def.type === 'block' && b.x === o.x && b.y === o.y);
+      o.pressed = hasBlock || (!o.def.twin && heroes.some((h) => h.x === o.x && h.y === o.y));
       const list = byPuzzle.get(o.def.puzzle!) ?? [];
       list.push(o);
       byPuzzle.set(o.def.puzzle!, list);
@@ -346,6 +414,11 @@ export class World {
       if (!this.solved(p) && plates.every((pl) => (pl as Obj & { hasBlock?: boolean }).hasBlock)) newlySolved.push(p);
     }
     return newlySolved;
+  }
+
+  /** The twin plate a reflection standing on this tile would press: one whose puzzle is still unsolved. */
+  twinAt(tx: number, ty: number): Obj | undefined {
+    return this.objs.find((o) => o.def.type === 'plate' && o.def.twin && o.x === tx && o.y === ty && !this.solved(o.def.puzzle!));
   }
 
   gateOpen(puzzle: string): boolean {
@@ -485,4 +558,35 @@ export class World {
       }
     }
   }
+}
+
+/** How often a shot is thrown back off glass before it stops there: a hero's, and a monster's or a trap's. */
+export const REBOUNDS = { hero: 3, monster: 2 };
+
+/**
+ * A shot has just flown into something solid: throws it back if that is glass, or any wall at all for a shot that
+ * still has a skip in it. `px`, `py` is where the shot was before this step, and it is put back there, turned.
+ * Returns false when it was not thrown back: the shot ends where it is. The host's shots and a guest's own
+ * pictures of theirs both go by this, so they turn alike.
+ */
+export function rebound(w: World, p: { x: number; y: number; vx: number; vy: number; bounces: number; skips: number }, px: number, py: number): boolean {
+  const nx = Math.floor(p.x / TILE);
+  const ny = Math.floor(p.y / TILE);
+  // an object stops a shot dead, whatever it stands on
+  if (!SOLID_TILES.has(w.tile(nx, ny))) return false;
+  const glass = w.glass(nx, ny);
+  if (glass ? p.bounces <= 0 : p.skips <= 0) return false;
+  const ox = Math.floor(px / TILE);
+  const oy = Math.floor(py / TILE);
+  if (ox === nx && oy === ny) return false; // it began inside the wall
+  if (glass) p.bounces--;
+  else p.skips--;
+  // which face it met: the one it crossed, or at a corner the one that is really there
+  const sideX = ox !== nx && (oy === ny || w.solid(nx, oy));
+  const sideY = oy !== ny && (ox === nx || w.solid(ox, ny));
+  if (sideX || !sideY) p.vx = -p.vx;
+  if (sideY || !sideX) p.vy = -p.vy;
+  p.x = px;
+  p.y = py;
+  return true;
 }

@@ -321,7 +321,7 @@ export const dressing = (): Img => part('Dressing', `
 
 // ---------------------------------------------------------------- seats
 
-export type Trophy = 'helm' | 'bell' | 'lamp' | 'shield';
+export type Trophy = 'helm' | 'bell' | 'lamp' | 'shield' | 'mirror';
 
 /** Souvenirs earned by the whole save, drawn both in the hub and beside the packs. */
 export function trophyArt(kind: Trophy): Img {
@@ -340,6 +340,10 @@ export function trophyArt(kind: Trophy): Img {
     [[3, '4555555554']], [[3, '5433w33345']], [[3, '543w333345']], [[3, '5433w33345']], [[3, '54OOcOOO45']],
     [[3, '5433c33345']], [[4, '543w3345']], [[4, '5433w345']], [[5, '54c345']], [[5, '543c45']], [[6, '5445']], [[7, '55']],
   ], 2));
+  if (kind === 'mirror') return outline(runs('CrackedMirror', 16, 16, [
+    [[5, 'aOOOOa']], [[4, 'Oôô0óóóO']], [[3, 'Oôwô0óóóóa']], [[3, 'Oôôó0óó0óa']], [[3, 'Oôóóó00óòa']],
+    [[3, 'Oóó00ó0òòa']], [[3, 'a0óóóó0òòa']], [[4, 'aóóóò0òa']], [[5, 'aaaaaa']], [[7, 'Oa']], [[7, 'Oa']], [[7, 'Oa']], [[7, 'aa']],
+  ], 1));
   return outline(runs('SoulLamp', 16, 16, [
     [[7, 'EE']], [[6, '9..9']], [[6, '8..8']], [[5, '9E9987']], [[4, '89988877']],
     [[5, '7JlcJ7']], [[5, '7JccJ7']], [[5, '7lcwcl7']], [[5, '7lcwcl7']],

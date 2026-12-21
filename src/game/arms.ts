@@ -70,6 +70,8 @@ const VENOM = [0xc6e066, 0x86bf4e];
 const SOUL = [0xffffff, 0xbfe8ff, 0x9fd0ff];
 const BONE = [0xffffff, 0xe8e0c8, 0xb8ae94];
 const STORM = [0xffffff, 0xb0e8f6, 0x5fa9ec];
+const GLASS = [0xffffff, 0xd8f4ec, 0x9fe0d0];
+const SILVER = [0xffffff, 0xe8f0f4, 0xf8cb3a];
 
 export const SWING_LOOKS = {
   fists: { held: { sheet: 'fx', frame: F.Fist, ox: 0.5, oy: 0.5, tilt: 0, scale: 1 }, move: 'jab', sparks: KNUCKLE, blunt: true },
@@ -86,6 +88,7 @@ export const SWING_LOOKS = {
   halberd: { held: icon(IC.Halberd, 0.2, 0.8, 1.35), glint: true, move: 'slash', sparks: STEEL },
   maul: { held: icon(IC.Maul, 0.16, 0.78, 1.2), move: 'chop', sparks: STEEL, blunt: true },
   stormbreaker: { held: icon(IC.Stormbreaker, 0.14, 0.8, 1.3), move: 'chop', sparks: STORM, shed: STORM, blunt: true },
+  glasscutter: { held: icon(IC.Glasscutter, 0.22, 0.72, 1.1), glint: true, move: 'slash', sparks: GLASS },
 } satisfies Record<string, SwingLook>;
 
 export const SHOT_LOOKS = {
@@ -97,6 +100,9 @@ export const SHOT_LOOKS = {
   firebolt: { kick: -1, sparks: EMBER, trail: { every: 34, tints: EMBER, ms: 380, rise: 7 }, puff: EMBER },
   blowpipe: { held: icon(IC.Blowpipe, 0.2, 0.8, 1), kick: -1, sparks: VENOM, trail: { every: 46, tints: VENOM, ms: 200 }, puff: [0xe4e9ee, 0xc6e066] },
   javelin: { kick: 2, sparks: BONE, trail: { every: 30, tints: [0xffffff, 0xe8e0c8], ms: 130 } },
+  shardfan: { kick: 1.5, sparks: GLASS, trail: { every: 30, tints: GLASS, ms: 120 } },
+  /** The Regent's Disc. */
+  sundisc: { kick: 2, sparks: SILVER, trail: { spin: true, every: 36, tints: SILVER, ms: 240 } },
   /** Kingsplitter, thrown. */
   axe: { kick: 2, sparks: STEEL, trail: { spin: true, every: 40, tints: [0xfff3a8, 0xec7a26], ms: 210 } },
   /** Dawnbreaker's wave of light. */

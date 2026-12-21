@@ -10,7 +10,7 @@ import { GOLD, heroLook, preset, setLook } from '../src/art/looks';
 import { PALETTE } from '../src/art/palette';
 import { buildPriest } from '../src/art/mire';
 import { buildGraveMonsters, buildSexton } from '../src/art/graves';
-import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS } from '../src/data/monsters';
+import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS, REGENT_PHASES } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { ERRANDS, visitor, roadEvents, offerOf } from '../src/data/encounters';
 import { elitesFor, promote } from '../src/game/elites';
@@ -34,7 +34,9 @@ import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
 import { Guard } from '../src/game/guard';
 import { edge, throwBody } from '../src/game/impact';
-import { CRUMBLE, GUST, LAMP, World } from '../src/game/world';
+import { BEAM, CRUMBLE, GLASS, GUST, LAMP, REBOUNDS, World, rebound } from '../src/game/world';
+import { mirrored, traceBeam } from '../src/world/beam';
+import { BOUNCE_TILES, GLASS as GLASS_WALLS, MIRROR as MIRROR_WALLS } from '../src/world/mapdef';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, remember, shopStock, takePrize, takeRoadOffer, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, mapOpen, placeOf, placeState } from '../src/atlas';
@@ -97,7 +99,7 @@ save.created = 1764000000000; // fixed, so the starter kit offers below are the 
 save.heroes.push({ name: 'Ada', color: 0, renown: 100, upgrades: { vit: 2, wind: 1 }, kit: [null, null, null, null] });
 save.heroes.push({ name: 'Bo', color: 1, renown: 5, upgrades: {}, kit: [null, null, null, null] });
 
-for (const id of ['map1', 'map2', 'map3', 'map4']) {
+for (const id of ['map1', 'map2', 'map3', 'map4', 'map5']) {
   const spawns = getMap(id, 3).spawns;
   assert.equal(elitesFor(id, spawns, 42, tierDef(1)).size, 0);
   const kinds = new Set();
@@ -151,7 +153,7 @@ assert.equal(prowess({ name: 'Vet', color: 0, renown: 0, upgrades: {}, kit: [], 
 for (const d of ITEM_LIST) assert.ok(d.kit >= [1, 3, 5, 8][d.rarity] && d.kit <= [2, 4, 7, 10][d.rarity], `${d.id} is priced for its rarity`);
 assert.ok(STARTER_POOL.some((id) => isWeapon(id) && ITEMS[id].kit <= PROWESS_START), 'a new hero can afford a weapon');
 
-for (const id of ['map1', 'map2', 'map3', 'map4', 'bell']) {
+for (const id of ['map1', 'map2', 'map3', 'map4', 'map5', 'bell']) {
   const original = getMap(id);
   const arena = clearing(original);
   assert.notEqual(arena.tiles, original.tiles);
@@ -1010,7 +1012,7 @@ for (const tier of [1, 2, 3]) {
     const frames = new Set<number>();
     for (let i = 0; i < m.tiles.length; i++) {
       const frame = dressTile(tile, i % m.w, Math.floor(i / m.w)).over;
-      if ([T.Cracked, T.TempleCracked, T.CryptCracked, T.CragCracked, T.FortCracked].includes(m.tiles[i])) assert.equal(frame, -1);
+      if ([T.Cracked, T.TempleCracked, T.CryptCracked, T.CragCracked, T.FortCracked, T.GlassCracked, T.MirrorCracked].includes(m.tiles[i])) assert.equal(frame, -1);
       frames.add(frame);
     }
     assert(frames.has(niche) && frames.has(seam));
@@ -1174,13 +1176,13 @@ for (const tier of [1, 2, 3]) {
 // a variant is the same kind of monster as the one it replaces, with one thing of its own and its own look
 {
   for (const m of Object.values(MONSTERS)) if (m.sheet !== 'objects') assert.ok(SHEETS[m.sheet], `${m.id} has a sprite sheet`);
-  assert.deepEqual(TIERS.map((t) => Object.keys(t.variants).length), [0, 8, 16], 'none on tier 1; on tier 2 two kinds for each map built, on tier 3 four');
+  assert.deepEqual(TIERS.map((t) => Object.keys(t.variants).length), [0, 10, 20], 'none on tier 1; on tier 2 two kinds for each map built, on tier 3 four');
   for (const t of TIERS)
     for (const [base, [id, chance]] of Object.entries(t.variants)) {
       const [b, v] = [MONSTERS[base], MONSTERS[id]];
       assert.ok(b && v && v.ai === b.ai, `${id} behaves like ${base}`);
       assert.ok(v.sheet !== b.sheet && v.hp > b.hp && v.dmg >= b.dmg, `${id} looks different and is tougher`);
-      assert.ok(v.split || v.lunges || v.volley || v.heavy || v.cloud || v.sparks || v.thrust?.combo || v.relentless || (v.revives && v.revives.hp > (b.revives?.hp ?? 0)), `${id} has a trick of its own`);
+      assert.ok(v.split || v.lunges || v.volley || v.heavy || v.cloud || v.sparks || v.thrust?.combo || v.relentless || v.glances || v.wake?.keeps || (v.spot && v.spot.n > (b.spot?.n ?? 0)) || v.swaps || (v.revives && v.revives.hp > (b.revives?.hp ?? 0)), `${id} has a trick of its own`);
       assert.ok(chance > 0 && chance < 1);
       assert.ok(!TIERS[t.tier - 2] || (TIERS[t.tier - 2].variants[base]?.[1] ?? 0) <= chance, 'more common on the higher tier');
     }
@@ -1450,7 +1452,7 @@ for (const id of ['map1', 'map3', 'map4']) {
 }
 
 // Each traveller is stable for a run and stays clear of authored content, even on a different tier.
-for (const id of ['map1', 'map2', 'map3', 'map4']) {
+for (const id of ['map1', 'map2', 'map3', 'map4', 'map5']) {
   const seen = new Set<string>();
   for (let seed = 0; seed < 100; seed++) {
     const v = visitor(id, seed)!;
@@ -1476,7 +1478,7 @@ for (const id of ['map1', 'map2', 'map3', 'map4']) {
 }
 
 // Run-specific extras must never change the authored routes, even if an encounter is ignored.
-for (const id of ['map1', 'map2', 'map3', 'map4']) {
+for (const id of ['map1', 'map2', 'map3', 'map4', 'map5']) {
   const seen = new Set<string>();
   let secondStops = 0;
   const samples = 300;
@@ -1639,7 +1641,7 @@ for (const tier of [1, 2, 3]) {
   assert.deepEqual(maps.map((m) => m.clearUnlocks), [['blowpipe', 'firebolt'], ['leechring'], ['crown']]);
   assert.deepEqual([d2, d3].map((m) => m.objects.filter((o) => o.type === 'pedestal' && o.item).map((o) => ITEMS[o.item!].rarity)), [[2], [3]], 'a rare on Veteran, a legendary on Legend');
   // every item that is not in a new save's pool can be found somewhere
-  const findable = new Set(['map1', 'map2', 'map3', 'map4'].flatMap((id) => [1, 2, 3].flatMap((t) => [...getMap(id, t).clearUnlocks, ...getMap(id, t).objects.filter((o) => o.item).map((o) => o.item!)])));
+  const findable = new Set(['map1', 'map2', 'map3', 'map4', 'map5'].flatMap((id) => [1, 2, 3].flatMap((t) => [...getMap(id, t).clearUnlocks, ...getMap(id, t).objects.filter((o) => o.item).map((o) => o.item!)])));
   for (const d of ITEM_LIST) assert.ok(d.starter || findable.has(d.id), `${d.name} can be found on some map`);
   // monsters: the shared roster keeps its ids, tier 1 has no generator, the higher tiers add to the packs
   const shared = d1.spawns.filter((sp) => !sp.minTier);
@@ -2100,7 +2102,7 @@ for (const [name, track] of Object.entries(MUSIC)) {
     assert.ok(track.channels.some((ch) => ch.name === 'lead' && !ch.when), `${name} has a tune`);
   }
 }
-for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress', 'harbour', 'belfry'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
+for (const name of ['forest', 'cave', 'swamp', 'temple', 'graveyard', 'crypt', 'pass', 'fortress', 'harbour', 'belfry', 'waste', 'mausoleum'] as const) assert.ok(MUSIC[name].moods, `${name} changes with the mood`);
 for (const name of ['hub', 'boss'] as const) assert.ok(!MUSIC[name].moods, `${name} is always played whole`);
 
 // every place has a scape, it keeps to one mood exactly where its loop was played whole, and every note of it is one of its own seven
@@ -2193,6 +2195,7 @@ for (const midi of [43, 60, 79, 93]) {
     map2: [['mist', 5], ['drizzle', 2], ['storm', 1], ['clear', 2]],
     map3: [['fog', 5], ['storm', 3], ['clear', 2]],
     map4: [['storm', 5], ['breeze', 3], ['clear', 2]],
+    map5: [['clear', 7], ['breeze', 3]],
   };
   for (const [id, table] of Object.entries(expected)) {
     for (const tier of [1, 2, 3]) {
@@ -2217,7 +2220,7 @@ for (const midi of [43, 60, 79, 93]) {
   assert.equal(weatherOf({ weather: [] }, 7), 'clear', 'a map with no weather of its own is clear');
 }
 
-for (const id of ['map1', 'map2', 'map3', 'map4', 'bell']) {
+for (const id of ['map1', 'map2', 'map3', 'map4', 'map5', 'bell']) {
   const def = getMap(id);
   const scratch = newSave();
   scratch.heroes = [{ name: 'Ash', color: 0, kit: [], renown: 0, upgrades: {} }];
@@ -2232,6 +2235,7 @@ for (const id of ['map1', 'map2', 'map3', 'map4', 'bell']) {
     assert.equal(ids.includes('rain-cap-25'), kind === 'shower');
     assert.equal(ids.includes('fog-offering'), kind === 'fog');
     if (id === 'map4') assert.equal(ids.includes('split-pine'), kind === 'storm', 'a storm brings the pine down, and nothing else does');
+    assert.equal(ids.includes('likeness'), id === 'map5', 'the glass figure stands by the road into the waste, whatever the sky does');
     if (id === 'map1') assert.equal(w.spawns.some(sp => sp.options.includes('bear')), kind !== 'clear');
     if (id === 'map2') {
       assert.equal(ids.includes('storm-cache'), kind === 'storm');
@@ -2258,6 +2262,288 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   for (let pose = 0; pose < 3; pose++) {
     const looks = new Set([0, 1, 2].map((phase) => frames[phase * 3 + pose].px.join('')));
     assert.equal(looks.size, 3, id + ' changes at both phase breaks');
+  }
+}
+
+// ---------------------------------------------------------------- map 5: The Scoured Waste
+
+{
+  const maps = [1, 2, 3].map((t) => getMap('map5', t));
+  const [g1, g2, g3] = maps;
+  const s = newSave();
+  s.heroes.push({ name: 'Gil', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+  // eight sections and seven campfires on every tier, the halfway campfire inside the mausoleum door, and a mini-boss
+  for (const m of maps) {
+    assert.equal(m.sectionNames.length, 8);
+    assert.equal(m.checkpoints.length, 8, 'the start and seven campfires');
+    assert.equal(m.boss.type, 'regent');
+    assert.ok(m.boss.lit, 'his hall is lit: he is seen across the whole of it');
+    assert.ok(MUSIC[m.music.outdoor] && MUSIC[m.music.indoor], 'its music exists');
+    assert.equal(new Set(m.spawns.map((sp) => sp.id)).size, m.spawns.length, 'spawn ids are unique');
+    assert.equal(new Set(m.secrets.map((x) => x.id)).size, m.secrets.length);
+    assert.ok(m.objects.every((o) => !o.secret || m.secrets.some((x) => x.id === o.secret)), "no object belongs to another tier's secret");
+    for (const x of m.secrets) assert.ok(m.objects.some((o) => o.type === 'pedestal' && o.secret === x.id), `${x.id} has a prize`);
+    for (const sp of m.spawns) for (const id of sp.options) assert.ok(MONSTERS[id], `${id} is a monster`);
+    assert.deepEqual(m.checkpoints, g1.checkpoints);
+    assert.equal(m.indoor[99 * m.w + 116], 1, 'the mausoleum is indoors');
+    assert.equal(m.indoor[17 * m.w + 12], 0, 'the waste is not');
+    assert.equal(m.grade, undefined, 'the waste is played at full day: its sun is the point of it');
+    assert.equal(Object.keys(m.water).length, 0, 'no water here');
+    assert.deepEqual(m.objects.filter((o) => o.type === 'campfire' && o.merchant).map((o) => o.index), [2, 4, 6], 'a merchant at every other fire');
+    assert.ok(!m.spawns.some((sp) => sp.options.some((id) => ['skeleton', 'boneknight', 'wraith', 'ghoul', 'caller', 'drowned'].includes(id))), 'nothing here is dead');
+    // his hall: the seam runs between two rows of tiles both ways, and the hall is the same whichever way it is mirrored
+    const a = m.boss.arena;
+    assert.ok((a.x1 - a.x0 + 1) % 2 === 0 && (a.y1 - a.y0 + 1) % 2 === 0);
+    const flipX = (x: number) => a.x0 + a.x1 - x;
+    const flipY = (y: number) => a.y0 + a.y1 - y;
+    let pillars = 0;
+    for (let y = a.y0; y <= a.y1; y++)
+      for (let x = a.x0; x <= a.x1; x++) {
+        const t = m.tiles[y * m.w + x];
+        if (wallKind(t) === MIRROR_WALLS) pillars++;
+        assert.equal(blocksWalk(t), blocksWalk(m.tiles[y * m.w + flipX(x)]), `the hall is the same mirrored left to right: ${x},${y}`);
+        assert.equal(blocksWalk(t), blocksWalk(m.tiles[flipY(y) * m.w + x]), `and top to bottom: ${x},${y}`);
+        assert.ok(!PIT_TILES.has(t), 'no drop in it: what he sends back must have a floor to cross');
+      }
+    assert.equal(pillars, 16, 'four pillars, two tiles square, for a disc to come back off');
+    assert.ok(!blocksWalk(m.tiles[m.boss.y * m.w + m.boss.x]));
+    // the door is the middle of a side, so whoever comes in stands on a seam and he stands across the hall from them
+    const gates = m.objects.filter((o) => o.type === 'gate' && o.puzzle === m.boss.gate);
+    assert.deepEqual(gates.map((o) => o.y).sort(), [flipY(gates[0].y), gates[0].y].sort(), 'the door lies across the seam');
+  }
+  assert.deepEqual(maps.map((m) => m.secrets.length), [3, 2, 2]);
+  assert.deepEqual(maps.map((m) => m.clearUnlocks), [['shardfan', 'glasscutter'], ['mirrormail'], ['sundisc']]);
+  assert.deepEqual([g2, g3].map((m) => m.objects.filter((o) => o.type === 'pedestal' && o.item).map((o) => ITEMS[o.item!].rarity)), [[2], [3]], 'a rare on Veteran, a legendary on Legend');
+  assert.deepEqual([g2, g3].flatMap((m) => m.clearUnlocks.map((id) => ITEMS[id].rarity)), [2, 3]);
+  for (const id of ['smokedlens', 'skipstone', 'apron', 'shardfan', 'glasscutter', 'sunlens', 'mirrormail', 'secondself', 'sundisc']) assert.ok(ITEMS[id] && !ITEMS[id].starter, `${id} is won here`);
+  // monsters: the shared roster keeps its ids, tier 1 has no generator, the higher tiers add to the packs
+  const shared = g1.spawns.filter((sp) => !sp.minTier);
+  assert.deepEqual(shared.map((sp) => sp.id), shared.map((_, i) => `m${i}`));
+  for (let seed = 1; seed <= 40; seed++) {
+    const roster = (tier: number) => g1.spawns.map((sp) => spawnOn(sp, seed * 104729, TIERS[tier - 1])).filter((x): x is string => !!x);
+    assert.equal(roster(1).length, shared.length);
+    assert.equal(roster(1).filter((id) => MONSTERS[id].ai === 'generator').length, 0, 'no burrow or kiln on tier 1');
+    assert.ok(roster(2).some((id) => id === 'burrow') && roster(2).some((id) => id === 'kiln'));
+    assert.ok(roster(2).length > roster(1).length + 8 && roster(3).length > roster(2).length + 8);
+    assert.ok(roster(1).every((id) => !['mirrorscarab', 'prism', 'master', 'knight', 'inverse'].includes(id)), 'no variants on tier 1');
+  }
+  assert.deepEqual([GENERATOR_SPAWN.burrow, GENERATOR_SPAWN.kiln], ['scarab', 'shardling']);
+  // tier 1 here is tier 2 of map 3, as tier 1 of every map is of the map two before it
+  const here = tierOnMap(TIERS[0], g1.scale);
+  const two = tierOnMap(TIERS[1], getMap('map3').scale);
+  assert.ok(Math.abs(here.hp - two.hp) < 0.02 && Math.abs(here.dmg - two.dmg) < 0.02, `map 5 on tier 1 is map 3 on tier 2: ${here.hp}, ${here.dmg}`);
+  assert.ok(g1.scale.hp > getMap('map4').scale.hp && g1.scale.dmg > getMap('map4').scale.dmg);
+  // a mini-boss: three phases, each longer than the last, and a move of his own added on each higher tier
+  assert.deepEqual(BOSS_PHASES.regent, REGENT_PHASES);
+  assert.equal(REGENT_PHASES.length, 3);
+  assert.ok(REGENT_PHASES.every((hp, i, all) => i === 0 || hp > all[i - 1]));
+  assert.equal(MONSTERS.regent.hp, REGENT_PHASES[0]);
+  assert.deepEqual(TIERS.map((t) => t.bossMoves.regent), [[], ['split'], ['split', 'turn']]);
+  for (const t of TIERS) for (const wave of t.bossHelp.regent) for (const id of wave) assert.ok(MONSTERS[id] && MONSTERS[id].ai !== 'generator', `${id} can stand beside him`);
+  // what its monsters do
+  assert.ok(MONSTERS.shardling.wake && !MONSTERS.shardling.wake.keeps && MONSTERS.prism.wake?.keeps, "a shardling's wake wears away, a prism's lies while it stands");
+  assert.ok(MONSTERS.glazier.spot?.n === 1 && MONSTERS.master.spot?.n === 2, 'a glazier walks one burning spot, a master two');
+  assert.ok(MONSTERS.glazier.spot!.speed < 72 && MONSTERS.master.spot!.speed < 72, 'a spot is slower than a hero walks: it is kept ahead of, not outrun for good');
+  assert.ok(MONSTERS.bearer.pane === 1 && MONSTERS.knight.pane === 2 && MONSTERS.knight.swaps && !MONSTERS.bearer.swaps, 'a pane is carried, a knight carries two, and changes places with whoever it dazzles');
+  assert.ok(MONSTERS.scarab.speed > 72, 'a rolling scarab is faster than a hero walks: it is sidestepped, not outrun');
+  assert.ok(MONSTERS.mirrorscarab.glances && !MONSTERS.scarab.glances);
+  assert.ok(MONSTERS.reflection.ai === 'reflection' && MONSTERS.inverse.ai === 'reflection');
+  for (const id of ['scarab', 'shardling', 'glazier', 'bearer', 'reflection', 'mirrorscarab', 'prism', 'master', 'knight', 'inverse', 'regent']) assert.ok(SHEETS[MONSTERS[id].sheet as keyof typeof SHEETS], `${id} has a sheet`);
+  for (const id of ['glazier', 'master', 'bearer', 'knight']) assert.equal(VOICE_OF[id].voice, 'veiled');
+
+  // Nothing that walks the waste is met on another map, and nothing there fights as anything on another map does.
+  // A map's monsters are everything it can put down on any tier: its spawns, what its generators turn out, the
+  // variants a tier swaps in, its boss and his helpers.
+  {
+    const everyone = (id: string): Set<string> => {
+      const out = new Set<string>();
+      for (const t of TIERS) {
+        const d = getMap(id, t.tier);
+        for (const sp of d.spawns) for (const o of sp.options) out.add(o);
+        if (d.boss) {
+          out.add(d.boss.type);
+          for (const u of TIERS) for (const wave of u.bossHelp[d.boss.type as keyof typeof u.bossHelp] ?? []) for (const o of wave) out.add(o);
+        }
+      }
+      for (const o of [...out]) if (GENERATOR_SPAWN[o]) out.add(GENERATOR_SPAWN[o]);
+      for (const t of TIERS) for (const o of [...out]) if (t.variants[o]) out.add(t.variants[o][0]);
+      return out;
+    };
+    const here = everyone('map5');
+    // its reflections are put down by no spawn: they step out of its looking-glasses
+    here.add('reflection').add('inverse');
+    const elsewhere = new Set<string>();
+    for (const info of MAPS) if (info.build && info.id !== 'map5') for (const o of everyone(info.id)) elsewhere.add(o);
+    for (const o of here) assert.ok(!elsewhere.has(o), `${o} is met on another map: the waste has only its own`);
+    assert.deepEqual([...here].sort(), ['bearer', 'burrow', 'glazier', 'inverse', 'kiln', 'knight', 'master', 'mirrorscarab', 'prism', 'reflection', 'regent', 'scarab', 'shardling'].sort());
+    // how a monster fights is its `ai`. A generator fights nobody and a boss is checked against the other bosses
+    // by hand (see "Bosses" in GAME_DESIGN.md), so the rule is for everything else
+    const fights = (o: string): boolean => MONSTERS[o].ai !== 'generator' && MONSTERS[o].ai !== 'boss';
+    const theirs = new Set([...elsewhere].filter(fights).map((o) => MONSTERS[o].ai));
+    for (const o of [...here].filter(fights)) assert.ok(!theirs.has(MONSTERS[o].ai), `${o} fights as a monster of another map does (${MONSTERS[o].ai})`);
+    assert.deepEqual([...new Set([...here].filter(fights).map((o) => MONSTERS[o].ai))].sort(), ['burner', 'carom', 'dazzler', 'reflection', 'wake']);
+    // and none of them borrows a trick that makes another map's monster what it is
+    const BORROWED = ['split', 'lunges', 'volley', 'heavy', 'thrust', 'lurks', 'bolt', 'heals', 'cloud', 'sparks', 'revives', 'phases', 'chill', 'relentless', 'shade', 'raises', 'shove', 'guard', 'strike', 'poison', 'slows', 'swims'] as const;
+    for (const o of [...here].filter(fights)) for (const k of BORROWED) assert.ok(MONSTERS[o][k] === undefined, `${o} has ${k}, which belongs to a monster of another map`);
+    for (const o of elsewhere) for (const k of ['wake', 'spot', 'pane', 'swaps', 'glances'] as const) assert.ok(MONSTERS[o][k] === undefined, `${o} has ${k}, which belongs to the waste`);
+  }
+
+  // glass throws a shot back: off the face it met, as often as the shot has it in it, and never off an object
+  {
+    assert.ok(REBOUNDS.hero > REBOUNDS.monster && REBOUNDS.monster >= 1, "a hero's shot rebounds more often than a monster's");
+    for (const k of [GLASS_WALLS, MIRROR_WALLS]) for (const t of [k.wall, k.face, k.cracked]) assert.ok(BOUNCE_TILES.has(t) && SOLID_TILES.has(t), `${T[t]} throws a shot back`);
+    assert.ok(BOUNCE_TILES.has(T.Spire) && SOLID_TILES.has(T.Spire));
+    for (const k of [CRAG, CRYPT, FORT, MASONRY]) assert.ok(!BOUNCE_TILES.has(k.wall) && !BOUNCE_TILES.has(k.face), 'no other wall does');
+    const w = new World(g1, createRun(s, [0], 'map5'), s);
+    // the sun court: floor from 54 to 68 across, 50 to 58 down, glass all round it
+    const shot = (x: number, y: number, vx: number, vy: number, bounces = 1, skips = 0) => ({ x, y, vx, vy, bounces, skips });
+    const px = (t: number) => t * TILE + 8;
+    let p = shot(px(69), px(56), 100, 30);
+    assert.ok(w.glass(69, 56) && rebound(w, p, px(68), px(56) - 3));
+    assert.deepEqual([p.vx, p.vy, p.bounces, p.x], [-100, 30, 0, px(68)], 'off an upright face it goes back the way it came across, and keeps its drift along');
+    assert.ok(!rebound(w, { ...p, x: px(69), y: px(56), vx: 100 }, px(68), px(56)), 'and with no rebound left in it, it ends there');
+    p = shot(px(60), px(59), 20, 100);
+    assert.ok(rebound(w, p, px(60), px(58)));
+    assert.deepEqual([p.vx, p.vy], [20, -100], 'off a face that lies across it goes back up or down');
+    p = shot(px(69), px(59), 100, 100);
+    assert.ok(rebound(w, p, px(68), px(58)));
+    assert.deepEqual([p.vx, p.vy], [-100, -100], 'into a corner, it comes straight back out');
+    assert.ok(!rebound(w, shot(px(69), px(56), 100, 0), px(69), px(56)), 'a shot that began inside the glass is not thrown anywhere');
+    const seal = w.objs.find((o) => o.def.type === 'seal')!;
+    assert.ok(w.solid(seal.x, seal.y) && !rebound(w, shot(px(seal.x), px(seal.y), 100, 0, 3), px(seal.x - 1), px(seal.y)), 'an object stops a shot dead: only glass throws it back');
+    // a wall that is not glass: only a shot with a skip in it comes back off it
+    const pass = new World(getMap('map4'), createRun(s, [0], 'map4'), s);
+    const wall = (() => {
+      for (let y = 100; y < 115; y++) for (let x = 3; x < 30; x++) if (pass.walkable(x, y) && SOLID_TILES.has(pass.tile(x + 1, y))) return { x, y };
+      throw new Error('no wall found');
+    })();
+    assert.ok(!pass.glass(wall.x + 1, wall.y));
+    assert.ok(!rebound(pass, shot(px(wall.x + 1), px(wall.y), 100, 0, 3, 0), px(wall.x), px(wall.y)), 'rock is not glass');
+    p = shot(px(wall.x + 1), px(wall.y), 100, 0, 0, 1);
+    assert.ok(rebound(pass, p, px(wall.x), px(wall.y)) && p.skips === 0 && p.vx === -100, 'the Skipping Stone sends a shot back off any wall, once');
+  }
+
+  // sunbeams: straight from the lens, a quarter turn at each mirror, ended by anything solid, and resting on a seal
+  {
+    const cell = (grid: string[]) => (x: number, y: number) => ({ '.': 'open', '#': 'stop', L: 'stop', '/': 'slash', '\\': 'back', Q: 'seal' } as const)[grid[y][x] as '.'];
+    const grid = ['#######', '#L../.#', '#...\\Q#', '#######'];
+    let b = traceBeam(7, 4, 1, 1, 3, cell(grid));
+    assert.equal(b.seal, -1, 'a forward slash sends a beam running east up into the wall');
+    assert.deepEqual(b.tiles, [1 * 7 + 2, 1 * 7 + 3]);
+    grid[1] = '#L..\\.#';
+    b = traceBeam(7, 4, 1, 1, 3, cell(grid));
+    assert.equal(b.seal, 2 * 7 + 5, 'a backslash turns it down onto the second mirror, which turns it east onto the seal');
+    assert.deepEqual(b.tiles, [1 * 7 + 2, 1 * 7 + 3], 'only open floor is in the light: not the mirrors, and not the seal');
+    assert.ok(traceBeam(4, 4, 0, 1, 3, cell(['....', '....', '....', '....'])).tiles.length === 3, 'a beam ends at the edge of the map');
+    assert.ok(traceBeam(4, 4, 1, 0, 0, cell(['....', '.\\\\.', '.\\\\.', '....'])).segs.length < 200, 'and a ring of mirrors cannot hold one for ever');
+    assert.deepEqual([mirrored('x', 3, 2), mirrored('y', 3, 2), mirrored('both', 3, 2), mirrored(undefined, 3, 2)], [[-3, 2], [3, -2], [-3, -2], [-3, 2]], 'a reflection steps the mirror image of its hero');
+
+    for (const m of maps) {
+      const r = createRun(s, [0], 'map5', m.tier);
+      const w = new World(m, r, s);
+      const seals = w.objs.filter((o) => o.def.type === 'seal');
+      const mirrors = w.objs.filter((o) => o.def.type === 'mirror');
+      assert.ok(w.objs.filter((o) => o.def.type === 'lens').length >= 7 && mirrors.length >= 8, 'the court, the chapel, the long room and the well all have their light');
+      assert.ok(seals.every((o) => !o.lit) && w.beams.length > 0, 'no seal is lit as the map starts, and the beams are already running');
+      for (const o of [...seals, ...mirrors]) assert.ok(w.solid(o.x, o.y), 'a mirror and a seal stand in the way like any other object');
+      // the sun court: one turn of its mirror, and the gate is open for good
+      const court = mirrors.find((o) => o.def.section === 1)!;
+      const dawn = seals.find((o) => o.def.puzzle === 'dawn')!;
+      assert.ok(w.mirrorBack(court) && !w.gateOpen('dawn'));
+      assert.ok(!w.beamTiles.has(w.idx(court.x, court.y - 1)), 'as it stands, the beam goes into the wall');
+      court.on = true;
+      let out = w.updateBeams();
+      assert.deepEqual([out.changed, out.solved], [[dawn], ['dawn']], 'turned, its beam rests on the seal');
+      assert.ok(dawn.lit && w.beamTiles.has(w.idx(court.x, court.y - 1)) && !w.beamTiles.has(w.idx(dawn.x, dawn.y)), 'and lies along the floor between them, where it burns');
+      w.solve('dawn');
+      assert.ok(w.gateOpen('dawn'));
+      // a turn ends: the mirror swings back, and the seal keeps its light and the gate stays open
+      w.resetPuzzlePieces();
+      assert.ok(!court.on && w.mirrorBack(court));
+      out = w.updateBeams();
+      assert.ok(dawn.lit && out.solved.length === 0 && w.gateOpen('dawn'), 'a seal that has held the light once holds it for good');
+      // the chapel: its two seals must be lit at one time, and one of its three mirrors already stands right
+      const chapel = mirrors.filter((o) => o.def.section === 4);
+      const faces = seals.filter((o) => o.def.puzzle === 'faces');
+      assert.deepEqual([chapel.length, faces.length], [3, 2]);
+      const ways: number[] = [];
+      for (let n = 0; n < 8; n++) {
+        chapel.forEach((o, i) => (o.on = !!(n & (1 << i))));
+        if (w.updateBeams().solved.includes('faces')) ways.push(n);
+      }
+      assert.equal(ways.length, 1, 'one way of standing the chapel mirrors lights both seals, and only one');
+      assert.equal(ways[0].toString(2).replace(/0/g, '').length, 2, 'it is two turns: the third mirror is left alone');
+      // the light well: each mirror has its own seal, and a beam off its seal lies across a pier
+      const well = mirrors.filter((o) => o.def.section === 6);
+      chapel.forEach((o) => (o.on = false));
+      assert.equal(well.length, 3);
+      w.updateBeams();
+      const pierE = [144, 145, 146];
+      assert.ok(pierE.some((x) => w.beamTiles.has(w.idx(x, 40))) && pierE.some((x) => w.beamTiles.has(w.idx(x, 44))), 'the east pier is crossed twice by light until the other two mirrors are turned');
+      well.forEach((o) => (o.on = true));
+      assert.deepEqual(w.updateBeams().solved, ['well']);
+      for (let y = 30; y <= 51; y++) for (const x of pierE) assert.ok(!w.beamTiles.has(w.idx(x, y)), 'with all three on their seals, no light lies on the way to his door');
+      assert.ok(BEAM.dmg >= 1 && BEAM.tick >= 300);
+    }
+  }
+
+  // looking-glasses and twin plates
+  {
+    assert.ok(GLASS.near < GLASS.leash && GLASS.leash < GLASS.far, 'a reflection steps out near its glass, strays a little further, and fades when its hero has gone further still');
+    for (const m of maps) {
+      const glasses = m.objects.filter((o) => o.type === 'glass');
+      assert.ok(glasses.length >= 7, 'the flat, the gallery and the well all have their glasses');
+      const both = glasses.filter((o) => o.flip === 'both').length;
+      assert.ok(m.tier === 3 ? both >= 3 : both === 0, 'only on Legend does a glass turn a hero right round');
+      const twins = m.objects.filter((o) => o.type === 'plate' && o.twin);
+      assert.deepEqual(twins.map((o) => o.puzzle), m.tier === 3 ? ['selves', 'gallery', 'inverse'] : ['selves', 'gallery']);
+      for (const t of twins) assert.ok(glasses.some((g) => Math.hypot(g.x - t.x, g.y - t.y) * TILE <= GLASS.leash), `${t.puzzle}: a glass stands near enough for its reflection to reach the plate`);
+      const w = new World(m, createRun(s, [0], 'map5', m.tier), s);
+      const plate = w.objs.find((o) => o.def.puzzle === 'selves' && o.def.type === 'plate')!;
+      assert.deepEqual(w.updatePlates([{ x: plate.x, y: plate.y }]), [], "a hero's own weight does not press a twin plate");
+      assert.ok(!plate.pressed && w.twinAt(plate.x, plate.y) === plate && !w.gateOpen('selves'));
+      w.solve('selves');
+      assert.deepEqual(w.updatePlates([]), []);
+      assert.ok(plate.pressed && w.twinAt(plate.x, plate.y) === undefined && w.gateOpen('selves'), 'pressed once by a reflection, it stays down for good');
+      w.resetPuzzlePieces();
+      w.updatePlates([]);
+      assert.ok(plate.pressed && w.gateOpen('selves'));
+    }
+  }
+
+  // "Round the corner" (Veteran): no straight shot from anywhere a hero can stand finds the winch, and a rebound does
+  {
+    const w = new World(g2, createRun(s, [0], 'map5', 2), s);
+    const lever = w.objs.find((o) => o.def.puzzle === 'corner' && o.def.type === 'lever')!;
+    const bridge = w.objs.filter((o) => o.def.puzzle === 'corner' && o.def.type === 'bridge');
+    assert.ok(bridge.length === 5 && bridge.every((o) => w.pit(o.x, o.y)), 'the way to the ledge is a drop until the winch is turned');
+    /** Flies a shot from a point at an angle, and says whether it ends on the winch. */
+    const finds = (x: number, y: number, a: number, bounces: number): boolean => {
+      const p = { x, y, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2, bounces, skips: 0 };
+      for (let n = 0; n < 400; n++) {
+        const [ox, oy] = [p.x, p.y];
+        p.x += p.vx;
+        p.y += p.vy;
+        const [cx, cy] = [Math.floor(p.x / TILE), Math.floor(p.y / TILE)];
+        if (cx === lever.x && cy === lever.y) return true;
+        if (w.solid(cx, cy) && !rebound(w, p, ox, oy)) return false;
+      }
+      return false;
+    };
+    let straight = 0;
+    let round = 0;
+    for (let ty = 86; ty <= 92; ty++)
+      for (let tx = 74; tx <= 80; tx++) {
+        if (!w.walkable(tx, ty)) continue;
+        for (const [ox, oy] of [[3, 3], [8, 8], [13, 3], [3, 13], [13, 13]])
+          for (let d = 0; d < 720; d++) {
+            const a = (d / 720) * Math.PI * 2;
+            if (finds(tx * TILE + ox, ty * TILE + oy, a, 0)) straight++;
+            else if (finds(tx * TILE + ox, ty * TILE + oy, a, REBOUNDS.hero)) round++;
+          }
+      }
+    assert.equal(straight, 0, 'the winch is round a corner from everywhere in the room');
+    assert.ok(round > 40, `and a shot that rebounds finds it from plenty of places: ${round}`);
   }
 }
 
@@ -2307,9 +2593,12 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert.ok(mapOpen(s, 'bell') && mapOpen(s, 'map2') && mapOpen(s, 'map4') && !mapOpen(s, 'map5') && !mapOpen(s, 'barrow'));
   knowledgeOf(s, 'map3').tierClears = [1, 1, 1];
   assert.equal(placeState(s, 'barrow'), 'found');
-  assert.deepEqual([placeState(s, 'map4'), placeState(s, 'map5'), placeState(s, 'map6')], ['play', 'next', 'hidden'], 'the pass is built, and the waste beyond it is next');
+  assert.deepEqual([placeState(s, 'map4'), placeState(s, 'map5'), placeState(s, 'map6')], ['play', 'next', 'hidden'], 'the pass is open, and the waste beyond it is next');
   s.mapsUnlocked = 5;
-  assert.deepEqual([placeState(s, 'map5'), placeState(s, 'map6'), placeState(s, 'map7')], ['unbuilt', 'next', 'hidden'], 'an open map with nothing built is shown, and says so');
+  assert.deepEqual([placeState(s, 'map5'), placeState(s, 'map6'), placeState(s, 'map7')], ['play', 'next', 'hidden'], 'the waste is built: open, it is somewhere to go');
+  assert.ok(mapOpen(s, 'map5'));
+  s.mapsUnlocked = 6;
+  assert.deepEqual([placeState(s, 'map6'), placeState(s, 'map7'), placeState(s, 'map8')], ['unbuilt', 'next', 'hidden'], 'an open map with nothing built is shown, and says so');
   s.mapsUnlocked = 4;
 
   // the painting: a full sheet, with ink only where the save has been
@@ -2524,7 +2813,7 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert.ok(CHAT_HEARING < BASE_LIGHT - 1, 'a huddle is in sight, and overheard, before it notices anyone');
   assert.equal(CHAT_SHARE, 0.8);
   assert.equal(CHAT_REACH, 5);
-  assert.deepEqual(CHAT_MAPS, ['map1', 'map2', 'map3', 'map4']);
+  assert.deepEqual(CHAT_MAPS, ['map1', 'map2', 'map3', 'map4', 'map5']);
   for (const voice of voices) {
     assert.ok(CHEST[voice].text && CHEST[voice].text!.length <= LINE_MAX);
     assert.ok(LOSS[voice].text && LOSS[voice].text!.length <= LINE_MAX);

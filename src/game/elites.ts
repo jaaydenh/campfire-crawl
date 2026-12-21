@@ -9,6 +9,7 @@ export const ELITES = {
   storm: ['Stormbound Toad', 0x85efff], vampire: ['Vampiric Leech', 0xff4668], brood: ['Broodmother', 0xa0ec57],
   spectral: ['Spectral Knight', 0x6cceff], soul: ['Soulbound Skeleton', 0xb6ffed], ancient: ['Ancient Gravecaller', 0xd2a2ff],
   thunder: ['Thunderhorn', 0xffe27a], gale: ['Gale Matriarch', 0xc8f0ff], captain: ['Watch Captain', 0xff8a5c],
+  royal: ['Royal Scarab', 0xffd24a], annealed: ['Annealed Shardling', 0xff9a4a], gaffer: ['Gaffer', 0x8ff0e0],
 } as const;
 export type Elite = keyof typeof ELITES;
 
@@ -17,6 +18,7 @@ const family: Record<string, Record<string, Elite>> = {
   map2: { toad: 'storm', bloat: 'storm', leech: 'vampire', lizard: 'brood', stalker: 'brood' },
   map3: { boneknight: 'spectral', skeleton: 'soul', caller: 'ancient', prelate: 'ancient' },
   map4: { ram: 'thunder', thunderram: 'thunder', harpy: 'gale', fury: 'gale', watchman: 'captain', bulwark: 'captain' },
+  map5: { scarab: 'royal', mirrorscarab: 'royal', shardling: 'annealed', prism: 'annealed', glazier: 'gaffer', master: 'gaffer' },
 };
 
 // Roll against the full spawn list before discarding defeated enemies. Reloading
@@ -64,6 +66,11 @@ export function promote(m: Mon, kind: Elite): void {
   if (kind === 'thunder') { def.lunges = (def.lunges ?? 1) + 1; def.shove = (def.shove ?? 190) * 1.25; }
   if (kind === 'gale') { def.speed *= 1.25; def.relentless = true; }
   if (kind === 'captain') { def.dmg += 1; def.speed *= 1.2; }
+  // The waste's three: a scarab as big as its swarm and quicker, a shardling whose slivers rebound once more and
+  // come out one pair thicker, and a glazier whose beads fly faster and find one more wall.
+  if (kind === 'royal') { def.speed *= 1.3; def.dmg += 1; }
+  if (kind === 'annealed') def.speed *= 1.15; // and what it sheds lies twice as long: see glassfolk.ts
+  if (kind === 'gaffer' && def.spot) def.spot = { ...def.spot, ms: def.spot.ms * 1.25 }; // and its spot is quicker: see glassfolk.ts
 }
 
 export function drawElite(g: Phaser.GameObjects.Graphics, m: Mon): void {

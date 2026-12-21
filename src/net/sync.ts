@@ -10,6 +10,7 @@ import { F } from '../art/manifest';
 import { audio } from '../audio/audio';
 import { G, profileOf, run } from '../core';
 import { hitPause, shedTrail } from '../game/arms';
+import { rebound } from '../game/glass';
 import type { Hero, Mon } from '../game/ents';
 import { DEPTH, comeBack, scene, windsUp, type OwnShot, type WorldEvent } from '../game/scene';
 import type { HeroCmd } from '../input';
@@ -41,6 +42,7 @@ interface HeroSnap {
   safe: number; // ms of safety left
   block: boolean;
   slow: number;
+  turn: number; // ms left dazzled: left is right
   stone: number;
   poison: number;
   cd: number[];
@@ -203,7 +205,7 @@ function heroSnap(h: Hero): HeroSnap {
   const s = h.spr;
   return {
     x: h.x, y: h.y, kx: h.kx, ky: h.ky, dash: h.dash, aim: r3(h.aim), face: r3(h.face), dead: h.dead, safe: Math.round(h.iframes), block: h.blocking,
-    slow: h.slowT, stone: h.stoneT, poison: Math.round(h.poisonT), cd: h.cd.map(Math.round), cdMax: h.cdMax, combo: h.combo, prompt: h.prompt, calm: scene.isSafe(h), q: h.seq,
+    slow: h.slowT, turn: Math.max(0, Math.round(h.turnT)), stone: h.stoneT, poison: Math.round(h.poisonT), cd: h.cd.map(Math.round), cdMax: h.cdMax, combo: h.combo, prompt: h.prompt, calm: scene.isSafe(h), q: h.seq,
     spr: [Number(s.frame.name), s.flipX, r3(s.alpha), Math.round(s.angle), s.isTinted ? s.tintTopLeft : 0xffffff],
     shield: [h.shield.visible, r1(h.shield.x - h.x), r1(h.shield.y - h.y), r3(h.shield.rotation)],
     lean: [r1(h.lx), r1(h.ly)],
@@ -625,6 +627,7 @@ function applySnap(m: Extract<SyncMsg, { t: 'snap' }>): void {
       h.ky = hs.ky;
       h.dash = hs.dash ? { ...hs.dash } : null;
       h.slowT = hs.slow;
+      h.turnT = hs.turn;
       h.stoneT = hs.stone;
       h.combo = hs.combo && { ...hs.combo };
       pending = pending.filter((c) => c.q > hs.q);
@@ -799,9 +802,15 @@ function guestFrame(dt: number): void {
   for (const [key, sh] of shots) {
     const b = sh.back;
     const caught = !!b && comeBack(sh, b, me, dt);
+    const px = sh.x;
+    const py = sh.y;
     sh.x += (sh.vx * dt) / 1000;
     sh.y += (sh.vy * dt) / 1000;
     sh.life -= dt;
+    // glass throws it back here as it does on the host
+    if (!b?.turned && scene.world.solid(Math.floor(sh.x / TILE), Math.floor(sh.y / TILE)) && rebound(scene.world, sh, px, py)) {
+      if (!sh.spin) sh.spr.setRotation(Math.atan2(sh.vy, sh.vx));
+    }
     sh.spr.setPosition(sh.x, sh.y);
     if (sh.spin) sh.spr.rotation += (sh.spin * dt) / 1000;
     if (sh.look.trail) shedTrail(scene, sh, sh.look.trail, dt, true);
