@@ -21,7 +21,10 @@ export const RACE_RADIUS = 1.6 * TILE;
 export function current(race: Coast['race'], x: number, y: number) {
   const line = streamAt(race, x);
   if (!line) return;
-  const vx = Math.abs(y - line.y) < RACE_RADIUS ? 58 : -94;
+  const distance = Math.abs(y - line.y);
+  // The channel includes the tiles centred at both limits. Carry boats to their outer edges.
+  if (distance > (race.halfWidth + 0.5) * TILE) return;
+  const vx = distance < RACE_RADIUS ? 58 : -94;
   return { vx, vy: line.slope * vx * 0.84 };
 }
 

@@ -19,7 +19,7 @@ export function buildBell(tier = 1): MapDef {
   const b = new MapBuilder(W, H, zone, 20261220);
   const coast: Coast = {
     bar: [], steps: [], pools: [], roofs: [],
-    race: { x: 68, ys: [81, 81, 80, 79, 78, 78, 78, 79, 80, 81, 82, 83, 83, 83, 82, 81, 81] },
+    race: { x: 68, halfWidth: 4, ys: [81, 81, 80, 79, 78, 78, 78, 79, 80, 81, 82, 83, 83, 83, 82, 81, 81] },
   };
   const planks = (x0: number, y0: number, x1: number, y1: number) => b.rect(x0, y0, x1, y1, T.Planks);
   const reef = (...at: [number, number][]) => at.forEach(([x, y]) => b.set(x, y, T.Reef));
@@ -47,7 +47,7 @@ export function buildBell(tier = 1): MapDef {
   island(42, 80, 13, 7.6, T.Sea);
   island(98, 85, 22, 6.8, T.Sea);
   island(89, 82, 9, 6, T.Sea);
-  coast.race.ys.forEach((y, i) => island(coast.race.x + i, y, 2, 4, T.Sea));
+  coast.race.ys.forEach((y, i) => island(coast.race.x + i, y, 2, coast.race.halfWidth, T.Sea));
 
   // ---------- Section 1: the Strand ----------
   b.section(0);

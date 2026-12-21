@@ -87,8 +87,8 @@ export interface Coast {
   /** Indices of the tidal sandbar and of the steps the sea reclaims during the fight. */
   bar: number[];
   steps: number[];
-  /** An eastbound jet between two westbound streams. One centre line height per column. */
-  race: { x: number; ys: number[] };
+  /** An eastbound jet between two westbound streams. Half-width and centre line heights are in tiles. */
+  race: { x: number; halfWidth: number; ys: number[] };
   /** Ridge centres and half-widths of roofs still above the water. */
   roofs: { x: number; y: number; r: number }[];
   /** Paired pools. Let the water take you from either end. */

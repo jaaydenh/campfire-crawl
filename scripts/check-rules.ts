@@ -2456,9 +2456,20 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   for (let i = 0; i < race.ys.length - 1; i++) {
     const x = mid(race.x + i), y = mid(race.ys[i]);
     assert.ok(!w.heroBlocked(x, y, R) && current(race, x, y)!.vx > 0);
-    for (const side of [-1, 1]) assert.ok(current(race, x, y + side * TILE * 2)!.vx < -BASE_SPEED);
+    for (const side of [-1, 1]) {
+      assert.ok(current(race, x, y + side * TILE * 2)!.vx < -BASE_SPEED);
+      const edge = y + side * (race.halfWidth + 0.5) * TILE;
+      assert.ok(current(race, x, edge - side)!.vx < 0);
+      assert.equal(current(race, x, edge + side), undefined);
+    }
   }
   assert.equal(current(race, mid(35), mid(12)), undefined);
+  // Fish Street shares the harbour's columns. A skiff must be able to row east to the chapel.
+  for (let x = 68; x <= 70; x++) {
+    assert.ok(w.sea(x, 38));
+    assert.equal(current(race, mid(x), mid(38)), undefined);
+  }
+  assert.ok(w.jetty(71, 38));
 
   // Adjacent tiles differ, while panning a camera across the same water keeps the same pixels.
   const field = new OceanField(w.tiles, w.w);
