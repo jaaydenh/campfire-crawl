@@ -1152,7 +1152,7 @@ The three elites change these rules and nothing else: the Royal Scarab rolls 30%
 1 deeper, the Annealed Shardling walks 15% faster and its shards lie twice as long, and the
 Gaffer's spot walks 20% faster and lasts a quarter longer.
 
-The shared roster is 93 monsters. Tier 2 adds 22 and tier 3 adds 20.
+The shared roster is 93 monsters. Tier 2 adds 22 and tier 3 adds 42.
 
 **The Silvered Regent.** A mini-boss: three phases, of 56, 66 and 78 HP before the map and the
 tier. The Chief is made to run into walls, the Priest is caught spent on dry stone, the Sexton is
@@ -1165,8 +1165,9 @@ is lit for the fight and has four pillars, each two tiles square and faced with 
   and walks to keep there, a little slower than a hero walks (46, 54 and 62 px/s by phase against
   72). A small ring on the floor shows the place. Moving the hero is how he is moved.
 - **He never strikes first.** Every blow that lands on him he gives back about half a second later
-  (0.48, 0.42 and 0.36 s by phase): a cut toward where a close blow came from, or a sliver back
-  along the line of a shot. Strike, then be somewhere else. Blows landed while he is already
+  (0.48, 0.42 and 0.36 s by phase): a cut at whoever struck him from within his reach (about
+  three tiles), or a sliver at whoever struck from further off. It goes by where the striker stands,
+  not by what they struck with. Strike, then be somewhere else. Blows landed while he is already
   answering, or just after, are not answered again.
 - **Discs:** what he does of his own accord. Every 4.2 s (3.6, then 3.0) he throws one disc of
   mirror glass (two, then three), never straight at the hero: one to a side, then one to either

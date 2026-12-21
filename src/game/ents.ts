@@ -230,6 +230,8 @@ export interface Mon extends Marked {
   dragT: number; // ms left in the Pale Lantern's cold light: it walks slower
   sx: number; // a leap: where it started
   sy: number;
+  orbit?: number; // a shardling: which way round its quarry it walks, 1 or -1
+  shed?: number; // a shardling: how far it has walked since it last shed
   aid: Mon | null; // a spell in the making: the ally a shaman is about to mend, or the bones a gravecaller is about to raise
   flashT: number;
   uppercut?: boolean; // visual lift during recoil

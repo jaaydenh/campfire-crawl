@@ -64,11 +64,13 @@ function shatterFx(s: GameScene, x: number, y: number): void {
 /**
  * A blow has landed on him: he will give it back. `by` struck it, from where they stand now. Nothing is given back
  * while he reels, or while he is already answering, or for a moment after an answer: quick blows do not stack up.
+ * What he gives back goes by where the striker stands and not by what they struck with: a cut for anyone within his
+ * reach, a sliver for anyone beyond it. An arrow loosed at arm's length is answered with the cut.
  */
 export function regentStruck(s: GameScene, m: Mon, by: Hero | null): void {
   const b = m.boss!;
   if (!by || by.dead || b.mode === 'stun' || b.mode === 'break' || b.mode === 'idle' || b.mode === 'answerWind' || (b.answerCd ?? 0) > 0 || m.hp <= 0) return;
-  const shot = Math.hypot(by.x - m.x, by.y - m.y) > ANSWER.near;
+  const shot = Math.hypot(by.x - m.x, by.y - m.y) > ANSWER.near; // out of his reach: see above
   b.answer = { x: by.x, y: by.y, shot };
   b.mode = 'answerWind';
   b.t = ANSWER.wind[b.phase] ?? ANSWER.wind[2];

@@ -130,12 +130,12 @@ export function updateWake(s: GameScene, m: Mon, h: Hero, dt: number, speed: num
     if (m.t <= 0) m.state = 'chase';
     return;
   }
-  if (!m.sx) m.sx = m.seed % 2 < 1 ? 1 : -1; // which way round it walks
+  m.orbit ??= m.seed % 2 < 1 ? 1 : -1;
   const x0 = m.x;
   const y0 = m.y;
   if (dist > WAKE.from || !los) steer(s, m, h.x, h.y, speed, dt, false, true);
   else {
-    const a = Math.atan2(m.y - h.y, m.x - h.x) + m.sx * WAKE.lead;
+    const a = Math.atan2(m.y - h.y, m.x - h.x) + m.orbit * WAKE.lead;
     const r = Math.max(WAKE.ring, dist - 12);
     steer(s, m, h.x + Math.cos(a) * r, h.y + Math.sin(a) * r, speed, dt, false, false);
   }
@@ -144,14 +144,14 @@ export function updateWake(s: GameScene, m: Mon, h: Hero, dt: number, speed: num
   if (moved < (speed * dt) / 1000 * 0.3) {
     m.chain += dt;
     if (m.chain > WAKE.stuck) {
-      m.sx = -m.sx;
+      m.orbit = -m.orbit;
       m.chain = 0;
     }
   } else m.chain = 0;
   if (dist > WAKE.from) return;
-  m.sy += moved;
-  if (m.sy < WAKE.every) return;
-  m.sy = 0;
+  m.shed = (m.shed ?? 0) + moved;
+  if (m.shed < WAKE.every) return;
+  m.shed = 0;
   const keeps = !!m.def.wake?.keeps;
   s.shards.push({ x: Math.round(m.x), y: Math.round(m.y + 2), until: keeps ? Infinity : s.clock + (m.def.wake?.ms ?? 3000) * (m.elite === 'annealed' ? 2 : 1), by: m, dmg: m.def.dmg });
   if (keeps) {

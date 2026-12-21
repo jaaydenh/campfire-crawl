@@ -319,7 +319,9 @@ for (const info of MAPS)
   for (const l of lenses) if (![0, 1, 2, 3].includes(l.dir ?? 0)) fail(`${l.id} shines no way at all: ${l.dir}`);
   if (mirrors.length > 16) fail(`${mirrors.length} mirrors are more than the checks can try every way`);
   else if (seals.length) {
-    const lit = (turned: number) => new Set(beamsOf(m, mirrors, turned).map((b) => b.seal).filter((i) => i >= 0));
+    // which seals are lit for each way the mirrors can stand: traced once, and asked of by every puzzle
+    const litBy = Array.from({ length: 1 << mirrors.length }, (_, turned) => new Set(beamsOf(m, mirrors, turned).map((b) => b.seal).filter((i) => i >= 0)));
+    const lit = (turned: number) => litBy[turned];
     for (const p of new Set(seals.map((o) => o.puzzle))) {
       const mine = seals.filter((o) => o.puzzle === p);
       if (!p || !m.objects.some((o) => (o.type === 'gate' || opensForGood(o.type)) && o.puzzle === p)) fail(`seal puzzle '${p}' opens nothing`);
