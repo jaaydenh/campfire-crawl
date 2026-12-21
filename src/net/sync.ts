@@ -223,6 +223,7 @@ function snapshot(g: Guest, heroes: HeroSnap[]): SyncMsg {
   // For the guest it is the guest's hero who has to see it: the host hides these sprites by its own hero's sight.
   const shown = new Map<object, boolean>();
   const bodies = new Map<object, number>(); // a monster's sprite, and how wide the monster is
+  const ghosts = new Set<object>(); // the bodies no shot touches: a reflection is there to be seen, and that is all
   for (const m of scene.mons) {
     const v = !m.dead && sees(m.x, m.y);
     shown.set(m.spr, v);
@@ -231,6 +232,7 @@ function snapshot(g: Guest, heroes: HeroSnap[]): SyncMsg {
     if (m.flame) shown.set(m.flame, v);
     if (m.glow) shown.set(m.glow, v);
     if (!m.dead) bodies.set(m.spr, m.r);
+    if (!m.dead && m.def.ai === 'reflection') ghosts.add(m.spr);
   }
   for (const p of scene.projs) shown.set(p.spr, sees(p.x, p.y));
   const shadows = new Map<object, { owner: Img; at: { x: number; y: number }; dy: number }>();
@@ -283,6 +285,7 @@ function snapshot(g: Guest, heroes: HeroSnap[]): SyncMsg {
         k: im.texture.key, f: im.frame.name, x: r1(x), y: r1(y), sx: r3(im.scaleX), sy: r3(im.scaleY), r: r3(im.rotation), a: r3(im.alpha),
         t: im.isTinted ? im.tintTopLeft : 0xffffff, tf: Number(im.tintFill), fl: Number(im.flipX), d: r3(im.depth), ox: im.originX, oy: im.originY, b: Number(im.blendMode),
         mr: bodies.get(im) ?? 0, // not 0: this is a monster's body, this wide
+        gh: Number(ghosts.has(im)), // 1: a shot flies through it, as the host's does
       });
     } else if (o.type === 'Arc') {
       const c = o as Arc;
@@ -380,6 +383,8 @@ interface Mirror {
   o: Img | Arc | Gfx;
   /** Above 0 for a monster's body: how wide the monster is. */
   mr: number;
+  /** A body this screen's own shots fly through, as the host's do: a reflection. */
+  gh: boolean;
   fx: number;
   fy: number;
   tx: number;
@@ -473,7 +478,7 @@ function applyRec(r: Rec, now: number): void {
   let m = mirrors.get(id);
   if (!m) {
     const o = r.g ? scene.add.graphics() : r.c ? scene.add.circle(r.x as number, r.y as number, r.rad as number) : scene.add.image(r.x as number, r.y as number, r.k as string, r.f === '__BASE' ? undefined : r.f);
-    m = { o, mr: 0, fx: 0, fy: 0, tx: 0, ty: 0, t0: -1e9 };
+    m = { o, mr: 0, gh: false, fx: 0, fy: 0, tx: 0, ty: 0, t0: -1e9 };
     mirrors.set(id, m);
   }
   const o = m.o;
@@ -489,6 +494,7 @@ function applyRec(r: Rec, now: number): void {
     if (jump) o.setPosition(x, y);
   }
   if (r.mr !== undefined) m.mr = r.mr as number;
+  if (r.gh !== undefined) m.gh = !!r.gh;
   if (r.a !== undefined) o.setAlpha(r.a as number);
   if (r.d !== undefined) o.setDepth(r.d as number);
   if (r.sx !== undefined || r.sy !== undefined) o.setScale((r.sx as number) ?? o.scaleX, (r.sy as number) ?? o.scaleY);
@@ -820,7 +826,7 @@ function guestFrame(dt: number): void {
       if (b) b.turned = true;
       else gone = true;
     }
-    if (!gone && !sh.pierce) for (const m of mirrors.values()) if (m.mr > 0 && m.o.visible && Math.hypot(m.o.x - sh.x, m.o.y - 3 - sh.y) <= 3 + m.mr + 1) gone = true;
+    if (!gone && !sh.pierce) for (const m of mirrors.values()) if (m.mr > 0 && !m.gh && m.o.visible && Math.hypot(m.o.x - sh.x, m.o.y - 3 - sh.y) <= 3 + m.mr + 1) gone = true;
     if (!gone) continue;
     sh.spr.destroy();
     shots.delete(key);
