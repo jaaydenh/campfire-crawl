@@ -268,6 +268,8 @@ const MAP_COLORS: Record<number, string> = {
   [T.CragWall]: '#25262e', [T.CragWallFace]: '#383a46', [T.CragCracked]: '#383a46', [T.CragRubble]: '#7a7c88',
   [T.FortFloor]: '#70624f', [T.FortFloor2]: '#70624f', [T.FortFloor3]: '#70624f', [T.FortWall]: '#2b2521', [T.FortWallFace]: '#453a32',
   [T.FortCracked]: '#453a32', [T.FortRubble]: '#857664',
+  [T.Sand]: '#c8a468', [T.Sand2]: '#c8a468', [T.Sand3]: '#c8a468', [T.Shoal]: '#4aa3a8', [T.Sea]: '#2e6876', [T.Swell]: '#163a46',
+  [T.Roof]: '#a8644a', [T.Roof2]: '#a8644a', [T.Reef]: '#5a5a66',
 };
 
 /** Draws explored terrain and landmarks. Used by the minimap and the full map screen. */

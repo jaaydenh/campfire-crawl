@@ -84,7 +84,8 @@ export function throwBody(s: GameScene, m: Mon, sec: number, radius: number, hur
       return true;
     }
     // Swimming foes survive at the shore. Their usual pathfinding still needs a walkable tile.
-    if (!s.moveBody(m, dx, dy, radius, false)) { stop(); break; }
+    // What lives in the sound is thrown across it, and stops at its edge.
+    if (!(m.def.sea ? s.moveAfloat(m, dx, dy, radius) : s.moveBody(m, dx, dy, radius, false))) { stop(); break; }
   }
   return true;
 }

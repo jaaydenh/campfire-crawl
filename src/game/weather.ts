@@ -50,7 +50,7 @@ const SKIES: Record<Weather, Sky> = {
 };
 
 /** Water and mire: where a wet mist lies thickest. */
-const WET = new Set<number>([T.Water, T.Bog, T.Bog2, T.Murk, T.Sinking, T.Puddle]);
+const WET = new Set<number>([T.Water, T.Bog, T.Bog2, T.Murk, T.Sinking, T.Puddle, T.Shoal, T.Sea, T.Swell, T.Reef]);
 
 /** How much of a wet mist gathers over dry ground, beside what gathers over water. */
 const DRY_MIST = 0.4;

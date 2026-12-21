@@ -81,14 +81,15 @@ export type SfxName =
  */
 export type Mood = 'calm' | 'fight' | 'camp';
 
-export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'boss';
+export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'harbour' | 'belfry' | 'boss';
 
 /**
  * A continuous background sound, played under the music on the sound-effects volume: the title screen's fire, or the
  * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark, a cold wind and an owl, a
- * gale over a mountain pass, a draught moaning through a fortress).
+ * gale over a mountain pass, a draught moaning through a fortress, the swell in a drowned harbour, the still air of
+ * its bell tower).
  */
-export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress';
+export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'harbour' | 'belfry';
 
 /** One of the small sounds the air of a place makes that something on the screen can be seen to make (see critters.ts). */
 export type AirSound = 'frog' | 'owl' | 'drip';

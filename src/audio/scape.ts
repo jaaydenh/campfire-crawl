@@ -481,6 +481,101 @@ const FORTRESS: Scape = makeScape(64, 'E minor', 'E F# G A B C D', {
   'C5:6 B4:2 G4:4 A4:2 F#4:10',
 ]);
 
+// --- harbour: a boat song for a town under the water, C mixolydian, two in a bar ---
+//
+// The Sunken Bell, out on the sound. It rocks: every bar is two slow pulls, a long note and a short one, as a skiff
+// is rowed. The tune is a shanty with nobody left to sing it, plucked more often than not, and sometimes taken up by
+// a voice a long way off over the water. The flat seventh keeps it from ever sounding glad. A fight is rowed harder:
+// the big drum on the pull, a hand drum on the return.
+
+const HARBOUR: Scape = makeScape(72, 'C mixolydian', 'C D E F G A Bb', {
+  bar: 6,
+  bars: [4, 6],
+  open: [700, 1250],
+  padLevel: 0.15,
+  hands: { harp: 4, voice: 2, keys: 1 },
+  rest: [5, 14],
+  longRest: 0.25,
+  glints: 0.03,
+  calls: 0.6,
+  low: 0.3,
+  anchor: { with: 'keys', chance: 0.45 },
+  drums: ['B...s.k...s.', 'B...s.k.k.sk'],
+  strokes: [[0, 0, 1], [4, 1, 0.6], [6, 0, 0.85], [10, 2, 0.65]],
+}, [
+  colour('C slack', 3, 'C3 G3', 'G3 C4 E4', 'G5 C6 D6 E6'),
+  colour('Bb tide', 3, 'Bb2 F3', 'F3 Bb3 D4', 'D5 F5 A5 Bb5'),
+  colour('F lee', 2, 'F2 C3', 'A3 C4 F4', 'C5 F5 G5 A5'),
+  colour('G ebb', 2, 'G2 D3', 'Bb3 D4 G4', 'D5 G5 Bb5'),
+  colour('D drowned', 2, 'D2 A2', 'A3 D4 F4', 'A5 D6 F6'),
+  colour('A far', 1, 'A2 E3', 'A3 C4 E4', 'E5 A5 C6'),
+  colour('C bare', 1, 'C3 G3', 'G3 C4 D4', 'G5 C6 D6'),
+], [
+  'G4:2 C5:1 E5:3 D5:2 C5:1 Bb4:9',
+  'C5:2 D5:1 E5:2 G5:1 F5:3 D5:9',
+  'E5:3 D5:2 C5:1 Bb4:2 A4:1 G4:9',
+  'G4:2 A4:1 Bb4:3 C5:2 D5:1 E5:9',
+  'G5:3 E5:2 C5:1 D5:3 F5:9',
+  'A4:2 C5:1 F5:3 E5:2 D5:1 G4:9',
+  'C5:3 Bb4:2 G4:1 F4:3 A4:9',
+  'D5:2 E5:1 F5:2 A5:1 G5:3 E5:9',
+  'E4:2 G4:1 C5:3 Bb4:2 A4:1 D5:9',
+  'Bb4:3 D5:2 F5:1 E5:3 C5:2 D5:1 A4:12',
+  'G5:2 F5:1 E5:2 D5:1 C5:2 Bb4:1 D5:9',
+  'C5:2 E5:1 G5:3 A5:2 G5:1 E5:9',
+]);
+
+// --- belfry: changes rung in a drowned tower, G dorian --------------------------
+//
+// The Sunken Bell's tower. There is no tune here in the ordinary way: there is a ring of six bells, and what is heard
+// is change ringing. The bells start in rounds, highest to lowest, and at every row each bell changes places with a
+// neighbour, so that the treble hunts down to the back and up again; after twelve rows they come round. Each phrase
+// is one of those rows, with its last bell left to ring. The chords under them are dark and barely open, and a big
+// bell marks each one. The boss's own strokes (D, F, A) are notes of this key. A fight is slow and heavy.
+
+/**
+ * Plain hunt on the bells given, highest first: the rows a band rings by swapping neighbours, all the pairs from the
+ * front and then all the pairs from the second place, turn about. Twice as many rows as bells, and the next would be
+ * rounds again.
+ */
+export function plainHunt(bells: string[]): string[][] {
+  const rows: string[][] = [];
+  let row = [...bells];
+  for (let i = 0; i < bells.length * 2; i++) {
+    rows.push(row);
+    const next = [...row];
+    for (let j = i % 2; j + 1 < next.length; j += 2) [next[j], next[j + 1]] = [next[j + 1], next[j]];
+    row = next;
+  }
+  return rows;
+}
+
+/** The belfry's ring, treble to tenor. The tenor is the note the piece is built on. */
+export const RING = ['E5', 'D5', 'C5', 'Bb4', 'A4', 'G4'];
+
+const BELFRY: Scape = makeScape(62, 'G dorian', 'G A Bb C D E F', {
+  bars: [4, 6],
+  open: [420, 780],
+  padLevel: 0.14,
+  hands: { bells: 5, keys: 1 },
+  rest: [6, 14],
+  longRest: 0.3,
+  still: 0.2,
+  glints: 0.02,
+  calls: 0.5,
+  low: 0.25,
+  anchor: { with: 'toll', chance: 0.8 },
+  drums: ['B.....k.B...k...', 'B.....k.B.k.k.kk'],
+  strokes: [[0, 0, 1], [6, 1, 0.7], [8, 0, 0.9], [12, 2, 0.7]],
+}, [
+  colour('G tenor', 3, 'G2 D3', 'Bb3 D4 G4', 'D5 G5 A5 Bb5'),
+  colour('C louvre', 3, 'C3 G3', 'G3 C4 E4', 'E5 G5 C6'),
+  colour('D stair', 2, 'D2 A2', 'A3 D4 F4', 'A5 D6 F6'),
+  colour('F rope', 2, 'F2 C3', 'A3 C4 F4', 'C5 F5 A5'),
+  colour('Bb drowned', 2, 'Bb2 F3', 'F3 Bb3 D4', 'D5 F5 Bb5'),
+  colour('G bare', 1, 'G2 D3', 'D4 G4 A4', 'D5 A5 D6'),
+], plainHunt(RING).map((row) => `${row.slice(0, -1).map((bell) => `${bell}:1`).join(' ')} ${row[row.length - 1]}:7`));
+
 // --- boss: a storm that does not break, A minor -------------------------------
 //
 // Always a fight. Faster than the rest, the chords change every few seconds and are held bright and loud, the drums
@@ -537,6 +632,8 @@ export const SCAPES: Partial<Record<MusicTrack, Scape>> = {
   crypt: CRYPT,
   pass: PASS,
   fortress: FORTRESS,
+  harbour: HARBOUR,
+  belfry: BELFRY,
   boss: BOSS,
 };
 

@@ -92,6 +92,8 @@ export const PALETTE_HEX: Record<string, string> = {
   'Î': '#605448', // flagstone
   'Ï': '#786a5b', // flagstone light
   'Ð': '#a59279', // warm stone highlight
+  // the Sunken Bell: the sea
+  'ê': '#4aa3a8', // shallow sea over sand, and the light on the sound
 };
 
 export type Rgba = readonly [number, number, number, number];

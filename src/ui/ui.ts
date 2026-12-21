@@ -25,7 +25,7 @@ import { mountTitle } from './titlescene';
 import type { Trophy } from '../art/camp';
 import { heroUrl, trophyUrl, CAMP_SCALE, type Biome, type CampScene, type CampSetup, type CampSpot, type Seat, biomeAt, merchantUrl, mountCampScene, planCamp, portraitUrl } from './campscene';
 import { paintAtlas } from '../art/worldmap';
-import { CAMP, PLACES, atlasOf, placeOf, placeState } from '../atlas';
+import { CAMP, PLACES, atlasOf, mapOpen, placeOf, placeState } from '../atlas';
 import { type MapMark, centreWorldMap, mountWorldMap, panWorldMap, zoomWorldMap } from './worldmap';
 import { CODE_LENGTH, tidyCode } from '../net/transport';
 import { applyVolumes, persistSettings, musicIcon, musicToggle, soundHushed, toggleMusic } from './sound';
@@ -480,9 +480,11 @@ function settleChoice(s: SaveFile, by?: string): void {
   if (s.run) party = s.run.heroes.map((rh) => rh.profile);
   party = party.filter((i) => i < s.heroes.length);
   if (!party.length && !s.run) party = s.heroes.map((_, i) => i);
-  const playable = MAPS.filter((m) => m.build && m.number <= s.mapsUnlocked);
+  const playable = MAPS.filter((m) => mapOpen(s, m.id));
   if (!playable.some((m) => m.id === selMap)) {
-    selMap = playable[playable.length - 1].id;
+    // the furthest map along the road: a hidden place is somewhere to turn aside to, not where the party is headed
+    const road = playable.filter((m) => !m.place);
+    selMap = road[road.length - 1].id;
     selTier = 0;
   }
   const openTiers = TIERS.filter((t) => tierUnlocked(s, selMap, t.tier));
@@ -613,7 +615,7 @@ export function hubScreen(): void {
       if (s.charted?.includes(tag)) continue;
       (s.charted ??= []).push(tag);
       news.push(pl.id);
-      toast(st === 'found' ? `A hidden place is marked on the map: ${pl.hidden.name}.` : 'A rumour is marked on the map.', 'good');
+      toast(st === 'rumour' ? 'A rumour is marked on the map.' : `A hidden place is marked on the map: ${pl.hidden.name}.`, 'good'); // found, with a map or without
     }
     if (news.length) app.saveNow();
   }
@@ -716,7 +718,7 @@ export function hubScreen(): void {
   const info = MAPS.find((m) => m.id === selArea);
   let about: string;
   if (state === 'play' || state === 'unbuilt') {
-    about = `<b>Map ${info!.number}: ${esc(info!.name)}</b><p class="muted small">${esc(info!.blurb)}${k[selArea]?.clears ? ` · cleared ×${k[selArea].clears}` : ''}</p>${state === 'unbuilt' ? '<p class="small">The way here is open, but this map is not built yet.</p>' : ''}`;
+    about = `<b>${info!.place ? '' : `Map ${info!.number}: `}${esc(info!.name)}</b>${info!.place ? ' <span class="good small">hidden place</span>' : ''}<p class="muted small">${esc(info!.blurb)}${k[selArea]?.clears ? ` · cleared ×${k[selArea].clears}` : ''}</p>${state === 'unbuilt' ? '<p class="small">The way here is open, but this map is not built yet.</p>' : ''}`;
   } else if (state === 'next') {
     about = `<b>Map ${info!.number}: ???</b><p class="small">Nobody at the camp has been this far. Clear ${esc(MAPS.find((m) => m.number === info!.number - 1)!.name)} to open the way.</p>`;
   } else if (state === 'rumour') {
@@ -1988,7 +1990,8 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
 
 export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void): void {
   const mapName = def.name;
-  const next = MAPS.find((m) => m.number === def.number + 1);
+  // a hidden place is on no road: clearing it opens nothing further along
+  const next = def.number ? MAPS.find((m) => m.number === def.number + 1) : undefined;
   const onward = !next ? '' : next.build ? ` The way to ${next.name} is open.` : ' The next map is unlocked (it will be playable once it is built).';
   const rows = sum.rows
     .map((row) => `<div class="uprow">${heroIco(G.save?.heroes[row.profile] ?? row.color)}<div class="grow"><b style="color:${HERO_COLORS[row.color]}">${esc(row.name)}</b><br><span class="muted small">${row.gold} gold carried + ${row.bonus} bonus</span>${row.feats.length ? `<br><span class="prow small">${ico(IC.Prowess, 'sm')}+${row.feats.length} Prowess, now ${row.prowess}: ${row.feats.map(esc).join(' · ')}</span>` : ''}</div><b>${ico(IC.Renown, 'sm')}+${row.total}</b></div>`)

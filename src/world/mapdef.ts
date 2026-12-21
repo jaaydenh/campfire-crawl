@@ -171,6 +171,7 @@ export const SOLID_TILES = new Set<number>([
   T.MireTree, T.MireTree2, T.Reeds, T.TempleWall, T.TempleWallFace, T.TempleCracked,
   T.YewTree, T.BareTree, T.Fence, T.CryptWall, T.CryptWallFace, T.CryptCracked,
   T.CragPine, T.Tor, T.CragWall, T.CragWallFace, T.CragCracked, T.FortWall, T.FortWallFace, T.FortCracked,
+  T.Roof, T.Roof2, T.Reef,
 ]);
 export const OPAQUE_TILES = new Set<number>([
   T.Void, T.Tree, T.Tree2, T.CaveWall, T.CaveWallFace, T.Cracked, T.MireTree, T.MireTree2, T.TempleWall, T.TempleWallFace, T.TempleCracked,
@@ -179,9 +180,16 @@ export const OPAQUE_TILES = new Set<number>([
 ]);
 export const PIT_TILES = new Set<number>([T.Pit, T.PitEdge]);
 /** Deep water: nothing walks through it or dashes over it, but shots and flyers cross. */
-export const DEEP_TILES = new Set<number>([T.Murk, T.Flood]);
+export const DEEP_TILES = new Set<number>([T.Murk, T.Flood, T.Sea, T.Swell]);
+/**
+ * The sound: deep water calm enough to row on. A hero who steps off a jetty onto it is in a skiff until they
+ * step back onto one; nothing else on foot can follow.
+ */
+export const SEA_TILES = new Set<number>([T.Sea]);
+/** Where a skiff can be boarded and landed: the planks of a jetty. */
+export const JETTY_TILES = new Set<number>([T.Planks]);
 /** Shallow mire: walkable, slowly. */
-export const BOG_TILES = new Set<number>([T.Bog, T.Bog2]);
+export const BOG_TILES = new Set<number>([T.Bog, T.Bog2, T.Shoal]);
 /** Floors that give way a moment after the hero steps on them, and what they leave behind until they come back. */
 export const CRUMBLE_TILES = new Map<number, T>([[T.Sinking, T.Murk], [T.Crumble, T.Pit]]);
 /** True for a tile nothing on foot can stand on. */
@@ -215,10 +223,13 @@ export const opensForGood = (type: ObjType): boolean => type === 'hidden' || typ
 /** Object types the hero cannot walk through. */
 export const SOLID_OBJECTS = new Set<ObjType>(['campfire', 'chest', 'pot', 'sign', 'npc', 'door', 'gate', 'block', 'lever', 'brazier', 'shrine', 'pedestal', 'valve', 'lamp']);
 
-export type Zone = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress';
-const INDOOR: Record<Zone, boolean> = { forest: false, swamp: false, graveyard: false, pass: false, cave: true, temple: true, crypt: true, fortress: true };
-/** The wall a zone is cut out of: the zones that lie under a roof, and the pass, which runs between crags under the sky. */
-const ZONE_WALL: Partial<Record<Zone, T>> = { cave: T.CaveWall, temple: T.TempleWall, crypt: T.CryptWall, pass: T.CragWall, fortress: T.FortWall };
+export type Zone = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'shore';
+const INDOOR: Record<Zone, boolean> = { forest: false, swamp: false, graveyard: false, pass: false, shore: false, cave: true, temple: true, crypt: true, fortress: true };
+/**
+ * What a zone is cut out of without a roll of the dice: the wall of a zone under a roof, the crags of the pass,
+ * which runs between them under the sky, and the open sea round a shore.
+ */
+const ZONE_WALL: Partial<Record<Zone, T>> = { cave: T.CaveWall, temple: T.TempleWall, crypt: T.CryptWall, pass: T.CragWall, fortress: T.FortWall, shore: T.Swell };
 
 /** The plain ground of each zone that standing water may lie on, and the water that lies there. */
 const POOL_GROUND: Partial<Record<Zone, { from: Set<number>; to: T }>> = {
@@ -269,6 +280,7 @@ export class MapBuilder {
     if (z === 'crypt') return r < 0.8 ? T.CryptFloor : r < 0.9 ? T.CryptFloor2 : T.CryptFloor3;
     if (z === 'pass') return r < 0.7 ? T.Scree : r < 0.88 ? T.Scree2 : T.Scree3;
     if (z === 'fortress') return r < 0.82 ? T.FortFloor : r < 0.91 ? T.FortFloor2 : T.FortFloor3;
+    if (z === 'shore') return r < 0.84 ? T.Sand : r < 0.95 ? T.Sand2 : T.Sand3;
     return r < 0.7 ? T.Grass : r < 0.9 ? T.Grass2 : T.Grass3;
   }
 
@@ -391,7 +403,10 @@ export class MapBuilder {
             if (d > r + 0.2) continue;
             const cur = this.get(x, y);
             const z = this.zone(x, y);
-            if (!INDOOR[z] && d < 0.8) this.set(x, y, this.rng.chance(0.25) ? T.Dirt2 : T.Dirt);
+            if (z === 'shore') {
+              // a spit of sand through the sea: no trodden middle, and the sea is what it is cut through
+              if (SOLID_TILES.has(cur) || DEEP_TILES.has(cur)) this.set(x, y);
+            } else if (!INDOOR[z] && d < 0.8) this.set(x, y, this.rng.chance(0.25) ? T.Dirt2 : T.Dirt);
             else if (SOLID_TILES.has(cur)) this.set(x, y);
           }
       }

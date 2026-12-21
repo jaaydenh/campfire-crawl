@@ -6,6 +6,7 @@ import { CRAG_WALL, CRYPT_WALL, FORT_WALL, type FringeStyle, ROCK_WALL, TEMPLE_W
 import { addGraveTiles, cobweb, cryptWallTop, sodBase } from './graves';
 import { addMireTiles, bogBase, mudBase, reeds, templeWallTop } from './mire';
 import { addStormDetail, addStormTiles, cragWallTop, fortWallTop, screeBase, snowBase } from './storm';
+import { addSeaTiles, roofAtSea, sandAtSea, sandAtShoal, sandAtSwell, sandBase, seaAtSwell, seaBase, shoalAtSea, shoalBase } from './sea';
 import { DUSK, IN_FOREST, IN_GRAVES, IN_SWAMP, ON_GRASS, PITCH, bareBough, bareTree, bush, deadTree, leafBough, leafTree, mireTree, pineTree, treeFoot, treeTop, yewTree } from './trees';
 
 function speckle(img: Img, rand: () => number, key: string, n: number): void {
@@ -473,6 +474,12 @@ export function buildDetail(): Img[] {
     sodDirt: sodOnDirt(sodBase(3161)),
     sodPuddle: sodAtPuddle(sodBase(3171)),
     rockPool: rockAtPool(caveFloorBase(626)),
+    sandShoal: sandAtShoal(sandBase(5161)),
+    sandSea: sandAtSea(sandBase(5171)),
+    shoalSea: shoalAtSea(shoalBase(5461)),
+    roofSea: roofAtSea,
+    seaSwell: seaAtSwell(seaBase(5561)),
+    sandSwell: sandAtSwell(sandBase(5181)),
     slabPool: slabAtPool,
     screeDirt: screeOnDirt(screeBase(4161)),
     snowScree: snowOnScree(snowBase(4171)),
@@ -563,6 +570,7 @@ export function buildTiles(): Img[] {
   addMireTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'));
   addGraveTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'));
   addStormTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'), caveWallTop(), wallFaceTile(), boulder());
+  addSeaTiles(t);
   // the frames that make the ground move: tufts, flowers and bushes bent by the wind, and the pond's glints sliding
   for (const bend of [-1, 1]) {
     t[swayTile(T.Grass2, bend)] = grassTufts(bend);

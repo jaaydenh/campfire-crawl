@@ -5,6 +5,7 @@ import { type Img, blank, line, mirror, ol, outline, over, recolour, set, shift,
 import { addGraveObjects } from './graves';
 import { addStormObjects } from './storm';
 import { addMireObjects } from './mire';
+import { addSeaObjects } from './sea';
 import { wallFaceTile } from './tiles';
 
 // ---------------------------------------------------------------- fire
@@ -752,6 +753,7 @@ export function buildObjects(): Img[] {
   addMireObjects(o, ol('Sconce', SCONCE), ol('SconceOdd', SCONCE_ODD));
   addGraveObjects(o);
   addStormObjects(o, ol('Sconce', SCONCE), ol('SconceOdd', SCONCE_ODD));
+  addSeaObjects(o);
   // The mark on a tree that can be felled: a nick in the bark with a sliver of pale wood under it. It lies on
   // the trunk of a tree's own tile, which is columns 6-10 below the leaves, for a leafy tree and a pine alike.
   const mark = blank(16, 16);

@@ -85,6 +85,16 @@ export enum T {
   FortWallFace, // front face of a fortress wall, coursed stone, drawn where floor lies directly below (solid, blocks sight)
   FortCracked, // fortress wall face with obvious cracks, can be bombed (solid, blocks sight)
   FortRubble, // flagstones strewn with rubble where a cracked wall was blown open
+  // --- the Sunken Bell: a drowned town out at sea ---
+  Sand, // plain shore sand
+  Sand2, // sand with shells and pebbles
+  Sand3, // sand with dry wrack and a starfish
+  Shoal, // ankle-deep sea over sand: walkable, slowly, like mire
+  Sea, // the sound: calm, pale water over the drowned streets. Nothing walks on it, but a hero rows a boat over it
+  Swell, // open sea: dark and deep. Nothing crosses it but shots and flyers, and no boat goes out on it
+  Roof, // the tiled roof of a drowned house, just clear of the water (solid, does not block sight)
+  Roof2, // the same roof with a chimney stack
+  Reef, // a rock standing out of the sea (solid, does not block sight)
   COUNT,
 }
 
@@ -97,7 +107,7 @@ export const SWAYING = [T.Grass2, T.Grass3, T.Bush, T.Mud3, T.Reeds, T.Sod3, T.S
  * Water. Each is the first frame of a loop of RIPPLE_FRAMES, and the rest come after the leaning ground in sheet
  * 'tiles': the same water with its glints slid along.
  */
-export const RIPPLING = [T.Water, T.Bog, T.Bog2, T.Murk, T.Sinking, T.Flood, T.Raft, T.Puddle, T.Pool] as const;
+export const RIPPLING = [T.Water, T.Bog, T.Bog2, T.Murk, T.Sinking, T.Flood, T.Raft, T.Puddle, T.Pool, T.Shoal, T.Sea, T.Swell, T.Reef] as const;
 export const RIPPLE_FRAMES = 4;
 const SWAY_AT = T.COUNT;
 const RIPPLE_AT = SWAY_AT + SWAYING.length * 2;
@@ -192,6 +202,12 @@ export enum O {
   Cairn, // a heap of stacked stones marking the way (solid)
   Banner, // the Watch's banner on a pole: storm-blue with a white bolt (solid)
   Suit, // an empty suit of armour on a stand (solid)
+  // --- the Sunken Bell ---
+  Bollard, // a mooring post with a turn of rope round it (solid)
+  Anchor, // a rusted anchor half sunk in the sand (solid)
+  CrabPot, // a wicker crab pot with a cork float (non-blocking)
+  Mast, // the stump of a broken mast with a rag of sail (solid)
+  Buoy, // a cork-and-barrel marker afloat on the sound (solid: it stands in the water, and a skiff steers round it)
   COUNT,
 }
 
@@ -391,8 +407,8 @@ export const FRINGE_SHAPES: number[] = (() => {
   return out;
 })();
 
-/** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones) and what it reaches over. */
-export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt', 'sodPuddle', 'rockPool', 'slabPool', 'screeDirt', 'snowScree'] as const;
+/** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones, sand, the sound, a roof's eaves) and what it reaches over. */
+export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt', 'sodPuddle', 'rockPool', 'slabPool', 'screeDirt', 'snowScree', 'sandShoal', 'sandSea', 'shoalSea', 'roofSea', 'seaSwell', 'sandSwell'] as const;
 export type FringeKind = (typeof FRINGES)[number];
 
 /**
@@ -670,6 +686,14 @@ export const SHEETS = {
   tempest: { w: 16, h: 16, frames: 2 }, // Tempest: a stormcaller in white and gold
   // Boss of map 4: four phases of [walk0, walk1, maul raised]. He carries his tower shield in the first two and has thrown it down in the last two.
   warden: { w: 32, h: 32, frames: 12 }, // the Storm Warden: a huge suit of plate with a horned helm, a tower shield and a maul
+  // The Sunken Bell
+  gull: { w: 16, h: 16, frames: 2 }, // storm gull: a grey-backed gull, wings up / wings down
+  crab: { w: 16, h: 16, frames: 2 }, // wrecker crab: a broad red crab seen from above, claws wide / claws in
+  eel: { w: 16, h: 16, frames: 2 }, // harbour eel: a dark back arching out of the water, with its wake
+  // What a hero rows on the sound, seen from above and pointing RIGHT: [oars forward, oars back]
+  skiff: { w: 32, h: 16, frames: 2 },
+  // The boss of the Sunken Bell, same frame layout: [hanging still, swung, tolling, then the three again cracked, and again split and glowing]
+  bell: { w: 32, h: 32, frames: 9 },
   // NPCs: frames [hermit, merchant, ferryman, penitent, gravedigger, mourner, shepherd, deserter]
   npc: { w: 16, h: 16, frames: 8 },
   // Damage-number digits 0-9, tiny bold white digits with a dark outline

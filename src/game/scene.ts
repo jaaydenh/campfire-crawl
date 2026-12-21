@@ -54,6 +54,7 @@ const DUST: Partial<Record<T, number>> = {
   [T.Mud]: 0x6a6440, [T.Mud2]: 0x6a6440, [T.Mud3]: 0x6a6440,
   [T.Scree]: 0x9a9ca6, [T.Scree2]: 0x9a9ca6, [T.Scree3]: 0x9a9ca6, [T.CragRubble]: 0x9a9ca6, [T.Snow]: 0xffffff,
   [T.FortFloor]: 0xa59279, [T.FortFloor2]: 0xa59279, [T.FortFloor3]: 0xa59279, [T.FortRubble]: 0xa59279,
+  [T.Sand]: 0xf2d9a0, [T.Sand2]: 0xf2d9a0, [T.Sand3]: 0xf2d9a0,
 };
 const spread = (r: number): number => (Math.random() * 2 - 1) * r;
 /** How far off the ground a dropped coin or heart is, this many ms after it fell: one hop, then a smaller one. */
@@ -96,6 +97,7 @@ const FOOTING: Partial<Record<T, SfxName>> = {
   [T.Planks]: 'stepWood', [T.Sinking]: 'stepWood',
   [T.Mud]: 'stepMud', [T.Mud2]: 'stepMud', [T.Mud3]: 'stepMud', [T.Drained]: 'stepMud',
   [T.Bog]: 'stepWater', [T.Bog2]: 'stepWater', [T.Puddle]: 'stepWater', [T.Pool]: 'stepWater',
+  [T.Shoal]: 'stepWater', [T.Sea]: 'stepWater', // on the sound it is the oars
 };
 const REMOTE_SLACK = 250; // co-op: ms of a guest hero's time the host will play ahead of its own clock
 const REMOTE_QUEUE = 90; // co-op: the most frames of a guest's controls the host keeps waiting
@@ -308,6 +310,9 @@ export function comeBack(p: { x: number; y: number; vx: number; vy: number }, b:
 const POISON_TICK = 1000;
 /** Wading through mire without the boots for it. */
 const BOG_SLOW = 0.55;
+/** A hero in a skiff rows a little slower than they walk. */
+const ROW_SLOW = 0.9;
+const OAR_MS = 320; // ms each of the two frames of a stroke shows
 /** Stone Skin: how long it lasts. */
 const STONE_MS = 2600;
 /** Tidecaller: reach, half-width of the wave, damage, shove, and how long monsters stay soaked. */
@@ -632,6 +637,7 @@ export class GameScene extends Phaser.Scene {
       h.spr.destroy();
       h.shield.destroy();
       h.lantern?.destroy();
+      h.boat?.destroy();
     }
     this.heroes = [];
     this.me = this.eye = null;
@@ -1269,6 +1275,39 @@ export class GameScene extends Phaser.Scene {
     return false;
   }
 
+  /** A hero's own footing: as hits() for anything on foot, except that they can row the sound from a jetty (see World.heroBlocked). */
+  heroHits(x: number, y: number, r: number): boolean {
+    return this.world.heroBlocked(x, y, r);
+  }
+
+  /**
+   * True if a body centred at (x, y) is anywhere but on open sound: what lives in it never leaves it, and a buoy
+   * or a mast standing in it stops an eel as it stops a skiff.
+   */
+  seaHits(x: number, y: number, r: number): boolean {
+    for (let yy = tx(y - r); yy <= tx(y + r); yy++) for (let xx = tx(x - r); xx <= tx(x + r); xx++) if (this.world.solid(xx, yy) || !this.world.sea(xx, yy)) return true;
+    return false;
+  }
+
+  /** As moveBody, for what lives in the sound: one axis at a time, so it slides along the water's edge. */
+  moveAfloat(e: { x: number; y: number }, dx: number, dy: number, r: number): boolean {
+    let free = true;
+    if (dx !== 0) {
+      if (!this.seaHits(e.x + dx, e.y, r)) e.x += dx;
+      else free = false;
+    }
+    if (dy !== 0) {
+      if (!this.seaHits(e.x, e.y + dy, r)) e.y += dy;
+      else free = false;
+    }
+    return free;
+  }
+
+  /** True for a hero who is in a skiff: out on the sound, not standing at its edge. */
+  afloat(h: { x: number; y: number }): boolean {
+    return this.world.sea(tx(h.x), tx(h.y));
+  }
+
   /** True if a body centred at (x, y) is over deep water: a dash can cross a pit, but not that. */
   private overDeep(x: number, y: number, r: number): boolean {
     for (let yy = tx(y - r); yy <= tx(y + r); yy++) for (let xx = tx(x - r); xx <= tx(x + r); xx++) if (this.world.deep(xx, yy)) return true;
@@ -1300,15 +1339,19 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Moves a body one axis at a time so it slides along walls. Returns true if it moved freely on both axes. */
-  moveBody(e: { x: number; y: number }, dx: number, dy: number, r: number, fly: boolean): boolean {
+  /**
+   * Moves a body one axis at a time so it slides along walls. Returns true if it moved freely on both axes.
+   * `hero` is for a hero's own steps: they go by heroHits, which lets them onto the sound from a jetty.
+   */
+  moveBody(e: { x: number; y: number }, dx: number, dy: number, r: number, fly: boolean, hero = false): boolean {
+    const hit = (x: number, y: number): boolean => (hero ? this.heroHits(x, y, r) : this.hits(x, y, r, fly));
     let free = true;
     if (dx !== 0) {
-      if (!this.hits(e.x + dx, e.y, r, fly)) e.x += dx;
+      if (!hit(e.x + dx, e.y)) e.x += dx;
       else free = false;
     }
     if (dy !== 0) {
-      if (!this.hits(e.x, e.y + dy, r, fly)) e.y += dy;
+      if (!hit(e.x, e.y + dy)) e.y += dy;
       else free = false;
     }
     return free;
@@ -1336,9 +1379,49 @@ export class GameScene extends Phaser.Scene {
     const out = !this.still && Math.floor((this.clock + h.idx * 470) / BREATH_MS) % 2 === 1;
     const pose = this.clock - h.walkedAt < STAND_MS ? HERO.WALK + (Math.floor(h.walkT / STEP_MS) % HERO.STEPS) : out ? HERO.BREATH : HERO.STAND;
     const rest = this.restPose(h, dir, c < 0);
-    if (rest) h.spr.setFrame(rest.frame).setFlipX(rest.flip);
+    const rowing = !h.dead && this.afloat(h);
+    // in a skiff a hero sits, facing the way they aim
+    if (rowing) h.spr.setFrame(HERO.REST + HERO.SIT + (dir === HERO.DOWN ? 0 : dir === HERO.UP ? 1 : 2)).setFlipX(dir === HERO.SIDE && c < 0);
+    else if (rest) h.spr.setFrame(rest.frame).setFlipX(rest.flip);
     else h.spr.setFrame(dir + pose).setFlipX(dir === HERO.SIDE && c < 0);
-    h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly)).setDepth(entDepth(h.y));
+    const bob = rowing && !this.still && Math.floor((this.clock + h.idx * 330) / 520) % 2 ? 1 : 0;
+    h.spr.setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly) + bob).setDepth(entDepth(h.y));
+    this.poseSkiff(h, rowing, bob);
+  }
+
+  /**
+   * Puts the skiff under a hero who is on the sound, bow toward the way they last went, and takes it away when
+   * they step ashore. Worked out from where the hero is, so every screen draws it for every hero by itself.
+   */
+  private poseSkiff(h: Hero, rowing: boolean, bob: number): void {
+    if (!rowing) {
+      if (h.boat?.visible) {
+        h.boat.setVisible(false);
+        this.fx(F.Ripple0, h.boat.x, h.boat.y, 320);
+      }
+      h.boatAt = undefined;
+      return;
+    }
+    const was = h.boatAt;
+    if (!was) h.boatDir ??= Math.abs(Math.cos(h.aim)) > Math.abs(Math.sin(h.aim)) ? (Math.cos(h.aim) < 0 ? 2 : 0) : Math.sin(h.aim) < 0 ? 3 : 1;
+    else {
+      const dx = h.x - was.x;
+      const dy = h.y - was.y;
+      // the bow follows the stroke, and holds through the little slips to one side of rowing along a wall
+      if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
+        if (Math.abs(dx) > Math.abs(dy) * 1.2) h.boatDir = dx < 0 ? 2 : 0;
+        else if (Math.abs(dy) > Math.abs(dx) * 1.2) h.boatDir = dy < 0 ? 3 : 1;
+      }
+    }
+    h.boatAt = { x: h.x, y: h.y };
+    const boat = (h.boat ??= this.add.image(h.x, h.y, 'skiff', 0).setVisible(false));
+    if (!boat.visible) this.fx(F.Ripple0, h.x, h.y + 4, 320);
+    boat
+      .setVisible(true)
+      .setFrame(Math.floor(h.walkT / OAR_MS) % 2)
+      .setAngle((h.boatDir ?? 0) * 90)
+      .setPosition(Math.round(h.x + h.lx), Math.round(h.y + h.ly) + 3 + bob)
+      .setDepth(entDepth(h.y) - 0.02);
   }
 
   /** A hero who was resting is on their feet again: they have done something that does not show as a step or a blow. */
@@ -1419,8 +1502,8 @@ export class GameScene extends Phaser.Scene {
     h.blocking = !winding && this.shieldHeld(h, inp);
     const len = Math.hypot(mx, my) || 1;
     const wading = this.world.bog(tx(h.x), tx(h.y));
-    const sp = h.stats.speed * (h.blocking ? 0.5 : 1) * (winding ? WIND_SLOW : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !h.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1);
-    const free = this.moveBody(h, ((mx / len) * sp + h.kx) * s, ((my / len) * sp + h.ky) * s, HERO_R, false);
+    const sp = h.stats.speed * (h.blocking ? 0.5 : 1) * (winding ? WIND_SLOW : 1) * (h.slowT > 0 ? 0.55 : 1) * (wading && !h.stats.waders ? BOG_SLOW : 1) * (h.stoneT > 0 ? 0.5 : 1) * (this.afloat(h) ? ROW_SLOW : 1);
+    const free = this.moveBody(h, ((mx / len) * sp + h.kx) * s, ((my / len) * sp + h.ky) * s, HERO_R, false, true);
     const damp = Math.min(1, dt * 0.012);
     h.kx -= h.kx * damp;
     h.ky -= h.ky * damp;
@@ -1454,9 +1537,10 @@ export class GameScene extends Phaser.Scene {
     const { mx, my, free } = this.stepHero(h, inp, dt);
     if (!dashing) {
       if (facing) this.turnHero(h, mx, my, dt);
-      if ((mx || my) && this.world.bog(tx(h.x), tx(h.y)) && (h.wadeT -= dt) <= 0) {
-        this.waded = true;
-        h.wadeT = 260;
+      const rowing = this.afloat(h);
+      if ((mx || my) && (rowing || this.world.bog(tx(h.x), tx(h.y))) && (h.wadeT -= dt) <= 0) {
+        if (!rowing) this.waded = true;
+        h.wadeT = rowing ? 420 : 260;
         this.fx(F.Ripple0, h.x, h.y + 3, 320);
       }
       // leaning on a block for a moment shoves it one tile
@@ -1518,7 +1602,7 @@ export class GameScene extends Phaser.Scene {
     if (!h.dash) {
       // the floor went from under them, or the water came up: back to the last sound footing, and it hurts
       if (h.gustT) h.gustT = Math.max(0, h.gustT - dt);
-      if (!this.world.walkable(htx, hty)) this.fallIn(h);
+      if (!this.world.walkable(htx, hty) && !this.world.sea(htx, hty)) this.fallIn(h);
       else if (!CRUMBLE_TILES.has(this.world.tile(htx, hty))) {
         h.safeX = h.x;
         h.safeY = h.y;
@@ -1630,7 +1714,7 @@ export class GameScene extends Phaser.Scene {
     if (!h || !reviveDown(G.save!, r, f.hero)) return;
     this.countRescue(by);
     // a gate may have shut over them, or the floor gone from under them: they get up beside their rescuer instead
-    if (this.hits(h.x, h.y, HERO_R, false)) {
+    if (this.heroHits(h.x, h.y, HERO_R)) {
       const spot = this.spotNear(by.x, by.y);
       h.x = spot.x;
       h.y = spot.y;
@@ -1871,9 +1955,15 @@ export class GameScene extends Phaser.Scene {
     const chief = m.def.id === 'chief';
     const priest = m.def.id === 'priest';
     const warden = m.def.id === 'warden';
+    const bell = m.def.id === 'bell';
     const line = chief ? 'My hall. My rules.' : priest ? 'The bell tolls below.' : warden ? 'None pass. None ever have.' : 'I kept a place for you.';
     // The Chief's hall is unlit. His voice carries to the doorway without giving away his position.
     this.toast(chief ? m.def.name + ' — “' + line + '”' : m.def.name, 'bad');
+    // the bell has nothing to say: it sounds once, low
+    if (bell) {
+      this.sfx('toll');
+      return;
+    }
     if (!chief) this.speak(-1, m.x, m.y, 25, line, -1, 1380, priest ? 0.82 : warden ? 0.6 : 0.7);
     const entryX = first.x, entryY = first.y;
     for (let i = 0; i < 8; i++) {
@@ -2324,7 +2414,7 @@ export class GameScene extends Phaser.Scene {
   /** A short step along the blade, stopped by the same obstacles as walking. */
   swordStep(h: Hero, aim: number): void {
     if (h.dash || h.stoneT > 0) return;
-    this.moveBody(h, Math.cos(aim) * SWORD_STEP, Math.sin(aim) * SWORD_STEP, HERO_R, false);
+    this.moveBody(h, Math.cos(aim) * SWORD_STEP, Math.sin(aim) * SWORD_STEP, HERO_R, false, true);
   }
 
   /** The item in a slot goes off. `k` is the charge it was held to, 0 to 1: 0 for anything not charged. */
@@ -3805,7 +3895,7 @@ export class GameScene extends Phaser.Scene {
         if (h.dead || h.dash || h.stoneT > 0 || d > VORTEX.r) continue;
         if (d > 2) {
           const step = (VORTEX.pull * dt) / 1000;
-          this.moveBody(h, ((v.x - h.x) / d) * step, ((v.y - h.y) / d) * step, HERO_R, false);
+          this.moveBody(h, ((v.x - h.x) / d) * step, ((v.y - h.y) / d) * step, HERO_R, false, true);
         }
         if (d < VORTEX.eye && bite && this.hurtHero(h, v.dmg, v.x, v.y, { knock: 0 })) v.tick = VORTEX.tick;
       }

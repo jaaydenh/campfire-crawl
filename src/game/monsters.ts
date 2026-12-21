@@ -18,6 +18,7 @@ import { drawPriest, priestBreak, updatePriest } from './priest';
 import { dummy } from './practice';
 import { SEXTON_CDS, drawSexton, sextonBreak, updateSexton } from './sexton';
 import { WARDEN_CDS, drawWarden, updateWarden, wardenBreak, wardenTurns } from './warden';
+import { BELL_CDS, bellBreak, bellStruck, drawBell, updateBell } from './toll';
 import { DEPTH, type GameScene } from './scene';
 
 const tx = (px: number) => Math.floor(px / TILE);
@@ -81,6 +82,7 @@ const GORE: Record<string, Gore> = {
   skeleton: BONE, boneknight: BONE, caller: BONE, prelate: BONE, wraith: MIST, banshee: MIST, shade: MIST, sexton: MIST, priest: WATER,
   den: WOOD, clutch: WOOD, coffin: WOOD, grave: STONE, urn: STONE,
   gargoyle: STONE, watchman: SPARKS, bulwark: SPARKS, warden: SPARKS, stormcaller: MIST, tempest: MIST, roost: WOOD, rack: WOOD,
+  bell: SPARKS, eel: WATER,
 };
 const goreOf = (m: Mon): Gore => GORE[m.def.id] ?? BLOOD;
 const pick = (list: number[]): number => list[Math.floor(Math.random() * list.length)];
@@ -142,6 +144,10 @@ const flies = (def: MonsterDef): boolean => def.ai === 'flyer' || def.ai === 'wi
 
 /** A wraith goes where it likes: walls are nothing to it. It only keeps inside the map. */
 function moveMon(s: GameScene, m: Mon, dx: number, dy: number, r: number, fly: boolean): boolean {
+  if (m.def.rooted) return false;
+  if (m.def.sea) {
+    return s.moveAfloat(m, dx, dy, r);
+  }
   if (!m.def.phases) return s.moveBody(m, dx, dy, r, fly);
   const w = s.world;
   m.x = Math.max(TILE * 2, Math.min((w.w - 2) * TILE, m.x + dx));
@@ -243,7 +249,7 @@ export function spawnMonsters(s: GameScene): void {
     m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
     m.boss = {
       phase: r.bossPhase, mode: 'idle', t: 0, ang: 0, chargeCd: 3500, throwCd: 2500, whirlCd: 4000, chain: 0, slamCd: 4500, leapCd: 6000, sx: 0, sy: 0, tx: 0, ty: 0,
-      cd: b.type === 'sexton' ? SEXTON_CDS(r.bossPhase) : b.type === 'warden' ? WARDEN_CDS(r.bossPhase) : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
+      cd: b.type === 'sexton' ? SEXTON_CDS(r.bossPhase) : b.type === 'warden' ? WARDEN_CDS(r.bossPhase) : b.type === 'bell' ? BELL_CDS() : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
     };
     s.mons.push(m);
     s.boss = m;
@@ -343,7 +349,8 @@ export function steer(s: GameScene, m: Mon, tgx: number, tgy: number, speed: num
   let dx = tgx - m.x;
   let dy = tgy - m.y;
   if (Math.hypot(dx, dy) < 1.5) return;
-  if (useFlow && !m.def.phases && !clearLine(s, m.x, m.y, tgx, tgy, fly)) {
+  // what swims the sound makes straight for its quarry: no flow field crosses deep water
+  if (useFlow && !m.def.phases && !m.def.sea && !clearLine(s, m.x, m.y, tgx, tgy, fly)) {
     const w = s.world;
     const field = flow ?? w.flow;
     const cx = tx(m.x);
@@ -430,7 +437,7 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
  * `final`: what this kills stays dead, bones and all.
  * Returns 'through' when a shade offers no resistance to the blade, and 'turned' when a shield stops it.
  */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy'): 'through' | 'turned' | void {
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy' | 'tick'): 'through' | 'turned' | void {
   if (m.dead) return;
   // the way the blow came, before anything too heavy to shove shrugs it off
   const push = Math.hypot(kx, ky);
@@ -459,7 +466,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     kx *= 0.12;
     ky *= 0.12;
   }
-  if (m.def.ai === 'generator') kx = ky = 0;
+  if (m.def.ai === 'generator' || m.def.rooted) kx = ky = 0;
   if (m.def.shade && !bared(s, m)) {
     // the blow goes through it as through smoke. It still knows who struck
     s.fx(F.Soul, m.x, m.y - 6, 220);
@@ -536,6 +543,8 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     s.fx(F.Spark, m.x + m.face * 5, m.y - 4, 170);
   }
   m.hp -= dmg;
+  // fire and venom working on it are not blows: only a blow rings the bell
+  if (m.boss && m.def.id === 'bell' && effect !== 'tick') bellStruck(s, m, by);
   if (m.elite === 'brood' && !m.usedTrait && m.hp > 0 && m.hp <= m.maxHp / 2) {
     m.usedTrait = true;
     for (const side of [-1, 1]) summon(s, 'leech', m.x + side * TILE, m.y, null);
@@ -752,6 +761,7 @@ function bossBreak(s: GameScene, m: Mon): void {
   if (m.def.id === 'priest') priestBreak(s, m);
   if (m.def.id === 'sexton') sextonBreak(s, m);
   if (m.def.id === 'warden') wardenBreak(s, m);
+  if (m.def.id === 'bell') bellBreak(s, m);
   b.chargeCd = 3000;
   b.throwCd = 1500;
   b.whirlCd = 2500;
@@ -1068,7 +1078,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.burnTick -= dt;
       if (m.burnTick <= 0) {
         m.burnTick = BURN_EVERY;
-        damageMon(s, m, BURN_DMG * (m.burnBy?.stats.dmgMult ?? 1), 0, 0, 0, m.burnBy);
+        damageMon(s, m, BURN_DMG * (m.burnBy?.stats.dmgMult ?? 1), 0, 0, 0, m.burnBy, false, 'tick');
         s.sfxAt('sizzle', m.x, m.y);
         if (m.dead || isDown(m)) continue; // beaten, or bones laid out in a heap: the heap is drawn from the next frame
       }
@@ -1083,7 +1093,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.poisonTick -= dt;
       if (m.poisonTick <= 0) {
         m.poisonTick = VENOM_EVERY;
-        damageMon(s, m, m.poisonBy?.stats.dmgMult ?? 1, 0, 0, 0, m.poisonBy);
+        damageMon(s, m, m.poisonBy?.stats.dmgMult ?? 1, 0, 0, 0, m.poisonBy, false, 'tick');
         if (m.spr.visible) s.fx(F.Poison, m.x + (Math.random() - 0.5) * 6, m.y - 9, 300);
         if (m.dead || isDown(m)) continue;
       }
@@ -1135,6 +1145,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       if (m.def.id === 'priest') updatePriest(s, m, h, dt, dist, toHero, los);
       else if (m.def.id === 'sexton') updateSexton(s, m, h, dt, dist, toHero, los);
       else if (m.def.id === 'warden') updateWarden(s, m, h, dt, dist, toHero, los);
+      else if (m.def.id === 'bell') updateBell(s, m, h, dt);
       else updateBoss(s, m, h, dt, dist, toHero, los);
     } else if (ai === 'generator') {
       if (m.alerted) {
@@ -1622,6 +1633,10 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
     }
     if (m.boss && m.def.id === 'warden') {
       drawWarden(s, g, m, visible);
+      continue;
+    }
+    if (m.boss && m.def.id === 'bell') {
+      drawBell(s, g, m);
       continue;
     }
     if (m.boss) {

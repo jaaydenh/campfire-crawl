@@ -127,7 +127,8 @@ function endRun(won: boolean): void {
   const unlocked: string[] = [];
   if (won) {
     for (const id of def.clearUnlocks) if (discoverItem(s, id)) unlocked.push(id);
-    s.mapsUnlocked = Math.max(s.mapsUnlocked, def.number + 1);
+    // a hidden place (number 0) is on no road, and opens no map
+    if (def.number) s.mapsUnlocked = Math.max(s.mapsUnlocked, def.number + 1);
   }
   const summary = finishRun(s, won, unlocked, Math.ceil((def.checkpoints.length - 1) / 2));
   scene.unloadRun();
