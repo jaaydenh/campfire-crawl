@@ -1,3 +1,4 @@
+import { clearEchoes } from './game/echo';
 import { STARTER_POOL } from './data/items';
 import { SECRETS as MIRE_SECRETS } from './data/map2';
 import { MAPS, getMap } from './data/maps';
@@ -96,6 +97,7 @@ export function deleteSlot(slot: number): void {
   try {
     localStorage.removeItem(KEY(slot));
     localStorage.removeItem(OLD_KEY(slot));
+    clearEchoes(slot);
   } catch {
     /* nothing to delete */
   }
