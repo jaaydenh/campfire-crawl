@@ -184,10 +184,12 @@ input[type='range'] { flex: 1; accent-color: var(--gold); }
 .tradecol .invgrid .pack .ico { width: 36px; height: 36px; background-size: auto 36px; background-position: calc(var(--i) * -36px) 0; }
 /* the merchant's window: his wares on the left, who is buying and what they carry on the right */
 .shopcols { display: flex; gap: 12px; align-items: flex-start; }
+/* a window over the camp keeps its description box whole: when the stage is too short for everything else, its gear scrolls */
+.campwinbox > .shopcols, .campwinbox > .tradecols { min-height: 0; overflow-y: auto; }
 .shopcols .shop { flex: 1; min-width: 0; }
 .shopkeep { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .shopkeep i { flex: none; width: 60px; height: 51px; background: top center / 60px 93px no-repeat; image-rendering: pixelated; }
-.pick.ware { padding: 4px 8px; gap: 10px; line-height: 1.15; }
+.pick.ware { padding: 2px 8px; gap: 10px; line-height: 1.15; }
 .pick.ware .ico { width: 40px; height: 40px; background-size: auto 40px; background-position: calc(var(--i) * -40px) 0; }
 .shopside { flex: none; }
 .buyers { display: flex; flex-direction: column; gap: 4px; }
@@ -379,7 +381,9 @@ button.wm-mark:hover .wm-ring { border-color: rgba(106, 64, 40, 0.55); border-st
 .choice b { font-size: 22px; }
 .choice .good { position: absolute; right: 10px; top: 10px; }
 .choice kbd { font-size: 15px; color: var(--text); }
-.desc { min-height: 52px; font-size: 17px; padding: 6px 8px; background: #000; border: 2px solid var(--quiet); }
+/* A description box takes the width its window gives it and never widens the window for a long description;
+   in a window it is also given the height of the longest description, by fitDesc() in ui.ts. */
+.desc { min-height: 52px; font-size: 17px; padding: 6px 8px; background: #000; border: 2px solid var(--quiet); contain: inline-size; overflow: hidden; flex: none; }
 .desc:empty::before { content: 'Point at an item to read about it.'; color: #7d6a54; }
 
 /* inventory cells */
