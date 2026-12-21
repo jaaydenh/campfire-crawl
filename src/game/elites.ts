@@ -66,11 +66,11 @@ export function promote(m: Mon, kind: Elite): void {
   if (kind === 'thunder') { def.lunges = (def.lunges ?? 1) + 1; def.shove = (def.shove ?? 190) * 1.25; }
   if (kind === 'gale') { def.speed *= 1.25; def.relentless = true; }
   if (kind === 'captain') { def.dmg += 1; def.speed *= 1.2; }
-  // The waste's three: a scarab as big as its swarm and quicker, a shardling whose slivers rebound once more and
-  // come out one pair thicker, and a glazier whose beads fly faster and find one more wall.
+  // The waste's three: a scarab that rolls faster and cuts deeper, a shardling that walks its ring faster and whose
+  // shards lie twice as long, and a glazier whose spot both lasts a quarter longer and walks faster.
   if (kind === 'royal') { def.speed *= 1.3; def.dmg += 1; }
   if (kind === 'annealed') def.speed *= 1.15; // and what it sheds lies twice as long: see glassfolk.ts
-  if (kind === 'gaffer' && def.spot) def.spot = { ...def.spot, ms: def.spot.ms * 1.25 }; // and its spot is quicker: see glassfolk.ts
+  if (kind === 'gaffer' && def.spot) def.spot = { ...def.spot, ms: def.spot.ms * 1.25 }; // it lasts longer, and it is quicker as well: see glassfolk.ts
 }
 
 export function drawElite(g: Phaser.GameObjects.Graphics, m: Mon): void {

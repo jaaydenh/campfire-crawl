@@ -33,6 +33,17 @@ export function showRebound(s: GameScene, p: Proj): void {
 }
 
 /**
+ * A guest draws their own shot ahead of the host, flying straight. Once something turns it (a pane, a mirror shell)
+ * that picture is wrong: the guest's copy ends here, and the host's shot is shown to them like anyone else's.
+ */
+function handBack(s: GameScene, p: Proj): void {
+  if (!p.tag) return;
+  s.net?.event({ k: 'shotEnd', ...p.tag });
+  s.ownFx.delete(p.spr);
+  p.tag = undefined;
+}
+
+/**
  * Sends a shot back: at `at` if there is somebody to send it at, or the way it came. It belongs to `owner` from
  * here on, who may be nobody: then it is a monster's shot, and hurts heroes.
  */
@@ -41,12 +52,7 @@ export function throwBack(s: GameScene, p: Proj, at: { x: number; y: number } | 
   const a = at ? Math.atan2(at.y - 3 - p.y, at.x - p.x) : Math.atan2(-p.vy, -p.vx);
   p.vx = Math.cos(a) * sp;
   p.vy = Math.sin(a) * sp;
-  if (p.tag) {
-    // a guest's own picture of this shot ends here: what comes back is the host's to show
-    s.net?.event({ k: 'shotEnd', ...p.tag });
-    s.ownFx.delete(p.spr);
-    p.tag = undefined;
-  }
+  handBack(s, p);
   p.owner = owner;
   p.archer = undefined;
   p.dmg = dmg;
@@ -73,6 +79,7 @@ export function glanceOff(s: GameScene, p: Proj, m: Mon): void {
     p.vy -= (2 * dot * ny) / n;
   }
   p.hit.add(m);
+  handBack(s, p);
   if (!p.spin) p.spr.setRotation(Math.atan2(p.vy, p.vx));
   s.fx(F.Glint, p.x, p.y, 160);
   s.sfxAt('chime', p.x, p.y);

@@ -1,7 +1,7 @@
 # Game Design Document
 
 Title: **Campfire Crawl** (project folder: `reflow`).
-Status: design approved 2026-11-24. Built so far: the hub, all of map 1 (section 12), all of map 2 (section 6, "Map 2"), all of map 3 (section 6, "Map 3") all of map 4 with the first full boss (section 6, "Map 4") and all of map 5 (section 6, "Map 5"). Maps 6-8 and the final boss are not built.
+Status: design approved 2026-11-24. Built so far: the hub, all of map 1 (section 12), all of map 2 (section 6, "Map 2"), all of map 3 (section 6, "Map 3"), all of map 4 with the first full boss (section 6, "Map 4") and all of map 5 (section 6, "Map 5"). Maps 6-8 and the final boss are not built.
 Revised 2026-11-25: difficulty tiers per map, starter kits paid with Prowess, a fourth rarity, and
 first-time secret prizes. Built from that revision: the starter kit rework (Prowess, offers by
 role, pinned items, renown re-rolls), first-time secret prizes, and the three difficulty tiers on
@@ -1131,7 +1131,7 @@ the map and the tier:
 | Glass Scarab | 5 / 3 | Rolls itself into a ball and goes in a straight line, faster than a hero walks (96 px/s against 72). It is thrown back off every wall and pit edge like a shot off glass, and only there does it bend toward its quarry. Its touch cuts. Never alone | Watch the walls, not the scarab. After three walls, or a long roll, it lies unrolled for 0.7 s |
 | Shardling | 12 / 4 | Never comes at a hero and never strikes one. It walks round its quarry a little over two tiles out, drawing the ring in, and sheds a shard every 9 px. A shard cuts whoever steps on it, once, and lies 3.4 s | Break it before the ring closes, or walk out where the ring is oldest. Its body does no harm |
 | Glazier | 9 / 4 | Stands off, up to 7.5 tiles, and gathers a spot of light beside its quarry for 0.65 s. The spot then walks after them, slower than a hero (56 px/s), and burns whoever stands in it for half a hit every 0.6 s, for 3.2 s | Keep moving. The spot goes out if the glazier is staggered or killed, or loses sight of it: a dune or a pillar will do |
-| Pane Bearer | 14 / 3 | Its pane sends back every shot, from any side, at whoever loosed it. Within 3.6 tiles the pane glints for 0.72 s and then flashes: every hero within 4.5 tiles, in sight and looking at it, is hurt and has left for right for 2.4 s | Look away from the glint (turn the hero's back, or put the cursor behind them). One blow breaks the pane and does no more. Without it the bearer has no attack at all, and keeps away |
+| Pane Bearer | 14 / 3 | Its pane sends back every shot, from any side, at whoever loosed it. Within 3.6 tiles the pane glints for 0.72 s and then flashes: every hero within 4.5 tiles, in sight and looking at it, is hurt and has left for right for 2.4 s | Look away from the glint (turn the hero's back, or put the cursor behind them). One blow breaks the pane and does no more. The tide's wave and the cold go past the pane, as they go past a shield. Without it the bearer has no attack at all, and keeps away |
 | Reflection | - / 4 | Steps out of a looking-glass (see above). Cannot be hit | Walk it into a pit, spikes or a beam |
 | Scarab Burrow, Annealing Kiln | 34, 38 | Generators (tier 2 and up) for scarabs and shardlings. They do not attack | As on every map |
 
@@ -1169,7 +1169,8 @@ is lit for the fight and has four pillars, each two tiles square and faced with 
   along the line of a shot. Strike, then be somewhere else. Blows landed while he is already
   answering, or just after, are not answered again.
 - **Discs:** what he does of his own accord. Every 4.2 s (3.6, then 3.0) he throws one disc of
-  mirror glass (two, then three), never straight at the hero. They fly slowly, rebound off every
+  mirror glass (two, then three), never straight at the hero: one to a side, then one to either
+  side, then a third wider still. They fly slowly, rebound off every
   wall and pillar four times (five, then six) and hurt whoever they cross.
 - **The opening:** a disc that has rebounded at least once breaks on him if it reaches him, and he
   reels for 2.6 s, taking half as much again from every blow and answering none. So the way to
@@ -1177,7 +1178,7 @@ is lit for the fight and has four pillars, each two tiles square and faced with 
 - **The seam turns** at each break. First it runs down the hall and he is left where the hero is
   right. Then it runs across, and he is below where the hero is above. Last it is a ring about the
   middle of the hall, and he stands opposite the hero through it, both ways at once.
-- **No lines, no arcs, no circles on the floor.** His two wind-ups show only on him: a ring closing
+- **No attack is drawn on the floor: no lines, arcs or circles.** His two wind-ups show only on him: a ring closing
   on his raised hand, silver for a disc and red for a blow given back. Where a cut lands is where
   the blow came from, and where a disc goes is read once it is in the air.
 - **Helpers:** two Shardlings at the first break; on tiers 2 and 3 a Glazier as well; on tier 3 a
@@ -1211,7 +1212,7 @@ light. The party's trophy at camp is his hand mirror.
 | Sun Lens | Rare | Throws a beam of light toward the cursor. It burns everything along it, turns at a mirror and is thrown back once off glass | Veteran secret |
 | Mirror Mail | Rare, passive | Every few seconds, the first shot to reach the hero is thrown straight back the way it came | The Regent's first defeat on Veteran |
 | The Second Self | Legendary, passive | Every blow the hero lands, their reflection lands again a beat later for half as much. Nothing answers the second blow: not the Regent either | Legend secret |
-| The Regent's Disc | Legendary | A disc of mirror glass that cuts through every monster in its path and rebounds off any wall six times | The Regent's first defeat on Legend |
+| The Regent's Disc | Legendary | A disc of mirror glass that cuts through every monster in its path and rebounds off any wall: six times off glass, and six more off stone | The Regent's first defeat on Legend |
 
 **Also built with it:** two music tracks (waste, mausoleum: the second is the first one's tune
 turned upside down and played against itself) with the air under each, and three sounds (a chime,

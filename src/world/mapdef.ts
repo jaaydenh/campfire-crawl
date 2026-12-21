@@ -54,7 +54,7 @@ export interface MapObject {
   sprite?: number; // npc frame
   lines?: string[]; // npc
   key?: string; // door colour
-  puzzle?: string; // gate, hidden, tree, plate, block, lever, brazier, sconce, lamp
+  puzzle?: string; // gate, hidden, tree, plate, block, lever, brazier, sconce, lamp, seal
   epilogue?: boolean; // the brothers' lamp in the Charnel Vault
   burn?: number; // lamp: seconds it stays lit
   ambush?: string[]; // lever: a wrong one. Pulling it opens nothing and brings these monsters

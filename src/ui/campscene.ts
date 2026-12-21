@@ -176,6 +176,12 @@ interface BiomeDef {
   /** Small lights adrift in the air. */
   motes?: string[];
 }
+/** What stands along the foot of the camp's back wall, by where the party has camped. Anywhere else: statues and a pot. */
+const WALL_DECOR: Partial<Record<Biome, O[]>> = {
+  cave: [O.Mushroom, O.Bones, O.Mushroom], crypt: [O.Skulls, O.Bones, O.Tomb], pass: [O.Cairn, O.Pot, O.Cairn], fortress: [O.Suit, O.Banner, O.Suit],
+  waste: [O.Obelisk, O.Pot, O.Obelisk], mausoleum: [O.GlassFigure, O.Veil, O.GlassFigure],
+};
+
 const BIOMES: Record<Biome, BiomeDef> = {
   forest: { ground: [T.Grass, T.Grass, T.Grass, T.Grass, T.Grass2, T.Grass2, T.Grass3], clearing: [T.Dirt, T.Dirt, T.Dirt2], trees: 'forest', deep: ['g', '0'], motes: ['y', 'Y', 'H'] },
   cave: { ground: [T.CaveFloor, T.CaveFloor, T.CaveFloor, T.CaveFloor, T.CaveFloor2, T.CaveFloor3], wall: { face: T.CaveWallFace, top: T.CaveWall } },
@@ -429,7 +435,7 @@ export class CampPainter {
       }
       // the wall's own shadow along its foot
       for (let y = foot; y < foot + 5; y++) for (let x = 0; x < CAMP_W; x++) this.light[y * CAMP_W + x] -= (foot + 5 - y) * 0.22;
-      const decor = this.setup.biome === 'cave' ? [O.Mushroom, O.Bones, O.Mushroom] : this.setup.biome === 'crypt' ? [O.Skulls, O.Bones, O.Tomb] : this.setup.biome === 'pass' ? [O.Cairn, O.Pot, O.Cairn] : this.setup.biome === 'fortress' ? [O.Suit, O.Banner, O.Suit] : this.setup.biome === 'waste' ? [O.Obelisk, O.Pot, O.Obelisk] : this.setup.biome === 'mausoleum' ? [O.GlassFigure, O.Veil, O.GlassFigure] : [O.Statue, O.Pot, O.Statue];
+      const decor = WALL_DECOR[this.setup.biome] ?? [O.Statue, O.Pot, O.Statue];
       [18, 92, 150].forEach((x, k) => this.stand(objectArt![decor[k]], x + Math.floor(rand() * 10), foot + 2 + Math.floor(rand() * 5)));
       return;
     }

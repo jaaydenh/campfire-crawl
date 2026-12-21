@@ -172,8 +172,10 @@ export function updateRegent(s: GameScene, m: Mon, h: Hero, dt: number, _dist: n
         const n = DISC.n[phase];
         b.chain++;
         for (let i = 0; i < n; i++) {
-          const side = n === 1 ? (b.chain % 2 ? 1 : -1) : i - (n - 1) / 2;
-          const a = b.ang + side * DISC.off * (n === 2 ? 2 : 1);
+          // one to a side, turn about; two, one to either side; a third goes wider still, on the side that turns about
+          const turn = b.chain % 2 ? 1 : -1;
+          const side = n === 1 ? turn : i === 0 ? -1 : i === 1 ? 1 : 2 * turn;
+          const a = b.ang + side * DISC.off;
           s.addProj(m.x + Math.cos(a) * 12, m.y - 6 + Math.sin(a) * 12, Math.cos(a) * DISC.speed, Math.sin(a) * DISC.speed, {
             frame: F.Disc0, dmg: scaleDmg(DISC.dmg, s.tier), life: DISC.life, owner: null, spin: 9, r: DISC.r, bounces: DISC.rebounds[phase], glass: true, disc: moves.includes('split') ? 'whole' : 'half',
           });

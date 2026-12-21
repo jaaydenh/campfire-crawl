@@ -10,8 +10,8 @@ export const ferry = [16, 15, 14, 13];
 export function discoveries(w: World, r: RunState): void {
   if (r.flags.includes('practice')) return;
   const weather = weatherOf(w.def, r.seed);
-  const add = (id: string, x: number, y: number, frame: O, section = 0, chest = false) => {
-    const d: MapObject = { id, x, y, section, type: chest ? 'chest' : 'decor', frame, loot: 'common' };
+  const add = (id: string, x: number, y: number, frame: O, section = 0, chest = false, solid = false) => {
+    const d: MapObject = { id, x, y, section, type: chest ? 'chest' : 'decor', frame, loot: 'common', ...(solid ? { solid } : {}) };
     w.objs.push({ def: d, x, y, open: r.flags.includes('o:' + id), lit: false, on: false, pressed: false, exists: true, up: false, timer: 0 });
   };
   if (r.mapId === 'map1') {
@@ -46,6 +46,6 @@ export function discoveries(w: World, r: RunState): void {
     // a storm brings down a pine in the high pasture, and what a shepherd once hid in it
     if (weather === 'storm') add('split-pine', 29, 88, O.Stump);
   } else if (r.mapId === 'map5') {
-    add('likeness', 14, 20, O.GlassFigure);
+    add('likeness', 14, 20, O.GlassFigure, 0, false, true); // it stands in the open sand south of the road, in nobody's way
   }
 }

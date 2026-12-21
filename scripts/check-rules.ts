@@ -2345,9 +2345,9 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   // what its monsters do
   assert.ok(MONSTERS.shardling.wake && !MONSTERS.shardling.wake.keeps && MONSTERS.prism.wake?.keeps, "a shardling's wake wears away, a prism's lies while it stands");
   assert.ok(MONSTERS.glazier.spot?.n === 1 && MONSTERS.master.spot?.n === 2, 'a glazier walks one burning spot, a master two');
-  assert.ok(MONSTERS.glazier.spot!.speed < 72 && MONSTERS.master.spot!.speed < 72, 'a spot is slower than a hero walks: it is kept ahead of, not outrun for good');
+  assert.ok(MONSTERS.glazier.spot!.speed < BASE_SPEED && MONSTERS.master.spot!.speed < BASE_SPEED, 'a spot is slower than a hero walks: it is kept ahead of, not outrun for good');
   assert.ok(MONSTERS.bearer.pane === 1 && MONSTERS.knight.pane === 2 && MONSTERS.knight.swaps && !MONSTERS.bearer.swaps, 'a pane is carried, a knight carries two, and changes places with whoever it dazzles');
-  assert.ok(MONSTERS.scarab.speed > 72, 'a rolling scarab is faster than a hero walks: it is sidestepped, not outrun');
+  assert.ok(MONSTERS.scarab.speed > BASE_SPEED, 'a rolling scarab is faster than a hero walks: it is sidestepped, not outrun');
   assert.ok(MONSTERS.mirrorscarab.glances && !MONSTERS.scarab.glances);
   assert.ok(MONSTERS.reflection.ai === 'reflection' && MONSTERS.inverse.ai === 'reflection');
   for (const id of ['scarab', 'shardling', 'glazier', 'bearer', 'reflection', 'mirrorscarab', 'prism', 'master', 'knight', 'inverse', 'regent']) assert.ok(SHEETS[MONSTERS[id].sheet as keyof typeof SHEETS], `${id} has a sheet`);
@@ -2362,6 +2362,8 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
       for (const t of TIERS) {
         const d = getMap(id, t.tier);
         for (const sp of d.spawns) for (const o of sp.options) out.add(o);
+        // and whoever a run may meet by the road: the trader's trouble, the quarrel, the sleeper on the hoard
+        for (let seed = 1; seed <= 64; seed++) for (const sp of roadEvents(id, seed).spawns) for (const o of sp.options) out.add(o);
         if (d.boss) {
           out.add(d.boss.type);
           for (const u of TIERS) for (const wave of u.bossHelp[d.boss.type as keyof typeof u.bossHelp] ?? []) for (const o of wave) out.add(o);
@@ -2504,6 +2506,10 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
       const plate = w.objs.find((o) => o.def.puzzle === 'selves' && o.def.type === 'plate')!;
       assert.deepEqual(w.updatePlates([{ x: plate.x, y: plate.y }]), [], "a hero's own weight does not press a twin plate");
       assert.ok(!plate.pressed && w.twinAt(plate.x, plate.y) === plate && !w.gateOpen('selves'));
+      // No scene runs here, so no reflection can be walked. What one does on arriving is look the plate up with
+      // `twinAt` (above) and have the scene solve its puzzle, as below; that a hero can walk one there on every
+      // tier is proved by `twinSteps` in validate-map.ts.
+      assert.equal(w.twinAt(plate.x + 1, plate.y), undefined, 'and only on the plate itself');
       w.solve('selves');
       assert.deepEqual(w.updatePlates([]), []);
       assert.ok(plate.pressed && w.twinAt(plate.x, plate.y) === undefined && w.gateOpen('selves'), 'pressed once by a reflection, it stays down for good');

@@ -9,7 +9,7 @@ const W = 576, H = 324;
 const X = 96, Y = 54; // top left of the 384 × 216 playfield
 const dark = '#090d1b';
 /** Where each boss's keepsake stands in the clearing, in the order the bosses are beaten. */
-const KEEPSAKE_X = [98, 286, 78, 306];
+const KEEPSAKE_X = [98, 286, 78, 306, 58];
 
 export interface TitleProgress {
   trophies: Trophy[];

@@ -203,9 +203,13 @@ export function updateBurner(s: GameScene, m: Mon, h: Hero, dt: number, speed: n
   // set down beside them, on the glazier's side, where it can be seen coming
   const n = m.def.spot!.n;
   const back = toHero + Math.PI;
+  // light falls only where the glazier can see: never inside a wall, and never round a corner from it
+  const lit = (x: number, y: number): boolean => !s.world.solid(tx(x), tx(y)) && s.world.los(tx(m.x), tx(m.y), tx(x), tx(y));
   for (let i = 0; i < n; i++) {
     const side = n === 1 ? (m.seed % 2 < 1 ? 1 : -1) : i ? 1 : -1;
-    const a = back + side * (n === 1 ? 1.05 : 1.45);
+    const wide = n === 1 ? 1.05 : 1.45;
+    // out to its side if that ground is lit; if not, nearer the line between them, which is
+    const a = [wide, wide * 0.5, 0].map((k) => back + side * k).find((k) => lit(h.x + Math.cos(k) * SPOT.off, h.y + Math.sin(k) * SPOT.off)) ?? back;
     s.spots.push({ x: h.x + Math.cos(a) * SPOT.off, y: h.y + Math.sin(a) * SPOT.off, by: m, target: h, live: false, t: SPOT.wind, tick: 0, blind: 0 });
   }
   m.state = 'windup';
@@ -275,10 +279,10 @@ export function updateDazzler(s: GameScene, m: Mon, h: Hero, dt: number, speed: 
 /** What the glass folk leave lying: shards wear away and cut, spots are walked after their quarry and burn. */
 export function updateGlassfolk(s: GameScene, dt: number): void {
   const w = s.world;
+  for (const h of s.heroes) if (h.shardT) h.shardT = Math.max(0, h.shardT - dt);
   if (s.shards.length) {
     for (const h of s.heroes) {
-      h.shardT = Math.max(0, (h.shardT ?? 0) - dt);
-      if (h.dead || h.dash || h.shardT > 0) continue;
+      if (h.dead || h.dash || (h.shardT ?? 0) > 0) continue;
       const i = s.shards.findIndex((p) => Math.hypot(p.x - h.x, p.y - h.y) < WAKE.r);
       if (i < 0) continue;
       const p = s.shards[i];

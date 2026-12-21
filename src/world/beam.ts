@@ -39,7 +39,8 @@ export function traceBeam(w: number, h: number, x: number, y: number, dir: numbe
   const out: Beam = { segs: [], tiles: [], seal: -1 };
   let [dx, dy] = BEAM_DIRS[dir];
   out.segs.push({ i: y * w + x, ax: x + 0.5, ay: y + 0.5, bx: x + 0.5 + dx / 2, by: y + 0.5 + dy / 2 });
-  for (let guard = 0; guard < 4 * (w + h); guard++) {
+  // a beam never crosses a tile the same way twice, so this is every step it could ever take
+  for (let guard = 0; guard < 4 * w * h; guard++) {
     x += dx;
     y += dy;
     if (x < 0 || y < 0 || x >= w || y >= h) break;
@@ -67,8 +68,8 @@ export function traceBeam(w: number, h: number, x: number, y: number, dir: numbe
 
 /**
  * Where a reflection goes when the hero it copies moves by (dx, dy): the same step with left and right swapped,
- * up and down swapped, or both.
+ * up and down swapped, or both. A glass that does not say mirrors left and right.
  */
-export function mirrored(flip: 'x' | 'y' | 'both' | undefined, dx: number, dy: number): [number, number] {
-  return [flip === 'y' ? dx : -dx, flip === 'x' || flip === undefined ? dy : -dy];
+export function mirrored(flip: 'x' | 'y' | 'both' = 'x', dx: number, dy: number): [number, number] {
+  return [flip === 'y' ? dx : -dx, flip === 'x' ? dy : -dy];
 }

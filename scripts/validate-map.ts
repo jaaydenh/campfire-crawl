@@ -133,6 +133,9 @@ function beamsOf(m: MapDef, mirrors: MapObject[], turned: number): Beam[] {
  * step is one tile: the hero takes it if the tile is theirs to walk, and the reflection takes its mirror image
  * unless something solid stops it. It is never walked over a drop (that ends it), onto the hero, or off its leash.
  */
+// The reflection is given no help: every gate, hidden wall and felled tree counts as shut for it and every bridge as
+// down, whatever the party may have opened on the way. A walk found that way works however the map is met. It can
+// only err by failing a map that could be solved, which is loud, and never by passing one that cannot.
 function twinSteps(m: MapDef, glass: MapObject, plate: MapObject, walk: Uint8Array): number {
   const solid = new Uint8Array(m.w * m.h);
   for (let i = 0; i < solid.length; i++) if (SOLID_TILES.has(m.tiles[i])) solid[i] = 1;
@@ -329,7 +332,7 @@ for (const info of MAPS)
         best = Math.min(best, t.toString(2).replace(/0/g, '').length);
       }
       if (!ways) fail(`no way of standing the mirrors lights every seal of '${p}'`);
-      else if (!best) fail(`the seals of '${p}' are lit before a mirror is turned`);
+      else if (mine.some((o) => lit(0).has(o.y * m.w + o.x))) fail(`a seal of '${p}' is lit before a mirror is turned`);
       else console.log(`  seals '${p}': ${mine.length} lit at once after ${best} turn(s) of a mirror at the least`);
     }
     const first = beamsOf(m, mirrors, 0);
@@ -340,10 +343,10 @@ for (const info of MAPS)
       const [dx, dy] = BEAM_DIRS[o.dir ?? 0];
       if (inLight.has((o.y + dy) * m.w + o.x + dx)) fail(`${o.id} lets its reflection out into a sunbeam`);
     }
-    for (const o of mirrors) {
-      const seen = reach(m, m.checkpoints[o.section], (g) => g.section < o.section);
-      if (!near(m, seen, o.x, o.y)) fail(`${o.id} at ${o.x},${o.y} cannot be walked up to from checkpoint ${o.section}`);
-    }
+  }
+  for (const o of mirrors) {
+    const seen = reach(m, m.checkpoints[o.section], (g) => g.section < o.section);
+    if (!near(m, seen, o.x, o.y)) fail(`${o.id} at ${o.x},${o.y} cannot be walked up to from checkpoint ${o.section}`);
   }
   // Looking-glasses. One lets its reflection out onto open floor; a twin plate has a glass whose reflection can be
   // walked onto it by somebody who has got no further than the plate's own section.

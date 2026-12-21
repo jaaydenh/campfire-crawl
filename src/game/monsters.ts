@@ -637,7 +637,8 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
 
 /**
  * True while a pane bearer's pane is up: it has a pane left, and it is awake and on its feet. It turns the pane to
- * whatever comes, from any side: there is no getting round it, as there is round a shield. The first blow breaks it.
+ * whatever comes, from any side: there is no walking round it, as there is round a shield. The first blow breaks it.
+ * What is neither a blow nor a shot goes past it, as it goes past a shield: the tide's wave, and the cold.
  */
 export function paneFaces(m: Mon, _ux: number, _uy: number): boolean {
   return !!m.pane && m.pane > 0 && m.alerted && m.stunT <= 0 && m.state !== 'down';

@@ -328,7 +328,6 @@ export enum F {
   Perch1, // the same with its eyes lit
   // --- map 5 ---
   Shard, // a sliver of glass in flight, pointing right
-  Bead, // a glazier's shot: a bead of molten glass, white-hot with an orange rim
   Disc0, // a spinning disc of mirror glass seen from above, a highlight across it
   Disc1, // the same a quarter turn on
   Glint, // a four-pointed white sparkle: where a shot rebounds from glass
