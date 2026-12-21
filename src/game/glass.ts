@@ -87,7 +87,8 @@ export function echoBlow(s: GameScene, m: Mon, dmg: number, by: Hero): void {
   s.time.delayedCall(ECHO_MS, () => {
     if (m.dead || by.dead || s.ending) return;
     s.fx(F.Glint, m.x, m.y - 6, 180);
-    damageMon(s, m, dmg, 0, 0, 0, by, false, 'tick');
+    // `dmg` is half of what landed, multipliers and all: it is not multiplied again
+    damageMon(s, m, dmg, 0, 0, 0, by, false, 'echo');
   });
 }
 

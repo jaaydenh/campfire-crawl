@@ -444,8 +444,12 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
  * `final`: what this kills stays dead, bones and all.
  * Returns 'through' when a shade offers no resistance to the blade, and 'turned' when a shield stops it.
  */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy' | 'tick' | 'keen'): 'through' | 'turned' | void {
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy' | 'tick' | 'keen' | 'echo'): 'through' | 'turned' | void {
   if (m.dead) return;
+  // fire and venom working on it are not blows, and neither is a blow landing a second time
+  const blow = effect !== 'tick' && effect !== 'echo';
+  // an echo is half of what already landed: what made that blow bigger is in it already
+  const settled = effect === 'echo';
   if (m.def.ai === 'reflection') {
     // there is nothing there to strike
     if (Math.hypot(kx, ky) > 0.5) s.fx(F.Glint, m.x, m.y - 6, 160);
@@ -474,7 +478,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
       return;
     }
     if (m.def.id === 'warden' && push > 0.5 && wardenTurns(s, m, ux, uy, by)) return 'turned';
-    if (m.boss.mode === 'stun') dmg *= 1.5; // reeling: the Chief or the Warden off a wall, the Priest spent, the Sexton stripped of his dark
+    if (m.boss.mode === 'stun' && !settled) dmg *= 1.5; // reeling: the Chief or the Warden off a wall, the Priest spent, the Sexton stripped of his dark
     kx *= 0.12;
     ky *= 0.12;
   }
@@ -559,7 +563,8 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     }
   }
   if (by) {
-    if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
+    if (settled) dmg *= 1;
+    else if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
     else if (!m.alerted) dmg *= by.stats.ambushMult; // Opening Strike
     if (!by.dead) m.target = by;
     // Eye of the Storm: every fourth blow that lands calls a bolt down on what it struck
@@ -576,11 +581,11 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     s.fx(F.Spark, m.x + m.face * 5, m.y - 4, 170);
   }
   m.hp -= dmg;
-  // fire and venom working on it are not blows: only a blow rings the bell
-  if (m.boss && m.def.id === 'bell' && effect !== 'tick') bellStruck(s, m, by);
+  // only a blow rings the bell
+  if (m.boss && m.def.id === 'bell' && blow) bellStruck(s, m, by);
   // and only a blow is given back, or lands a second time
-  if (m.boss && m.def.id === 'regent' && effect !== 'tick') regentStruck(s, m, by);
-  if (by && by.stats.second && effect !== 'tick' && !by.dead) echoBlow(s, m, dmg * 0.5, by);
+  if (m.boss && m.def.id === 'regent' && blow) regentStruck(s, m, by);
+  if (by && by.stats.second && blow && !by.dead) echoBlow(s, m, dmg * 0.5, by);
   if (m.elite === 'brood' && !m.usedTrait && m.hp > 0 && m.hp <= m.maxHp / 2) {
     m.usedTrait = true;
     for (const side of [-1, 1]) summon(s, 'leech', m.x + side * TILE, m.y, null);
