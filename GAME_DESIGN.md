@@ -1107,8 +1107,9 @@ These five attack patterns belong to the harbour. Values are before map and tier
 The Bell hangs over a brass compass rose in a lit, oval hall. Its three phases have 64, 74
 and 86 base HP. Each blow lights a pip and rings one note higher. Hits within 170 ms of a
 counted stroke share that stroke. Four strokes trigger an answer, falling to three in the
-last phase. Even an untouched Bell answers after 3.2 seconds. The final phase shortens
-the wait and attack timings by 18%.
+last phase. Each phase starts with a 3.2-second timer for an unprompted answer and,
+on Legend, a 9-second timer for the first peal. In the final phase, warnings, gaps
+between notes, openings and subsequent cooldowns are 18% shorter.
 
 - The toll fills the hero's half of the hall, extending 17 pixels past the Bell. Cross the
   chalk line before the floor flashes. From phase two the other half sounds next, the

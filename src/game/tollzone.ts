@@ -43,6 +43,14 @@ export function pealQuarter(a: Arena, bell: At, q: number): Box {
 }
 
 export const within = (b: Box, x: number, y: number): boolean => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1;
+
+/** The undertone pushes or pulls toward the quiet band, and stops at the hall walls. */
+export function undertoneKnock(hall: Box, bell: At, hero: At, band: ReturnType<typeof quietBand>): number {
+  if (!within(hall, hero.x, hero.y)) return 0;
+  const d = Math.hypot(hero.x - bell.x, hero.y - bell.y);
+  return d < band.inner ? 145 : d > band.outer ? -145 : 0;
+}
+
 /** The quarter someone stands in, as pealQuarter numbers them. */
 export const quarterOf = (bell: At, h: At): number => (h.x >= bell.x ? (h.y < bell.y ? 0 : 1) : h.y >= bell.y ? 2 : 3);
 export const strokesNeeded = (phase: number): number => (phase >= 2 ? STROKES.enraged : STROKES.need);

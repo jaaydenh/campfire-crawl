@@ -261,8 +261,20 @@ for (const info of MAPS)
       }
     }
     for (const o of m.objects) if (o.type === 'secret') {
+      const zone = new Set<number>();
       for (let y = o.y; y < o.y + o.h!; y++) for (let x = o.x; x < o.x + o.w!; x++) {
-        if (secretSeen[y * m.w + x]) fail(`secret ${o.secret} can be entered without its well at ${x},${y}`);
+        zone.add(y * m.w + x);
+      }
+      // Leave every other well open so a route through a neighbouring secret is caught too.
+      const pools = m.coast.pools.filter(([, pool]) => !zone.has(pool));
+      if (pools.length !== m.coast.pools.length - 1) {
+        fail(`secret ${o.secret} must contain exactly one well exit`);
+        continue;
+      }
+      const withoutWell = reach({ ...m, coast: { ...m.coast, pools } }, m.checkpoints[0], () => true);
+      for (const i of zone) if (withoutWell[i]) {
+        fail(`secret ${o.secret} can be entered without its well at ${i % m.w},${Math.floor(i / m.w)}`);
+        break;
       }
     }
   }

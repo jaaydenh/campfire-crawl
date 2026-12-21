@@ -6,8 +6,9 @@ import { TILE } from '../types';
 import { exposeBoss, type Hero, type Mon } from './ents';
 import { summon } from './monsters';
 import { DEPTH, type GameScene } from './scene';
-import { STROKES, TOLL, UNDERTONE, quietBand, ringing, hallOf, pealQuarter, quarterOf, strokesNeeded, tollHalf, within, type Box } from './tollzone';
+import { STROKES, TOLL, UNDERTONE, quietBand, ringing, hallOf, pealQuarter, quarterOf, strokesNeeded, tollHalf, undertoneKnock, within, type Box } from './tollzone';
 import { fillRing, urgency } from './warnings';
+import { HERO_R } from './world';
 
 const center = (t: number) => t * TILE + TILE / 2;
 
@@ -68,7 +69,7 @@ export function updateBell(s: GameScene, m: Mon, h: Hero, dt: number): void {
   m.kx = m.ky = 0;
   for (const v of s.heroes) {
     const d = Math.hypot(v.x - m.x, v.y - m.y);
-    if (!v.dead && d < BODY && d > 0.01) s.moveBody(v, ((v.x - m.x) / d) * (BODY - d), ((v.y - m.y) / d) * (BODY - d), 4, false, true);
+    if (!v.dead && d < BODY && d > 0.01) s.moveBody(v, ((v.x - m.x) / d) * (BODY - d), ((v.y - m.y) / d) * (BODY - d), HERO_R, false, true);
   }
   const rest = () => {
     exposeBoss(b, TOLL.rest * fast);
@@ -113,17 +114,19 @@ export function updateBell(s: GameScene, m: Mon, h: Hero, dt: number): void {
     }
     case 'undertone':
       if (b.t <= 0) {
-        const { inner, outer } = quietBand(b.wave.side === 1);
+        const hall = hallOf(s.def.boss.arena);
+        const band = quietBand(b.wave.side === 1);
         s.sfx('toll');
         s.shake(200, 0.005);
         for (let i = 0; i < 16; i++) {
           const a = i * Math.PI / 8;
-          s.fx(F.Splash, m.x + outer * Math.cos(a), m.y + outer * Math.sin(a), 300);
+          s.fx(F.Splash, m.x + band.outer * Math.cos(a), m.y + band.outer * Math.sin(a), 300);
         }
         b.sx = 220;
         for (const v of s.heroes) {
-          const d = Math.hypot(v.x - m.x, v.y - m.y);
-          if (d < inner || d > outer) s.hurtHero(v, m.def.dmg, m.x, m.y, { ground: true, knock: d > outer ? -145 : 145 });
+          if (v.dead) continue;
+          const knock = undertoneKnock(hall, m, v, band);
+          if (knock) s.hurtHero(v, m.def.dmg, m.x, m.y, { ground: true, knock });
         }
         if (m.dead || b.phase !== phase) break;
         if (b.wave.gap > 0) {

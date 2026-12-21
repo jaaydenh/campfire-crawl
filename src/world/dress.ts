@@ -60,7 +60,7 @@ export const treeTopAt = (t: number, x: number, y: number): number =>
 type TileAt = (x: number, y: number) => number;
 
 /** The scenery for one tile, from what the terrain is there and round it. `tile` gives T.Void outside the map. */
-export function dressTile(tile: TileAt, x: number, y: number, ocean = false): Dress {
+export function dressTile(tile: TileAt, x: number, y: number, ocean: boolean): Dress {
   const t = tile(x, y);
   const below = tile(x, y + 1);
   const out: Dress = { under: -1, over: -1, shade: -1, canopy: -1 };

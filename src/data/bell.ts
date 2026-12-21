@@ -33,9 +33,12 @@ export function buildBell(tier = 1): MapDef {
     coast.roofs.unshift({ x, y, r });
     for (let j = -2; j <= 2; j++) {
       const width = r - (Math.abs(j) === 2 ? 1 : 0);
-      b.rect(x - width, y + j, x + width, y + j, T.Roof);
+      // At the loft and chapel only the eaves around the landing remain.
+      for (let i = -width; i <= width; i++) {
+        if (b.get(x + i, y + j) === T.Planks) continue;
+        b.set(x + i, y + j, i === r - 1 && j === -1 ? T.Roof2 : T.Roof);
+      }
     }
-    b.set(x + r - 1, y - 1, T.Roof2);
   };
   const vault = (x: number, y: number) => island(x, y, 4.1, 3.2, T.TempleWall);
 
@@ -126,9 +129,9 @@ export function buildBell(tier = 1): MapDef {
   b.extra(2, 61, 37, 'eel');
   b.extra(3, 60, 33, 'eel');
   // the cooper's loft: a floor that is still above the water
-  roof(47, 31, 3);
   planks(46, 28, 49, 33);
   planks(50, 30, 50, 31);
+  roof(47, 31, 3);
   b.obj('chest', 47, 30, { loot: 'chance' });
   b.obj('pot', 46, 28);
   b.obj('pot', 46, 33);
@@ -138,8 +141,8 @@ export function buildBell(tier = 1): MapDef {
   b.spawn(48, 32, 'crab');
   b.extra(2, 47, 29, 'gull');
   // the chapel roof
-  roof(74, 36, 4);
   planks(71, 34, 76, 39);
+  roof(74, 36, 4);
   b.obj('chest', 74, 36, { loot: 'good' });
   b.obj('pot', 76, 34);
   b.obj('pot', 76, 39);

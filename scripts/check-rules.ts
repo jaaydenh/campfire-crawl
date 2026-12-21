@@ -34,14 +34,14 @@ import { FogField } from '../src/game/fog';
 import { screenPoint, viewZoom, worldPoint, WIDE_ZOOM } from '../src/game/view';
 import { Guard } from '../src/game/guard';
 import { edge, throwBody } from '../src/game/impact';
-import { CRUMBLE, GUST, LAMP, World } from '../src/game/world';
+import { CRUMBLE, GUST, HERO_R, LAMP, World } from '../src/game/world';
 import { CANDLE_LIGHT, PALE_LIGHT, MEAL_HP, mealShared, shareMeal, ARROW_DROP_CHANCE, ARROW_MAX, ARROW_PILE, BASE_IFRAMES, BASE_PULL, FEATS, KIT_OFFER_SIZE, clearFeat, everCleared, featsOpen, pedestalItem, pinSlots, runTier, CHANCE_ODDS, rollChanceChest, tierClears, tierUnlocked, KIT_ROLES, PROWESS_START, campRest, comebackHp, heroFell, rescueFallen, attemptLost, coopRegroup, fallenOf, heroDown, isCoop, livesAtRisk, reviveDown, addArrows, buyUpgrade, discoverItem, kitChoices, kitPrice, kitRole, mergeBits, outfit, pinsOf, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, upgradeCost, upgradeLock, advanceTurn, bowEquipped, fillMissingCharges, createRun, finishRun, giveItem, heroStats, kitCost, kitOffer, packBits, rollChest, knowledgeOf, prizeTaken, setFlag, remember, shopStock, takePrize, takeRoadOffer, toggleKitItem, trimKit, unpackBits } from '../src/run';
 import { newSave, parseSave } from '../src/save';
 import { PLACES, atlasOf, mapOpen, placeOf, placeState } from '../src/atlas';
 import { buildBell as buildBellArt, buildSeaMonsters, buildSkiff } from '../src/art/sea';
 import { OceanField } from '../src/art/ocean';
 import { current, TIDE } from '../src/game/tides';
-import { STROKES, TOLL, UNDERTONE, quietBand, ringing, pealQuarter, quarterOf, strokesNeeded, tollHalf, within } from '../src/game/tollzone';
+import { STROKES, TOLL, UNDERTONE, quietBand, ringing, hallOf, pealQuarter, quarterOf, strokesNeeded, tollHalf, undertoneKnock, within } from '../src/game/tollzone';
 import { SHEET_H, SHEET_W, paintAtlas } from '../src/art/worldmap';
 import { campHero, campPortrait, trophyArt } from '../src/art/camp';
 import { PIECES, STORY_FROM, duePiece, hearPiece } from '../src/data/story';
@@ -1007,16 +1007,16 @@ for (const tier of [1, 2, 3]) {
   ] as const) {
     const m = getMap(id, tier);
     const tile = (x: number, y: number) => x < 0 || x >= m.w ? T.Void : m.tiles[y * m.w + x] ?? T.Void;
-    assert.equal(dressTile(tile, x, y).over, landmark);
+    assert.equal(dressTile(tile, x, y, !!m.coast).over, landmark);
     assert.equal(hangingOf(landmark), -1);
     const frames = new Set<number>();
     for (let i = 0; i < m.tiles.length; i++) {
-      const frame = dressTile(tile, i % m.w, Math.floor(i / m.w)).over;
+      const frame = dressTile(tile, i % m.w, Math.floor(i / m.w), !!m.coast).over;
       if ([T.Cracked, T.TempleCracked, T.CryptCracked, T.CragCracked, T.FortCracked].includes(m.tiles[i])) assert.equal(frame, -1);
       frames.add(frame);
     }
     assert(frames.has(niche) && frames.has(seam));
-    if (id === 'map1') assert.equal(dressTile(tile, 92, 17).over, -1);
+    if (id === 'map1') assert.equal(dressTile(tile, 92, 17, !!m.coast).over, -1);
   }
 }
 
@@ -2406,7 +2406,7 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   assert.ok(w.walkable(20, 13) && w.jetty(24, 13) && w.walkable(24, 13) && w.sea(24, 12) && w.sea(28, 13));
   assert.ok(w.deep(24, 12) && !w.walkable(24, 12), 'to anything on foot the sound is deep water');
   assert.ok(w.deep(2, 2) && !w.sea(2, 2), 'the open sea is deep, and not for rowing');
-  const R = 4;
+  const R = HERO_R;
   assert.ok(!w.heroBlocked(mid(24), mid(13), R), 'a hero stands on a jetty');
   assert.ok(!w.heroBlocked(mid(24), 13 * TILE - 1, R), 'steps off its side, half over the water');
   assert.ok(!w.heroBlocked(mid(24), mid(12), R), 'and is afloat');
@@ -2517,6 +2517,14 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   for (const mode of ['tollWind', 'undertone', 'pealWind', 'echoWind']) assert.ok(ringing(mode));
   for (const mode of ['walk', 'stun', 'break']) assert.ok(!ringing(mode));
   const band = quietBand(false), back = quietBand(true);
+  const hall = hallOf(ar);
+  const knockAt = (x: number) => undertoneKnock(hall, bell, { x, y: bell.y }, band);
+  assert.ok(knockAt(bell.x + band.inner - 1) > 0 && knockAt(bell.x + band.outer + 1) < 0);
+  assert.equal(knockAt(bell.x + band.inner), 0);
+  assert.equal(knockAt(bell.x + band.outer), 0);
+  assert.ok(knockAt(hall.x1 - 1) < 0);
+  assert.equal(knockAt(hall.x1), 0, 'the undertone spares a partner outside the belfry');
+  assert.equal(undertoneKnock(hall, bell, { x: bell.x, y: hall.y0 - 1 }, back), 0);
   assert.ok(back.outer < band.inner && band.inner < band.outer && back.outer > MONSTERS.bell.radius);
   assert.ok((band.outer - back.outer) / BASE_SPEED < UNDERTONE.second * 0.82 / 1000, 'even the far edge can reach the return note');
   assert.ok(!within(tollHalf(ar, bell, 2), bell.x, bell.y + 40) && !within(tollHalf(ar, bell, 3), bell.x, bell.y - 40));
