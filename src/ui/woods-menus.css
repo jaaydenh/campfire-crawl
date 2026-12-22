@@ -1,0 +1,230 @@
+/* Run menus share the HUD's pixel art. Repeat the straight rails between
+   the brass corners so the grain stays at the same scale on every panel. */
+.woods-menu, .woods-dialog, .woods-camp {
+  --gold: #ffda83;
+  --muted: #dbc4a5;
+  --bad: #ff9985;
+  --rule: #745144;
+}
+/* In co-op the world continues under the pack and map. Keep the live HUD. */
+#hud.woods:has(+ .woods-menu:not([hidden], .live)) { visibility: hidden; }
+.woods-menu .screen.dim { background: #0c0b1a9c; }
+:is(.woods-menu, .woods-dialog) .panel {
+  position: relative;
+  padding: 8px 28px 26px;
+  border: 0;
+  background: linear-gradient(#302535, #231c29 65%, #291d27);
+  box-shadow: inset 0 0 0 10px #100e1b, 0 7px 0 #0d0a17a6, 0 10px 32px #0d0a1780;
+  image-rendering: pixelated;
+  border-radius: 16px;
+}
+:is(.woods-menu, .woods-dialog) .panel::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  border: 16px solid transparent; border-image: var(--slot-frame) 8 repeat;
+}
+.woods-menu header {
+  display: flex; align-items: center; gap: 18px; margin: 0 -20px 18px; padding: 0 22px;
+  min-height: 62px;
+  background: linear-gradient(90deg, #161323c4, #13192552 52%, #161323ca 85%),
+    url('../art/woods/crossing.webp') center -66px / 1024px 576px;
+  box-shadow: inset 0 2px #865237, inset 0 -2px var(--ink), inset 0 -4px #8d593c;
+}
+.woods-menu header::after, :is(.woods-menu, .woods-dialog) .panel::before {
+  content: ''; position: absolute; width: 48px; height: 48px; pointer-events: none;
+  z-index: 1; background: var(--oak-sprig) center / contain no-repeat;
+}
+.woods-menu header::after { top: -12px; right: -12px; transform: rotate(180deg); }
+:is(.woods-menu, .woods-dialog) .panel::before { bottom: -12px; left: -12px; }
+.woods-menu h3 { font-size: 30px; color: var(--cream); margin: 0; }
+.woods-menu h4 {
+  display: flex; align-items: center; gap: 10px; margin: 0;
+  color: var(--gold); font-size: 20px;
+}
+.woods-menu h4::after { content: ''; flex: 1; height: 2px; background: var(--rule); box-shadow: 0 2px var(--ink); }
+.woods-menu p { margin: 0; }
+:is(.woods-menu, .woods-camp) .btn {
+  min-height: 46px; padding: 6px 22px 8px; border: none; clip-path: var(--cut);
+  background: linear-gradient(#ffdf83, #f9c35e 50%, #efaf49 50%, #e79b3c);
+  color: #301923; font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 5px #fff2af, inset 0 -6px #a6582b, inset 0 0 0 4px #ce8335;
+}
+:is(.woods-menu, .woods-camp) .btn.ghost {
+  background: linear-gradient(#59404a, #45303b); color: var(--cream); font-weight: 500;
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px #b3805b, inset 0 -5px #34202a, inset 0 0 0 4px #7d5540;
+}
+:is(.woods-menu, .woods-camp) .btn:disabled { opacity: 0.65; }
+:is(.woods-menu, .woods-camp) .btn:is(:focus-visible, :hover):enabled {
+  box-shadow: inset 0 0 0 3px #fff5ba, inset 0 -6px #9e5d38; filter: brightness(1.12);
+}
+/* Warnings sit above the frame even after the HUD leaves at the end of a run. */
+#modal.woods-menu:not([hidden]) ~ #toasts { top: 4px; width: 960px; }
+#modal.woods-menu:not([hidden]) ~ #toasts .toast:not(:last-child, .world-notice) { display: none; }
+
+/* Conversation covers the hotbar, leaving the world and top HUD in view. */
+#hud.woods:has(+ .woods-dialog:not([hidden])) :is(.hud-slots, .hud-prompt) { visibility: hidden; }
+.woods-dialog .screen.clear { background: linear-gradient(transparent 60%, #100b1c80); }
+.woods-dialog .panel.dialog {
+  display: grid; grid-template-columns: 148px 1fr; width: 930px;
+  padding: 8px; margin: 0; min-height: 166px; align-items: stretch;
+}
+.woods-dialog .panel.dialog:focus-visible { outline: 2px solid #fff3b7; outline-offset: 2px; }
+.woods-dialog .speaker-picture {
+  position: relative; overflow: hidden;
+  background: linear-gradient(#17122144, #11233133), url('../art/woods/crossing.webp') -450px -38px / 1024px 576px;
+  border-right: 4px solid #885637; box-shadow: 2px 0 var(--ink);
+}
+.woods-dialog .speaker-picture.cave {
+  background: linear-gradient(#17122122, #17122188), url('../art/woods/cavern.webp') -270px -112px / 640px 640px;
+}
+.woods-dialog .speaker-picture img { position: absolute; bottom: 0; left: 0; width: 144px; }
+.woods-dialog .speaker-picture i {
+  position: absolute; width: var(--size); height: var(--size);
+  left: calc(50% - var(--size) / 2); top: 50%;
+  background-size: auto 100%; background-position: calc(-1 * var(--frame) * var(--size)) 0;
+  filter: drop-shadow(0 4px 0 #100e1b80);
+}
+.woods-dialog .speaker-npc { --size: 128px; background-image: var(--woods-speakers); transform: translateY(-50%); }
+.woods-dialog .speaker-object { --size: 112px; background-image: var(--woods-objects); transform: translateY(-50%); }
+.woods-dialog .dialog-copy { display: flex; flex-direction: column; padding: 12px 22px 12px 24px; gap: 5px; }
+.woods-dialog .dialog-heading { display: flex; align-items: center; gap: 16px; }
+.woods-dialog .dialog-heading::after { content: ''; flex: 1; height: 2px; background: var(--rule); box-shadow: 0 2px var(--ink); }
+.woods-dialog .speaker { font-size: 24px; }
+.woods-dialog .dialog-pages { order: 1; display: flex; gap: 10px; margin-right: 3px; }
+.woods-dialog .dialog-copy p { margin: 0; font-size: 21px; line-height: 1.3; overflow-wrap: anywhere; }
+.woods-dialog .dialog-action {
+  display: flex; align-items: center; align-self: flex-end; gap: 9px; margin-top: auto;
+  font-size: 17px; color: var(--gold);
+}
+.woods-dialog .dialog-action::after {
+  content: ''; width: 8px; height: 12px; background: currentColor;
+  clip-path: polygon(0 0, 3px 0, 3px 2px, 5px 2px, 5px 4px, 100% 4px, 100% 8px, 5px 8px, 5px 10px, 3px 10px, 3px 100%, 0 100%);
+}
+
+/* Equipment, backpack and inspection */
+.woods-pack { width: 922px; }
+.woods-pack header { min-height: 88px; }
+.woods-pack .hud-portrait { position: relative; flex: none; }
+.woods-pack header b { display: flex; align-items: center; gap: 4px; font-size: 22px; }
+.woods-pack .coins { color: var(--gold); }
+.pack-body { display: grid; grid-template-columns: 414px 1fr; gap: 24px; }
+.woods-menu .invgrid { gap: 12px; justify-content: space-between; }
+.woods-menu .invgrid .row { flex-wrap: nowrap; justify-content: space-between; gap: 0; }
+.woods-menu .invgrid h4 span { font-size: 17px; font-weight: 500; color: var(--muted); order: 1; }
+.woods-menu .invgrid .row + h4 { margin-top: 10px; }
+.woods-menu .cell {
+  border: 0; width: 68px; height: 68px; border-radius: 7px;
+  background: linear-gradient(135deg, #3b3548, #1b1828); color: var(--muted);
+}
+.woods-menu .cell::after {
+  content: ''; position: absolute; inset: 0; background: var(--slot-frame) center / contain no-repeat;
+  pointer-events: none;
+}
+.woods-menu .cellwrap.gap { margin-left: 22px; }
+.woods-menu .gap .cell { background: linear-gradient(135deg, #25443f, #13262d); }
+.woods-menu .gap .cell::after { background-image: var(--passive-frame); }
+.woods-menu .cell .empty { font-size: 16px; opacity: 1; }
+.woods-menu .key {
+  margin-top: 4px; font-size: 16px; line-height: 21px; color: var(--cream);
+}
+.woods-menu .gap .key { color: #b6e5b2; }
+.woods-menu .invgrid .pack .cell {
+  width: 60px; height: 60px; background: #191626;
+  box-shadow: inset 0 0 0 2px #89644d, inset 0 -4px #493543, inset 0 6px #0f0e1c;
+}
+.woods-menu .pack .cell::after { content: none; }
+.woods-menu .invgrid .pack .ico {
+  width: 48px; height: 48px; background-position: calc(var(--i) * -48px) 0; background-size: auto 48px;
+}
+.woods-menu .cell .ch { background: #171221ed; bottom: 7px; right: 7px; padding: 0 3px; line-height: 18px; }
+.woods-menu .pack .ch { bottom: 3px; right: 3px; }
+.woods-menu .cell:is(:hover, :focus-visible) { outline: 2px solid var(--cream); outline-offset: 1px; }
+.woods-menu .cell.ok { outline: 2px dashed #94e995; outline-offset: 1px; }
+.woods-menu .cell.ok:is(:hover, :focus-visible) { outline-style: solid; background: #285249; }
+.woods-menu .cell:is(.sel, .lift) { outline: 3px solid var(--gold); outline-offset: 1px; }
+.woods-menu .item-detail {
+  display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; min-height: 270px;
+  background: #191725; box-shadow: inset 0 0 0 2px var(--rule), inset 0 0 0 5px var(--ink);
+  clip-path: var(--cut); font-size: 19px; line-height: 1.3;
+}
+.item-detail .item-title { display: flex; align-items: center; gap: 14px; }
+.item-detail .item-title b { font-size: 24px; }
+.item-detail .muted { font-size: 16px; }
+.item-detail .ico { width: 64px; height: 64px; background-size: auto 64px; background-position: calc(var(--i) * -64px) 0; }
+.item-detail strong { margin-top: auto; font-size: 17px; color: var(--gold); }
+.item-detail strong:empty { display: none; }
+.pack-stats {
+  display: flex; align-items: center; justify-content: space-around; gap: 12px; font-size: 17px;
+  margin: 18px 0 16px; padding: 10px 0; color: var(--muted); border-block: 2px solid var(--rule);
+}
+.pack-stats b { margin-left: 4px; color: var(--cream); }
+.woods-pack footer { display: flex; align-items: center; gap: 12px; }
+.woods-pack footer p { font-size: 18px; flex: 1; text-wrap: balance; }
+
+/* Paused */
+.woods-pause { display: flex; flex-direction: column; width: 524px; gap: 10px; }
+.woods-pause header {
+  flex-direction: column; justify-content: center; gap: 0; height: 98px; margin-bottom: 6px;
+  background: linear-gradient(90deg, #17122122, #171221df 36% 64%, #17122155),
+    url('../art/woods/crossing.webp') center -26px / 512px 288px;
+}
+.woods-pause h3 { font-size: 32px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.woods-pause header span { font-size: 18px; color: var(--gold); }
+.woods-pause label { display: grid; grid-template-columns: 70px 1fr 50px; height: 44px; }
+.woods-pause > label { margin-right: 54px; }
+.woods-pause output { color: var(--gold); text-align: right; font-size: 18px; }
+.woods-pause input {
+  appearance: none; margin: 0; min-width: 0; height: 14px; cursor: pointer;
+  border: 2px solid var(--ink); outline-offset: 4px;
+  background: linear-gradient(to right, #f4af46 var(--volume), #131322 var(--volume));
+  box-shadow: 0 2px #775041, inset 0 2px #ffffff38, inset 0 -2px #21101d66;
+}
+.woods-pause input::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 26px; border: 2px solid #1a1120; border-radius: 4px;
+  background: #ffdc78; box-shadow: inset 0 3px #fff6c3, inset 0 -4px #b46935;
+}
+.woods-pause input::-moz-range-thumb {
+  width: 14px; height: 22px; border: 2px solid #1a1120; border-radius: 2px;
+  background: #ffdc78; box-shadow: inset 0 3px #fff6c3, inset 0 -4px #b46935;
+}
+.woods-pause .btn.iconbtn {
+  width: 44px; height: 44px; min-height: 0; padding: 0; box-shadow: none;
+  background: var(--music-frame) center / contain no-repeat, #211d2d;
+}
+.woods-pause .small { text-align: center; font-size: 17px; text-wrap: balance; }
+.woods-pause .hushnote { margin: -2px 0 4px; }
+.woods-pause [data-act='close'] { font-size: 23px; min-height: 52px; margin-top: 8px; }
+.woods-pause .btn[data-act='quit'] { color: #ffb099; }
+.woods-pause .btn[aria-pressed='true'] { color: #bdffbc; background: #214539; }
+.woods-controls { width: 792px; }
+.woods-controls .choices { gap: 16px; margin: 12px 0; }
+.woods-controls .choice {
+  gap: 10px; padding: 14px; border: 2px solid var(--rule);
+  color: var(--cream); background: #191725; clip-path: var(--cut);
+}
+.woods-controls .choice.on { border-color: var(--gold); background: #1c3436; }
+.woods-controls .choice.on b { color: var(--gold); }
+.woods-controls .choice .good { top: 16px; right: 14px; }
+.woods-controls .choice:is(:hover, :focus-visible) { border-color: var(--cream); box-shadow: inset 0 0 0 2px var(--cream); }
+.woods-controls .small { font-size: 18px; }
+.woods-controls kbd { color: var(--cream); background: #392634; border-color: #996340; }
+.woods-controls .btn { width: 100%; margin-top: 16px; }
+
+/* Full chart */
+.woods-menu .woods-chart { padding: 8px 24px 24px; }
+.woods-chart header { margin: 0 -16px 14px; }
+.woods-chart header b { color: var(--gold); }
+.chart-body { display: flex; gap: 22px; }
+.woods-chart #bigmap {
+  display: block; width: auto; height: auto; border: none;
+  outline: 2px solid var(--ink); box-shadow: 0 0 0 4px #80553e;
+}
+.woods-chart aside { width: 220px; display: flex; flex-direction: column; gap: 14px; }
+.woods-chart ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.woods-chart ul:first-child { font-weight: 700; }
+.woods-chart li { display: flex; align-items: center; gap: 10px; font-size: 19px; }
+.woods-chart li img { width: 27px; height: 27px; }
+.woods-chart li i { width: 19px; height: 19px; border: 2px solid var(--ink); margin: 4px; }
+.woods-chart aside .btn { margin-top: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .woods-menu .ico { animation: none; }
+}

@@ -34,6 +34,8 @@ export const PALETTE_HEX: Record<string, string> = {
   'Â': '#cf8a62', 'Ã': '#9c5542',
   'Ä': '#99583e', 'Å': '#663632',
   'Æ': '#693c34', 'Ç': '#432333',
+  'è': '#fff2dc', // warm cream
+  'é': '#b76d50', // sunlight on deep skin
   // warm
   r: '#7c1d2e', // dark red
   R: '#cf3438', // red
@@ -51,6 +53,26 @@ export const PALETTE_HEX: Record<string, string> = {
   m: '#b8407e', // pink shade
   k: '#f06fb0', // pink
   q: '#ffc4de', // pale pink
+  // Whispering Woods: translucent jelly, from skylight to the cool lower edge
+  '+': '#baffec',
+  '*': '#56f0e4',
+  '~': '#24c4d0',
+  '=': '#167fa7',
+  '-': '#234871',
+  '%': '#c687fc', // lavender
+  '&': '#7443bb', // violet
+  // Sun on fur, warm leather and the blue-grey shade of a hood or steel
+  '!': '#ffdf9a',
+  ':': '#c86743',
+  ';': '#8c4040',
+  '^': '#534973',
+  '@': '#302947',
+  '#': '#696398',
+  '/': '#b0c7df',
+  '<': '#6985a6',
+  '>': '#3b506e',
+  '?': '#ff5b55', // vermilion glaze on hearts, red keys and enemy fletching
+  '|': '#ff9781', // coral highlight
   // cave floor
   v: '#413846', // cave floor shade
   V: '#4f4553', // cave floor base

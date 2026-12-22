@@ -685,6 +685,14 @@ export interface SheetDef {
  */
 export const HERO = { DOWN: 0, UP: 6, SIDE: 12, STAND: 0, BREATH: 1, WALK: 2, STEPS: 4, REST: 18, SIT: 0, WARM: 3, FRAMES: 24 } as const;
 
+// The same drawings and animation indices are used for both forest and non-forest colours.
+const walker = { w: 16, h: 16, frames: 5 } as const;
+const flyer = { w: 16, h: 16, frames: 3 } as const;
+const objectSheet = { w: 16, h: 16, frames: O.COUNT } as const;
+const effectSheet = { w: 16, h: 16, frames: F.COUNT } as const;
+const swingSheet = { w: 48, h: 48, frames: SW.COUNT } as const;
+const iconSheet = { w: 16, h: 16, frames: IC.COUNT } as const;
+
 /**
  * Sheet layout. Monsters and the boss face RIGHT; code flips them. A sheet with `cols` wraps onto rows of that
  * many frames; the others are a single strip.
@@ -696,10 +704,14 @@ export const SHEETS = {
   mirror: { w: 16, h: MIRROR_H, frames: M.COUNT },
   boughs: { w: 48, h: 40, frames: BO.COUNT },
   shade: { w: 16, h: 16, frames: SH.COUNT },
-  objects: { w: 16, h: 16, frames: O.COUNT },
-  fx: { w: 16, h: 16, frames: F.COUNT },
-  swing: { w: 48, h: 48, frames: SW.COUNT },
-  icons: { w: 16, h: 16, frames: IC.COUNT },
+  objects: objectSheet,
+  woodsObjects: objectSheet,
+  fx: effectSheet,
+  woodsFx: effectSheet,
+  swing: swingSheet,
+  woodsSwing: swingSheet,
+  icons: iconSheet,
+  woodsIcons: iconSheet,
   // Heroes: see HERO for the frame order. Side faces RIGHT.
   heroRim: { w: 18, h: 18, frames: HERO.FRAMES * 5, cols: HERO.FRAMES }, // one row per look, padded by a pixel
   hero0: { w: 16, h: 16, frames: HERO.FRAMES }, // blue tunic
@@ -708,18 +720,23 @@ export const SHEETS = {
   hero3: { w: 16, h: 16, frames: HERO.FRAMES }, // gold tunic
   hero4: { w: 16, h: 16, frames: HERO.FRAMES }, // heroine: purple hair, pink dress
   // Monsters: 2 animation frames each. Some have more after those: the same two with eyes shut, and one asleep.
-  slime: { w: 16, h: 16, frames: 5 }, // green blob seen from the front: [tall, squashed, each of those blinking, asleep]
-  bear: { w: 16, h: 16, frames: 5 },
-  wolf: { w: 16, h: 16, frames: 5 }, // grey wolf in profile: [stand, run, each of those blinking, asleep]
+  slime: walker, // [tall, squashed, each of those blinking, asleep]
+  bear: walker,
+  wolf: walker, // [stand, run, each of those blinking, asleep]
   bandit: { w: 16, h: 16, frames: 2 }, // hooded thug with a club
   archer: { w: 16, h: 16, frames: 2 }, // hooded bandit with a bow
-  bat: { w: 16, h: 16, frames: 3 }, // wings up / wings down / at roost, wings wrapped
+  bat: flyer, // wings up / wings down / at roost, wings wrapped
   spider: { w: 16, h: 16, frames: 2 }, // cave spider seen from above
   // Variants met on the higher difficulty tiers: recoloured from the monster they grow out of
-  brood: { w: 16, h: 16, frames: 5 }, // Brood Slime: purple slime
-  dire: { w: 16, h: 16, frames: 5 }, // Dire Wolf: near-black wolf with a red eye
+  brood: walker, // Brood Slime: purple slime
+  dire: walker, // Dire Wolf: near-black wolf with a red eye
   marksman: { w: 16, h: 16, frames: 2 }, // Bandit Marksman: archer in a red hood
   brute: { w: 16, h: 16, frames: 2 }, // Bandit Brute: bandit in steel plate
+  woodsSlime: walker,
+  woodsBrood: walker,
+  woodsWolf: walker,
+  woodsDire: walker,
+  woodsBat: flyer,
   // Map 2: the swamp and the sunken temple
   toad: { w: 16, h: 16, frames: 3 }, // bog toad: squat / stretched mid-leap / squat, blinking
   leech: { w: 16, h: 16, frames: 2 }, // a fat black leech, wriggling
@@ -741,7 +758,7 @@ export const SHEETS = {
   rotghoul: { w: 16, h: 16, frames: 2 }, // Rot Ghoul: a bloated, sickly green ghoul
   banshee: { w: 16, h: 16, frames: 2 }, // Banshee: a bone-white wraith with a red mouth
   prelate: { w: 16, h: 16, frames: 2 }, // Bone Prelate: a gravecaller in black and gold
-  // Mini-boss: frames [walk0, walk1, windup (axe raised), enraged walk0, enraged walk1, enraged windup]
+  // The Chief repeats [walk0, walk1, axe raised] with his helm intact, cracked and gone.
   chief: { w: 32, h: 32, frames: 9 }, // the Bandit Chief: burly, horned helm, big axe
   // Mini-boss of map 2, same frame layout: [drift0, drift1, casting (arms raised), then the three again, enraged]
   priest: { w: 32, h: 32, frames: 9 }, // the Drowned Priest: robed, mitred, weed-hung, holding a censer
@@ -789,6 +806,12 @@ export const SHEETS = {
 } as const satisfies Record<string, SheetDef>;
 
 export type SheetKey = keyof typeof SHEETS;
+export const COMBAT_SHEETS = [
+  ['fx', 'woodsFx'], ['swing', 'woodsSwing'], ['icons', 'woodsIcons'],
+] as const satisfies readonly [SheetKey, SheetKey][];
+export const WOODS_SHEETS: Partial<Record<SheetKey, SheetKey>> = {
+  slime: 'woodsSlime', brood: 'woodsBrood', wolf: 'woodsWolf', dire: 'woodsDire', bat: 'woodsBat',
+};
 /** How many frames a sheet has to a row. */
 export const sheetCols = (key: SheetKey): number => (SHEETS[key] as SheetDef).cols ?? SHEETS[key].frames;
 

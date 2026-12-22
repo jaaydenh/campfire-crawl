@@ -1,0 +1,159 @@
+/* Camp stays on the illustrated stage. Leave the ring round the fire and
+   the strip below the side seats free for the pot, the cat and the party. */
+.woods-camp .storylines {
+  top: 0; padding: 30px 0 48px; color: var(--cream);
+  background: linear-gradient(#15101ee6, #15101e99 60%, transparent);
+}
+.woods-camp .storyfoot .muted { color: var(--cream); }
+.woods-camp .hubhead { align-items: center; gap: 10px; }
+.woods-camp .hubhead h2, .woods-camp .hubhead .campstat, .woods-camp .camphot span {
+  clip-path: var(--cut); background: linear-gradient(#49323a, #251c2b);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px #c68a55, inset 0 -4px #6d4435, inset 0 0 0 4px #946043;
+  padding: 8px 16px; border: 0;
+}
+.woods-camp .hubhead h2 { position: relative; color: var(--cream); font-size: 26px; padding-left: 48px; }
+.woods-camp .hubhead h2::before {
+  content: ''; position: absolute; top: 6px; left: 8px; width: 36px; height: 36px;
+  background: var(--oak-sprig) center / contain no-repeat; image-rendering: pixelated;
+}
+.woods-camp .hubhead .iconbtn { padding: 6px; }
+.woods-camp .campactivity, .woods-camp .nameplate {
+  background: linear-gradient(#38293a, #211b29 80%); color: var(--cream);
+  border: 0; border-radius: 12px; box-shadow: 0 4px #0b09158c; image-rendering: pixelated;
+}
+.woods-camp .campactivity::after, .woods-camp .nameplate::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  border: 16px solid transparent; border-image: var(--slot-frame) 8 repeat;
+}
+.woods-camp .campactivity { width: 262px; padding: 12px 14px 14px; }
+.woods-camp .campactivity .btn { min-height: 36px; color: var(--gold); font-size: 18px; }
+.woods-camp .nameplate {
+  width: 236px; grid-template-columns: 68px 1fr; padding: 10px 14px 12px 10px;
+  text-shadow: inherit; column-gap: 10px;
+}
+.woods-camp .nameplate:is(:hover, :focus-visible) { outline: 2px solid var(--cream); filter: brightness(1.1); }
+.woods-camp .np-who .good {
+  position: absolute; right: 10px; top: -12px; z-index: 1; padding: 1px 10px 3px; clip-path: var(--cut); pointer-events: none;
+  background: #214039; box-shadow: inset 0 0 0 2px #76ae71; color: #c4f8a4;
+}
+.woods-camp .np-who .long-name { font-size: 15px; letter-spacing: -0.5px; }
+.woods-camp .hud-portrait { position: relative; flex: none; grid-row: 1 / span 3; width: 68px; height: 68px; }
+.woods-camp .np-hp { font-size: 17px; }
+.woods-camp .np-bar { height: 14px; background: #461e2d; border-color: var(--ink); box-shadow: 0 2px #845036; }
+.woods-camp .np-bar i {
+  background: linear-gradient(#ffffff60 20%, #ffffff10 20% 80%, #24163055 80%) #5fc24f;
+  box-shadow: inset -2px 0 #ffffff6b;
+}
+.woods-camp .critical .np-bar i { background-color: #e0483a; }
+.woods-camp .critical .np-hp { color: var(--bad); }
+.woods-camp .np-stats { color: var(--gold); gap: 7px; }
+.woods-camp .campstat .gain { z-index: 1; }
+.woods-camp .np-gear { justify-content: space-evenly; gap: 0; }
+.woods-camp .np-gap { width: 2px; height: 26px; align-self: center; background: var(--rule); }
+.woods-camp .np-item {
+  background: var(--slot-frame) center / contain no-repeat, #191725;
+  width: 36px; height: 36px; border: 0; border-radius: 6px;
+}
+.woods-camp .np-item:last-child { background-image: var(--passive-frame); }
+.woods-camp .np-item[data-item]:hover { outline: 2px solid var(--cream); }
+.woods-camp .camphot:is(:hover, :focus-visible) { z-index: 2; }
+.woods-camp .camphot span { padding: 6px 14px; color: var(--gold); }
+.woods-camp .campbar {
+  bottom: 4px; left: 8px; right: 8px; min-height: 72px; align-items: center; padding: 8px 12px 8px 18px;
+  background: linear-gradient(#342838, #211a28); clip-path: var(--cut);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 5px #a86b43, inset 0 -4px #583534;
+}
+.woods-camp .campbar .desc {
+  min-height: 0; border: 0; font-size: 17px; line-height: 1.14; background: none; padding: 0; text-wrap: pretty;
+}
+.woods-camp .campbar .desc .muted { color: var(--gold); }
+.woods-camp .campacts { align-self: center; gap: 6px; }
+.woods-camp .campacts .btn { font-size: 19px; padding-inline: 14px; min-height: 50px; }
+.woods-camp .campacts .big { font-size: 21px; padding-inline: 20px; }
+.woods-camp .campacts .btn:disabled { opacity: 0.8; }
+.woods-camp .camp-peek {
+  display: none; position: absolute; z-index: 3; pointer-events: none;
+  bottom: 4px; left: 8px; right: 8px; clip-path: var(--cut);
+  background: #191725; box-shadow: inset 0 0 0 2px var(--rule), inset 0 0 0 5px var(--ink);
+}
+.woods-camp:has(.np-item[data-item]:hover) .camp-peek { display: grid; }
+
+/* A shared merchant and trade window. The header carries the shopkeeper
+   or the swap instructions so all four packs fit at their native scale. */
+.woods-camp .campwin { background: #0b0918c9; padding: 16px; }
+.campwin.woods-menu .campwinbox { gap: 14px; padding-bottom: 22px; }
+.campwin.woods-menu header { margin-bottom: 0; min-height: 66px; }
+.campwin.woods-menu header h3 { white-space: nowrap; }
+.campwin.woods-menu header p, .woods-camp .shopkeep .muted { font-size: 18px; color: var(--cream); }
+.campwin.woods-menu header .btn { margin-left: auto; font-size: 18px; min-height: 40px; }
+.woods-camp .tradecols { gap: 14px; }
+.woods-camp .camp-pack { flex: 1; min-width: 0; }
+.woods-camp .win-who { gap: 12px; }
+.woods-camp .win-who .grow { display: flex; flex-direction: column; gap: 2px; }
+.woods-camp .win-who b { font-size: 22px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.woods-camp .trade[data-party="4"] .long-name { font-size: 18px; letter-spacing: -0.5px; }
+.woods-camp .win-who .small { font-size: 18px; }
+.woods-camp .win-who .hud-portrait { width: 64px; height: 64px; }
+.woods-camp .trade[data-party="2"] { width: 976px; }
+.woods-camp .trade[data-party="2"] .tradecols { gap: 40px; }
+.woods-camp .trade[data-party="3"] { width: 1040px; }
+.woods-camp .trade[data-party="4"] { width: 1112px; }
+.woods-camp .tradecols .camp-pack + .camp-pack { position: relative; }
+.woods-camp .tradecols .camp-pack + .camp-pack::before {
+  content: ''; position: absolute; inset: 0 auto 0 -8px; width: 2px; background: var(--rule);
+}
+.woods-camp .trade[data-party="2"] .camp-pack + .camp-pack::before { left: -21px; }
+.woods-camp .camp-pack .invgrid { gap: 8px; }
+.woods-camp .camp-pack .invgrid .row + h4 { margin-top: 0; }
+.woods-camp .trade:is([data-party="3"], [data-party="4"]) .pack {
+  display: grid; grid-template-columns: repeat(3, auto); gap: 8px; justify-content: space-around;
+}
+.woods-camp .trade[data-party="4"] .cellwrap.gap { margin-left: 6px; }
+.woods-camp .trade[data-party="4"] .cell { width: 56px; height: 56px; }
+.woods-camp .trade[data-party="4"] .key { font-size: 15px; }
+.woods-camp .trade[data-party="4"] .cell .ch { right: 4px; bottom: 4px; }
+
+/* A fixed reading area keeps the row under the pointer even for long descriptions. */
+.woods-camp .campwinbox > .item-detail { display: grid; }
+.woods-camp .campwinbox > .item-detail, .woods-camp .camp-peek {
+  min-height: 104px; grid-template-columns: 342px 1fr; grid-template-rows: 1fr auto;
+  align-items: center; gap: 0 16px; padding: 10px 16px; font-size: 17px; line-height: 1.2;
+}
+.woods-camp .item-detail p { margin: 0; }
+.woods-camp .campwinbox > .item-detail p, .woods-camp .camp-peek p { grid-area: 1 / 2 / -1 / 3; }
+.woods-camp .campwinbox > .item-detail strong, .woods-camp .camp-peek strong { padding-left: 78px; }
+.woods-camp .item-detail .bad { grid-area: 2 / 2; justify-self: end; }
+.woods-camp .item-detail:has(.bad) p { grid-row: 1; }
+
+.woods-camp .campwinbox.shop { width: 1020px; }
+.woods-camp .shopkeep { margin-bottom: 0; }
+.woods-camp .shopcols { gap: 28px; min-height: 374px; align-items: stretch; }
+.woods-camp .shopside { width: 448px; justify-content: space-between; }
+.woods-camp .shopside .win-who { margin-bottom: 0; }
+.woods-camp .shopside .win-who .grow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; }
+.woods-camp .shopside .win-who .nobr { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+.woods-camp .shopside .invgrid { gap: 6px; }
+.woods-camp .shopside .invgrid .row + h4 { margin-top: 0; }
+.woods-camp .shop[data-party="1"] .invgrid { gap: 18px; }
+.woods-camp .shopside .cell { width: 60px; height: 60px; }
+.woods-camp .buyers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.woods-camp .pick {
+  clip-path: var(--cut); color: var(--cream); background: #191725; border: 0;
+  box-shadow: inset 0 0 0 2px var(--rule), inset 0 -4px var(--ink);
+  font-size: 18px; text-shadow: inherit;
+}
+.woods-camp .buyer { padding: 6px 12px; gap: 6px; }
+.woods-camp .buyer b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.woods-camp .buyer .long-name { font-size: 16px; letter-spacing: -0.5px; }
+.woods-camp .pick.on { box-shadow: inset 0 0 0 2px var(--gold); background: #594031; }
+.woods-camp .ware { height: 50px; padding: 0 16px 0 10px; gap: 12px; }
+.woods-camp .ware .cost { display: flex; align-items: center; gap: 6px; font-size: 21px; font-weight: 700; }
+.woods-camp .ware .cost .ico { width: 24px; height: 24px; background-size: auto 24px; background-position: calc(var(--i) * -24px) 0; }
+.woods-camp .ware:disabled { opacity: 1; background: #211b28; box-shadow: inset 0 0 0 2px #493441; }
+.woods-camp .ware:disabled .cost { color: var(--bad); }
+.woods-camp .pick:is(:hover, :focus-visible) { box-shadow: inset 0 0 0 2px var(--cream); background: #473443; }
+
+/* Keep camp feedback above the dimmer and clear of prices and item slots. */
+#modal:not([hidden]):has(.woods-camp) ~ #toasts { z-index: 6; }
+#modal:not([hidden]):has(.woods-camp .campwin) ~ #toasts { top: 0; width: 960px; }
+#modal:not([hidden]):has(.woods-camp) ~ #toasts .toast:not(:last-child, .world-notice) { display: none; }

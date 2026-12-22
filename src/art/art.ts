@@ -8,6 +8,8 @@ import { buildShade } from './edges';
 import { buildBoughs, buildCanopy, buildDetail, buildMirror, buildTiles } from './tiles';
 import { bearFrames } from './bear';
 import { buildObjects } from './objects';
+import { buildWoodsObjects } from './woods/objects';
+import { buildWoodsCombat, woodsSweep } from './woods/combat';
 import { buildFx, buildSwing } from './fx';
 import { buildIcons } from './icons';
 import { buildGraveMonsters, buildSexton } from './graves';
@@ -22,6 +24,9 @@ export { artWarnings };
 export function buildArtFrames(): Record<SheetKey, Img[]> {
   const monsters = buildMonsters();
   const heroes = [0, 1, 2, 3, 4].map(buildHero);
+  const objects = buildObjects();
+  const icons = buildIcons();
+  const fx = buildFx();
   return {
     ...buildMireMonsters(),
     priest: buildPriest(),
@@ -40,10 +45,13 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     mirror: buildMirror(),
     boughs: buildBoughs(),
     shade: buildShade(),
-    objects: buildObjects(),
-    fx: buildFx(),
+    objects,
+    woodsObjects: buildWoodsObjects(objects),
+    fx,
+    icons,
+    ...buildWoodsCombat(icons, fx),
     swing: buildSwing(),
-    icons: buildIcons(),
+    woodsSwing: buildSwing(woodsSweep),
     heroRim: heroes.flat().map((hero) => {
       // Only the edge goes over other sprites. Leave the hero's status colours visible inside.
       const body = over(blank(18, 18), hero, 1, 1);
@@ -56,17 +64,8 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     hero2: heroes[2],
     hero3: heroes[3],
     hero4: heroes[4],
-    slime: monsters.slime,
+    ...monsters,
     bear: bearFrames(),
-    wolf: monsters.wolf,
-    bandit: monsters.bandit,
-    archer: monsters.archer,
-    bat: monsters.bat,
-    spider: monsters.spider,
-    brood: monsters.brood,
-    dire: monsters.dire,
-    marksman: monsters.marksman,
-    brute: monsters.brute,
     chief: buildChief(),
     npc: buildNpcs(),
     digits: buildDigits(),

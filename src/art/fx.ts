@@ -909,11 +909,14 @@ const FLAME1 = `
 ................
 `;
 
+type SweepInk = (u: number, depth: number) => string;
+const silver: SweepInk = (u, depth) => u < 0.25 ? 'c' : depth < 0.6 ? 'w' : depth < 0.85 || u < 0.5 ? 'c' : 'U';
+
 /**
  * One frame of a blade's smear: the part of the arc between two angles (radians, 0 straight ahead), `width`
  * pixels thick at the blade's end of it and thinning to nothing at the other.
  */
-function sweep(tail: number, blade: number, width: number): Img {
+function sweep(tail: number, blade: number, width: number, ink: SweepInk): Img {
   const { w, h } = SHEETS.swing;
   const img = blank(w, h);
   for (let y = 0; y < h; y++) {
@@ -926,21 +929,21 @@ function sweep(tail: number, blade: number, width: number): Img {
       const thick = Math.max(1, width * Math.pow(u, 0.75));
       const depth = (SWEEP.r - r) / thick; // 0 on the outer edge, 1 on the inner
       if (depth >= 1) continue;
-      set(img, x, y, u < 0.25 ? 'c' : depth < 0.6 ? 'w' : depth < 0.85 || u < 0.5 ? 'c' : 'U');
+      set(img, x, y, ink(u, depth));
     }
   }
   return img;
 }
 
-export function buildSwing(): Img[] {
+export function buildSwing(ink: SweepInk = silver): Img[] {
   const a = SWEEP.half;
   const f: Img[] = [];
   for (const [start, weight] of [[SW.Sweep0, 1], [SW.Silver0, 0.55], [SW.Heavy0, 1.45]]) {
-    f[start] = sweep(-a, -a / 3, 5 * weight);
-    f[start + 1] = sweep(-a, a / 3, 6 * weight);
-    f[start + 2] = sweep(-a * 0.7, a, 6 * weight);
-    f[start + 3] = sweep(a * 0.1, a, 4 * weight);
-    f[start + 4] = sweep(a * 0.6, a, 2 * weight);
+    f[start] = sweep(-a, -a / 3, 5 * weight, ink);
+    f[start + 1] = sweep(-a, a / 3, 6 * weight, ink);
+    f[start + 2] = sweep(-a * 0.7, a, 6 * weight, ink);
+    f[start + 3] = sweep(a * 0.1, a, 4 * weight, ink);
+    f[start + 4] = sweep(a * 0.6, a, 2 * weight, ink);
   }
   return f;
 }

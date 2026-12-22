@@ -8,12 +8,15 @@ import { buildArtCanvases } from './art/art';
 import type { SheetKey } from './art/manifest';
 import { audio, classicMusic } from './audio/audio';
 import { G } from './core';
+import { newStack } from './data/items';
 import { GameScene, scene } from './game/scene';
 import { initInput, repoint } from './input';
-import { BASE_VIEW_H, BASE_VIEW_W, UI_SCALE, VIEW_H, VIEW_W, setView } from './types';
+import { CAMP_RENOWN, makeRemark, markCamp } from './run';
+import { newSave } from './save';
+import { BASE_VIEW_H, BASE_VIEW_W, TILE, UI_SCALE, VIEW_H, VIEW_W, setView } from './types';
 import { HERO_COLORS, hudFrame, initHud } from './ui/hud';
 import { applyVolumes } from './ui/sound';
-import { initUi, titleScreen } from './ui/ui';
+import { campScreen, closeScreen, initUi, titleScreen } from './ui/ui';
 
 const stage = document.getElementById('stage')!;
 const gameEl = document.getElementById('game')!;
@@ -90,6 +93,60 @@ const unlock = () => audio.unlock();
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 
+function start(): void {
+  const params = new URLSearchParams(location.search);
+  const preview = params.get('woods');
+  if (import.meta.env.DEV && preview !== null) {
+    // A disposable run. Add &camp to try the merchant and trade with a second hero.
+    G.slot = -1;
+    G.save = newSave();
+    G.save.heroes.push({ name: 'Rowan', color: 3, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+    const atFire = params.has('camp');
+    const result = preview === 'death' || preview === 'gameover' || preview === 'victory';
+    if (atFire || result) G.save.heroes.push({ name: 'River', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
+    app.startRun(atFire || result ? [0, 1] : [0], 'map1', 1);
+    const r = G.save.run!;
+    const camp = Number(preview);
+    if (Number.isInteger(camp) && camp > 0 && camp < scene.def.checkpoints.length) r.checkpoint = camp;
+    closeScreen();
+    if (atFire) {
+      if (!r.checkpoint) r.checkpoint = 2;
+      const [rowan, river] = r.heroes;
+      rowan.gold = 125;
+      rowan.hp = 12;
+      rowan.slots[1] = newStack('bow');
+      rowan.pack[0] = newStack('bombs');
+      river.gold = 20;
+      river.slots[1] = newStack('shield');
+      river.passive = newStack('lantern');
+      makeRemark(G.save, r, r.checkpoint, scene.def.checkpoints.length - 1, { wet: false, heard: 0 });
+      campScreen(r.checkpoint, () => {
+        markCamp(r);
+        scene.beginTurn();
+      });
+      return;
+    }
+    if (result) {
+      // Exercise the real rescue, reward and handoff paths in the temporary save.
+      r.checkpoint = preview === 'victory' ? scene.def.checkpoints.length - 1 : 2;
+      for (const hero of r.heroes) hero.earned = CAMP_RENOWN * r.checkpoint;
+      r.heroes[0].gold = 125;
+      r.heroes[1].gold = 62;
+      r.heroes[1].deaths = 1;
+      r.kills = r.checkpoint * 6;
+      r.secretsFound = 2;
+      if (preview === 'victory') return G.hooks.onBossDefeated();
+      if (preview === 'gameover') r.lives = 0;
+      scene.beginTurn();
+      scene.paused = true;
+      return G.hooks.onHeroDeath(scene.me!.x + 4 * TILE, scene.me!.y);
+    }
+    scene.beginTurn();
+    return;
+  }
+  titleScreen();
+}
+
 game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: gameEl,
@@ -101,13 +158,11 @@ game = new Phaser.Game({
   scale: { mode: Phaser.Scale.NONE, zoom: UI_SCALE },
   audio: { noAudio: true },
   banner: false,
-  scene: [GameScene],
+  scene: [new GameScene(start)],
 });
 
 // `?debug` in the address adds a debug menu for testing: renown, Prowess, items, maps, cheats and teleports.
 // Asked for before the title screen, so the menu still comes up if anything after this throws.
 if (new URLSearchParams(location.search).has('debug')) void import('./debug').then((m) => m.initDebug());
-
-titleScreen();
 
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__game = { G, app, audio, get scene() { return scene; } };

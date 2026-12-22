@@ -1,0 +1,223 @@
+/* Whispering Woods • two screen pixels per painted frame pixel, three per item pixel. */
+#hud.woods, .woods-menu, .woods-camp, .woods-dialog, #hud.woods ~ #toasts {
+  --ink: #171221;
+  --cream: #fff3d3;
+  --cut: polygon(0 6px, 4px 6px, 4px 2px, 8px 2px, 8px 0, calc(100% - 8px) 0,
+    calc(100% - 8px) 2px, calc(100% - 4px) 2px, calc(100% - 4px) 6px, 100% 6px,
+    100% calc(100% - 6px), calc(100% - 4px) calc(100% - 6px), calc(100% - 4px) calc(100% - 2px),
+    calc(100% - 8px) calc(100% - 2px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 2px),
+    4px calc(100% - 2px), 4px calc(100% - 6px), 0 calc(100% - 6px));
+  color: var(--cream);
+  text-shadow: 0 2px var(--ink), 1px 0 var(--ink), -1px 0 var(--ink), 0 -1px var(--ink);
+}
+#hud.woods { isolation: isolate; }
+.hud-portrait { display: none; }
+.woods .hud-tl { left: 14px; top: 12px; width: 298px; padding: 4px 12px 0 78px; }
+.woods .hud-tl::before {
+  content: ''; position: absolute; inset: 2px 0 auto 46px; height: 60px;
+  background: linear-gradient(#483130, #30222a 50%, #241924 50%);
+  box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #9e6845, inset 0 6px #c78b59, inset 0 -6px #653a32;
+  clip-path: var(--cut);
+}
+:is(.woods, .woods-menu, .woods-camp) .hud-portrait, .woods .slot, .woods .hud-tr, .woods .hud-music {
+  image-rendering: pixelated;
+  filter: drop-shadow(0 3px 0 #0c0914a6);
+}
+:is(.woods, .woods-menu, .woods-camp) .hud-portrait {
+  display: block; position: absolute; left: 0; top: 0; height: 72px; width: 72px;
+  background: var(--face-frame) center / 100% 100% no-repeat;
+}
+:is(.woods, .woods-menu, .woods-camp) .hud-portrait::before {
+  content: ''; position: absolute; inset: 8px;
+  background: var(--face) center bottom / 66px 57px no-repeat, linear-gradient(#193042, #35635a 70%, #63844a);
+}
+:is(.woods, .woods-menu, .woods-camp) .hud-portrait::after, .woods .hud-tr::after {
+  content: ''; position: absolute; width: 32px; height: 32px;
+  background: var(--oak-sprig) center / contain no-repeat;
+}
+:is(.woods, .woods-menu, .woods-camp) .hud-portrait::after { left: -6px; bottom: -4px; }
+.woods .hud-name {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  height: 26px; font-size: 19px; padding-left: 2px;
+}
+.woods .hud-name .ico { margin: 0; }
+.woods.critical .hud-name .ico { filter: drop-shadow(0 0 4px #ff6745); }
+.woods .hpbar, .woods .bossbar {
+  background: #461e2d;
+  border: 2px solid var(--ink); outline: none;
+  box-shadow: 0 2px #845036, inset 0 3px #2e1825;
+}
+.woods .hpbar { height: 24px; }
+.woods .hpfill, .woods .bossfill, .woods .ptaghp div {
+  background-image: linear-gradient(#ffffff60 0 14%, #ffffff10 14% 35%, #0000 35% 80%, #24163055 80%);
+  box-shadow: inset -2px 0 #ffffff6b;
+}
+.woods .hpfill { background-color: #5fc24f; }
+.woods .hpbar::before {
+  content: ''; position: absolute; z-index: 1; inset: 0;
+  background: repeating-linear-gradient(to right, transparent 0 calc(25% - 2px), #100f1f85 calc(25% - 2px) 25%);
+  clip-path: polygon(0 0, 100% 0, 100% 20%, 0 20%, 0 80%, 100% 80%, 100% 100%, 0 100%);
+}
+.woods .hpbar span, .woods .hpbar .ico.sm {
+  line-height: 20px; font-size: 16px; font-weight: 700; color: #fff;
+}
+.woods .hpbar span {
+  z-index: 2;
+  text-shadow: 0 2px var(--ink), 1px -1px var(--ink), -1px -1px var(--ink), 1px 1px var(--ink), -1px 1px var(--ink);
+}
+.woods .hpbar .ico.sm { vertical-align: -2px; }
+.woods .hpbonus { background: #ffca42; border-top: 2px solid #fff3a8; }
+.woods.critical .hpbar { box-shadow: 0 0 0 2px #ff745d, 0 0 9px #e83f31a1; }
+.woods .hud-row { gap: 6px; width: max-content; max-width: 298px; margin: 9px 0 0; flex-wrap: wrap; }
+.woods .hud-row:has(.risk) { margin: 17px 0 0 -78px; }
+.woods .hud-row > span:not(:empty) {
+  display: inline-flex; align-items: center; min-height: 26px; padding: 0 8px 1px 3px; white-space: nowrap;
+  background: #171421e6; clip-path: var(--cut);
+}
+.woods .hud-row [data-h='keys']:not(:empty) { padding-right: 1px; }
+.woods .hud-row [data-h='gold'] { color: #ffdb79; }
+
+/* The explored area stays 48 by 36 tiles. A full 3x3 square for every tile
+   leaves room for the diamond over the hero and the ink around landmarks. */
+.woods .hud-tr { top: 12px; right: 16px; width: 160px; align-items: center; text-align: center; gap: 0; }
+.woods .hud-tr::before {
+  content: ''; position: absolute; top: 0; left: 0; width: 160px; height: 124px;
+  background: var(--map-frame) center / contain no-repeat;
+}
+.woods .hud-tr::after { top: -5px; right: -7px; transform: rotate(180deg); }
+.woods .minimap { border: 0; outline: 0; opacity: 1; margin: 8px; }
+.woods .hud-tr .hud-row { display: none; }
+.woods .hud-section {
+  margin-top: 3px; width: 100%; padding: 3px 2px 18px;
+  background: #171421db; color: var(--cream); clip-path: var(--cut);
+}
+.woods .hud-section span { display: block; font-size: 14px; color: #dbbd92; }
+.woods .hud-pips, .woods .boss-pips { display: flex; justify-content: center; gap: 7px; }
+.woods .hud-pips { margin: -14px 0 8px; }
+:is(.woods, .woods-dialog) .pip {
+  width: 9px; height: 9px; margin: 0; transform: rotate(45deg); border: 1px solid #946846;
+  background: #453445; box-shadow: 1px 1px #120e1c;
+}
+:is(.woods, .woods-dialog) .pip.on { background: #ffbf46; border-color: #ffe698; box-shadow: inset -2px -2px #c47831; }
+.woods .pip.bosspip, .woods .boss-pips .pip.on { background: #dd4b46; border-color: #ff9275; box-shadow: inset -2px -2px #8f3033; }
+.woods .hud-tr .bonus:not(:empty) { white-space: nowrap; background: #171421eb; padding: 2px 8px; clip-path: var(--cut); }
+.woods .boss-name { color: #ffcfac; font-size: 21px; }
+.woods .bossbar { position: relative; height: 20px; margin-top: 3px; outline: 2px solid #b67844; }
+.woods .boss-pips { margin-top: 8px; }
+.woods .ptaghp { height: 7px; background: #461e2d; border-color: var(--ink); }
+
+/* The action sits just above the equipment. The same brass key appears
+   on dialogue, so the instruction stands apart from the spoken words. */
+.woods .hud-prompt:not(:empty) {
+  display: flex; align-items: center; gap: 10px; width: max-content; bottom: 106px;
+  padding: 9px 20px 9px 12px; border-radius: 10px; font-size: 19px; font-weight: 500;
+  background: linear-gradient(#392937, #211a28 65%); box-shadow: 0 4px #0d09178c;
+  image-rendering: pixelated;
+}
+.woods .hud-prompt::before {
+  content: ''; position: absolute; inset: 0; border: 12px solid transparent;
+  border-image: var(--slot-frame) 8 repeat;
+}
+.woods .hud-prompt:has(kbd)::after {
+  content: ''; position: absolute; top: -6px; right: -6px; width: 26px; height: 26px;
+  background: var(--oak-sprig) center / contain no-repeat; transform: rotate(180deg);
+}
+.woods .hud-prompt kbd, .woods-dialog kbd {
+  display: inline-block; min-width: 30px; padding: 0 7px 2px; border: 2px solid var(--ink);
+  font-weight: 700; text-align: center; color: #331c25; text-shadow: none;
+  background: linear-gradient(#ffe596, #ffbb52); border-radius: 5px;
+  box-shadow: inset 0 2px #fff4bd, inset 0 -3px #ac6034, 0 2px var(--ink);
+}
+.woods .gate-clock { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.woods .gate-clock::before { content: ''; width: 24px; height: 24px; background: var(--gate-clock) center / contain; }
+.woods .gate-clock b { min-width: 44px; color: #ffda83; }
+.woods .gate-clock.urgent b { color: #ff897c; }
+.woods .hud-prompt:has(.urgent) { background: #591e30; }
+
+/* A light paper balloon distinguishes overheard chatter from player actions. */
+.woods .bubblebox {
+  border: 2px solid var(--ink); border-radius: 7px; padding: 4px 10px 6px;
+  color: #281b2b; background: #fff3cf; box-shadow: inset 0 -3px #e4b879, inset 0 2px #fffdf2, 0 3px #100e1b80;
+}
+.woods .bubblebox::after { background: #e4b879; border: 2px solid var(--ink); border-top: 0; }
+
+/* Keep long equipment hints between the portrait and the map, clear of the key ring. */
+#toasts .world-notice { animation: toast-in 0.2s ease-out, notice-fade 0.5s ease var(--lifetime) forwards; }
+@keyframes notice-fade { to { opacity: 0; } }
+#modal.woods-menu:not([hidden]) ~ #toasts .world-notice,
+#modal:has(.woods-camp):not([hidden]) ~ #toasts .world-notice,
+#modal.woods-dialog:not([hidden], .live) ~ #toasts .world-notice {
+  visibility: hidden; position: absolute; animation-play-state: paused;
+}
+#hud.woods ~ #toasts { width: 504px; top: 14px; pointer-events: none; }
+#hud.woods:has(.hud-boss:not([hidden])) ~ #toasts { top: 86px; }
+#hud.woods ~ #toasts .toast {
+  position: relative; max-width: 100%; min-height: 38px; padding: 8px 16px 9px 46px;
+  color: var(--cream); font-size: 18px; line-height: 1.2; text-align: left; text-wrap: pretty; overflow-wrap: anywhere;
+  background: linear-gradient(90deg, #392c35 0 38px, #211b2bf5 38px);
+  border: 0; clip-path: var(--cut); image-rendering: pixelated;
+  box-shadow: inset 0 0 0 2px #120f1c, inset 0 4px #80553f, inset 0 -4px #55333a;
+}
+.woods ~ #toasts .toast::before {
+  content: ''; position: absolute; top: 50%; left: 8px; transform: translateY(-50%);
+  width: 24px; height: 24px; background: var(--notice-info) center / contain no-repeat;
+}
+.woods ~ #toasts .toast.good::before { background-image: var(--notice-good); }
+.woods ~ #toasts .toast.bad::before { background-image: var(--notice-bad); }
+.woods ~ #toasts .toast.tip::before { background-image: var(--notice-tip); }
+#hud.woods ~ #toasts .toast.good { color: #beefa5; }
+#hud.woods ~ #toasts .toast.bad { color: #ffaa95; }
+#hud.woods ~ #toasts .toast.tip { color: #ffe399; }
+#hud.woods ~ #toasts:has(.toast:nth-child(3)) .toast {
+  min-height: 34px; font-size: 17px; padding-block: 6px 7px;
+}
+/* Keep the hero clear of long stacks below the boss meter. */
+#hud.woods:has(.hud-boss:not([hidden])) ~ #toasts .world-notice:has(~ .world-notice ~ .world-notice) {
+  visibility: hidden; position: absolute; animation-play-state: paused;
+}
+#hud.woods ~ #toasts:has(.toast:nth-child(4)) .toast { font-size: 16px; padding-block: 5px; }
+
+/* The meter overlays the item, but ammunition and controls are always above it. */
+.woods .hud-slots { bottom: 26px; gap: 10px; }
+.woods .slot, .woods .hud-music {
+  width: 68px; height: 68px; outline: none; border: 0; background: none; box-shadow: none;
+}
+.woods .slot::before, .woods .hud-music::before {
+  content: ''; position: absolute; inset: 6px; z-index: -1;
+  background: linear-gradient(135deg, #3a3344, #211d2d 70%);
+  box-shadow: inset 0 4px #15111e, inset 0 -2px #66505a;
+}
+.woods .slot::after, .woods .hud-music::after {
+  content: ''; position: absolute; inset: 0; background: var(--slot-frame) center / contain no-repeat;
+}
+.woods .slot.passive { margin-left: 12px; }
+.woods .slot.passive::before { background: linear-gradient(135deg, #25443f, #13262d); }
+.woods .slot.passive::after { background-image: var(--passive-frame); }
+.woods .slot .none { color: #839c83; font-size: 22px; }
+.woods .slot .key {
+  z-index: 1; left: 4px; right: 4px; bottom: -16px; padding-bottom: 1px;
+  font-size: 14px; line-height: 20px; color: var(--cream); background: #211924;
+  box-shadow: inset 0 -2px #714331; clip-path: var(--cut);
+}
+.woods .slot.passive .key { color: #cceed0; background: #182c2d; box-shadow: inset 0 -2px #366149; }
+.woods .slot .ch {
+  z-index: 1; bottom: 7px; right: 7px; padding: 0 4px; font-size: 16px;
+  background: #171221ed; border-top-left-radius: 4px; line-height: 18px;
+}
+.woods .slot .ch.zero { color: #ff806b; }
+.slot .meter { position: absolute; inset: 0; }
+.woods .meter { inset: 8px; }
+.woods .cdmask { background: #0e1128c4; box-shadow: inset 0 2px #afcfff; }
+.woods .charge { border: 0; background: #f8ba294d; box-shadow: inset 0 3px #fff9a5; }
+.woods .slot.full .charge { background: #ffdc5e45; }
+.woods .slot.full { filter: drop-shadow(0 0 5px #ffc44b); }
+.woods .slot.full::after { filter: brightness(1.65); }
+.woods .slot.full .key { color: var(--ink); background: #ffdf75; text-shadow: none; }
+.woods .hud-music { width: 44px; height: 44px; right: 16px; bottom: 14px; opacity: 1; }
+.woods .hud-music::after { background-image: var(--music-frame); }
+.woods .hud-music:hover { filter: brightness(1.25); }
+@media (prefers-reduced-motion: reduce) {
+  .woods .hpfill, .woods .hpbonus, .woods .bossfill { transition: none; }
+  .woods .ico { animation: none; }
+  #toasts .world-notice { animation-duration: 0s; }
+}

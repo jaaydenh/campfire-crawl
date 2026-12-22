@@ -83,10 +83,17 @@ export class RouteDetails {
   private woods(): void {
     const g = this.detail;
     if (this.seen(114, 21)) {
-      g.fillStyle(0x48232b).fillRect(mid(114) - 3, mid(21) - 5, 6, 10);
-      g.fillStyle(CHALK).fillRect(mid(114), mid(21) - 3, 1, 4).fillRect(mid(114), mid(21), 3, 1);
+      const x = mid(114), y = mid(21);
+      g.fillStyle(0x281827).fillRect(x - 3, y - 5, 6, 10);
+      g.fillStyle(0x78412d).fillRect(x - 2, y - 4, 4, 8);
+      g.fillStyle(0xc38e56).fillRect(x - 2, y - 4, 4, 1).fillRect(x - 2, y - 3, 1, 4);
+      g.fillStyle(CHALK).fillRect(x, y - 3, 1, 4).fillRect(x, y, 3, 1);
     }
-    if (this.seen(111, 17)) g.fillStyle(0x673e29).fillRect(mid(111) - 6, mid(17) - 4, 12, 2).fillRect(mid(111) - 4, mid(17) - 7, 2, 4);
+    if (this.seen(111, 17)) {
+      const x = mid(111), y = mid(17);
+      g.fillStyle(0x48232b).fillRect(x - 6, y - 4, 12, 2).fillRect(x - 4, y - 7, 2, 4);
+      g.fillStyle(0xc38e56).fillRect(x - 5, y - 4, 9, 1).fillRect(x - 4, y - 7, 1, 3);
+    }
     for (const [x, y] of [[114, 21], [112, 19], [111, 17], [112, 14], [115, 11]]) {
       if (!this.seen(x, y)) continue;
       const px = mid(x) + 2, py = mid(y) - 3;
@@ -129,10 +136,15 @@ export class RouteDetails {
       this.hop = 0;
     }
     if (bird && this.seen(28, 60)) {
-      this.ground.fillStyle(0x503126).fillRect(mid(28) - 5, mid(60), 10, 6)
-        .fillStyle(0xc38e56).fillRect(mid(28) - 5, mid(60), 10, 2);
+      // A low cut stump under the jay, with the red thread still visible above it.
+      const x = mid(28), y = mid(60);
+      this.ground.fillStyle(0x372028).fillRect(x - 5, y + 1, 10, 4).fillRect(x - 4, y, 8, 6)
+        .fillStyle(0x85472e).fillRect(x - 4, y + 1, 8, 3).fillRect(x - 3, y + 4, 2, 1).fillRect(x + 1, y + 4, 1, 1)
+        .fillStyle(0xd5a368).fillRect(x - 4, y + 1, 8, 1).fillRect(x - 3, y + 2, 6, 1)
+        .fillStyle(0x835632).fillRect(x - 1, y + 1, 2, 1).fillRect(x, y + 3, 1, 2)
+        .fillStyle(0xffdd94).fillRect(x - 3, y + 1, 2, 1);
       if (last && this.world.objAt(29, 61, 'chest')?.open) {
-        this.detail.fillStyle(0xff6453).fillRect(mid(28) + 3, mid(60) - 3, 4, 1).fillRect(mid(28) + 6, mid(60) - 2, 1, 4);
+        this.detail.fillStyle(0xff6453).fillRect(x + 3, y - 3, 4, 1).fillRect(x + 6, y - 2, 1, 4);
       }
     }
     if (!bird && last && this.arrived < 5000 && this.seen(94, 12) && this.seen(95, 12)) this.ferry(still);

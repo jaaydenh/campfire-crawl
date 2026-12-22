@@ -1,7 +1,13 @@
 // Menu screens. Everything here is plain DOM layered over the game canvas.
 import { heroLook } from '../art/looks';
+import { WOODS_CHART_SCALE, WOODS_PINS } from '../art/woods/hud';
+import { WOODS_PORTRAITS } from '../art/woods/speakers';
+import { picture } from './picture';
+import './woods-menus.css';
+import './woods-camp.css';
+import { woodsFall, woodsSummary } from './woods-results';
 import { wardrobe } from './wardrobe';
-import { IC } from '../art/manifest';
+import { IC, O } from '../art/manifest';
 import { audio } from '../audio/audio';
 import * as app from '../app';
 import { G, activeHero, andList, profileOf, run, seatOf } from '../core';
@@ -15,10 +21,10 @@ import type { MapDef } from '../world/mapdef';
 import { TIERS, TIER_COUNT, tierDef, spawnOn } from '../data/tiers';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../data/upgrades';
 import { scene } from '../game/scene';
-import { SECOND_KEYS, SLOT_KEYS } from '../input';
+import { SECOND_KEYS, SLOT_KEYS, input } from '../input';
 import { ACTIVITIES, takeActivity, KIT_ROLES, MEAL_HP, mealShared, shareMeal, buyUpgrade, everCleared, fallenOf, featsOpen, giveItem, isCoop, livesAtRisk, heroStats, kitCost, kitOffer, kitPrice, kitRole, outfit, pinSlots, pinsOf, prizeTaken, prowess, rerollBlock, rerollKit, rerollPrice, setPin, shopPrice, shopStock, tierClears, tierUnlocked, toggleKitItem, trimKit, upgradeCost, upgradeLock, type RunSummary } from '../run';
 import { SLOT_COUNT, deleteSlot, exportSave, loadSlot, newSave, parseSave, writeSlot } from '../save';
-import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, controlsOf, type CampActivity, type ControlMode, type ItemStack, type RunHero, type RunMode, type SaveFile } from '../types';
+import { GAME_TITLE, LIVES_PER_HERO, MAX_HEROES, TILE, controlsOf, type CampActivity, type ControlMode, type ItemStack, type RunHero, type RunMode, type SaveFile } from '../types';
 import { HERO_COLORS, drawMap, esc, ico, itemIco, riskNote } from './hud';
 import { mountCampfire } from './campfire';
 import { mountTitle } from './titlescene';
@@ -44,6 +50,8 @@ export function initUi(root: HTMLElement): void {
   modal.hidden = true;
   toasts = document.createElement('div');
   toasts.id = 'toasts';
+  toasts.setAttribute('role', 'log');
+  toasts.setAttribute('aria-label', 'Notifications');
   root.append(modal, toasts);
   modal.addEventListener('click', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
@@ -64,7 +72,7 @@ export function initUi(root: HTMLElement): void {
   });
   modal.addEventListener('mouseover', (ev) => {
     const t = (ev.target as HTMLElement).closest('[data-item]') as HTMLElement | null;
-    const box = modal.querySelector('#desc');
+    const box = modal.querySelector('#desc:not(.item-detail)');
     if (t && box) box.innerHTML = describe(t.dataset.item!, t.dataset.charges);
     // a thing in the camp scene, or a button that stands for it, is ringed while the pointer is on it
     const hot = (ev.target as HTMLElement).closest('[data-hot]') as HTMLButtonElement | null;
@@ -188,6 +196,7 @@ export function dropScreens(): void {
 
 export function closeScreen(): void {
   if (current === 'pause' && !fromRemote) app.netPause(false);
+  if (current === 'inventory') sel = null;
   redrawOpen = null;
   modal.hidden = true;
   modal.innerHTML = '';
@@ -206,8 +215,10 @@ export function closeScreen(): void {
  * goes on, and this screen's hero stands still until it closes.
  */
 function overlay(name: string, html: string, h: Record<string, Handler>, cls = ''): void {
-  if (name !== 'pause' && !overlayResume && G.save?.run && isCoop(run())) scene.holdInput = true;
-  else {
+  if (name !== 'pause' && !overlayResume && G.save?.run && isCoop(run())) {
+    scene.holdInput = true;
+    cls = (cls + ' live').trim();
+  } else {
     if (!overlayResume) overlayResume = !scene.paused;
     scene.paused = true;
   }
@@ -223,21 +234,29 @@ function onKey(e: KeyboardEvent): void {
     }
     return;
   }
-  const t = e.target as HTMLElement | null;
+  const t = e.target instanceof HTMLElement ? e.target : null;
   // The game captures Space before the browser can activate the focused button.
-  if ((t?.dataset.act === 'appearance' || t?.dataset.act === 'wide') && (e.code === 'Enter' || e.code === 'Space')) {
+  if (t && (t.dataset.act === 'appearance' || t.dataset.act === 'wide' || t.matches('.woods-menu button, .woods-camp button')) && (e.code === 'Enter' || e.code === 'Space')) {
     e.preventDefault();
     if (!e.repeat) t.click();
     return;
   }
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT') && !(current === 'pause' && e.code === 'Escape')) return;
   if (current === 'practice' && e.code === 'Escape') return hubScreen();
   if (current) {
     if (current === 'hub' && hubKey(e)) return e.preventDefault();
     if (e.code === 'Enter' || e.code === 'Space' || (current === 'dialog' && e.code === 'KeyE')) {
+      // Holding an action through the fall or the last hit must not skip the result.
+      if (e.repeat && (current === 'camp' || (modal.classList.contains('woods-menu') && (current === 'death' || current === 'summary')))) return e.preventDefault();
       const def = modal.querySelector('[data-default]') as HTMLElement | null;
       if (def) {
         e.preventDefault();
+        if (current === 'dialog') {
+          // Closing a line with E or Space must not also interact or attack on the next frame.
+          if (e.repeat) return;
+          input.pressed.delete(e.code);
+          input.down.delete(e.code);
+        }
         def.click();
       }
     } else if (e.code === 'Escape' && current === 'camp' && campWin) {
@@ -276,18 +295,30 @@ export function toast(msg: string, kind: 'good' | 'bad' | 'info' | 'tip' = 'info
   toasts.appendChild(t);
   while (toasts.children.length > 4) toasts.firstChild!.remove();
   const ms = kind === 'tip' ? 9000 : 3600;
+  // The Woods menus pause the expiry of messages carried over from play.
+  // Feedback from the menu itself still appears and expires normally.
+  if (scene?.loaded && G.save?.run?.mapId === 'map1' && (modal.hidden || current === 'dialog')) {
+    t.classList.add('world-notice');
+    t.style.setProperty('--lifetime', ms + 'ms');
+    t.addEventListener('animationend', ev => { if (ev.animationName === 'notice-fade') t.remove(); });
+    return;
+  }
   setTimeout(() => t.classList.add('out'), ms);
   setTimeout(() => t.remove(), ms + 600);
 }
 
-function describe(id: string, charges?: string): string {
+function describe(id: string, charges?: string, detail = false): string {
   const d = ITEMS[id];
   if (!d) return '';
-  const tags = [RARITY_NAMES[d.rarity], d.cat, d.slot === 'passive' ? 'passive slot' : 'active slot'];
-  if (d.ammo) tags.push(`${charges || d.charges} arrows`);
-  else if (d.charges) tags.push(`${charges || d.charges} uses left`);
-  if (d.cooldown && !d.hold) tags.push(`${(d.cooldown / 1000).toFixed(1)}s cooldown`);
-  return `<b class="r${d.rarity}">${esc(d.name)}</b><span class="muted"> ${tags.join(' · ')}</span><br>${esc(d.desc)}`;
+  const tags = [RARITY_NAMES[d.rarity], d.cat, d.slot + ' slot'];
+  const usage = [];
+  if (d.ammo) usage.push(`${charges || d.charges} arrows`);
+  else if (d.charges) usage.push(`${charges || d.charges} uses left`);
+  if (d.cooldown && !d.hold) usage.push(`${(d.cooldown / 1000).toFixed(1)}s cooldown`);
+  if (detail) return `<div class="item-title">${itemIco(id)}
+      <div><b class="r${d.rarity}">${esc(d.name)}</b><div class="muted">${tags.join(' · ')}</div></div></div>
+    <p>${esc(d.desc)}</p><strong>${usage.join(' · ')}</strong>`;
+  return `<b class="r${d.rarity}">${esc(d.name)}</b><span class="muted"> ${tags.concat(usage).join(' · ')}</span><br>${esc(d.desc)}`;
 }
 
 const heroIco = (hero: number | SaveFile['heroes'][number], cls = '', side = false) => {
@@ -1204,6 +1235,7 @@ let settingsBack: () => void = () => {};
 /** Settings that belong to one hero, so every player at the keyboard keeps their own. Opened from the camp and from the pause menu. */
 function heroSettingsScreen(heroIdx: number, back: () => void): void {
   const p = G.save!.heroes[heroIdx];
+  const woods = scene.loaded && G.save?.run?.mapId === 'map1';
   // out in the world it is this screen's own hero; at the camp, one this screen sets up
   if (!p || (!scene.loaded && !ownHero(heroIdx))) return back();
   settingsBack = back;
@@ -1218,8 +1250,9 @@ function heroSettingsScreen(heroIdx: number, back: () => void): void {
   };
   show(
     'herosettings',
-    `<div class="screen dim"><div class="panel mid">
-      <div class="row">${heroIco(p)}<h3 class="grow" style="color:${HERO_COLORS[p.color]}">${esc(p.name)}'s settings</h3></div>
+    `<div class="screen dim"><div class="panel ${woods ? 'woods-controls' : 'mid'}">
+      ${woods ? `<header>${heroIco(p)}<h3>${esc(p.name)}’s settings</h3></header>` :
+        `<div class="row">${heroIco(p)}<h3 class="grow" style="color:${HERO_COLORS[p.color]}">${esc(p.name)}'s settings</h3></div>`}
       <h4>Control style</h4>
       <div class="choices">${choice('mouse')}${choice('facing')}</div>
       <p class="muted small">Each hero keeps their own control style, so players can pass the keyboard without changing it back.</p>
@@ -1237,6 +1270,7 @@ function heroSettingsScreen(heroIdx: number, back: () => void): void {
       },
       back,
     },
+    woods ? 'woods-menu' : '',
   );
 }
 
@@ -1368,18 +1402,21 @@ const act = (m: Act): boolean => app.act(m);
 const same = (a: Loc, b: Loc): boolean => a.h === b.h && a.where === b.where && a.i === b.i;
 const locOf = (el: HTMLElement): Loc => ({ h: Number(el.dataset.h), where: el.dataset.w as Loc['where'], i: Number(el.dataset.i) });
 
-function invGrid(h: number, locked: boolean): string {
+function invGrid(h: number, locked: boolean, woods = false): string {
   const rh = run().heroes[h];
   const cell = (l: Loc, st: ItemStack | null, label: string) => {
     // with an item picked up, every space it could go to is marked
     const mark = !sel ? '' : same(sel, l) ? 'sel' : canMove(sel, l) ? 'ok' : '';
-    return `<button class="cell ${mark}" data-act="cell" data-h="${l.h}" data-w="${l.where}" data-i="${l.i}" ${locked ? 'disabled' : ''} ${st ? `data-item="${st.id}" data-charges="${st.charges ?? ''}"` : ''}>
-      ${st ? itemIco(st.id) + (st.charges !== undefined ? `<b class="ch">${st.charges}</b>` : '') : `<span class="empty">${label}</span>`}</button>`;
+    const name = st ? ITEMS[st.id].name : label || 'Empty';
+    return `<button class="cell ${mark}" aria-label="${esc(name)} · ${l.where} ${l.i + 1}" data-act="cell" data-h="${l.h}" data-w="${l.where}" data-i="${l.i}" ${locked ? 'disabled' : ''} ${st ? `data-item="${st.id}" data-charges="${st.charges ?? ''}"` : ''}>
+      ${st ? itemIco(st.id) + (st.charges !== undefined ? `<b class="ch${woods && !st.charges ? ' zero' : ''}">${st.charges}</b>` : '') : `<span class="empty">${label}</span>`}</button>`;
   };
   const keys = SLOT_KEYS[controlsOf(profileOf(rh))];
   return `<div class="invgrid">
+    ${woods ? '<h4>Equipped</h4>' : ''}
     <div class="row">${rh.slots.map((st, i) => `<div class="cellwrap">${cell({ h, where: 'slot', i }, st, 'fists')}<span class="key">${keys[i]}</span></div>`).join('')}
       <div class="cellwrap gap">${cell({ h, where: 'passive', i: 0 }, rh.passive, 'none')}<span class="key">Passive</span></div></div>
+    ${woods ? `<h4>Backpack <span>${rh.pack.filter(Boolean).length} / ${rh.pack.length}</span></h4>` : ''}
     <div class="row pack">${rh.pack.map((st, i) => cell({ h, where: 'pack', i }, st, '')).join('')}</div></div>`;
 }
 
@@ -1448,6 +1485,8 @@ function dragMove(ev: PointerEvent): void {
     drag.ghost.innerHTML = itemIco(item.id);
     ui.append(drag.ghost);
     sel = null;
+    const detail = modal.querySelector('#desc.item-detail');
+    if (detail) detail.innerHTML = describe(item.id, String(item.charges ?? ''), true);
     markDrops(drag.from);
   }
   // the stage is scaled to the window: the pointer's place in the stage's own pixels
@@ -1477,15 +1516,63 @@ function dragStop(): void {
   drag = null;
 }
 
+/** The pack, party and merchant use the same inspector. Pointer events reach
+ * disabled wares too. Keep the source visible while choosing a destination. */
+function inspectGear(scope: Element, offers?: Map<string, string>): void {
+  const box = modal.querySelector('#desc')!;
+  const inspect = (ev: Event) => {
+    if (sel || drag?.ghost) return;
+    const cell = (ev.target as HTMLElement).closest<HTMLElement>('[data-item], .ware');
+    if (!cell) return;
+    const { key, item, charges } = cell.dataset;
+    const detail = key && offers?.get(key);
+    if (detail) box.innerHTML = detail;
+    else if (item) box.innerHTML = describe(item, charges, true);
+  };
+  scope.addEventListener('pointerover', inspect);
+  scope.addEventListener('focusin', inspect);
+}
+
+function woodsPack(rh: RunHero, st: ReturnType<typeof heroStats>, safe: boolean, selected: ItemStack | null): string {
+  const hero = profileOf(rh);
+  const item = selected ?? rh.slots.find(Boolean) ?? rh.passive ?? rh.pack.find(Boolean);
+  const bonus = Math.ceil(rh.bonusHp ?? 0);
+  const hint = !safe ? 'Enemies nearby. You can inspect gear, but you can’t move or drop it yet.'
+    : selected ? 'Choose a highlighted slot or click the item again to cancel.'
+    : 'Drag an item or click it, then click a slot.';
+  return `<div class="screen dim"><div class="panel woods-pack">
+    <header>
+      <div class="hud-portrait" style="--face:url(${portraitUrl(heroLook(hero))})"></div>
+      <h3 class="grow">${esc(hero.name)}’s pack</h3>
+      <b>${ico(IC.HeartUI, 'sm')}${Math.max(0, Math.ceil(rh.hp))}${bonus ? ` <span class="bonus">+${bonus}</span>` : ''} / ${st.maxHp}</b>
+      <b class="coins">${ico(IC.GoldUI, 'sm')}${rh.gold}</b>
+    </header>
+    <div class="pack-body">
+      ${invGrid(seatOf(), !safe, true)}
+      <div id="desc" class="item-detail">${describe(item?.id ?? 'fists', String(item?.charges ?? ''), true)}</div>
+    </div>
+    <div class="pack-stats">
+      <span>Damage <b>×${st.dmgMult.toFixed(2)}</b></span><span>Light <b>${st.light}</b></span><span>Gold <b>×${st.goldMult.toFixed(2)}</b></span>
+      ${rh.charmHp || rh.charmDmg ? `<span>Charms <b>${rh.charmHp} vigor · ${rh.charmDmg} might</b></span>` : ''}
+    </div>
+    <footer>
+      <p class="${safe ? 'muted' : 'bad'}">${hint}</p>
+      <button class="btn ghost" data-act="drop" ${selected && safe ? '' : 'disabled'}>Drop selected</button>
+      <button class="btn" data-act="close" data-default>Close</button>
+    </footer>
+  </div></div>`;
+}
+
 export function inventoryScreen(): void {
-  const r = run();
+  const woods = run().mapId === 'map1';
   const rh = activeHero();
   const safe = scene.isSafe();
+  if (woods && !safe) sel = null;
   const st = heroStats(G.save!, rh);
   const selItem = sel ? getAt(sel) : null;
   overlay(
     'inventory',
-    `<div class="screen dim"><div class="panel mid">
+    woods ? woodsPack(rh, st, safe, selItem) : `<div class="screen dim"><div class="panel mid">
       <h3>${esc(profileOf(rh).name)}'s pack</h3>
       ${safe ? '<p class="muted small">Drag an item to where it should go, or click it and then the space.</p>' : '<p class="bad">Enemies are close. You can look, but you cannot change your gear until it is safe.</p>'}
       ${invGrid(seatOf(), !safe)}
@@ -1505,22 +1592,53 @@ export function inventoryScreen(): void {
         inventoryScreen();
       },
       close: () => {
-        sel = null;
         if (G.role !== 'guest') scene.refreshStats();
         closeScreen();
       },
     },
+    woods ? 'woods-menu' : '',
   );
+  if (woods) inspectGear(modal.querySelector('.invgrid')!);
   redrawOpen = inventoryScreen;
 }
 
+function woodsMap(canvas: string): string {
+  const hero = scene.eye ?? scene.me!;
+  const pin = (key: keyof typeof WOODS_PINS, label: string) =>
+    `<li><img alt="" src="${picture('pin-' + key, () => WOODS_PINS[key])}">${label}</li>`;
+  const party = scene.heroes.filter(h => h !== hero && !h.dead).map(h => {
+    const p = profileOf(scene.rh(h));
+    return `<li><i style="background:${HERO_COLORS[p.color]}"></i>${esc(p.name)}</li>`;
+  });
+  return `<div class="screen dim"><div class="panel woods-chart">
+    <header><h3 class="grow">${esc(scene.def.name)}</h3>
+      <b>${esc(scene.def.sectionNames[run().checkpoint] ?? '')}</b><span class="muted">${scene.tier.name}</span>
+    </header>
+    <div class="chart-body">${canvas}
+      <aside>
+        <ul>${pin('hero', hero === scene.me ? 'You' : esc(profileOf(scene.rh(hero)).name))}${party.join('')}</ul>
+        <h4>Map key</h4>
+        <ul>
+          ${pin('campfire', 'Lit campfire')}${pin('unlit', 'Unlit campfire')}
+          ${pin('chest', 'Unopened chest')}${pin('gate', 'Closed door or gate')}
+          ${pin('shrine', 'Shrine')}${pin('pedestal', 'Pedestal')}${pin('fallen', 'Hero to rescue')}
+        </ul>
+        <button class="btn" data-act="close" data-default>Close</button>
+      </aside>
+    </div>
+  </div></div>`;
+}
+
 export function mapScreen(): void {
-  overlay('map', `<div class="screen dim"><div class="panel mapbox"><h3>${esc(scene.def.name)}</h3><canvas id="bigmap" width="${scene.world.w * 2}" height="${scene.world.h * 2}"></canvas>
+  const woods = run().mapId === 'map1';
+  const scale = woods ? WOODS_CHART_SCALE : 2;
+  const canvas = `<canvas id="bigmap" aria-label="Explored terrain and landmarks" width="${scene.world.w * scale}" height="${scene.world.h * scale}"></canvas>`;
+  overlay('map', woods ? woodsMap(canvas) : `<div class="screen dim"><div class="panel mapbox"><h3>${esc(scene.def.name)}</h3>${canvas}
     <p class="muted small">Orange: campfires · Yellow: unopened chests · Red: closed doors and gates · Cyan: shrines · Pink: pedestals · Green: a fallen hero to rescue</p>
-    <button class="btn" data-act="close" data-default>Close</button></div></div>`, { close: closeScreen });
+    <button class="btn" data-act="close" data-default>Close</button></div></div>`, { close: closeScreen }, woods ? 'woods-menu' : '');
   const ctx = (modal.querySelector('#bigmap') as HTMLCanvasElement).getContext('2d')!;
   const h = scene.eye ?? scene.me!; // the hero the screen follows
-  drawMap(ctx, scene.world, 0, 0, scene.world.w, scene.world.h, 2, Math.floor(h.x / 16), Math.floor(h.y / 16));
+  drawMap(ctx, scene.world, 0, 0, scene.world.w, scene.world.h, scale, Math.floor(h.x / 16), Math.floor(h.y / 16));
 }
 
 /** Click handler for the music toggle on any menu screen. */
@@ -1535,21 +1653,28 @@ function musicButton(el: HTMLElement): void {
 export function pauseScreen(by?: string): void {
   const v = G.save!.settings;
   const rh = activeHero();
+  const woods = run().mapId === 'map1';
   const guest = G.role === 'guest';
   if (by) pausedBy = by;
   else if (current !== 'pause' && current !== 'herosettings') {
     pausedBy = '';
     app.netPause(true);
   }
+  const title = pausedBy ? `Paused by ${esc(pausedBy)}` : isCoop(run()) ? 'Paused for everyone' : 'Paused';
+  const volume = (key: 'music' | 'sfx', label: string) =>
+    `<label class="grow">${label} <input type="range" id="v${key}" min="0" max="1" step="0.05" value="${v[key]}">${woods ? `<output for="v${key}"></output>` : ''}</label>`;
+  const hush = woods ? 'Local audio is muted. Press the music button to listen.' :
+    'All sound is off while testing on this computer. Press the music button to hear it, or add ?sound to the address.';
   overlay(
     'pause',
-    `<div class="screen dim"><div class="panel narrow"><h3>${pausedBy ? `Paused by ${esc(pausedBy)}` : isCoop(run()) ? 'Paused for everyone' : 'Paused'}</h3>
-      <div class="row nowrap volrow"><label class="grow">Music <input type="range" id="vmusic" min="0" max="1" step="0.05" value="${v.music}"></label>${musicToggle()}</div>
-      <label>Sound <input type="range" id="vsfx" min="0" max="1" step="0.05" value="${v.sfx}"></label>
-      ${soundHushed() ? '<p class="muted small hushnote">All sound is off while testing on this computer. Press the music button to hear it, or add ?sound to the address.</p>' : ''}
+    `<div class="screen dim"><div class="panel ${woods ? 'woods-pause' : 'narrow'}">
+      ${woods ? `<header><h3>${title}</h3><span>${esc(scene.def.name)} · ${scene.tier.name}</span></header>` : `<h3>${title}</h3>`}
+      <div class="row nowrap volrow">${volume('music', 'Music')}${musicToggle()}</div>
+      ${volume('sfx', 'Sound')}
+      ${soundHushed() ? `<p class="muted small hushnote">${hush}</p>` : ''}
       <button class="btn ghost wide" data-act="wide" aria-pressed="${!!v.wideDaylight}" title="Daylight outdoors only. Sight range stays the same.">Wide daylight view · ${v.wideDaylight ? 'On' : 'Off'}</button>
       <button class="btn wide" data-act="close" data-default>Resume</button>
-      <button class="btn ghost wide" data-act="settings">${esc(profileOf(rh).name)}'s controls: ${CONTROLS[controlsOf(profileOf(rh))].name}</button>
+      <button class="btn ghost wide" data-act="settings">${esc(profileOf(rh).name)}'s controls${woods ? ' ·' : ':'} ${CONTROLS[controlsOf(profileOf(rh))].name}</button>
       <button class="btn ghost wide" data-act="quit">${guest ? 'Leave the game' : 'Quit to camp'}</button>
       <p class="muted small">${guest ? 'Leaving hands your hero to the host. You can join again with the same code.' : 'Quitting returns the party to the last campfire when you resume. The run is kept.'}</p>
     </div></div>`,
@@ -1574,14 +1699,24 @@ export function pauseScreen(by?: string): void {
         else app.quitToHub();
       },
     },
+    woods ? 'woods-menu' : '',
   );
-  const upd = () => {
-    const m = Number((modal.querySelector('#vmusic') as HTMLInputElement).value);
-    const s = Number((modal.querySelector('#vsfx') as HTMLInputElement).value);
-    G.save!.settings = { ...G.save!.settings, music: m, sfx: s };
-    applyVolumes();
-  };
-  modal.querySelectorAll('input[type=range]').forEach((n) => n.addEventListener('input', upd));
+  for (const key of ['music', 'sfx'] as const) {
+    const input = modal.querySelector<HTMLInputElement>('#v' + key)!;
+    const output = input.nextElementSibling;
+    const readout = () => {
+      if (!output) return;
+      const percent = Math.round(input.valueAsNumber * 100) + '%';
+      output.textContent = percent;
+      input.style.setProperty('--volume', percent);
+    };
+    readout();
+    input.addEventListener('input', () => {
+      readout();
+      G.save!.settings[key] = input.valueAsNumber;
+      applyVolumes();
+    });
+  }
 }
 
 let pausedBy = '';
@@ -1614,18 +1749,51 @@ function voiceOf(name: string): number {
   return 0.75 + (h % 45) / 100;
 }
 
+/** Resolve the speaker from this run, including seeded visitors on a guest's screen. */
+function woodsSpeaker(name: string): string {
+  const speaker = name ? scene.world.objs.find(o => o.def.name === name) : undefined;
+  const cave = speaker ? scene.world.indoor(speaker.x, speaker.y)
+    : scene.eye && scene.world.indoor(Math.floor(scene.eye.x / TILE), Math.floor(scene.eye.y / TILE));
+  let art: string;
+  if (speaker?.def.type === 'npc') {
+    const frame = speaker.def.sprite ?? 0;
+    const paint = WOODS_PORTRAITS[frame];
+    art = paint ? `<img alt="" src="${picture('speaker-' + frame, paint)}">`
+      : `<i class="speaker-npc" style="--frame:${frame}"></i>`;
+  } else {
+    const frame = !name ? O.Sign : speaker?.def.type === 'shrine' ? O.Shrine : O.CampfireOn0;
+    art = `<i class="speaker-object" style="--frame:${frame}"></i>`;
+  }
+  return `<div aria-hidden="true" class="speaker-picture${cave ? ' cave' : ''}">${art}</div>`;
+}
+
+function woodsLine(portrait: string, name: string, lines: string[], i: number): string {
+  const pages = lines.length > 1 ? `<span class="dialog-pages" aria-label="Line ${i + 1} of ${lines.length}">
+    ${lines.map((_, n) => `<i class="pip${n <= i ? ' on' : ''}"></i>`).join('')}</span>` : '';
+  return `<div class="screen clear"><div class="panel dialog" role="button" tabindex="0" data-act="next" data-default>
+      ${portrait}
+      <div class="dialog-copy">
+        <div class="dialog-heading"><b class="speaker">${esc(name || 'Signpost')}</b>${pages}</div>
+        <p>${esc(lines[i]).replace(/\b[LR]-click\b/g, '<span class="nobr">$&</span>')}</p>
+        <span class="dialog-action"><kbd>Space</kbd> ${i < lines.length - 1 ? 'Next' : 'Close'}</span>
+      </div>
+    </div></div>`;
+}
+
 export function dialog(name: string, lines: string[]): void {
   let i = 0;
+  const woods = G.save?.run?.mapId === 'map1';
+  const portrait = woods ? woodsSpeaker(name) : '';
   // somebody speaking greets the hero with a murmur in their own voice; a sign says nothing
   if (name) audio.sfx('talk', { pitch: voiceOf(name) });
   const draw = () =>
-    overlay('dialog', `<div class="screen clear"><div class="panel dialog" data-act="next" data-default>${name ? `<b class="speaker">${esc(name)}</b>` : ''}<p>${esc(lines[i])}</p><span class="muted small more">${i < lines.length - 1 ? 'Space: more' : 'Space: close'}</span></div></div>`, {
+    overlay('dialog', woods ? woodsLine(portrait, name, lines, i) : `<div class="screen clear"><div class="panel dialog" data-act="next" data-default>${name ? `<b class="speaker">${esc(name)}</b>` : ''}<p>${esc(lines[i])}</p><span class="muted small more">${i < lines.length - 1 ? 'Space: more' : 'Space: close'}</span></div></div>`, {
       next: () => {
         audio.sfx('ui');
         if (++i >= lines.length) closeScreen();
         else draw();
       },
-    });
+    }, woods ? 'woods-dialog' : '');
   draw();
 }
 
@@ -1727,6 +1895,8 @@ function rescueNote(): string {
 /** `lostRescue`: someone was waiting to be rescued when this hero fell, so two lives went at once. */
 export function deathScreen(fallen: number, lostRescue: boolean, onNext: () => void): void {
   const r = run();
+  const go = () => { closeScreen(); onNext(); };
+  if (r.mapId === 'map1') return show('death', woodsFall(r, { fallen, lostRescue }), { go }, 'woods-menu');
   const rh = r.heroes[fallen];
   const p = G.save!.heroes[rh.profile];
   const fate = lostRescue
@@ -1740,13 +1910,15 @@ export function deathScreen(fallen: number, lostRescue: boolean, onNext: () => v
       <p class="bonus small">${esc(p.name)} returns next turn at full health with +${Math.ceil(rh.bonusHp ?? 0)} comeback health.</p>
       <p class="muted">The party regroups at the last campfire. Monsters ahead have returned; opened doors, solved puzzles and looted chests stay as they are.</p>
       <button class="btn big" data-act="go" data-default>Continue</button></div></div>`,
-    { go: () => { closeScreen(); onNext(); } },
+    { go },
   );
 }
 
 /** Co-op: everyone went down. `lost` is how many lives were waiting at the fallen and went with the attempt. */
 export function lostScreen(lost: number, onNext: (() => void) | null): void {
   const r = run();
+  const go = () => { closeScreen(); onNext?.(); };
+  if (r.mapId === 'map1') return show('death', woodsFall(r, { lost, waiting: !onNext }), { go }, 'woods-menu');
   show(
     'death',
     `<div class="screen dim red"><div class="panel ready"><h2>Everyone is down</h2>
@@ -1755,7 +1927,7 @@ export function lostScreen(lost: number, onNext: (() => void) | null): void {
       <p class="bonus small">Everyone returns at full health, with comeback health until the next campfire.</p>
       <p class="muted">The party regroups at the last campfire. Monsters ahead have returned; opened doors, solved puzzles and looted chests stay as they are.</p>
       ${onNext ? '<button class="btn big" data-act="go" data-default>Continue</button>' : '<p class="muted small">Waiting for the host to continue.</p>'}</div></div>`,
-    { go: () => { closeScreen(); onNext?.(); } },
+    { go },
   );
 }
 
@@ -1820,6 +1992,99 @@ function countRenown(now: { rest: CampRest; at: number }): void {
   requestAnimationFrame(tick);
 }
 
+function campFace(p: SaveFile['heroes'][number], woods: boolean): string {
+  const image = `url(${portraitUrl(heroLook(p))})`;
+  return woods ? `<i class="hud-portrait" style="--face:${image}"></i>` : `<i class="np-face" style="background-image:${image}"></i>`;
+}
+
+function campName(p: SaveFile['heroes'][number]): string {
+  return `<b class="${p.name.length > 8 ? 'long-name' : ''}" style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>`;
+}
+
+/** The merchant and party both let the player rearrange the gear on display. */
+function campWindow(index: number, woods: boolean, campAgain: boolean): { html: string; offers?: Map<string, string> } {
+  if (!campWin) return { html: '' };
+  const r = run();
+  const s = G.save!;
+  // who a column or a panel in a window belongs to: their face, name, health and gold
+  const who = (h: number): string => {
+    const rh = r.heroes[h];
+    const p = s.heroes[rh.profile];
+    const st = heroStats(s, rh);
+    const buying = woods && campWin === 'shop' ? '<span class="muted small">Buying for</span>' : '';
+    return `<div class="win-who">${campFace(p, woods)}<div class="grow">${buying}${campName(p)}
+      <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div></div>`;
+  };
+  const pack = (h: number): string => `<div class="${woods ? 'camp-pack' : 'panel inset tradecol'}">${who(h)}${invGrid(h, false, woods)}</div>`;
+  let win = '';
+  let banner = '';
+  const offers = new Map<string, string>();
+  if (campWin === 'trade') {
+    // everyone's gear side by side: an item goes from any space to any other
+    win = `<div class="tradecols">${r.heroes.map((_, h) => pack(h)).join('')}</div>`;
+    if (woods) {
+      banner = `<p>${sel ? 'Pick a highlighted slot or click the item again to cancel.' :
+        'Drag or click to move an item. Pick a filled slot to swap.'}</p>`;
+    } else win += '<p class="muted small">Drag an item to any space on any hero, or click it and then the space. Dropping it on another item swaps them.</p>';
+  } else {
+    const buyer = r.heroes[shopBuyer];
+    const stock = shopStock(r, s, index);
+    // who is buying: one of the party's heroes, each with the gold they carry
+    const buyers = r.heroes
+      .map((rh, h) => {
+        const p = s.heroes[rh.profile];
+        return `<button class="pick buyer ${h === shopBuyer ? 'on' : ''}" aria-pressed="${h === shopBuyer}" data-act="buyer" data-h="${h}" title="Shop as ${esc(p.name)}">${campName(p)}<span class="cost">${ico(IC.GoldUI, 'sm')}${rh.gold}</span></button>`;
+      })
+      .join('');
+    const wares = stock
+      .map((e) => {
+        const d = e.item ? ITEMS[e.item.id] : null;
+        const name = d ? `<span class="r${d.rarity}">${esc(d.name)}</span>` : e.kind === 'heal' ? 'Bandages' : e.kind === 'charmHp' ? 'Vigor charm' : 'Might charm';
+        const note = d ? `${RARITY_NAMES[d.rarity]} · ${d.slot === 'passive' ? 'passive' : 'active'}` : e.kind === 'heal' ? 'Heal 10 HP' : e.kind === 'charmHp' ? '+4 max HP this run' : '+10% damage this run';
+        const icon = d ? d.icon : e.kind === 'heal' ? IC.Heal : e.kind === 'charmHp' ? IC.CharmHp : IC.CharmDmg;
+        const price = shopPrice(s, buyer, e);
+        if (woods) {
+          const service = e.kind === 'heal' ? 'Restores up to 10 HP immediately.' :
+            e.kind === 'charmHp' ? 'Raises maximum health by 4 for the rest of this run.' : 'Increases damage by 10% for the rest of this run.';
+          const detail = e.item ? describe(e.item.id, String(outfit(profileOf(buyer), { ...e.item }).charges ?? ''), true) :
+            `<div class="item-title">${ico(icon)}<div><b>${name}</b><div class="muted">${e.kind === 'heal' ? 'Healing' : 'Charm'} · No slot needed</div></div></div><p>${service}</p>`;
+          const short = price - buyer.gold;
+          offers.set(e.key, detail + (short > 0 ? `<b class="bad">${short} gold short</b>` : ''));
+        }
+        return `<button class="pick ware" data-act="shop" data-key="${e.key}" ${d ? `data-item="${d.id}"` : ''} ${price > buyer.gold ? 'disabled' : ''}>${ico(icon)}<span class="grow">${name}<br><span class="muted small">${note}</span></span><span class="cost">${ico(IC.GoldUI, 'sm')}${price}</span></button>`;
+      })
+      .join('');
+    const greeting = `<div class="shopkeep"><i style="background-image:url(${merchantUrl()})"></i><span class="muted small">${stock.length > 3 ? 'Have a look. Gold only, and no haggling. Well, a little.' : 'That is all I have left, friend.'}</span></div>`;
+    if (woods) banner = greeting;
+    const side = woods ? `${who(shopBuyer)}${r.heroes.length > 1 ? `<div class="buyers">${buyers}</div>` : ''}${invGrid(shopBuyer, false, true)}` :
+      `<div class="buyers"><span class="muted small">Buying for</span>${buyers}</div>${pack(shopBuyer)}`;
+    win = `<div class="shopcols"><div class="shop">${woods ? '' : greeting}${wares}</div>
+      <div class="col shopside">${side}</div></div>`;
+  }
+
+  const title = campWin === 'shop' ? 'Merchant' : "The party's packs";
+  const close = '<button class="btn ghost tiny" data-act="shut" data-default>Close</button>';
+  const pop = campAgain && campWinUp === campWin ? '' : 'pop';
+  if (!woods) {
+    return { html: `<div class="screen dim over campwin" data-act="shut"><div class="panel ${pop} campwinbox ${campWin}">
+      <div class="row nowrap"><h3 class="grow">${title}</h3>${close}</div>${win}<div id="desc" class="desc"></div></div></div>` };
+  }
+
+  const from = drag?.from ?? sel;
+  const held = from ? getAt(from) : null;
+  const first = r.heroes[0];
+  const item = held ?? first.slots.find(Boolean) ?? first.passive ?? first.pack.find(Boolean);
+  const detail = held || !offers.size ? describe(item?.id ?? 'fists', String(item?.charges ?? ''), true) : offers.values().next().value;
+  const inspector = `<div id="desc" class="item-detail">${detail}</div>`;
+  const solo = campWin === 'trade' && r.heroes.length === 1;
+  const html = `<div class="screen dim over campwin woods-menu" data-act="shut">
+    <div class="panel ${pop} campwinbox ${campWin} ${solo ? 'woods-pack' : ''}" data-party="${r.heroes.length}" role="dialog" aria-modal="true" aria-label="${title}">
+      <header><h3>${title}</h3>${banner}${close}</header>
+      ${solo ? `<div class="pack-body">${win}${inspector}</div>` : win + inspector}
+    </div></div>`;
+  return { html, offers };
+}
+
 /**
  * `onLeave` is null on a guest's screen: the host breaks camp for the party. `rest` is given when the party has just
  * arrived: what the rest gave them floats up over the camp once. A guest who joins the camp later is sent none.
@@ -1828,6 +2093,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   const r = run();
   const s = G.save!;
   const def = getMap(r.mapId, r.tier);
+  const woods = r.mapId === 'map1';
   const merchant = def.objects.some((o) => o.type === 'campfire' && o.index === index && o.merchant);
   if (shopBuyer >= r.heroes.length) shopBuyer = 0;
   const last = index === def.checkpoints.length - 1;
@@ -1866,9 +2132,9 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
       const st = heroStats(s, rh);
       const hp = Math.ceil(Math.min(rh.hp, st.maxHp));
       const seat = plan.seats[h];
-      return `<button class="nameplate ${seat.plate.grow}" style="${at(seat.plate.x, seat.plate.y)}" data-act="win" data-win="trade" title="Open the party's packs">
-        <i class="np-face" style="background-image:url(${portraitUrl(heroLook(p))})"></i>
-        <span class="np-who"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>${h === r.active && !isCoop(r) ? '<span class="good small">up next</span>' : ''}</span>
+      return `<button class="nameplate ${seat.plate.grow}${rh.hp / st.maxHp < 0.3 ? ' critical' : ''}" style="${at(seat.plate.x, seat.plate.y)}" data-act="win" data-win="trade" title="Open the party's packs">
+        ${campFace(p, woods)}
+        <span class="np-who">${campName(p)}${h === r.active && !isCoop(r) ? '<span class="good small">up next</span>' : ''}</span>
         <span class="np-hp" title="Health"><span class="np-bar"><i style="width:${Math.round((hp / st.maxHp) * 100)}%"></i></span>${hp}/${st.maxHp}</span>
         <span class="np-stats"><span class="campstat" title="Gold">${ico(IC.GoldUI, 'sm')}${rh.gold}</span>${renown(h)}</span>
         <span class="np-gear">${rh.slots.map((x) => gear(x, 'Empty hand')).join('')}<i class="np-gap"></i>${gear(rh.passive, 'No passive item')}</span>
@@ -1898,61 +2164,28 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   };
   const spots = `${hot('cat', 'pet', 'Stroke the cat')}${hot('packs', 'win', 'Trade', 'data-win="trade"')}${hot('merchant', 'win', 'Shop', 'data-win="shop"')}${hot('pot', 'meal', fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`, fed ? 'disabled' : `title="${mealTitle}"`)}`;
 
-  // who a column or a panel in a window belongs to: their face, name, health and gold
-  const who = (h: number): string => {
-    const rh = r.heroes[h];
-    const p = s.heroes[rh.profile];
-    const st = heroStats(s, rh);
-    return `<div class="win-who"><i class="np-face" style="background-image:url(${portraitUrl(heroLook(p))})"></i><div class="grow"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b>
-      <span class="small nobr">${ico(IC.HeartUI, 'sm')}${Math.ceil(Math.min(rh.hp, st.maxHp))}/${st.maxHp} &nbsp;${ico(IC.GoldUI, 'sm')}${rh.gold}</span></div></div>`;
-  };
-  let win = '';
-  if (campWin === 'trade') {
-    // everyone's gear side by side: an item goes from any space to any other
-    win = `<div class="tradecols">${r.heroes.map((_, h) => `<div class="panel inset tradecol">${who(h)}${invGrid(h, false)}</div>`).join('')}</div>
-      <p class="muted small">Drag an item to any space on any hero, or click it and then the space. Dropping it on another item swaps them.</p>`;
-  } else if (campWin === 'shop') {
-    const buyer = r.heroes[shopBuyer];
-    const stock = shopStock(r, s, index);
-    // who is buying: one of the party's heroes, each with the gold they carry
-    const buyers = r.heroes
-      .map((rh, h) => {
-        const p = s.heroes[rh.profile];
-        return `<button class="pick buyer ${h === shopBuyer ? 'on' : ''}" data-act="buyer" data-h="${h}" title="Shop as ${esc(p.name)}"><b style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</b><span class="cost">${ico(IC.GoldUI, 'sm')}${rh.gold}</span></button>`;
-      })
-      .join('');
-    const wares = stock
-      .map((e) => {
-        const d = e.item ? ITEMS[e.item.id] : null;
-        const name = d ? `<span class="r${d.rarity}">${esc(d.name)}</span>` : e.kind === 'heal' ? 'Bandages' : e.kind === 'charmHp' ? 'Vigor charm' : 'Might charm';
-        const note = d ? `${RARITY_NAMES[d.rarity]} · ${d.slot === 'passive' ? 'passive' : 'active'}` : e.kind === 'heal' ? 'Heal 10 HP' : e.kind === 'charmHp' ? '+4 max HP this run' : '+10% damage this run';
-        const icon = d ? d.icon : e.kind === 'heal' ? IC.Heal : e.kind === 'charmHp' ? IC.CharmHp : IC.CharmDmg;
-        const price = shopPrice(s, buyer, e);
-        return `<button class="pick ware" data-act="shop" data-key="${e.key}" ${d ? `data-item="${d.id}"` : ''} ${price > buyer.gold ? 'disabled' : ''}>${ico(icon)}<span class="grow">${name}<br><span class="muted small">${note}</span></span><span class="cost">${ico(IC.GoldUI, 'sm')}${price}</span></button>`;
-      })
-      .join('');
-    win = `<div class="shopcols"><div class="shop"><div class="shopkeep"><i style="background-image:url(${merchantUrl()})"></i><span class="muted small">${stock.length > 3 ? 'Have a look. Gold only, and no haggling. Well, a little.' : 'That is all I have left, friend.'}</span></div>${wares}</div>
-      <div class="col shopside"><div class="buyers"><span class="muted small">Buying for</span>${buyers}</div><div class="panel inset tradecol">${who(shopBuyer)}${invGrid(shopBuyer, false)}</div></div></div>`;
-  }
-  // the one box an item under the pointer is described in: the open window's, or the bar's
-  const desc = (hint: string): string => `<div id="desc" class="desc">${hint}</div>`;
+  const { html: win, offers } = campWindow(index, woods, campAgain);
+  // Keep keyboard navigation at the same pack slot or buyer after a redraw.
+  const focused = woods && win ? modal.querySelector<HTMLElement>('.campwin :is(.cell, .buyer):focus-visible') : null;
   const next = last ? esc(BOSS_LINES[def.boss.type].ahead) : `Next: ${esc(def.sectionNames[index])}.`;
   // what the camp has to say about how they got here, over what lies ahead
   const remark = r.remark?.index === index ? `<span class="remark">${esc(r.remark.text)}</span><br>` : '';
+  const hint = `${remark}<span class="muted">${next}</span>`;
+  const inert = woods && win ? 'inert' : '';
   show(
     'camp',
-    `<div class="screen camp">
-      <div class="campview">${SCENE_SLOT}${spots}${marks}${plates}${seats}</div>
-      <div class="hubhead"><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
+    `<div class="screen camp${woods ? ' woods-camp' : ''}">
+      <div class="campview" ${inert}>${SCENE_SLOT}${spots}${marks}${plates}${seats}</div>
+      <div class="hubhead" ${inert}><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
         <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
       ${activity}
-      <div class="campbar">${win ? `<div class="desc">${remark}<span class="muted">${next}</span></div>` : desc(`${remark}<span class="muted">${next}</span>`)}
+      <div class="campbar" ${inert}><div class="desc" ${win || woods ? '' : 'id="desc"'}>${hint}</div>
         <div class="campacts"><button class="btn ghost" data-act="appearance">Appearance</button><button class="btn ghost" data-act="win" data-win="trade" data-hot="packs">Trade</button>
         ${merchant ? '<button class="btn ghost" data-act="win" data-win="shop" data-hot="merchant">Shop</button>' : ''}
         <button class="btn ghost" data-act="meal" data-hot="pot" ${fed ? 'disabled' : ''} title="${mealTitle}">${fed ? 'Meal shared' : `Share a meal ${ico(IC.HeartUI, 'sm')}+${MEAL_HP}`}</button>
         <button class="btn big" data-act="leave" ${onLeave ? (win ? '' : 'data-default') : 'disabled title="The host breaks camp for the party"'}>${onLeave ? 'Break camp' : 'The host breaks camp'}</button></div></div>
-      ${win ? `<div class="screen dim over campwin" data-act="shut"><div class="panel ${campAgain && campWinUp === campWin ? '' : 'pop'} campwinbox ${campWin}"><div class="row nowrap"><h3 class="grow">${campWin === 'shop' ? 'Merchant' : "The party's packs"}</h3><button class="btn ghost tiny" data-act="shut" data-default>Close</button></div>${win}${desc('')}</div></div>` : ''}
+      ${win || (woods ? '<div id="desc" class="item-detail camp-peek"></div>' : '')}
     </div>`,
     {
       cell: (el) => clickCell(el, redraw),
@@ -1994,10 +2227,13 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
         const buyer = r.heroes[shopBuyer];
         const e = shopStock(r, s, index).find((x) => x.key === el.dataset.key);
         if (!e || shopPrice(s, buyer, e) > buyer.gold) return;
-        // say why before asking: a guest only hears back through the run changing
-        if (e.kind === 'item' && !buyer.slots.some((x) => !x) && !buyer.pack.some((x) => !x) && !(ITEMS[e.item!.id].slot === 'passive' && !buyer.passive)) return toast('Their pack is full.', 'bad');
-        if (e.kind === 'heal' && buyer.hp >= heroStats(s, buyer).maxHp) return toast('Already at full health.', 'info');
-        if (!act({ a: 'shop', index, buyer: shopBuyer, key: e.key })) return toast('Their pack is full.', 'bad');
+        // The buyer can change while a warning is still on screen.
+        const name = profileOf(buyer).name;
+        const full = woods ? `${name}’s pack is full.` : 'Their pack is full.';
+        // Say why before asking: a guest only hears back through the run changing.
+        if (e.kind === 'item' && !buyer.slots.some((x) => !x) && !buyer.pack.some((x) => !x) && !(ITEMS[e.item!.id].slot === 'passive' && !buyer.passive)) return toast(full, 'bad');
+        if (e.kind === 'heal' && buyer.hp >= heroStats(s, buyer).maxHp) return toast(woods ? `${name} is at full health.` : 'Already at full health.', 'info');
+        if (!act({ a: 'shop', index, buyer: shopBuyer, key: e.key })) return toast(full, 'bad');
         audio.sfx('buy');
         redraw();
       },
@@ -2013,6 +2249,12 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
   redrawOpen = redraw;
   campWinUp = campWin;
   tendScene(campAgain, setup, fed);
+  if (woods) inspectGear(modal.querySelector(win ? '.campwinbox' : '.campview')!, offers);
+  if (focused) {
+    const { h, w, i } = focused.dataset;
+    const selector = w ? `.cell[data-h="${h}"][data-w="${w}"][data-i="${i}"]` : `.buyer[data-h="${h}"]`;
+    modal.querySelector<HTMLElement>(selector)?.focus();
+  }
   if (rest && resting) countRenown(resting);
 }
 
@@ -2038,7 +2280,7 @@ export function storyScreen(piece: StoryPiece, onDone: (() => void) | null, opts
   const at = (i: number): number => vision.notes[Math.floor((i * vision.notes.length) / piece.lines.length)] ?? 0;
   show(
     'story',
-    `<div class="screen story">
+    `<div class="screen story${r.mapId === 'map1' ? ' woods-camp' : ''}">
       <div class="campview">${SCENE_SLOT}</div>
       <div class="storylines">${piece.lines.map((line) => `<p>${esc(line)}</p>`).join('')}</div>
       <div class="storyfoot"></div>
@@ -2079,6 +2321,7 @@ export function summaryScreen(sum: RunSummary, def: MapDef, onDone: () => void):
   // a hidden place is on no road: clearing it opens nothing further along
   const next = def.number ? MAPS.find((m) => m.number === def.number + 1) : undefined;
   const onward = !next ? '' : next.build ? ` The way to ${next.name} is open.` : ' The next map is unlocked (it will be playable once it is built).';
+  if (def.id === 'map1') return show('summary', woodsSummary(sum, def, onward), { done: onDone }, 'woods-menu');
   const rows = sum.rows
     .map((row) => `<div class="uprow">${heroIco(G.save?.heroes[row.profile] ?? row.color)}<div class="grow"><b style="color:${HERO_COLORS[row.color]}">${esc(row.name)}</b><br><span class="muted small">${row.gold} gold carried + ${row.bonus} bonus</span>${row.feats.length ? `<br><span class="prow small">${ico(IC.Prowess, 'sm')}+${row.feats.length} Prowess, now ${row.prowess}: ${row.feats.map(esc).join(' · ')}</span>` : ''}</div><b>${ico(IC.Renown, 'sm')}+${row.total}</b></div>`)
     .join('');

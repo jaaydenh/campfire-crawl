@@ -1,7 +1,8 @@
 // Monster behaviour, including generators and the Bandit Chief. The Drowned Priest, the Pale Sexton, the Storm Warden and the Silvered Regent have their own files.
 import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, warnCircle, warnRush, warnSwing, warnVolley } from './warnings';
 import { throwBody } from './impact';
-import { F, O } from '../art/manifest';
+import { F, O, WOODS_SHEETS } from '../art/manifest';
+import { PALETTE_HEX } from '../art/palette';
 import { G, run } from '../core';
 import { flies, BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
 import { drawElite, elitesFor, promote } from './elites';
@@ -74,6 +75,10 @@ interface Gore {
 }
 const BLOOD: Gore = { tints: [0xcf3438, 0xcf3438, 0x7c1d2e], wet: true };
 const GOO: Gore = { tints: [0x86bf4e, 0x5a9a42, 0xc6e066], wet: true };
+const jelly = (...keys: string[]): Gore => ({ tints: keys.map(k => parseInt(PALETTE_HEX[k].slice(1), 16)), wet: true });
+const WOODS_GOO: Record<string, Gore> = {
+  woodsSlime: jelly('*', '~', '+'), woodsBrood: jelly('%', 'P', 'T'),
+};
 const ICHOR: Gore = { tints: [0xc6e066, 0x5c8048], wet: true };
 const BILE: Gore = { tints: [0x70744f, 0x4d5942, 0x3c5c3e], wet: true };
 const WATER: Gore = { tints: [0x5fa9ec, 0x2e6876, 0xb0e8f6], wet: true };
@@ -93,7 +98,7 @@ const GORE: Record<string, Gore> = {
   bell: SPARKS, eel: WATER, jelly: MIST, hookhand: SPARKS,
   scarab: GLASSY, mirrorscarab: GLASSY, shardling: GLASSY, prism: GLASSY, regent: GLASSY, glazier: SAND, master: SAND, bearer: SAND, knight: SAND, burrow: STONE, kiln: STONE,
 };
-const goreOf = (m: Mon): Gore => GORE[m.def.id] ?? BLOOD;
+const goreOf = (m: Mon): Gore => WOODS_GOO[m.spr.texture.key] ?? GORE[m.def.id] ?? BLOOD;
 const pick = (list: number[]): number => list[Math.floor(Math.random() * list.length)];
 const spread = (r: number): number => (Math.random() * 2 - 1) * r;
 
@@ -208,10 +213,13 @@ function idleLook(s: GameScene, m: Mon, spr: Mon['spr'], frame: number, dt: numb
   return m.talkT > 0 ? Math.sin((1 - m.talkT / TALK_BOB) * Math.PI) * 2 : 0;
 }
 
+// A map can change the artwork without changing the behaviour, poses or timing in the definition.
+const monsterSheet = (s: GameScene, def: MonsterDef) => s.def.id === 'map1' ? WOODS_SHEETS[def.sheet] ?? def.sheet : def.sheet;
+
 export function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: string | null, parent: Mon | null): Mon {
   const def = tierMonster(MONSTERS[type], s.tier); // this tier's health and damage
   const gen = def.ai === 'generator';
-  const spr = gen ? s.add.image(x, y, 'objects', def.frame ?? O.Den) : s.add.image(x, y, def.sheet, 0).setOrigin(0.5, def.ai === 'boss' ? 0.72 : 0.65);
+  const spr = gen ? s.add.image(x, y, 'objects', def.frame ?? O.Den) : s.add.image(x, y, monsterSheet(s, def), 0).setOrigin(0.5, def.ai === 'boss' ? 0.72 : 0.65);
   spr.setDepth(DEPTH.ent + y / 100).setVisible(false);
   if (def.scale) spr.setScale(def.scale);
   const m: Mon = {
@@ -862,7 +870,7 @@ function updateBoss(s: GameScene, m: Mon, h: Hero, dt: number, dist: number, toH
   const throwAxes = (n: number, spread: number, base: number) => {
     for (let i = 0; i < n; i++) {
       const a = base + (n === 1 ? 0 : (i / (n - 1) - 0.5) * 2 * spread);
-      s.addProj(m.x + Math.cos(a) * 10, m.y - 6 + Math.sin(a) * 10, Math.cos(a) * 118, Math.sin(a) * 118, { frame: F.Axe, dmg: scaleDmg(4, s.tier), life: 2600, owner: null, spin: 12, r: 4 });
+      s.addProj(m.x + Math.cos(a) * 10, m.y - 6 + Math.sin(a) * 10, Math.cos(a) * 118, Math.sin(a) * 118, { frame: F.Axe, dmg: scaleDmg(4, s.tier), life: 2600, owner: null, spin: 12, r: 4, tint: s.def.id === 'map1' ? 0xff8760 : undefined });
     }
     s.sfx('swing');
   };
@@ -1123,7 +1131,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.stopT -= dt;
       const shake = Math.floor(s.clock / 28) % 2 ? 1 : -1;
       m.spr.setPosition(Math.round(m.x + m.reelX * 2) - m.reelY * shake, Math.round(m.y + m.reelY * 2) + m.reelX * shake).setTintFill(0xffffff);
-      if (m.spr.texture.key === m.def.sheet) m.spr.setScale((m.def.scale ?? 1) * (m.flatten ? 1.34 : 1.22), (m.def.scale ?? 1) * (m.flatten ? 0.68 : 0.82));
+      if (m.spr.texture.key === monsterSheet(s, m.def)) m.spr.setScale((m.def.scale ?? 1) * (m.flatten ? 1.34 : 1.22), (m.def.scale ?? 1) * (m.flatten ? 0.68 : 0.82));
       continue;
     }
     m.flashT -= dt;
@@ -1592,7 +1600,8 @@ export function updateMonsters(s: GameScene, dt: number): void {
       m.x = m.homeX;
       m.y = m.homeY;
     } else if (ai !== 'generator') {
-      if (spr.texture.key !== m.def.sheet) spr.setTexture(m.def.sheet, 0).setOrigin(0.5, 0.65);
+      const sheet = monsterSheet(s, m.def);
+      if (spr.texture.key !== sheet) spr.setTexture(sheet, 0).setOrigin(0.5, 0.65);
       // a boss is left alone: it sets its own size, as the Drowned Priest does when he sinks and rises
       if (!m.boss) {
         const shape = bodyShape(m, stunned);

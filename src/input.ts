@@ -112,7 +112,9 @@ export function initInput(gameEl: HTMLElement): void {
     // a field or a dropdown keeps its own keys: arrows choose, Tab moves on, Space opens
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
     if (GAME_KEYS.has(e.code)) e.preventDefault();
-    if (!e.repeat) input.pressed.add(e.code);
+    // A menu can consume a press until keyup. Auto-repeat must not restore it.
+    if (e.repeat) return;
+    input.pressed.add(e.code);
     input.down.add(e.code);
   });
   window.addEventListener('keyup', (e) => input.down.delete(e.code));

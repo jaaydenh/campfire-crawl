@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { BO, T } from '../art/manifest';
 import { G } from '../core';
+import { inCrossing } from '../data/crossing';
 import { TILE, VIEW_H, VIEW_W } from '../types';
 import { DEPTH, type GameScene } from './scene';
 import type { World } from './world';
@@ -106,6 +107,7 @@ export class Foreground {
       for (let y = tx(view.y) - 1; y <= tx(view.bottom) + 2; y++) {
         for (let x = tx(view.x) - 2; x <= tx(view.right) + 2; x++) {
           if (!w.inside(x, y)) continue;
+          if (w.def.id === 'map1' && inCrossing(x, y)) continue;
           const frames = BOUGHS.get(w.tile(x, y));
           if (!frames) continue;
           const h = hash(x, y);

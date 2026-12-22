@@ -443,27 +443,27 @@ const DEN = `
 ................
 ................
 ................
-.....HdDDdH.....
-....dDDDDddd....
-...dDDddddddB...
-..dDDdd0000ddB..
-..dDdd000000dB..
-.dDddd000000ddB.
-.dDdd00O00O00dB.
-.dddd00000000dB.
-.ddde00000000eB.
-.dddBe000000eBB.
-..BBBBB0000BBB..
+.....yHDdHj.....
+....HyyHHhGj....
+...hH!DddhhGg...
+..DDdeB0000Gge..
+..hDdB000000eB..
+.jDdeB000000e;G.
+.GdeB00Y00O00BG.
+.eBe;00000000;B.
+.;deB00000000B;.
+.BebB;000000b;@.
+..@BebB0000b;@..
 ................
 ................
 `;
 
 const EGG = `
 .0000.
-055540
-055440
-054430
-044330
+0w5/40
+05c/<0
+0/c<30
+0<3>20
 .0000.
 `;
 

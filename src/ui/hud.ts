@@ -1,5 +1,7 @@
 // In-run heads-up display and the minimap. Drawn as DOM over the game canvas.
 import { IC, T } from '../art/manifest';
+import { heroLook } from '../art/looks';
+import { MINI_COLS, MINI_ROWS, WOODS_HUD, WOODS_MAP_SCALE, WOODS_PINS } from '../art/woods/hud';
 import { G, activeHero, profileOf, run } from '../core';
 import { ITEMS } from '../data/items';
 import { screenPoint } from '../game/view';
@@ -9,9 +11,12 @@ import type { World } from '../game/world';
 import { fallenOf, livesAtRisk } from '../run';
 import { TILE, UI_SCALE, VIEW_H, VIEW_W, controlsOf } from '../types';
 import { bubbleFrame } from './bubbles';
+import { portraitUrl } from './campscene';
+import { picture } from './picture';
 import { musicIcon, toggleMusic } from './sound';
+import './woods-hud.css';
 
-import { HERO_COLORS } from '../art/palette';
+import { HERO_COLORS, PALETTE_HEX } from '../art/palette';
 export { HERO_COLORS };
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const ico = (i: number, cls = '') => `<i class="ico ${cls}" style="--i:${i}"></i>`;
@@ -26,6 +31,8 @@ let mini: CanvasRenderingContext2D;
 let last: Record<string, string> = {};
 let lastFog = -1;
 let lastHeroTile = -1;
+let woods = false;
+let portrait: ReturnType<typeof profileOf> | undefined;
 
 export function initHud(root: HTMLElement): void {
   el = document.createElement('div');
@@ -35,13 +42,14 @@ export function initHud(root: HTMLElement): void {
   el.innerHTML = `
     <div class="hud-bubbles" data-h="bubbles"></div>
     <div class="hud-tl">
+      <div class="hud-portrait" data-h="portrait"></div>
       <div class="hud-name" data-h="name"></div>
       <div class="hpbar"><div class="hpfill" data-h="hpfill"></div><div class="hpbonus" data-h="hpbonus"></div><span data-h="hp"></span></div>
       <div class="hud-row"><span>${ico(IC.GoldUI, 'sm')}<b data-h="gold"></b></span><span data-h="keys"></span></div>
     </div>
     <div class="hud-tr">
-      <canvas width="48" height="36" class="minimap"></canvas>
-      <div class="hud-row right"><span>${ico(IC.LifeUI, 'sm')}<b data-h="lives"></b></span></div>
+      <canvas class="minimap" aria-label="Explored surroundings"></canvas>
+      <div class="hud-row right"><span class="hud-lives">${ico(IC.LifeUI, 'sm')}<b data-h="lives"></b></span></div>
       <div class="hud-section" data-h="section"></div>
       <div class="hud-pips" data-h="pips"></div>
       <div class="bonus small" data-h="campbuff"></div>
@@ -50,7 +58,11 @@ export function initHud(root: HTMLElement): void {
     <div class="hud-tags" data-h="tags"></div>
     <div class="hud-prompt" data-h="prompt"></div>
     <div class="hud-slots">
-      ${[0, 1, 2].map((i) => `<div class="slot"><div data-h="s${i}"></div><div class="cdmask" data-h="cd${i}"></div><div class="charge" data-h="ch${i}"></div><span class="key" data-h="k${i}"></span></div>`).join('')}
+      ${[0, 1, 2].map((i) => `<div class="slot">
+        <div data-h="s${i}"></div>
+        <div class="meter"><div class="cdmask" data-h="cd${i}"></div><div class="charge" data-h="ch${i}"></div></div>
+        <span class="key" data-h="k${i}"></span>
+      </div>`).join('')}
       <div class="slot passive"><div data-h="s3"></div><span class="key">Passive</span></div>
     </div>
     <button class="btn ghost iconbtn hud-music" data-h="music" tabindex="-1" title="Music on / off" aria-label="Music on / off"></button>`;
@@ -62,6 +74,13 @@ export function initHud(root: HTMLElement): void {
     set('music', musicIcon()); // show it now, even when the game is paused and frames are not running
   });
   mini = (el.querySelector('.minimap') as HTMLCanvasElement).getContext('2d')!;
+  root.style.setProperty('--woods-objects', `url(${G.artUrl.woodsObjects})`);
+  // A run summary stays on screen after the world and its hotbar have gone.
+  root.style.setProperty('--woods-icons', `url(${G.artUrl.woodsIcons})`);
+  root.style.setProperty('--woods-speakers', `url(${G.artUrl.npc})`);
+  for (const [key, art] of Object.entries(WOODS_HUD)) {
+    root.style.setProperty('--' + key, `url(${picture(key, art)})`);
+  }
 }
 
 /** What the HUD showed last frame, for the things that move when they change: -1 before the first frame. */
@@ -105,10 +124,23 @@ function returnLife(x: number, y: number, counter: HTMLElement): void {
 
 export function showHud(on: boolean): void {
   el.hidden = !on;
+  woods = on && G.save?.run?.mapId === 'map1';
+  el.classList.toggle('woods', woods);
+  portrait = undefined;
+  // Keep the rescue target and the pool together when the counter moves beside gold.
+  const lives = el.querySelector('.hud-lives')!;
+  if (woods) el.querySelector('[data-h="keys"]')!.before(lives);
+  else el.querySelector('.hud-tr .hud-row')!.append(lives);
+  const scale = woods ? WOODS_MAP_SCALE : 1;
+  mini.canvas.width = MINI_COLS * scale;
+  mini.canvas.height = MINI_ROWS * scale;
+  // The pack, item prompts and hotbar share the same icons as weapons in hand.
+  document.documentElement.style.setProperty('--icons', `url(${woods ? G.artUrl.woodsIcons : G.artUrl.icons})`);
   last = {};
   lastGold = -1;
   lastHp = Infinity;
   lastFog = -1;
+  lastCd.fill(0);
 }
 
 function set(key: string, html: string): HTMLElement {
@@ -178,7 +210,11 @@ export function hudFrame(): void {
   const p = profileOf(rh);
   const h = scene.me;
   const st = h?.stats;
-  set('name', `<span style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</span>`);
+  if (woods && portrait !== p) {
+    style('portrait', '--face', `url(${portraitUrl(heroLook(p))})`);
+    portrait = p;
+  }
+  set('name', `<span style="color:${HERO_COLORS[p.color]}">${esc(p.name)}</span>${woods ? ico(IC.HeartUI, 'sm') : ''}`);
   if (st) {
     const bonus = Math.ceil(rh.bonusHp ?? 0);
     const poisoned = !!h && h.poisonT > 0;
@@ -186,7 +222,9 @@ export function hudFrame(): void {
     style('hpbonus', 'width', `${Math.max(0, Math.min(100, (bonus / st.maxHp) * 100)).toFixed(0)}%`);
     style('hpfill', 'width', `${Math.max(0, Math.min(100, (rh.hp / st.maxHp) * 100)).toFixed(0)}%`);
     // low health keeps its red warning even while poisoned: the poison mark beside the number still shows
-    style('hpfill', 'background', rh.hp / st.maxHp < 0.3 ? '#e0483a' : poisoned ? '#9a5fd0' : '#5fc24f');
+    const low = rh.hp / st.maxHp < 0.3;
+    style('hpfill', 'background-color', low ? '#e0483a' : poisoned ? '#9a5fd0' : '#5fc24f');
+    el.classList.toggle('critical', woods && low);
     if (lastHp !== Infinity && rh.hp < lastHp) replay(el.querySelector('.hpbar') as HTMLElement, 'hurt'); // not on the first frame, when there is nothing to compare with
     lastHp = rh.hp;
   }
@@ -201,7 +239,8 @@ export function hudFrame(): void {
   set('campbuff', camp?.left && camp.index === r.checkpoint
     ? camp.offer === 'sharpen' ? `Keen edge ×${camp.left}` : camp.offer === 'tend' ? 'Ember ward' : 'A story waits at the fire'
     : '');
-  set('section', `${esc(scene.def.sectionNames[r.checkpoint] ?? '')} · ${scene.tier.name}`);
+  const section = esc(scene.def.sectionNames[r.checkpoint] ?? '');
+  set('section', woods ? `<b>${section}</b><span>${scene.tier.name}</span>` : `${section} · ${scene.tier.name}`);
   const total = scene.def.checkpoints.length;
   set('pips', Array.from({ length: total }, (_, i) => `<i class="pip ${i <= r.checkpoint ? 'on' : ''}"></i>`).join('') + '<i class="pip bosspip"></i>');
   const keys = SLOT_KEYS[controlsOf(p)];
@@ -224,7 +263,11 @@ export function hudFrame(): void {
   set('s3', rh.passive ? itemIco(rh.passive.id) : '<span class="none">-</span>');
 
   let prompt = h && !h.dead && h.prompt ? `<kbd>E</kbd> ${esc(h.prompt)}` : '';
-  for (const [, secs] of Object.entries(scene.world.timers)) if (secs > 0) prompt = `Gate closes in ${secs.toFixed(1)}s`;
+  for (const secs of Object.values(scene.world.timers)) {
+    if (secs <= 0) continue;
+    const time = secs.toFixed(1) + 's';
+    prompt = woods ? `<span class="gate-clock${secs <= 2 ? ' urgent' : ''}">Gate closes in <b>${time}</b></span>` : `Gate closes in ${time}`;
+  }
   set('prompt', scene.paused ? '' : prompt);
 
   const boss = scene.boss;
@@ -247,7 +290,7 @@ export function hudFrame(): void {
       lastHeroTile = ht;
       const hx = Math.floor(eye.x / TILE);
       const hy = Math.floor(eye.y / TILE);
-      drawMap(mini, scene.world, hx - 24, hy - 18, 48, 36, 1, hx, hy);
+      drawMap(mini, scene.world, hx - MINI_COLS / 2, hy - MINI_ROWS / 2, MINI_COLS, MINI_ROWS, mini.canvas.width / MINI_COLS, hx, hy);
     }
   }
 }
@@ -276,40 +319,125 @@ const MAP_COLORS: Record<number, string> = {
   [T.MirrorCracked]: '#7f9db2', [T.MirrorRubble]: '#4a4c5c',
 };
 
+const WOODS_TERRAIN: Record<number, string> = {
+  ...MAP_COLORS,
+  [T.Grass]: '#609354', [T.Grass2]: '#659955', [T.Grass3]: '#578d52',
+  [T.Dirt]: '#c39861', [T.Dirt2]: '#bc8d58', [T.Planks]: '#daae6a',
+  [T.Tree]: '#214539', [T.Tree2]: '#204237', [T.Bush]: '#36614b', [T.Rock]: '#656480',
+  [T.Water]: '#358aa6', [T.CaveFloor]: '#777895', [T.CaveFloor2]: '#747491', [T.CaveFloor3]: '#70718d',
+  [T.CaveWall]: '#32324c', [T.CaveWallFace]: '#47435e', [T.Cracked]: '#47435e', [T.Rubble]: '#878199',
+};
+
+/** Centred on the tile. Only the full chart needs the individual symbols. */
+function drawPin(ctx: CanvasRenderingContext2D, key: keyof typeof WOODS_PINS, cx: number, cy: number): void {
+  const img = WOODS_PINS[key];
+  const left = cx - Math.floor(img.w / 2);
+  const top = cy - Math.floor(img.h / 2);
+  img.px.forEach((ink, i) => {
+    if (ink === '.') return;
+    ctx.fillStyle = PALETTE_HEX[ink];
+    ctx.fillRect(left + i % img.w, top + Math.floor(i / img.w), 1, 1);
+  });
+}
+
+/** Leave the roads through the hero's tile clear, even at a crossroads. */
+function locateHero(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+    const left = x + dx * 10;
+    const top = y + dy * 10;
+    ctx.fillStyle = '#181426';
+    ctx.fillRect(left + dx * 2, top + dy * 2, -dx * 8, -dy * 4);
+    ctx.fillRect(left + dx * 2, top + dy * 2, -dx * 4, -dy * 8);
+    ctx.fillStyle = '#fff3a8';
+    ctx.fillRect(left + dx, top + dy, -dx * 6, -dy * 2);
+    ctx.fillRect(left + dx, top + dy, -dx * 2, -dy * 6);
+  }
+}
+
+const markerColors = {
+  campfire: '#ffb030', unlit: '#b06a30', chest: '#ffe14a', gate: '#d04838', shrine: '#7af0ff', pedestal: '#ff8af0',
+};
+
 /** Draws explored terrain and landmarks. Used by the minimap and the full map screen. */
 export function drawMap(ctx: CanvasRenderingContext2D, w: World, x0: number, y0: number, cols: number, rows: number, scale: number, hx: number, hy: number): void {
-  ctx.fillStyle = '#07060b';
+  const detailed = w.def.id === 'map1';
+  const chart = detailed && ctx !== mini;
+  const mid = Math.floor(scale / 2);
+  const colors = detailed ? WOODS_TERRAIN : MAP_COLORS;
+  ctx.fillStyle = detailed ? '#131a26' : '#07060b';
   ctx.fillRect(0, 0, cols * scale, rows * scale);
+  if (detailed) {
+    // Faint chart lines on the empty page, independent of unexplored terrain.
+    ctx.fillStyle = '#1b2330';
+    for (let x = 0; x < cols; x += 8) ctx.fillRect(x * scale + 1, 0, 1, rows * scale);
+    for (let y = 2; y < rows; y += 8) ctx.fillRect(0, y * scale + 1, cols * scale, 1);
+  }
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++) {
       const tx = x0 + x;
       const ty = y0 + y;
       if (!w.inside(tx, ty) || !w.explored[w.idx(tx, ty)]) continue;
-      ctx.fillStyle = MAP_COLORS[w.tiles[w.idx(tx, ty)]] ?? '#000';
+      const tile = w.tiles[w.idx(tx, ty)];
+      ctx.fillStyle = colors[tile] ?? '#000';
       ctx.fillRect(x * scale, y * scale, scale, scale);
     }
+  const heroX = (hx - x0) * scale;
+  const heroY = (hy - y0) * scale;
+  // Lay the outer points below the map pins. An adjacent chest or party
+  // member can cover one point while the centre of the diamond stays white.
+  if (chart) locateHero(ctx, heroX + mid, heroY + mid);
+  if (detailed) drawPin(ctx, 'hero', heroX + mid, heroY + mid);
   const cp = run().checkpoint;
   for (const o of w.objs) {
     if (!w.inside(o.x, o.y) || !w.explored[w.idx(o.x, o.y)]) continue;
     const t = o.def.type;
-    let c = '';
-    if (t === 'campfire') c = o.def.index! <= cp ? '#ffb030' : '#b06a30';
-    else if (t === 'chest' && !o.open) c = '#ffe14a';
-    else if ((t === 'door' || t === 'gate') && !o.open) c = '#d04838';
-    else if (t === 'shrine' && !o.open) c = '#7af0ff';
-    else if (t === 'pedestal' && !o.open) c = '#ff8af0';
-    if (!c) continue;
-    ctx.fillStyle = c;
-    ctx.fillRect((o.x - x0) * scale, (o.y - y0) * scale, scale, scale);
+    let pin: keyof typeof markerColors;
+    if (t === 'campfire') pin = o.def.index! <= cp ? 'campfire' : 'unlit';
+    else if (o.open) continue;
+    else if (t === 'door' || t === 'gate') pin = 'gate';
+    else if (t === 'chest' || t === 'shrine' || t === 'pedestal') pin = t;
+    else continue;
+    const x = (o.x - x0) * scale;
+    const y = (o.y - y0) * scale;
+    if (chart) {
+      drawPin(ctx, pin, x + mid, y + mid);
+      continue;
+    }
+    if (detailed) {
+      ctx.fillStyle = '#181426';
+      ctx.fillRect(x - 1, y - 1, scale + 2, scale + 2);
+    }
+    ctx.fillStyle = markerColors[pin];
+    ctx.fillRect(x, y, scale, scale);
   }
-  ctx.fillStyle = '#6dff8a';
-  for (const f of fallenOf(run())) ctx.fillRect((Math.floor(f.x / TILE) - x0) * scale, (Math.floor(f.y / TILE) - y0) * scale, scale, scale);
+  for (const f of fallenOf(run())) {
+    const x = (Math.floor(f.x / TILE) - x0) * scale;
+    const y = (Math.floor(f.y / TILE) - y0) * scale;
+    if (chart) {
+      drawPin(ctx, 'fallen', x + mid, y + mid);
+      continue;
+    }
+    ctx.fillStyle = '#6dff8a';
+    ctx.fillRect(x, y, scale, scale);
+    if (detailed) {
+      ctx.fillRect(x - 2, y + 1, 7, 1);
+      ctx.fillRect(x + 1, y - 2, 1, 7);
+    }
+  }
   // the rest of the party, each in their own colour; then this screen's hero in white, on top
   for (const o of scene.heroes) {
     if (o === (scene.eye ?? scene.me) || o.dead) continue;
+    const x = (Math.floor(o.x / TILE) - x0) * scale;
+    const y = (Math.floor(o.y / TILE) - y0) * scale;
+    if (detailed) {
+      ctx.fillStyle = '#181426';
+      ctx.fillRect(x - 2, y - 2, scale + 4, scale + 4);
+    }
     ctx.fillStyle = HERO_COLORS[profileOf(scene.rh(o)).color];
-    ctx.fillRect((Math.floor(o.x / TILE) - x0) * scale - 1, (Math.floor(o.y / TILE) - y0) * scale - 1, scale + 2, scale + 2);
+    ctx.fillRect(x - 1, y - 1, scale + 2, scale + 2);
   }
+  const size = detailed ? 3 : scale === 1 ? 1 : scale + 2;
+  const offset = (scale - size) / 2;
   ctx.fillStyle = '#ffffff';
-  ctx.fillRect((hx - x0) * scale - (scale > 1 ? 1 : 0), (hy - y0) * scale - (scale > 1 ? 1 : 0), scale + (scale > 1 ? 2 : 0), scale + (scale > 1 ? 2 : 0));
+  ctx.fillRect(heroX + offset, heroY + offset, size, size);
 }
