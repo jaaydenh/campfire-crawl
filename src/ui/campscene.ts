@@ -34,7 +34,7 @@ const HORIZON = 46;
 const WALL_FACE = 32;
 const SQUASH = 0.5;
 
-export type Biome = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'shore';
+export type Biome = 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'shore' | 'waste' | 'mausoleum';
 /** Something in the scene that can be pressed. */
 export type CampSpot = 'packs' | 'merchant' | 'pot' | 'cat';
 
@@ -176,6 +176,12 @@ interface BiomeDef {
   /** Small lights adrift in the air. */
   motes?: string[];
 }
+/** What stands along the foot of the camp's back wall, by where the party has camped. Anywhere else: statues and a pot. */
+const WALL_DECOR: Partial<Record<Biome, O[]>> = {
+  cave: [O.Mushroom, O.Bones, O.Mushroom], crypt: [O.Skulls, O.Bones, O.Tomb], pass: [O.Cairn, O.Pot, O.Cairn], fortress: [O.Suit, O.Banner, O.Suit],
+  waste: [O.Obelisk, O.Pot, O.Obelisk], mausoleum: [O.GlassFigure, O.Veil, O.GlassFigure],
+};
+
 const BIOMES: Record<Biome, BiomeDef> = {
   forest: { ground: [T.Grass, T.Grass, T.Grass, T.Grass, T.Grass2, T.Grass2, T.Grass3], clearing: [T.Dirt, T.Dirt, T.Dirt2], trees: 'forest', deep: ['g', '0'], motes: ['y', 'Y', 'H'] },
   cave: { ground: [T.CaveFloor, T.CaveFloor, T.CaveFloor, T.CaveFloor, T.CaveFloor2, T.CaveFloor3], wall: { face: T.CaveWallFace, top: T.CaveWall } },
@@ -187,6 +193,9 @@ const BIOMES: Record<Biome, BiomeDef> = {
   pass: { ground: [T.Scree, T.Scree, T.Scree, T.Scree, T.Scree2, T.Scree2, T.Scree3], clearing: [T.Dirt, T.Dirt, T.Dirt2], wall: { face: T.CragWallFace, top: T.CragWall } },
   fortress: { ground: [T.FortFloor, T.FortFloor, T.FortFloor, T.FortFloor, T.FortFloor2, T.FortFloor3], wall: { face: T.FortWallFace, top: T.FortWall } },
   shore: { ground: [T.Sand, T.Sand, T.Sand, T.Sand, T.Sand2, T.Sand3], deep: ['J', 'l'], motes: ['c', '5'] },
+  // the waste has nothing growing in it: its fires are lit in the lee of a glass dune
+  waste: { ground: [T.Grit, T.Grit, T.Grit, T.Grit, T.Grit2, T.Grit2, T.Grit3], clearing: [T.Road, T.Road, T.Grit], wall: { face: T.GlassWallFace, top: T.GlassWall } },
+  mausoleum: { ground: [T.MirrorFloor, T.MirrorFloor, T.MirrorFloor, T.MirrorFloor, T.MirrorFloor2, T.MirrorFloor3], wall: { face: T.MirrorWallFace, top: T.MirrorWall } },
 };
 
 /** The tiles a place's ground and walls are made of, by the place. A tile that belongs to none of them counts for nothing. */
@@ -201,6 +210,8 @@ for (const [biome, tiles] of [
   ['pass', [T.Scree, T.Scree2, T.Scree3, T.Snow, T.CragPine, T.Tor, T.CragWall, T.CragWallFace, T.CragCracked, T.CragRubble]],
   ['fortress', [T.FortFloor, T.FortFloor2, T.FortFloor3, T.FortWall, T.FortWallFace, T.FortCracked, T.FortRubble]],
   ['shore', [T.Sand, T.Sand2, T.Sand3, T.Shoal, T.Sea, T.Swell, T.Roof, T.Roof2, T.Reef]],
+  ['waste', [T.Grit, T.Grit2, T.Grit3, T.Glaze, T.Road, T.Spire, T.GlassWall, T.GlassWallFace, T.GlassCracked, T.GlassRubble]],
+  ['mausoleum', [T.MirrorFloor, T.MirrorFloor2, T.MirrorFloor3, T.MirrorWall, T.MirrorWallFace, T.MirrorCracked, T.MirrorRubble]],
 ] as [Biome, T[]][]) {
   for (const t of tiles) TILE_BIOME.set(t, biome);
 }
@@ -424,7 +435,7 @@ export class CampPainter {
       }
       // the wall's own shadow along its foot
       for (let y = foot; y < foot + 5; y++) for (let x = 0; x < CAMP_W; x++) this.light[y * CAMP_W + x] -= (foot + 5 - y) * 0.22;
-      const decor = this.setup.biome === 'cave' ? [O.Mushroom, O.Bones, O.Mushroom] : this.setup.biome === 'crypt' ? [O.Skulls, O.Bones, O.Tomb] : this.setup.biome === 'pass' ? [O.Cairn, O.Pot, O.Cairn] : this.setup.biome === 'fortress' ? [O.Suit, O.Banner, O.Suit] : [O.Statue, O.Pot, O.Statue];
+      const decor = WALL_DECOR[this.setup.biome] ?? [O.Statue, O.Pot, O.Statue];
       [18, 92, 150].forEach((x, k) => this.stand(objectArt![decor[k]], x + Math.floor(rand() * 10), foot + 2 + Math.floor(rand() * 5)));
       return;
     }

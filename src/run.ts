@@ -48,6 +48,11 @@ export interface HeroStats {
   grounded: boolean; // lightning does them half its harm
   mantle: boolean; // whatever hurts them, lightning strikes everything near them
   stormeye: boolean; // every fourth blow they land calls lightning down on what they struck
+  shaded: boolean; // a sunbeam does them half its harm
+  skip: boolean; // their shots rebound once off any wall
+  apron: boolean; // glass cuts them half as deep
+  mirrormail: boolean; // every few seconds the first shot to reach them is thrown back
+  second: boolean; // every blow they land lands again a beat later, for half
 }
 
 const lvl = (p: HeroProfile, id: string) => p.upgrades[id] ?? 0;
@@ -84,6 +89,11 @@ export function heroStats(save: SaveFile, rh: RunHero): HeroStats {
     grounded: passive === 'ground',
     mantle: passive === 'mantle',
     stormeye: passive === 'stormeye',
+    shaded: passive === 'smokedlens',
+    skip: passive === 'skipstone',
+    apron: passive === 'apron',
+    mirrormail: passive === 'mirrormail',
+    second: passive === 'secondself',
   };
 }
 

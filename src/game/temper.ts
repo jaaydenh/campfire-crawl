@@ -8,6 +8,7 @@ const traits = {
   lizard: 'angler', stalker: 'angler', shaman: 'sleepy', witch: 'sleepy',
   skeleton: 'gardener', boneknight: 'gardener', caller: 'timid', prelate: 'timid',
   watchman: 'sleepy', bulwark: 'sleepy', stormcaller: 'timid', tempest: 'timid',
+  glazier: 'timid', master: 'timid', bearer: 'sleepy', knight: 'sleepy',
 } as const;
 export type Trait = typeof traits[keyof typeof traits];
 

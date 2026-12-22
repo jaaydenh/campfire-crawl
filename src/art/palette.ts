@@ -94,6 +94,24 @@ export const PALETTE_HEX: Record<string, string> = {
   'Ð': '#a59279', // warm stone highlight
   // the Sunken Bell: the sea
   'ê': '#4aa3a8', // shallow sea over sand, and the light on the sound
+  // map 5: the waste
+  'Ò': '#e0cf9c', // grit: pale scoured sand
+  'Ó': '#c9b47e', // grit shade
+  'Ô': '#f2e7bf', // grit light
+  'Õ': '#c69f55', // dune crest: sand fused hard
+  'Ö': '#a8833f', // dune crest shade
+  'Ù': '#4d6630', // fused glass, dark
+  'Ú': '#8ea23e', // fused glass: green-gold
+  'Û': '#d2e09a', // fused glass, light
+  'Ü': '#8fe3d2', // aqua: the sky in the glass
+  // map 5: the mausoleum
+  'à': '#23242d', // polished black stone
+  'á': '#181920', // black stone shade
+  'â': '#353846', // black stone light: the polish
+  'ã': '#6b5626', // old gold: inlaid lines
+  'ò': '#55708a', // mirror silver, dark
+  'ó': '#94b2c6', // mirror silver
+  'ô': '#d2e6ef', // mirror silver, light
 };
 
 export type Rgba = readonly [number, number, number, number];

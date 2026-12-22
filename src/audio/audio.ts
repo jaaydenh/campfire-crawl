@@ -8,7 +8,7 @@
 
 import { RAINED_OFF, type AirSound, type Ambience, type AudioApi, type MusicTrack, type Room, type SfxName, type VisionTimes } from './manifest';
 import { hz, noteHz, parseNotes, type NoteEv } from './notes';
-import { conduct, plainHunt, RING, SCAPES, type Conductor, type Scape, type Sends } from './scape';
+import { conduct, plainHunt, reflect, RING, SCAPES, type Conductor, type Scape, type Sends } from './scape';
 import { makeAir } from './voices';
 
 // ---------------------------------------------------------------------------
@@ -931,6 +931,133 @@ const BELFRY = makeTrack(76, 'G dorian', 16, [
   drumCh(0.2, BELFRY_DRUMS, 'fight'),
 ], true);
 
+// --- waste: a rubbed glass over one low note, E flat acoustic, 5/4 (20 steps per bar), 16 bars ---
+
+const WASTE_CHORDS = 'Eb Eb Eb Eb Cm Eb F Bb Eb F Cm Bb Eb F Eb Bb';
+
+// Three beats and two to a bar, and a note is as often left to hang as followed. The A natural is the raised fourth
+// and the D flat the flattened seventh; with them the scale is its own reflection about F, which is what the
+// mausoleum is made of. Each bar, turned upside down, sits well over the bar before it: the mausoleum plays the two
+// together.
+const WASTE_LEAD = [
+  'Bb4:12 F5:8',
+  'A5:16 -:4',
+  'F5:8 G5:4 Bb5:8',
+  'Db5:12 -:8',
+  'C5:12 Eb5:8',
+  'G5:16 -:4',
+  'C5:12 A5:8',
+  'F5:16 -:4',
+  'Bb5:12 A5:8',
+  'G5:12 F5:8',
+  'Eb5:16 -:4',
+  '-:20',
+  'Bb4:12 Eb5:8',
+  'A5:12 G5:8',
+  'Db5:12 Eb5:8',
+  'F5:16 -:4',
+];
+
+// The ground: one low note to a bar, with the note a twelfth over it sounding inside it like an overtone.
+const WASTE_GROUND: Record<string, string> = {
+  Eb: 'Eb2:20',
+  F: 'F2:20',
+  Cm: 'C3:20',
+  Bb: 'Bb2:20',
+};
+
+/** The haze: nothing for three beats, then two high notes a step apart, by turns, like air trembling over hot ground. */
+const tremble = (a: string, b: string): string => `-:12 ${a}:2 ${b}:2 ${a}:2 ${b}:2`;
+const WASTE_HAZE: Record<string, string> = {
+  Eb: tremble('A5', 'Bb5'),
+  F: tremble('G5', 'A5'),
+  Cm: tremble('F5', 'G5'),
+  Bb: tremble('C6', 'Bb5'),
+};
+
+/** What a fight adds underneath: three steps on the root and two on the fifth. */
+const threeTwo = (r: string, f: string): string => `${r}:4 ${r}:4 ${r}:4 ${f}:4 ${f}:4`;
+const WASTE_DRIVE: Record<string, string> = {
+  Eb: threeTwo('Eb2', 'Bb2'),
+  F: threeTwo('F2', 'C3'),
+  Cm: threeTwo('C3', 'G2'),
+  Bb: threeTwo('Bb2', 'F2'),
+};
+
+const D_HEAT = 'k...h...h...k...h...';
+const D_TURN = 'k...h...h...k...t.t.';
+const WASTE_DRUMS = [
+  D_HEAT, D_HEAT, D_HEAT, D_TURN,
+  D_HEAT, D_HEAT, D_HEAT, D_TURN,
+  D_HEAT, D_HEAT, D_HEAT, D_TURN,
+  D_HEAT, D_HEAT, D_HEAT, D_TURN,
+];
+
+// The lead's second wave is a hair sharp of the first, so every note beats slowly against itself: the shimmer.
+const WASTE = makeTrack(72, 'Eb acoustic', 20, [
+  toneCh(
+    'lead',
+    { wave: 'sine', vol: 0.13, gate: 1, sus: 1, layer: { wave: 'sine', vol: 0.055, semis: 0.08 }, attack: 0.35, release: 0.6 },
+    WASTE_LEAD,
+  ),
+  toneCh('haze', { wave: 'sine', vol: 0.035, gate: 0.9, sus: 0.25 }, byChord(WASTE_CHORDS, WASTE_HAZE)),
+  toneCh(
+    'ground',
+    { wave: 'tri', vol: 0.16, gate: 1, sus: 1, layer: { wave: 'sine', vol: 0.045, semis: 19 }, attack: 0.9, release: 1.1 },
+    byChord(WASTE_CHORDS, WASTE_GROUND),
+  ),
+  toneCh('drive', { wave: 'tri', vol: 0.28, gate: 0.75, sus: 0.7, when: 'fight' }, byChord(WASTE_CHORDS, WASTE_DRIVE)),
+  drumCh(0.2, WASTE_DRUMS, 'fight'),
+], true);
+
+// --- mausoleum: a canon in a looking-glass over one held note, B flat melodic minor, 5/4 (20 steps per bar), 16 bars ---
+
+const MAUSOLEUM_CHORDS = 'Bb Bb Bb F Bb Bb Bb F Bb Bb Eb F Bb Bb F Bb';
+
+// The waste's tune turned upside down about F, bar for bar: where that rose a fifth, this falls one. The same seven
+// notes come out, but heard from B flat they are a minor key.
+const MAUSOLEUM_LEAD = WASTE_LEAD.map(reflect);
+// What the glass gives back: the tune the right way up, as it is in the waste, one bar behind. The loop's last bar
+// is its first, so the canon has no join.
+const MAUSOLEUM_GLASS = [...WASTE_LEAD.slice(-1), ...WASTE_LEAD.slice(0, -1)];
+
+// The held note: the home note under nearly every bar, with its fifth or its fourth now and then.
+const MAUSOLEUM_TONE: Record<string, string> = {
+  Bb: 'Bb2:20',
+  F: 'F2:20',
+  Eb: 'Eb2:20',
+};
+
+/** What a fight adds underneath: the waste's bar turned round, two steps and then three. */
+const twoThree = (r: string, f: string): string => `${r}:4 ${f}:4 ${r}:4 ${r}:4 ${f}:4`;
+const MAUSOLEUM_STEP: Record<string, string> = {
+  Bb: twoThree('Bb2', 'F3'),
+  F: twoThree('F2', 'C3'),
+  Eb: twoThree('Eb2', 'Bb2'),
+};
+
+const M_PACE = 'k...h...k...h...h...';
+const M_TURN = 'k...h...k...t...t...';
+const MAUSOLEUM_DRUMS = [
+  M_PACE, M_PACE, M_PACE, M_TURN,
+  M_PACE, M_PACE, M_PACE, M_TURN,
+  M_PACE, M_PACE, M_PACE, M_TURN,
+  M_PACE, M_PACE, M_PACE, M_TURN,
+];
+
+// A small hammer on a steel bar: the note, and the one two octaves over it. Neither voice has an echo: each is the other's.
+const MAUSOLEUM = makeTrack(60, 'Bb melodic minor', 20, [
+  toneCh('lead', { wave: 'sine', vol: 0.17, gate: 0.95, sus: 0.06, layer: { wave: 'sine', vol: 0.03, semis: 24 } }, MAUSOLEUM_LEAD),
+  toneCh('glass', { wave: 'sine', vol: 0.1, gate: 0.95, sus: 0.06, layer: { wave: 'sine', vol: 0.018, semis: 24 } }, MAUSOLEUM_GLASS),
+  toneCh(
+    'tone',
+    { wave: 'sine', vol: 0.2, gate: 1, sus: 1, layer: { wave: 'tri', vol: 0.03, semis: 12 }, attack: 0.7, release: 0.9 },
+    byChord(MAUSOLEUM_CHORDS, MAUSOLEUM_TONE),
+  ),
+  toneCh('step', { wave: 'tri', vol: 0.26, gate: 0.5, sus: 0.6, when: 'fight' }, byChord(MAUSOLEUM_CHORDS, MAUSOLEUM_STEP)),
+  drumCh(0.2, MAUSOLEUM_DRUMS, 'fight'),
+], true);
+
 /** Exported for tooling and tests; the game only needs `audio`. */
 export const MUSIC: Record<MusicTrack, TrackData> = {
   hub: HUB,
@@ -944,6 +1071,8 @@ export const MUSIC: Record<MusicTrack, TrackData> = {
   fortress: FORTRESS,
   harbour: HARBOUR,
   belfry: BELFRY,
+  waste: WASTE,
+  mausoleum: MAUSOLEUM,
   boss: BOSS,
 };
 
@@ -1562,6 +1691,31 @@ const SFX: Record<SfxName, (x: Fx) => void> = {
     T(x, 'sine', 555 * k, 0, 0.3, 0.09, { f2: 1110 * k, vib: [7, 18], a: 0.08, r: 0.1, s: 0.9 });
     T(x, 'sine', 1110 * k, 0.22, 0.45, 0.09, { f2: 466 * k, vib: [7, 24], a: 0.08, r: 0.2, s: 0.7 });
     N(x, 'bandpass', 1100, 0, 0.65, 0.12, { f2: 2200, q: 3, a: 0.1, r: 0.15, s: 0.6 });
+  },
+
+  // --- glass and light (map 5) ---
+  // it comes several times a second when a shot is caught between two walls, so it is small: one clear note, a trace
+  // of the pane's own overtone, and the tap that set it going. No two are at quite the same pitch.
+  chime: (x) => {
+    T(x, 'sine', 2093 * x.k, 0, 0.16, 0.085, { a: 0.002, r: 0.05, s: 0.04 });
+    T(x, 'sine', 5777 * x.k, 0, 0.05, 0.016, { a: 0.001, s: 0 });
+    N(x, 'bandpass', 4200, 0, 0.008, 0.04, { q: 3, a: 0.0005 });
+  },
+  // brass turning on brass, dry, climbing a little; then the mirror seats with a clunk and its frame rings
+  pivot: (x) => {
+    T(x, 'p12', 300 * x.k, 0, 0.2, 0.06, { f2: 410 * x.k, a: 0.03, r: 0.04, s: 0.8, vib: [23, 15] });
+    N(x, 'bandpass', 2300 * x.k, 0, 0.2, 0.05, { f2: 3000, q: 5, a: 0.03, r: 0.05, s: 0.7 });
+    N(x, 'lowpass', 620, 0.22, 0.06, 0.28, { f2: 200 });
+    T(x, 'tri', 140, 0.22, 0.07, 0.3, { f2: 85, s: 0.2 });
+    T(x, 'sine', 1480 * x.k, 0.22, 0.24, 0.045, { s: 0.06 });
+  },
+  // a warm note that swells and climbs a fifth as it comes, its octave waking over it, and one soft bar struck where it
+  // arrives: something has been switched on
+  sunlit: (x) => {
+    T(x, 'tri', noteHz('Eb4'), 0, 0.5, 0.2, { f2: noteHz('Bb4'), a: 0.2, r: 0.14, s: 1 });
+    T(x, 'sine', noteHz('Eb5'), 0.06, 0.44, 0.09, { f2: noteHz('Bb5'), a: 0.2, r: 0.14, s: 1 });
+    N(x, 'highpass', 5200, 0.2, 0.3, 0.025, { a: 0.15, r: 0.12, s: 0.8 });
+    B(x, noteHz('Bb5'), 0.36, 0.22, 0.09);
   },
 
   // --- defeats ---
@@ -2185,6 +2339,62 @@ function belfryBed(e: Engine, dest: AudioNode): Amb {
   return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), sigh(now), hum(now), roost(now), drips(now)) };
 }
 
+/** Glass giving as it cools: a tick, dry and very short, and now and then the pane it came from left ringing. */
+function glassTick(e: Engine, dest: AudioNode, t: number): void {
+  const f = between(2500, 4100);
+  const v = between(0.006, 0.015);
+  noise(e, dest, t, { ft: 'bandpass', f: f * 1.3, q: 6, d: 0.008, v: v * 2, a: 0.0005 });
+  tone(e, dest, t, { w: 'sine', f, d: 0.05, v, a: 0.001, s: 0.05 });
+  if (Math.random() < 0.4) {
+    const ring = f * between(0.48, 0.66);
+    tone(e, dest, t + 0.004, { w: 'sine', f: ring, d: between(1.2, 2.2), v: v * 0.6, a: 0.003, r: 0.4, s: 0.03 });
+    tone(e, dest, t + 0.004, { w: 'sine', f: ring * 2.32, d: 0.3, v: v * 0.15, a: 0.002, s: 0.05 });
+  }
+}
+/**
+ * A dry wind over a desert of glass: there is not much of it, it rises and falls slowly, and when it rises the sand
+ * hisses along the ground. Nothing lives here. Far off, the glass ticks and rings as it cools.
+ */
+function wasteBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const wind = bed.group(0.45);
+  bed.loop(0.31, 'lowpass', 380, 0.4, 0.24, wind);
+  bed.loop(0.59, 'bandpass', 1250, 0.7, 0.03, wind);
+  const sand = bed.group(0);
+  bed.loop(0.87, 'bandpass', 3300, 1.4, 0.026, sand);
+  bed.loop(1, 'highpass', 5400, 0.4, 0.007, sand);
+  const drift = wander(wind.gain, 0.25, 1, () => between(3, 7), 2);
+  const hiss = wander(sand.gain, 0, 1, () => between(2.5, 6), 1.3);
+  const glass = scatter(bed.now + 5, () => between(6, 18), (t) => glassTick(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (drift(now), hiss(now), glass(now)) };
+}
+
+/** One clear chime, a note of the mausoleum's own key: a pane somewhere answering nothing that can be seen. */
+const HALL_CHIMES = ['F6', 'A6', 'Bb6', 'C7'];
+function hallChime(e: Engine, dest: AudioNode, t: number): void {
+  const f = noteHz(HALL_CHIMES[Math.floor(Math.random() * HALL_CHIMES.length)]);
+  const v = between(0.008, 0.018);
+  tone(e, dest, t, { w: 'sine', f, d: between(2.2, 3.2), v, a: 0.003, r: 0.6, s: 0.02 });
+  tone(e, dest, t, { w: 'sine', f: f * 2.76, d: 0.25, v: v * 0.15, a: 0.002, s: 0.05 });
+}
+/**
+ * A hall of mirrors: as near to silence as a place gets. The air hardly moves, and over it, very high and very
+ * faint, is a sheen that comes and goes, like a wet finger a long way off on the rim of a glass. Now and then a
+ * single chime.
+ */
+function mausoleumBed(e: Engine, dest: AudioNode): Amb {
+  const bed = openBed(e, dest, PLACE);
+  const air = bed.group(0.4);
+  bed.loop(0.21, 'lowpass', 120, 0.5, 0.34, air);
+  const sheen = bed.group(0.3);
+  bed.loop(0.91, 'bandpass', 6100, 14, 0.03, sheen);
+  bed.loop(0.97, 'bandpass', 7900, 16, 0.018, sheen);
+  const draught = wander(air.gain, 0.3, 0.8, () => between(4, 8), 2);
+  const glimmer = wander(sheen.gain, 0.05, 1, () => between(3, 8), 2.2);
+  const chimes = scatter(bed.now + 7, () => between(11, 28), (t) => hallChime(e, bed.gain, t));
+  return { gain: bed.gain, sources: bed.sources, tick: (now) => (draught(now), glimmer(now), chimes(now)) };
+}
+
 /** A drowned hall: the air of a cave, water running somewhere out of sight, and slow drips. */
 function templeBed(e: Engine, dest: AudioNode): Amb {
   const bed = openBed(e, dest, PLACE);
@@ -2217,7 +2427,7 @@ function rainBed(e: Engine, dest: AudioNode): Amb & { muffle: BiquadFilterNode }
   return { gain: bed.gain, sources: bed.sources, muffle, tick: patter };
 }
 
-const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed, graveyard: graveyardBed, crypt: cryptBed, pass: passBed, fortress: fortressBed, harbour: harbourBed, belfry: belfryBed };
+const BEDS: Record<Ambience, (e: Engine, dest: AudioNode) => Amb> = { campfire: campfireBed, forest: forestBed, cave: caveBed, swamp: swampBed, temple: templeBed, graveyard: graveyardBed, crypt: cryptBed, pass: passBed, fortress: fortressBed, harbour: harbourBed, belfry: belfryBed, waste: wasteBed, mausoleum: mausoleumBed };
 
 /** Fades a bed out and lets go of it. */
 function stopBed(e: Engine, a: Amb): void {
@@ -2679,6 +2889,21 @@ export async function renderAir(name: Ambience, secs: number): Promise<AudioBuff
   if (!e) throw new Error('audio: nothing to render with');
   const bed = BEDS[name](e, e.sfx);
   for (let t = 0; t < secs; t += 0.1) bed.tick(t);
+  return off.startRendering();
+}
+
+/** A limiter that has only just been made lets little through for its first moments: a sound to be measured waits this long, in seconds. */
+export const SFX_LEAD = 1;
+
+/**
+ * And for a sound effect: one playing of it, at its own pitch, `SFX_LEAD` seconds into the buffer, with `secs` seconds
+ * after that to ring out in.
+ */
+export async function renderSfx(name: SfxName, secs: number): Promise<AudioBuffer> {
+  const off = new OfflineAudioContext(2, Math.ceil((SFX_LEAD + secs) * 44100), 44100);
+  const e = buildEngine(off as unknown as AudioContext, 0.35, 0.6);
+  if (!e) throw new Error('audio: nothing to render with');
+  SFX[name]({ e, t: SFX_LEAD, k: 1, n: 0, out: e.sfx, pick: 0 });
   return off.startRendering();
 }
 

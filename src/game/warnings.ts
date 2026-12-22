@@ -231,8 +231,39 @@ function drawGusts(g: Pen, w: World, visible: Uint8Array): void {
   }
 }
 
+/**
+ * Sunbeams: a hard white line in a soft gold one, from each lens to whatever stops it. Drawn tile by tile, so that
+ * only the lengths a screen's hero can see are shown.
+ */
+const BEAM_LAYERS: [half: number, colour: number, alpha: number][] = [[3, 0xf8cb3a, 0.3], [2, 0xfff3a8, 0.6], [1, 0xffffff, 0.95]];
+/** True for a point in the middle of a tile, where a beam turns, starts or comes to rest: not on a tile's edge. */
+const mid = (x: number, y: number): boolean => x % 1 !== 0 && y % 1 !== 0;
+
+function drawBeams(g: Pen, w: World, visible: Uint8Array): void {
+  for (const b of w.beams) {
+    for (const s of b.segs) {
+      if (!visible[s.i]) continue;
+      const sx = Math.sign(s.bx - s.ax);
+      const sy = Math.sign(s.by - s.ay);
+      // A piece that ends in the middle of a tile ends at a mirror (or a seal): it runs on by half its own width,
+      // which squares off the outside of the elbow. The piece that leaves the mirror starts that much later, so
+      // the two never lie over one another and the corner is no brighter than the rest.
+      const from = mid(s.ax, s.ay);
+      const to = mid(s.bx, s.by);
+      for (const [hw, colour, alpha] of BEAM_LAYERS) {
+        const x0 = s.ax * TILE + (from ? sx * hw : 0);
+        const y0 = s.ay * TILE + (from ? sy * hw : 0);
+        const x1 = s.bx * TILE + (to ? sx * hw : 0);
+        const y1 = s.by * TILE + (to ? sy * hw : 0);
+        g.fillStyle(colour, alpha).fillRect(Math.round(Math.min(x0, x1)) - (sx ? 0 : hw), Math.round(Math.min(y0, y1)) - (sy ? 0 : hw), sx ? Math.round(Math.abs(x1 - x0)) : hw * 2, sy ? Math.round(Math.abs(y1 - y0)) : hw * 2);
+      }
+    }
+  }
+}
+
 export function drawTraps(g: Pen, w: World, visible: Uint8Array): void {
   drawGusts(g, w, visible);
+  drawBeams(g, w, visible);
   for (const [i, c] of w.crumbling) {
     if (c.gone || !visible[i]) continue;
     const x = (i % w.w) * TILE, y = Math.floor(i / w.w) * TILE;

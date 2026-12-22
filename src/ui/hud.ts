@@ -270,6 +270,10 @@ const MAP_COLORS: Record<number, string> = {
   [T.FortCracked]: '#453a32', [T.FortRubble]: '#857664',
   [T.Sand]: '#c8a468', [T.Sand2]: '#c8a468', [T.Sand3]: '#c8a468', [T.Shoal]: '#4aa3a8', [T.Sea]: '#2e6876', [T.Swell]: '#163a46',
   [T.Roof]: '#a8644a', [T.Roof2]: '#a8644a', [T.Reef]: '#5a5a66',
+  [T.Grit]: '#cdbb88', [T.Grit2]: '#cdbb88', [T.Grit3]: '#cdbb88', [T.Glaze]: '#b9d49a', [T.Road]: '#a8946a', [T.Spire]: '#6f8f3a',
+  [T.GlassWall]: '#8a6c34', [T.GlassWallFace]: '#5f7a30', [T.GlassCracked]: '#5f7a30', [T.GlassRubble]: '#cdbb88',
+  [T.MirrorFloor]: '#3a3c4c', [T.MirrorFloor2]: '#3a3c4c', [T.MirrorFloor3]: '#3a3c4c', [T.MirrorWall]: '#22242e', [T.MirrorWallFace]: '#7f9db2',
+  [T.MirrorCracked]: '#7f9db2', [T.MirrorRubble]: '#4a4c5c',
 };
 
 /** Draws explored terrain and landmarks. Used by the minimap and the full map screen. */

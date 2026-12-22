@@ -7,6 +7,7 @@ const SITES: Record<string, [number, number][]> = {
   map2: [[40, 19], [105, 19]],
   map3: [[27, 69], [39, 26]],
   map4: [[27, 82], [44, 26]],
+  map5: [[28, 25], [65, 25]],
 };
 
 // Each optional errand ends at the next fire.
@@ -30,6 +31,11 @@ export const ERRANDS: Record<string, Record<Errand, [request: string, memory: st
     rescue: ['The wind took my mule and most of my nerve. Take this storm lantern to the next fire. Eight gold for the trouble.', 'The trader’s storm lantern burns steady. The wind goes round it.'],
     herbs: ['Hold still. Edelweiss for the cut. Steep what is left at your next fire.', 'The edelweiss tea goes round. For a moment nobody is cold.'],
     arrows: ['Fletched with harpy feathers, these. Singe the spares at your fire so they fly true.', 'The harpy feathers singe. Something high up shrieks, once.'],
+  },
+  map5: {
+    rescue: ['The glass took my boots and the sun took the rest. Take this smoked glass to the next fire. Eight gold for the trouble.', 'The trader’s smoked glass shows the fire small and far away, and somehow kinder.'],
+    herbs: ['Hold still. Aloe for the burn. Lay what is left by your next fire, out of the sun.', 'The aloe sweats by the fire. For a moment nobody squints.'],
+    arrows: ['Glass-tipped, these. They ring when they fly. Warm the spares at your fire, or the tips crack in the cold.', 'One of the glass tips sings by the fire. Nobody admits to humming along.'],
   },
 };
 
@@ -56,6 +62,7 @@ const STOPS: Record<string, [section: number, x: number, y: number][]> = {
   map2: [[2, 138, 23], [3, 140, 68]],
   map3: [[2, 124, 26], [3, 138, 65]],
   map4: [[2, 84, 22], [3, 73, 62]],
+  map5: [[2, 82, 62], [3, 58, 95]],
 };
 
 const OFFERS = {
@@ -87,6 +94,7 @@ export function offerOf(d: MapObject) {
 const GUARDS: Record<string, [arguing: string, sleeper: string]> = {
   map1: ['bandit', 'wolf'], map2: ['lizard', 'leech'], map3: ['skeleton', 'wraith'],
   map4: ['watchman', 'ram'],
+  map5: ['glazier', 'shardling'],
 };
 
 export function roadEvents(map: string, seed: number) {

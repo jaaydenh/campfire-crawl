@@ -1,7 +1,7 @@
 # Game Design Document
 
 Title: **Campfire Crawl** (project folder: `reflow`).
-Status: design approved 2026-11-24. Built so far: the hub, all of map 1 (section 12), all of map 2 (section 6, "Map 2"), all of map 3 (section 6, "Map 3") and all of map 4 with the first full boss (section 6, "Map 4"). Maps 5-8 and the final boss are not built.
+Status: design approved 2026-11-24. Built so far: the hub, all of map 1 (section 12), all of map 2 (section 6, "Map 2"), all of map 3 (section 6, "Map 3"), all of map 4 with the first full boss (section 6, "Map 4") and all of map 5 (section 6, "Map 5"). Maps 6-8 and the final boss are not built.
 Revised 2026-11-25: difficulty tiers per map, starter kits paid with Prowess, a fourth rarity, and
 first-time secret prizes. Built from that revision: the starter kit rework (Prowess, offers by
 role, pinned items, renown re-rolls), first-time secret prizes, and the three difficulty tiers on
@@ -12,9 +12,10 @@ Co-op for two players on two browsers was built on 2026-11-30: see "Co-op" in se
 Co-op for three and four players, each on their own browser, was built on 2026-12-10: see "Co-op" in section 3.
 Map 3, Hollow Graves, was built on 2026-12-06 on all three tiers: see "Map 3" in section 6.
 Map 4, Stormwatch Pass, was built on 2026-12-20 on all three tiers: see "Map 4" in section 6.
+Map 5, the Scoured Waste, was built on 2026-12-21 on all three tiers, on the theme of glass and mirrors: see "Map 5" in section 6.
 The story's direction was set on 2026-12-10: see section 13. One story piece is built, at a campfire
 on map 1, to try out how a piece is told. The rest of section 13 is not built.
-Monsters talk to each other on all four maps. See "Overheard" in section 10.
+Monsters talk to each other on all five maps. See "Overheard" in section 10.
 More small life was built on 2026-12-15: frogs, moths, an owl and drips, a beaten section that settles, heroes who sit down when left alone, bandits' bedrolls on map 1, and at the campfire a remark and a cat. See "Small life", "A beaten section settles", "A hero left alone" and "Signs of home" in section 10, and "The campfire screen" in section 6.
 
 A top-down, pixel-art, classic-fantasy dungeon crawler for 1-4 players who take
@@ -276,10 +277,10 @@ here. The numbers are first guesses and have not been tuned by play.
 - Bosses have 3 phases (full bosses 4-5). When the active hero dies, the boss
   resets to the start of the phase it was in, not to full.
 - When the hall seals the boss speaks during the existing 1.4 seconds of protection.
-  Dust rises at the Chief's door, splashes spiral towards the Priest, souls circle the Sexton and
-  lightning strikes round the Warden.
+  Dust rises at the Chief's door, splashes spiral towards the Priest, souls circle the Sexton,
+  lightning strikes round the Warden and every mirror in the Regent's hall catches the light.
   The party can move throughout. With each phase the Chief's helm cracks then comes off,
-  the Priest's robes dissolve and the Sexton's scythe turns spectral. Returning heroes see
+  the Priest's robes dissolve, the Sexton's scythe turns spectral and the Regent's silver cracks. Returning heroes see
   the appearance of the phase they reached.
 - The Sunken Bell sounds once as the sea floods the steps behind the party. Count strokes,
   cross the belfry and listen for the pause between answers.
@@ -461,9 +462,9 @@ or from the pause menu, so players passing the keyboard never have to change it 
 - Rarities: common, uncommon, rare, legendary. A
   rarer item is not the same item with bigger numbers: each step up adds a power
   and a better look.
-- Built so far are 49 items: 23 from map 1, 8 new ones found in the Drowned Mire, 9 found in
-  Hollow Graves and 9 found in Stormwatch Pass (listed under "Map 2", "Map 3" and "Map 4" in
-  section 6). Map 2's list has a ninth row, Fire
+- Built so far are 58 items: 23 from map 1, 8 new ones found in the Drowned Mire, 9 found in
+  Hollow Graves, 9 found in Stormwatch Pass and 9 found in the Scoured Waste (listed under "Map 2",
+  "Map 3", "Map 4" and "Map 5" in section 6). Map 2's list has a ninth row, Fire
   Bolt: it is one of the 22, but until map 2 it could not be found anywhere. Four are found only on
   map 1's higher tiers:
 
@@ -498,13 +499,21 @@ Eight maps, each starting outdoors and ending inside its dungeon.
 | 2 | Swamp → Sunken temple | 7 | Mini-boss |
 | 3 | Graveyard → Crypt | 7 | Mini-boss |
 | 4 | Mountain pass → Fortress | 8 | **Boss** |
-| 5 | Desert → Tomb | 8 | Mini-boss |
+| 5 | Glass desert → Mausoleum of mirrors | 8 | Mini-boss |
 | 6 | Snowfield → Ice cavern | 9 | Mini-boss |
 | 7 | Volcano → Forge | 9 | Mini-boss |
 | 8 | Cursed city → Dark lord's castle | 10 | **Final boss** |
 
 64 sections in total; section counts are **(default)** within your 6-10 range.
 Each section targets 3-5 minutes; boss sections run longer.
+
+**A map's monsters are its own.** From map 5 on, a map repeats no monster from another map, and
+none of its monsters attacks the way a monster of another map does: a new name on an old attack
+does not count. A new map's monsters are checked against every map already built before they are
+designed, and `scripts/check-rules.ts` fails if map 5 shares a monster, a way of fighting or an
+attack trait with another map. Two things are shared on purpose: the dens and nests of tiers 2
+and 3 (see "Difficulty tiers"), which make monsters and do not attack (decided for map 5's burrow
+and kiln on 2026-12-21), and the helpers a boss calls. Maps 1 to 4 were built before this rule and are left as they are (bats fly on maps 1 and 4).
 
 ### The world map
 
@@ -917,7 +926,7 @@ hall is lit for the fight, and four soul lamps stand in it.
 | Item | Rarity | Power | Found |
 |---|---|---|---|
 | Corpse Candle | Uncommon, passive | A little soul light round the hero: shades close by can be hurt. Sees a little further | Adventurer secret |
-| Ward Charm | Uncommon, passive | Nothing slows the hero | Adventurer secret |
+| Ward Charm | Uncommon, passive | Nothing slows the hero, and a pane's flash on map 5 does not turn them about | Adventurer secret |
 | Mourner's Locket | Uncommon, passive | Every heart heals 2 more | Adventurer secret |
 | Gravedigger's Spade | Uncommon | A heavy swing with a long stun. Bones it breaks do not get up | The Sexton's first defeat on Adventurer |
 | Bone Javelins | Uncommon, 10 | A throw that goes on through every monster in its path | The Sexton's first defeat on Adventurer |
@@ -1059,6 +1068,163 @@ garrison conversations, a cairn and a storm-only split pine to discover, the pen
 the trailhead as the map's landmark, and two new kinds of map piece (`gust` and `bridge` in
 `src/world/mapdef.ts`). The map takes part in everything the first three do: errands, practice,
 monster tempers, small life, the camp screen and the atlas.
+
+### Map 5: The Scoured Waste
+
+A desert scoured to glass, into the mausoleum of mirrors at the end of it: eight sections, seven
+campfires (the fourth, inside the mausoleum's door, is the halfway one), and a mini-boss in a hall
+24 tiles by 22 with four pillars. Built on all three tiers. The registry gave the map its name, its
+country and its eight sections. The theme, glass and mirrors, was chosen on 2026-12-21 from three
+that were offered; everything else in this section is **(default)**.
+
+**What it is not.** The theme was picked to be unlike the four maps before it, so the map leaves
+out what a desert tomb usually has. There are no undead: no mummies and no skeleton king. No
+sandstorm pushes anyone (map 4 has the wind), no quicksand slows anyone (map 2 has the bog), nothing
+rises and sinks (the Sunken Bell has the tide), no statue wakes (map 4 has gargoyles) and nothing
+waits buried until a hero is close (map 3 has rising hands). It is played in full daylight, where
+maps 2 to 4 are at dusk or at night.
+
+**How hard.** The map's multipliers are x2.25 health and x2.78 damage **(default)**, which makes its
+tier 1 the same as map 3's tier 2, as section "Difficulty tiers" asks of a map two further on.
+
+**What is new.** Map 2 was about footing, map 3 about what cannot be hit and map 4 about being
+moved. This map is about angles: where a shot goes after it lands, where the light goes after a
+mirror, and where the other one of you goes when you take a step.
+
+**Nothing here fights like anything elsewhere.** No monster of maps 1 to 4 or of the Sunken Bell
+is on this map, and none of this map's monsters swings, lunges, shoots, leaps, swims or flies at a
+hero. Each has one way of fighting that no other map has (see "Monsters" below). The first
+version of the map had bats as filler and four monsters that attacked like older ones under new
+art; all five were taken out or rebuilt on 2026-12-21.
+
+| Thing | Rule |
+|---|---|
+| Rebounds | A shot that meets glass is thrown back off it like a ball off a cushion and flies on: glass dunes and spires in the waste, every wall of the mausoleum. A hero's shot rebounds up to three times, and a rebounded shot still hurts whatever it reaches. No monster of this map shoots: the only other things that rebound are the Regent's sliver and his discs. Rock and dressed stone stop a shot as they always have |
+| Sunbeams | A lens in a wall throws a beam of sunlight in a straight line until it meets a wall or an object. A beam burns a hero standing in it (1 every 0.45 s before the map and the tier) and a monster three times as hard |
+| Mirrors | A mirror on a pivot turns a beam a quarter turn. A hero beside one turns it by hand to lie the other way. Nothing ranged is needed. Mirrors turn back at the start of each turn |
+| Seals | A sun seal in the floor lights while a beam lies on it. When all of a door's seals are lit at once the door opens for good: on later turns and after a death too |
+| Looking-glasses | The first hero to come within 4.5 tiles of a standing glass, and in sight of it, has their reflection step out of it. It takes every step they take, mirrored the way that glass mirrors: left for right, up for down, or both. No blow touches it and its touch hurts. Walls stop it; a drop does not: it walks off the edge and is gone, and so do raised spikes and a sunbeam end it. It also goes if it is led 9 tiles from its glass or its hero goes 13 tiles away. A glass lets another out 2.6 s later |
+| Twin plates | A plate with two footprints answers only to a reflection's weight. Its door then stays open for good. The reflection has to be walked there by walking somewhere else |
+
+The main way through never needs a ranged item, a bomb or a dash. Each beam puzzle can be solved by
+turning mirrors by hand, and each twin plate by walking: the map validator proves both for every
+tier (it tries every way the mirrors can lie, and walks hero and reflection together).
+
+**Sections.**
+
+| # | Section | What it asks |
+|---|---|---|
+| 1 | The Glass Road | Scarabs rolling in swarms, and the first glass to shoot at. The Glass-seller explains rebounds, and that a scarab is read off the walls |
+| 2 | The Singing Dunes | Glaziers among glass dunes: a dune between hero and glazier puts its spot out, and a hero's own miss comes back off one. The Sun Court: one lens, one mirror, one seal |
+| 3 | The Shattered Flat | Shardlings ringing heroes in on a flat full of holes, and the first looking-glasses. The twin court: one glass, one plate |
+| 4 | The Sun Gate | The mausoleum's door is locked: the red key is down a canyon to the south-west, kept by Pane Bearers. The Polisher waits by the halfway fire inside |
+| 5 | The Hall of Faces | A hall of kilns. In its chapel two lenses, three mirrors and two seals, lit together |
+| 6 | The Gallery of Selves | A long room crossed by a beam with a glass at each end, then a room where the reflection must be walked round a pit to its plate |
+| 7 | The Light Well | A pit lit from above. Three beams fall down it and three mirrors on piers turn them onto three seals. Scarabs roll along the piers |
+| 8 | The Regent's Chamber | A guard room with a last kiln, then the Regent |
+
+**Monsters.** Every one is new to this map, and so is the way each fights. Base numbers, before
+the map and the tier:
+
+| Monster | HP / hit | How it fights | How it is beaten |
+|---|---|---|---|
+| Glass Scarab | 5 / 3 | Rolls itself into a ball and goes in a straight line, faster than a hero walks (96 px/s against 72). It is thrown back off every wall and pit edge like a shot off glass, and only there does it bend toward its quarry. Its touch cuts. Never alone | Watch the walls, not the scarab. After three walls, or a long roll, it lies unrolled for 0.7 s |
+| Shardling | 12 / 4 | Never comes at a hero and never strikes one. It walks round its quarry a little over two tiles out, drawing the ring in, and sheds a shard every 9 px. A shard cuts whoever steps on it, once, and lies 3.4 s | Break it before the ring closes, or walk out where the ring is oldest. Its body does no harm |
+| Glazier | 9 / 4 | Stands off, up to 7.5 tiles, and gathers a spot of light beside its quarry for 0.65 s. The spot then walks after them, slower than a hero (56 px/s), and burns whoever stands in it for half a hit every 0.6 s, for 3.2 s | Keep moving. The spot goes out if the glazier is staggered or killed, or loses sight of it: a dune or a pillar will do |
+| Pane Bearer | 14 / 3 | Its pane sends back every shot, from any side, at whoever loosed it. Within 3.6 tiles the pane glints for 0.72 s and then flashes: every hero within 4.5 tiles, in sight and looking at it, is hurt and has left for right for 2.4 s | Look away from the glint (turn the hero's back, or put the cursor behind them). One blow breaks the pane and does no more. The tide's wave and the cold go past the pane, as they go past a shield. Without it the bearer has no attack at all, and keeps away |
+| Reflection | - / 4 | Steps out of a looking-glass (see above). Cannot be hit | Walk it into a pit, spikes or a beam |
+| Scarab Burrow, Annealing Kiln | 34, 38 | Generators (tier 2 and up) for scarabs and shardlings. They do not attack | As on every map |
+
+What each of these is not: a scarab does not weave toward a hero, hop or lunge; a shardling has
+no swing and leaves nothing when it dies; a glazier throws nothing; a bearer's pane has no front
+or back and it has no blow of its own. A hero with left for right still aims and strikes where
+they mean to: only their walking is turned about. A Ward Charm keeps a hero from being turned.
+
+| Variant | Replaces | Trick | Tiers |
+|---|---|---|---|
+| Mirror Scarab (a shell of mirror) | Glass Scarab | Shots glance off it and fly on: it takes a blow | 2: 30% of scarabs, 3: 45% |
+| Prism (clear glass) | Shardling | What it sheds does not fade while it stands (up to 64 shards). Break the prism and its whole wake goes with it | 2: 30% of shardlings, 3: 45% |
+| Master Glazier | Glazier | Two spots at once, one from either side of its quarry | 3: 40% of glaziers |
+| Mirror Knight | Pane Bearer | Its pane takes two blows. Whoever its flash catches it changes places with | 3: 30% of bearers |
+| Inversion | Reflection | Mirrors both ways at once. Stands in the Legend secret's glass and in two of the gallery's on Legend | 3 |
+
+The three elites change these rules and nothing else: the Royal Scarab rolls 30% faster and cuts
+1 deeper, the Annealed Shardling walks 15% faster and its shards lie twice as long, and the
+Gaffer's spot walks 20% faster and lasts a quarter longer.
+
+The shared roster is 93 monsters. Tier 2 adds 22 and tier 3 adds 42.
+
+**The Silvered Regent.** A mini-boss: three phases, of 56, 66 and 78 HP before the map and the
+tier. The Chief is made to run into walls, the Priest is caught spent on dry stone, the Sexton is
+led into the light, the Warden is fought with his own wind and the Bell is fought by counting. The
+Regent is fought with the hero's own reflection, and shares no attack with any of them. His hall
+is lit for the fight and has four pillars, each two tiles square and faced with mirror.
+
+- **Where he stands:** he never comes for the party. A line of studs on the floor marks the seam
+  of his hall, and he stands where the hero he is after would be seen in a mirror laid along it,
+  and walks to keep there, a little slower than a hero walks (46, 54 and 62 px/s by phase against
+  72). A small ring on the floor shows the place. Moving the hero is how he is moved.
+- **He never strikes first.** Every blow that lands on him he gives back about half a second later
+  (0.48, 0.42 and 0.36 s by phase): a cut at whoever struck him from within his reach (a little
+  over two tiles), or a sliver at whoever struck from further off. It goes by where the striker stands,
+  not by what they struck with. Strike, then be somewhere else. Blows landed while he is already
+  answering, or just after, are not answered again.
+- **Discs:** what he does of his own accord. Every 4.2 s (3.6, then 3.0) he throws one disc of
+  mirror glass (two, then three), never straight at the hero: one to a side, then one to either
+  side, then a third wider still. They fly slowly, rebound off every
+  wall and pillar four times (five, then six) and hurt whoever they cross.
+- **The opening:** a disc that has rebounded at least once breaks on him if it reaches him, and he
+  reels for 2.6 s, taking half as much again from every blow and answering none. So the way to
+  open him is to read a disc off the walls and stand where the mirror puts him in its way.
+- **The seam turns** at each break. First it runs down the hall and he is left where the hero is
+  right. Then it runs across, and he is below where the hero is above. Last it is a ring about the
+  middle of the hall, and he stands opposite the hero through it, both ways at once.
+- **No attack is drawn on the floor: no lines, arcs or circles.** His two wind-ups show only on him: a ring closing
+  on his raised hand, silver for a disc and red for a blow given back. Where a cut lands is where
+  the blow came from, and where a disc goes is read once it is in the air.
+- **Helpers:** two Shardlings at the first break; on tiers 2 and 3 a Glazier as well; on tier 3 a
+  Mirror Knight and a Master Glazier at the second.
+- **Split discs** (tiers 2 and 3): a disc breaks in two at its first rebound and the halves part.
+- **The turning seam** (tier 3): every 9 s the seam swings round to the next way it can lie. The
+  new seam blinks in gold over the old for 1.3 s first, and he walks to his new place.
+
+When the hall seals he says "There you are. And here am I." and every mirror in it catches the
+light. The party's trophy at camp is his hand mirror.
+
+**Secrets and items.** As on the other maps, a tier's secrets are sealed on the other tiers.
+
+| Tier | Secret | How it opens | Prize |
+|---|---|---|---|
+| 1 | The hollow dune | Bomb the cracked glass on the north side of the first glass field | Smoked Lenses |
+| 1 | Behind the tilted lamp | Turn the odd lamp on the guard room's north wall, before the Regent | Skipping Stone |
+| 1 | The seal nobody lit | A third seal lies under the chapel's south wall. Three turns of its mirrors bring a beam to it | Glazier's Apron |
+| 2 | Round the corner | A ledge across a sinkhole north of the road to the Sun Gate. The winch for its bridge stands up a chimney in the glass, where no straight shot reaches: rebound one | Sun Lens |
+| 2 | The blind mirror | Bomb the cracked mirror on the south wall of the gallery's long room | A rare or better item |
+| 3 | Where only the other stands | A chamber east of the gallery with a glass that mirrors both ways. Walk the Inversion round a pit to its plate | The Second Self |
+| 3 | The islet in the well | Dash over the gap to the islet between two piers of the Light Well | A rare or better item, and a life shrine |
+
+| Item | Rarity | Power | Found |
+|---|---|---|---|
+| Smoked Lenses | Uncommon, passive | A sunbeam does half its harm, and so does a glazier's burning spot | Adventurer secret |
+| Skipping Stone | Uncommon, passive | The hero's shots rebound once off any wall, not only off glass | Adventurer secret |
+| Glazier's Apron | Uncommon, passive | Glass cuts half as deep: shards underfoot, a rolling scarab, a pane's flash, slivers, discs and a reflection's touch | Adventurer secret |
+| Shard Fan | Uncommon | Throws three slivers in a fan. Each rebounds off glass, and once off any other wall | The Regent's first defeat on Adventurer |
+| Glasscutter | Uncommon | A thin, quick blade that cuts through a shield or a pane as if neither were there | The Regent's first defeat on Adventurer |
+| Sun Lens | Rare | Throws a beam of light toward the cursor. It burns everything along it, turns at a mirror and is thrown back once off glass | Veteran secret |
+| Mirror Mail | Rare, passive | Every few seconds, the first shot to reach the hero is thrown straight back the way it came | The Regent's first defeat on Veteran |
+| The Second Self | Legendary, passive | Every blow the hero lands, their reflection lands again a beat later for half as much. Nothing answers the second blow: not the Regent either | Legend secret |
+| The Regent's Disc | Legendary | A disc of mirror glass that cuts through every monster in its path and rebounds off any wall: six times off glass, and six more off stone | The Regent's first defeat on Legend |
+
+**Also built with it:** two music tracks (waste, mausoleum: the second is the first one's tune
+turned upside down and played against itself) with the air under each, and three sounds (a chime,
+a mirror turning, a seal lighting); two NPCs (the Glass-seller, the Polisher); three elites (the
+Royal Scarab, the Annealed Shardling, the Gaffer); eight overheard conversations in a new voice
+(`veiled`: the mausoleum's glassworkers, who speak of smudges and of who looked back); a figure of
+blown glass by the road to discover; and five new kinds of map piece (`lens`, `mirror`, `seal`,
+`glass` and the twin `plate` in `src/world/mapdef.ts`, traced by `src/world/beam.ts`). How the
+map's monsters fight is in `src/game/glassfolk.ts`. The map
+takes part in everything the first four do: errands, practice, monster tempers, small life, the
+camp screen and the atlas.
 
 ### The Sunken Bell
 
@@ -1372,7 +1538,8 @@ upgrades, so map 2 is close to impossible on a first run.
   - *Who talks.* Bandits of every kind talk in words, and each has a name of their own for the
     run. Slimes talk in pictures and marks: a heart, a coin, a sword, a note of music, a star,
     and a "?", "!" or "...". Lizardfolk trade fishing stories in the Mire. Skeletons and
-    Gravecallers talk about their missing parts and the flowers on their graves. In a few
+    Gravecallers talk about their missing parts and the flowers on their graves. Glaziers and
+    Pane Bearers talk about smudges, panes and seven years of bad luck. In a few
     conversations a coin, frog or bone passes between speakers. The nearest group within
     seven tiles and sight of an opening chest can comment without raising the alarm,
     even in darkness. Each hero sees the reply only while the speaker is in view.
@@ -1451,6 +1618,7 @@ upgrades, so map 2 is close to impossible on a first run.
   | 2. The Drowned Mire | Low mist, thickest over the water (5), thin steady rain through a little mist (2), storm (1), clear (2) |
   | 3. Hollow Graves | Banks of fog and a few dead leaves (5), a storm: driving rain, leaves, lightning and thunder (3), clear (2) |
   | 4. Stormwatch Pass | A storm (5), a breeze (3), clear (2). The wind gusts on the ledges blow whatever the weather |
+  | 5. The Scoured Waste | Clear (7), a breeze (3). It never rains: the sun is the point of the place |
 
   Rain darkens the open ground a little and leaves a fleck of spray where each drop lands; it makes
   no rings on water, which would hide the ripples over the drowned. Mist and fog are grey, never
@@ -1509,6 +1677,7 @@ upgrades, so map 2 is close to impossible on a first run.
   | 2. The Drowned Mire | Dusk | Murky green: the light sinking into the bog |
   | 3. Hollow Graves | Night | Cold blue-grey: moonlight on the stones |
   | 4. Stormwatch Pass | Dusk | Slate blue: storm light on bare rock |
+  | 5. The Scoured Waste | Day | None: full daylight, the first since map 1. The mausoleum inside is dark |
 
   `?grade=dusk` or `?grade=night` in the address forces that hour on every map, in the hour's
   own colour rather than the map's, for looking at it; `?grade=off` turns the hour off and
@@ -1716,7 +1885,8 @@ earnest. Its words and its phrase are first drafts.
 
 - Story: which area of the psyche each map is. First guesses for the first three
   **(default)**: the Whispering Woods and its bandits are fear and what is taken from us, the
-  Drowned Mire is what has been pushed under, Hollow Graves is loss. Stormwatch Pass has no guess yet.
+  Drowned Mire is what has been pushed under, Hollow Graves is loss. Stormwatch Pass has no guess yet. The Scoured Waste, where the heroes meet
+  themselves and a ruler who only gives back what he is given, may be how one is seen: also a guess.
 - Story: who the heroes are. Rescue says nobody survives without others, yet up to four heroes
   walk one inner world, and solo a player runs back to their own body. Are they separate
   people, or parts of one self?
@@ -1764,6 +1934,40 @@ earnest. Its words and its phrase are first drafts.
   their secrets have not been run in a browser, co-op on it has not been tried, and its music and
   sounds have not been listened to. Its numbers are all first guesses: the map's multipliers, every
   monster and item, the gusts, the Warden.
+- Map 5 has been checked by the map validator (which also proves every beam puzzle and twin plate
+  can be solved, on every tier), the rule checks, and in a browser on tier 1: a shot rebounding off
+  glass, the Sun Court's mirror lighting its seal and opening its door, a beam burning a hero, a
+  reflection stepping out, mirroring a walk, pressing a twin plate and being walked into a pit,
+  and the Regent driven through all three phases to the win screen by
+  scripted damage, with his mirrored place under each seam, a rebounded disc breaking on him, his
+  answer to a close blow and to a far one each seen to work. Split discs were seen on tier 2 and
+  the turning seam was switched on by hand there. Nobody has played the map start to finish or
+  fought the Regent by hand, the secrets and tier 3 have not been run in a browser, co-op on it has
+  not been tried (a guest's screen predicts its own shots: whether a rebound looks the same on both
+  screens is not known), and its music and sounds have been measured but not listened to. Its
+  numbers are all first guesses: the map's multipliers, every monster and item, the beams, the Regent.
+- Map 5's monsters were rebuilt on 2026-12-21 so that none repeats a monster or an attack of
+  another map. Each was summoned beside a hero on tier 1 and stepped by hand: a scarab caroming
+  and unrolling (it reached a hero standing still three times in 15 s); a shardling closing a
+  ring of about 21 shards, its body doing no harm and one shard cutting once; a prism's wake
+  growing and going with it; a glazier's spot gathering, burning a still hero three times, and
+  going out at a stagger and when its glazier lost sight of it; a master's two spots; a bearer's
+  flash catching a hero facing it and missing one turned away or side-on, a turned hero walking
+  the other way, a shot from behind thrown back, one blow breaking the pane, and the bearer
+  keeping away after; a knight changing places with the hero. Not done: nobody has fought them
+  by hand, they have not been seen at the places the map puts them, and a co-op guest has not
+  been turned about (the guest predicts its own walking from a number the host sends).
+- Whether left-for-right is fun or only annoying, most of all near the Shattered Flat's holes
+  and with a Mirror Knight's swap on top of it. Whether "look away" reads for a mouse player,
+  for whom it means putting the cursor behind the hero.
+- Whether scarabs are a threat or only noise: they miss a moving hero most of the time by design.
+- Map 5's reflections: whether leading one is fun or fiddly with a controller, whether 4.5 tiles
+  is the right distance for one to step out, and whether a reflection that hurts on touch is fair
+  in the narrow gallery corridor.
+- The Regent: whether a lone hero can read a disc well enough to put him in its way, whether his
+  answer (half a second, with no arc drawn) is fair to a hero with a slow weapon, and whether the
+  fight is too passive for a party that refuses to strike. A party of four gives him only one
+  hero to mirror: whether the other three make it too easy is open.
 - The Sunken Bell's two pieces of music and the air under them have been rendered and measured
   against the other maps' (level, no clipping, every mood, scape and loop), and the game has been
   seen to ask for the right one on the water, in the tower and in the Bell's hall. Nobody has

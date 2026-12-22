@@ -4,7 +4,7 @@
 
 import type { Mood, MusicTrack } from './manifest';
 import { hz, midiOf, parseNotes, type NoteEv } from './notes';
-import { bow, boom, call, deep, glint, knock, makeEcho, pad, piano, pluck, shake, toll, type Rig } from './voices';
+import { bow, boom, call, deep, glint, knock, makeEcho, pad, piano, pluck, rim, shake, toll, type Rig } from './voices';
 
 /** One chord a place can rest on: the notes under it, the notes held in the middle, and the high ones that glint over it. */
 export interface Colour {
@@ -23,8 +23,8 @@ export interface Phrase {
   steps: number;
 }
 
-/** What the tune is played on: a felt piano, a plucked string, glass bells, or a voice a long way off. */
-export type Hand = 'keys' | 'harp' | 'bells' | 'voice';
+/** What the tune is played on: a felt piano, a plucked string, glass bells, a voice a long way off, or a rubbed glass. */
+export type Hand = 'keys' | 'harp' | 'bells' | 'voice' | 'glass';
 
 /** Where in the bar a fight's low string is struck, in sixteenths, with which of the chord's notes (root, fifth, octave), and how hard. */
 export type Stroke = [number, 0 | 1 | 2, number];
@@ -67,6 +67,11 @@ export interface Style {
   strokes: Stroke[];
   /** The one mood the piece is always played in, whatever the game asks for. */
   fixed?: Mood;
+  /**
+   * Set where the tune is followed by its own reflection: another hand plays each phrase again, this many units
+   * behind and upside down. A note and the one that answers it add up to `mirror`.
+   */
+  canon?: { behind: number; mirror: number };
 }
 
 export interface Scape extends Style {
@@ -576,6 +581,116 @@ const BELFRY: Scape = makeScape(62, 'G dorian', 'G A Bb C D E F', {
   colour('G bare', 1, 'G2 D3', 'D4 G4 A4', 'D5 A5 D6'),
 ], plainHunt(RING).map((row) => `${row.slice(0, -1).map((bell) => `${bell}:1`).join(' ')} ${row[row.length - 1]}:7`));
 
+// --- waste: a glass rubbed with a wet finger, E flat acoustic, five in a bar -----
+//
+// Map 5's desert, scoured to glass. Its seven notes are the ones nearest the overtones of a single note: a major
+// scale with its fourth raised and its seventh flattened, so it is bright and never settles. A rubbed glass has the
+// tune, slow, with a shimmer in every note, and glass bells take it up; they glint more often here than anywhere,
+// and nothing marks a new chord. Five in a bar, three and two: it hangs in the heat and does not walk. A fight is
+// dry: the big drum on the three and on the two, and seeds shaken between.
+
+/**
+ * A note and its reflection add up to this. The glass stands in the crack between B flat and C: F stays F, an octave
+ * off, G becomes E flat, A becomes D flat and B flat becomes C. The waste's seven notes are their own reflection.
+ */
+export const MIRROR = midiOf('F4') + midiOf('F5');
+
+const FLATS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+/** A line of notes turned upside down in that glass: every length is kept, and every note is as far below it as it was above. */
+export function reflect(src: string): string {
+  const turned = (note: string): string => {
+    const m = MIRROR - midiOf(note);
+    return `${FLATS[m % 12]}${Math.floor(m / 12) - 1}`;
+  };
+  return src
+    .trim()
+    .split(/\s+/)
+    .map((token) => {
+      const [pitch, len] = token.split(':');
+      const there = pitch === '-' ? pitch : pitch.split('+').map(turned).join('+');
+      return len === undefined ? there : `${there}:${len}`;
+    })
+    .join(' ');
+}
+
+// Each phrase ends on a note whose reflection sits well against the note it began on: in the mausoleum the one is
+// still ringing when the other is struck.
+const WASTE_TUNE = [
+  'Bb4:6 F5:4 A5:10',
+  'G5:4 A5:2 Bb5:4 G5:10',
+  'F5:4 G5:6 Db5:10',
+  'C5:6 F5:4 G5:10',
+  'A5:4 G5:2 Eb5:4 F5:10',
+  'F5:6 Bb5:4 G5:4 A5:10',
+  'Bb4:4 C5:2 Eb5:4 G5:10',
+  'Db5:6 Eb5:4 A5:10',
+  'A5:3 A5:3 Bb5:4 F5:10',
+  'F5:4 Eb5:2 C5:4 Db5:10',
+  'Bb5:6 A5:4 F5:4 Eb5:10',
+  'C5:4 Bb5:6 G5:10',
+];
+
+const WASTE: Scape = makeScape(63, 'Eb acoustic', 'Eb F G A Bb C Db', {
+  bar: 10,
+  bars: [3, 5],
+  open: [1000, 1800],
+  padLevel: 0.13,
+  hands: { glass: 4, bells: 2 },
+  rest: [8, 18],
+  longRest: 0.35,
+  glints: 0.06,
+  calls: 0.25,
+  low: 0.1,
+  anchor: { with: 'keys', chance: 0 },
+  drums: ['B...s.k...s.B...k.s.', 'B...s.k...s.B.k.k.sk'],
+  strokes: [[0, 0, 1], [6, 1, 0.6], [12, 0, 0.95], [16, 2, 0.7]],
+}, [
+  colour('Eb glare', 3, 'Eb2 Bb2', 'G3 Bb3 F4 A4', 'F5 A5 Bb5 Eb6 G6'),
+  colour('F white', 3, 'F2 C3', 'A3 C4 G4', 'G5 A5 C6 F6'),
+  colour('C dry', 2, 'C3 G3', 'G3 Bb3 Eb4 F4', 'Eb5 G5 Bb5 C6'),
+  colour('Eb haze', 2, 'Eb2 Bb2', 'Bb3 Db4 G4 A4', 'Db5 G5 A5 Eb6'),
+  colour('Bb far', 2, 'Bb2 F3', 'F3 C4 F4', 'C5 F5 G5 C6'),
+  colour('Eb bare', 1, 'Eb2 Bb2', 'Bb3 Eb4 F4', 'Bb5 Eb6 F6'),
+], WASTE_TUNE);
+
+// --- mausoleum: the waste's tune in a looking-glass, B flat melodic minor, five in a bar ---
+//
+// Map 5's hall of mirrors, and nothing in it is its own. Every phrase is the waste's phrase of the same number turned
+// upside down about F, note for note and length for length (`reflect`); the waste's seven notes are their own
+// reflection, so it is still in them, but they are heard from B flat now, where they are a minor key with its sixth
+// and seventh raised: cold, and never at rest. It is a canon: a bar behind, another hand gives the phrase back the
+// right way up, as it was outside, so everything is heard twice. Glass bells and a plucked string, low chords that
+// barely open, long silences. Five in a bar again, but two and three: the bar is turned round as well. A fight is
+// exact: drums on the beat and nothing between.
+
+const MAUSOLEUM: Scape = makeScape(60, 'Bb melodic minor', 'Bb C Db Eb F G A', {
+  bar: 10,
+  bars: [3, 5],
+  open: [380, 680],
+  padLevel: 0.12,
+  level: 0.9,
+  hands: { bells: 4, harp: 2 },
+  rest: [10, 20],
+  longRest: 0.35,
+  still: 0.35,
+  glints: 0.012,
+  calls: 0.4,
+  low: 0,
+  anchor: { with: 'keys', chance: 0.3 },
+  canon: { behind: 10, mirror: MIRROR },
+  drive: 1.15,
+  drums: ['B...k...B...k...k...', 'B...k...B...k.k.k.kk'],
+  strokes: [[0, 0, 1], [4, 1, 0.65], [8, 0, 0.95], [12, 1, 0.65], [16, 0, 0.75]],
+}, [
+  colour('Bb vault', 3, 'Bb2 F3', 'Db4 F4 A4', 'F5 A5 Bb5 Db6'),
+  colour('Eb pane', 2, 'Eb2 Bb2', 'G3 Db4 F4', 'Db5 F5 G5 Bb5'),
+  colour('F facing', 2, 'F2 C3', 'A3 C4 Eb4', 'C5 Eb5 F5 A5'),
+  colour('C dim', 2, 'C3 G3', 'G3 Bb3 Eb4', 'Eb5 G5 Bb5 C6'),
+  colour('Bb bare', 2, 'Bb2 F3', 'F3 Bb3 C4', 'F5 Bb5 C6'),
+  colour('F cold', 1, 'F2 C3', 'A3 Db4 F4', 'Db5 F5 A5'),
+], WASTE_TUNE.map(reflect));
+
 // --- boss: a storm that does not break, A minor -------------------------------
 //
 // Always a fight. Faster than the rest, the chords change every few seconds and are held bright and loud, the drums
@@ -634,6 +749,8 @@ export const SCAPES: Partial<Record<MusicTrack, Scape>> = {
   fortress: FORTRESS,
   harbour: HARBOUR,
   belfry: BELFRY,
+  waste: WASTE,
+  mausoleum: MAUSOLEUM,
   boss: BOSS,
 };
 
@@ -726,6 +843,7 @@ export function conduct(rig: Rig, sc: Scape, outs: ScapeOuts, t0: number, arrivi
   const chimes = seat(outs.calm, 0.6, 1, 0.45);
   const bells = seat(outs.calm, 0.22, 1.4, 0.6);
   const voice = seat(outs.calm, 0.18, 1.5, 0.25);
+  const glass = seat(outs.calm, 0.26, 1.2, 0.3);
   const tolls = seat(outs.calm, 0.3, 1.2);
   const strings = seat(outs.fight, 0.6 * sc.drive, 0.3);
   const drums = seat(outs.fight, 0.6 * sc.drive, 0.4);
@@ -766,6 +884,7 @@ export function conduct(rig: Rig, sc: Scape, outs: ScapeOuts, t0: number, arrivi
     if (which === 'keys') later(t, (at) => piano(rig, keys, at, midi, vel, pan));
     else if (which === 'harp') later(t, (at) => pluck(rig, harp, at, midi, vel, -pan));
     else if (which === 'bells') later(t, (at) => glint(rig, chimes, at, midi, vel, pan));
+    else if (which === 'glass') later(t, (at) => rim(rig, glass, at, midi, Math.max(0.6, secs * 0.9), vel, pan));
     else later(t, (at) => call(rig, voice, at, midi, Math.max(0.5, secs * 0.92), vel, pan * 0.5));
   };
 
@@ -868,6 +987,16 @@ export function conduct(rig: Rig, sc: Scape, outs: ScapeOuts, t0: number, arrivi
         if (sc.double && hand !== 'voice') strike(hand, timeOf(ev, i), m + shift - 12, vel * 0.7, ev.len * u * give);
       }
     });
+    // in a hall of mirrors another hand follows, softer, with the phrase upside down
+    let behind = 0;
+    if (sc.canon) {
+      const { mirror } = sc.canon;
+      const other = handOtherThan(hand);
+      behind = sc.canon.behind;
+      evs.forEach((ev, i) => {
+        for (const m of ev.midis) strike(other, timeOf(ev, i) + behind * u * give, mirror - m, loud * 0.6, ev.len * u * give);
+      });
+    }
     const lastEv = evs[evs.length - 1];
     const lastAt = timeOf(lastEv, evs.length - 1);
     // the last note is sometimes given a note of the chord to lean on
@@ -876,9 +1005,9 @@ export function conduct(rig: Rig, sc: Scape, outs: ScapeOuts, t0: number, arrivi
       const under = [...col.pad, ...col.pad.map((m) => m + 12)].filter((m) => top - m >= 3 && top - m <= 10);
       if (under.length) strike(hand, lastAt + rnd(0.01, 0.05), pick(under), loud * 0.5, 2);
     }
-    // and sometimes another hand answers with how the phrase ended, higher and softer
+    // and sometimes another hand answers with how the phrase ended, higher and softer: not where the whole of it is answered
     let extra = 0;
-    if (evs.length >= 3 && chance(0.3)) {
+    if (!sc.canon && evs.length >= 3 && chance(0.3)) {
       const tail = evs.slice(-(chance(0.5) ? 3 : 2));
       const other = handOtherThan(hand);
       const up = other !== 'voice' && hi + shift <= 81 ? 12 : 0;
@@ -891,7 +1020,7 @@ export function conduct(rig: Rig, sc: Scape, outs: ScapeOuts, t0: number, arrivi
       extra = Math.max(0, wait + span + 5 - (steps - lastEv.step));
     }
     const rest = mood === 'fight' ? within(sc.fightRest) : chance(sc.longRest) ? rnd(16, 28) : within(sc.rest);
-    nextPhrase = at + Math.ceil(steps * give + extra + rest);
+    nextPhrase = at + Math.ceil((steps + behind) * give + extra + rest);
   }
 
   /** The campfire's music box plays the tune through, in order, with nothing under it. */

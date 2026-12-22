@@ -56,6 +56,9 @@ export type SfxName =
   | 'toll' // a deep bell
   | 'bellEast' | 'bellNorth' | 'bellWest' | 'bellSouth' // the four submerged bells
   | 'wail' // a ghost's cry
+  | 'chime' // a shot rebounds off glass: one small, clear ping
+  | 'pivot' // a mirror is turned on its brass pivot, and seats
+  | 'sunlit' // a sun seal catches a beam and wakes: a warm note that rises as it comes
   | 'pop' // a log in the title screen's campfire pops and spits sparks
   // a footfall, by what is underfoot
   | 'stepGrass'
@@ -81,15 +84,15 @@ export type SfxName =
  */
 export type Mood = 'calm' | 'fight' | 'camp';
 
-export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'harbour' | 'belfry' | 'boss';
+export type MusicTrack = 'hub' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'harbour' | 'belfry' | 'waste' | 'mausoleum' | 'boss';
 
 /**
  * A continuous background sound, played under the music on the sound-effects volume: the title screen's fire, or the
  * air of a place (wind and birdsong, drips, frogs and crickets, water running in the dark, a cold wind and an owl, a
  * gale over a mountain pass, a draught moaning through a fortress, the swell in a drowned harbour, the still air of
- * its bell tower).
+ * its bell tower, a dry wind over a desert of glass, the hush of a hall of mirrors).
  */
-export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'harbour' | 'belfry';
+export type Ambience = 'campfire' | 'forest' | 'cave' | 'swamp' | 'temple' | 'graveyard' | 'crypt' | 'pass' | 'fortress' | 'harbour' | 'belfry' | 'waste' | 'mausoleum';
 
 /** One of the small sounds the air of a place makes that something on the screen can be seen to make (see critters.ts). */
 export type AirSound = 'frog' | 'owl' | 'drip';

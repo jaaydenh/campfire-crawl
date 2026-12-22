@@ -14,6 +14,7 @@ import { buildGraveMonsters, buildSexton } from './graves';
 import { buildMireMonsters, buildPriest } from './mire';
 import { buildStormMonsters, buildWarden } from './storm';
 import { buildBell, buildSeaMonsters, buildSkiff } from './sea';
+import { buildGlassMonsters, buildRegent } from './glass';
 import { buildChief, buildDigits, buildHero, buildMonsters, buildNpcs } from './sprites';
 
 export { artWarnings };
@@ -31,6 +32,8 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     ...buildSeaMonsters(),
     skiff: buildSkiff(),
     bell: buildBell(),
+    ...buildGlassMonsters(),
+    regent: buildRegent(),
     tiles: buildTiles(),
     detail: buildDetail(),
     canopy: buildCanopy(),

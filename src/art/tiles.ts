@@ -2,10 +2,11 @@
 
 import { BO, C, D, D_COUNT, FRINGES, FRINGE_SHAPES, M, MIRROR_H, RIPPLE_FRAMES, SWAY_TOPS, T, rippleTile, swayTile, swayTop, type FringeKind } from './manifest';
 import { type Img, blank, runs, get, lean, ol, outline, over, ripple, rng, set, setWrap, spr, stand, stillWater } from './draw';
-import { CRAG_WALL, CRYPT_WALL, FORT_WALL, type FringeStyle, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, grassAtWater, grassOnDirt, mudAtBog, mudAtMurk, mudOnDirt, rockAtPool, slabAtPool, screeOnDirt, snowOnScree, sodAtPuddle, sodOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
+import { CRAG_WALL, CRYPT_WALL, FORT_WALL, type FringeStyle, GLASS_WALL, MIRROR_WALL, ROCK_WALL, TEMPLE_WALL, bogAtMurk, faceEdges, fringe, glazeOnGrit, grassAtWater, grassOnDirt, gritOnRoad, mudAtBog, mudAtMurk, mudOnDirt, rockAtPool, slabAtPool, screeOnDirt, snowOnScree, sodAtPuddle, sodOnDirt, stoneAtBog, stoneAtDrained, stoneAtFlood, wallEdges, wallLips } from './edges';
 import { addGraveTiles, cobweb, cryptWallTop, sodBase } from './graves';
 import { addMireTiles, bogBase, mudBase, reeds, templeWallTop } from './mire';
 import { addStormDetail, addStormTiles, cragWallTop, fortWallTop, screeBase, snowBase } from './storm';
+import { addGlassDetail, addGlassTiles, glassWallTop, glazeBase, gritBase, mirrorWallTop } from './glass';
 import { addSeaTiles, roofAtSea, sandAtSea, sandAtShoal, sandAtSwell, sandBase, seaAtSwell, seaBase, shoalAtSea, shoalBase } from './sea';
 import { DUSK, IN_FOREST, IN_GRAVES, IN_SWAMP, ON_GRASS, PITCH, bareBough, bareTree, bush, deadTree, leafBough, leafTree, mireTree, pineTree, treeFoot, treeTop, yewTree } from './trees';
 
@@ -405,6 +406,10 @@ export function buildDetail(): Img[] {
   const fort = FORT_WALL(fortWallTop());
   [...wallEdges(crag), ...faceEdges(crag), ...wallEdges(fort), ...faceEdges(fort)].forEach((img, i) => (d[D.CragEdgeW + i] = img));
   addStormDetail(d);
+  const glass = GLASS_WALL(glassWallTop());
+  const mirror = MIRROR_WALL(mirrorWallTop());
+  [...wallEdges(glass), ...faceEdges(glass), ...wallEdges(mirror), ...faceEdges(mirror)].forEach((img, i) => (d[D.GlassEdgeW + i] = img));
+  addGlassDetail(d);
   // The little door, the ferryman's drying net and the memorial wreath sit against exposed trunks.
   d[D.HollowDoor] = runs('HollowDoor', 16, 16, [
     [[5, 'gbbbbg']], [[4, 'bdeeedb']], [[3, 'bd0000eb']], [[3, 'be0YO0Bb']],
@@ -434,7 +439,7 @@ export function buildDetail(): Img[] {
     [[9, 'ez']], [[8, 'Mz']], [], [[4, 'zz'], [11, 'z']], [[3, 'Me'], [10, 'eM']],
   ], 6);
   // Broken joints, kept dimmer than breakable walls.
-  for (const [frame, dark, light] of [[D.CaveSeam, 'v', 'x'], [D.TempleSeam, 'f', 'I'], [D.CryptSeam, '7', '9'], [D.FortSeam, 'Í', 'Ï']] as const) {
+  for (const [frame, dark, light] of [[D.CaveSeam, 'v', 'x'], [D.TempleSeam, 'f', 'I'], [D.CryptSeam, '7', '9'], [D.FortSeam, 'Í', 'Ï'], [D.MirrorSeam, 'á', 'â']] as const) {
     const joint = blank();
     [10, 9, 9, 8, 7, 7, 8, 8, 7, 6, 6, 6, 5, 4, 4, 5].forEach((y, x) => {
       set(joint, x, y, dark);
@@ -483,6 +488,8 @@ export function buildDetail(): Img[] {
     slabPool: slabAtPool,
     screeDirt: screeOnDirt(screeBase(4161)),
     snowScree: snowOnScree(snowBase(4171)),
+    gritRoad: gritOnRoad(gritBase(7161)),
+    glazeGrit: glazeOnGrit(glazeBase(7171)),
   };
   FRINGES.forEach((kind, k) => FRINGE_SHAPES.forEach((shape, i) => (d[D.Fringe + k * FRINGE_SHAPES.length + i] = fringe(shape, styles[kind]))));
   return d;
@@ -503,6 +510,8 @@ export function buildCanopy(): Img[] {
   wallLips(CRYPT_WALL(cryptWallTop())).forEach((img, i) => (c[C.CryptLip + i] = img));
   wallLips(CRAG_WALL(cragWallTop(caveWallTop()))).forEach((img, i) => (c[C.CragLip + i] = img));
   wallLips(FORT_WALL(fortWallTop())).forEach((img, i) => (c[C.FortLip + i] = img));
+  wallLips(GLASS_WALL(glassWallTop())).forEach((img, i) => (c[C.GlassLip + i] = img));
+  wallLips(MIRROR_WALL(mirrorWallTop())).forEach((img, i) => (c[C.MirrorLip + i] = img));
   // The same treetops in the wind. A crown bends most at its top: the rows that meet the tree's own tile stay put,
   // so the top and the foot never part.
   const whole: Record<number, Img> = { [C.Leaf]: leafTree(LEAF_SEEDS[0]), [C.Leaf2]: leafTree(LEAF_SEEDS[1]), [C.Pine]: pineTree(), [C.Mire]: mireTree(), [C.Yew]: yewTree() };
@@ -571,6 +580,7 @@ export function buildTiles(): Img[] {
   addGraveTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'));
   addStormTiles(t, spr('Cracks', CRACKS), outline(spr('Rubble', RUBBLE), '1'), caveWallTop(), wallFaceTile(), boulder());
   addSeaTiles(t);
+  addGlassTiles(t);
   // the frames that make the ground move: tufts, flowers and bushes bent by the wind, and the pond's glints sliding
   for (const bend of [-1, 1]) {
     t[swayTile(T.Grass2, bend)] = grassTufts(bend);

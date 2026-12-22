@@ -95,6 +95,25 @@ export enum T {
   Roof, // the tiled roof of a drowned house, just clear of the water (solid, does not block sight)
   Roof2, // the same roof with a chimney stack
   Reef, // a rock standing out of the sea (solid, does not block sight)
+  // --- map 5: the glass waste ---
+  Grit, // plain ground of the waste: pale sand scoured fine, with a glint of glass in it
+  Grit2, // grit with slivers of glass lying on it
+  Grit3, // grit the wind has combed into ripples
+  Glaze, // a sheet of fused glass lying on the grit, pale green and bright: walked on like the ground it lies on
+  Road, // the old processional road: worn paving slabs half under the grit
+  Spire, // a spire of fused glass standing in the grit (solid, does not block sight; shots rebound off it)
+  GlassWall, // top of a glass dune: a crest of fused sand, wind-polished (solid, blocks sight; shots rebound off it)
+  GlassWallFace, // the face of a glass dune, drawn where ground lies directly below: green-gold glass with the sky in it (solid, blocks sight)
+  GlassCracked, // a dune face with obvious cracks, can be bombed (solid, blocks sight)
+  GlassRubble, // grit strewn with broken glass where a cracked dune was blown open
+  // --- map 5: the mausoleum ---
+  MirrorFloor, // polished black stone with a thin gold line at each slab's edge
+  MirrorFloor2, // the same with a cracked slab
+  MirrorFloor3, // the same with a drift of grit blown in
+  MirrorWall, // top of a mausoleum wall: black stone capped with a gold band (solid, blocks sight; shots rebound off it)
+  MirrorWallFace, // front face of a mausoleum wall: a tall panel of mirror in a black and gold frame, drawn where floor lies directly below (solid, blocks sight)
+  MirrorCracked, // a mirror panel with obvious cracks, can be bombed (solid, blocks sight)
+  MirrorRubble, // black flagstones strewn with broken mirror where a cracked wall was blown open
   COUNT,
 }
 
@@ -208,6 +227,20 @@ export enum O {
   CrabPot, // a wicker crab pot with a cork float (non-blocking)
   Mast, // the stump of a broken mast with a rag of sail (solid)
   Buoy, // a cork-and-barrel marker afloat on the sound (solid: it stands in the water, and a skiff steers round it)
+  // --- map 5 ---
+  Burrow, // scarab burrow: a mound of fused sand with a dark hole in it (monster generator, the waste)
+  Kiln, // annealing kiln: a squat brick oven with a glowing mouth (monster generator, the mausoleum)
+  MSconce, // a glass lamp on a mausoleum wall face background: a gold bracket holding a globe of white light
+  MSconceOdd, // the same, dark and slightly tilted: a hidden switch
+  Lens, // sun lens: a great glass lens in a brass ring on a stand, blazing white. A sunbeam leaves it (solid)
+  PivotA, // a mirror on a brass pivot, standing like a forward slash: its top to the right (solid)
+  PivotB, // the same mirror turned a quarter: standing like a backslash, its top to the left (solid)
+  Seal, // sun seal: a dark disc of smoked glass set in a gold ring on a short pillar (solid)
+  SealLit, // the same with a beam on it: the disc blazing gold-white
+  Looking, // a tall looking-glass in a black frame, standing on clawed feet: reflections step out of it (solid)
+  Obelisk, // a waymark of the waste: a slim obelisk of green glass (solid)
+  GlassFigure, // a robed figure turned to clear glass, hands over its face (solid)
+  Veil, // a long silver veil hung from a gold rod on a stand (solid)
   COUNT,
 }
 
@@ -293,6 +326,11 @@ export enum F {
   Lightning, // a bolt of lightning coming straight down: its foot is at the bottom of the frame
   Perch0, // a gargoyle sat as still as carved stone
   Perch1, // the same with its eyes lit
+  // --- map 5 ---
+  Shard, // a sliver of glass in flight, pointing right
+  Disc0, // a spinning disc of mirror glass seen from above, a highlight across it
+  Disc1, // the same a quarter turn on
+  Glint, // a four-pointed white sparkle: where a shot rebounds from glass
   COUNT,
 }
 
@@ -381,6 +419,16 @@ export enum IC {
   Mantle, // Storm Mantle: a dark shoulder cape edged with sparks
   StormEye, // Eye of the Storm: a blue-white gem in a ring of cloud
   Stormbreaker, // Stormbreaker, the Warden's maul: a great hammer crackling with lightning
+  // --- map 5 ---
+  SmokedLens, // Smoked Lenses: a pair of round dark glasses in a wire frame
+  SkipStone, // Skipping Stone: a flat grey pebble with two rings of ripple under it
+  Apron, // Glazier's Apron: a scorched leather apron with a pocket
+  ShardFan, // Shard Fan: three slivers of glass held in a fan
+  Glasscutter, // Glasscutter: a thin straight blade of clear glass with a gold grip
+  SunLens, // Sun Lens: a hand lens in a brass ring with a ray of light through it
+  MirrorMail, // Mirror Mail: a coat of small mirror scales
+  SecondSelf, // The Second Self: a small hand mirror with a face in it
+  SunDisc, // The Regent's Disc: a disc of mirror glass with a gold rim
   COUNT,
 }
 
@@ -408,7 +456,7 @@ export const FRINGE_SHAPES: number[] = (() => {
 })();
 
 /** The fringes, in sheet order: what reaches in (grass, mud, shallow water, flagstones, sand, the sound, a roof's eaves) and what it reaches over. */
-export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt', 'sodPuddle', 'rockPool', 'slabPool', 'screeDirt', 'snowScree', 'sandShoal', 'sandSea', 'shoalSea', 'roofSea', 'seaSwell', 'sandSwell'] as const;
+export const FRINGES = ['grassDirt', 'grassWater', 'mudDirt', 'mudBog', 'mudMurk', 'bogMurk', 'stoneBog', 'stoneFlood', 'stoneDrained', 'sodDirt', 'sodPuddle', 'rockPool', 'slabPool', 'screeDirt', 'snowScree', 'sandShoal', 'sandSea', 'shoalSea', 'roofSea', 'seaSwell', 'sandSwell', 'gritRoad', 'glazeGrit'] as const;
 export type FringeKind = (typeof FRINGES)[number];
 
 /**
@@ -476,6 +524,23 @@ export enum D {
   Icicles, // icicles under the brow of a crag face
   Slit, // an arrow slit in a fortress wall face
   Flags, // a string of faded pennants tied round the pine at the foot of the pass
+  // map 5
+  GlassEdgeW,
+  GlassEdgeE,
+  GlassEdgeWE,
+  GlassFaceW,
+  GlassFaceE,
+  GlassFaceWE,
+  MirrorEdgeW,
+  MirrorEdgeE,
+  MirrorEdgeWE,
+  MirrorFaceW,
+  MirrorFaceE,
+  MirrorFaceWE,
+  GritShards, // a few slivers of glass and a pebble, scattered over plain grit
+  MirrorSeam, // a broken joint between two slabs of the mausoleum floor
+  Facets, // facets and a trapped bubble in the face of a glass dune
+  Inlay, // a sun of gold inlay in the frame of a mausoleum wall face
   // What hangs down a wall's face under a roof, and stirs in the draught: hanging still, then blown to the left, then to the right.
   Roots, // tree roots come through the rock of a cave
   RootsL,
@@ -525,6 +590,14 @@ export enum C {
   FortLipW,
   FortLipE,
   FortLipWE,
+  GlassLip,
+  GlassLipW,
+  GlassLipE,
+  GlassLipWE,
+  MirrorLip,
+  MirrorLipW,
+  MirrorLipE,
+  MirrorLipWE,
   Sway, // first of the treetops leaning in the wind
 }
 /** The treetops the wind moves, in sheet order. A dead tree and a bare one stand stiff. */
@@ -696,8 +769,21 @@ export const SHEETS = {
   skiff: { w: 32, h: 16, frames: 2 },
   // The boss of the Sunken Bell, same frame layout: [hanging still, swung, tolling, then the three again cracked, and again split and glowing]
   bell: { w: 32, h: 32, frames: 9 },
-  // NPCs: frames [hermit, merchant, ferryman, penitent, gravedigger, mourner, shepherd, deserter]
-  npc: { w: 16, h: 16, frames: 8 },
+  // Map 5: the glass waste and the mausoleum
+  scarab: { w: 16, h: 16, frames: 2 }, // glass scarab: a small beetle seen from above with a green-gold glass shell, legs out / legs in
+  shardling: { w: 16, h: 16, frames: 2 }, // shardling: a walking cluster of pale blue-green glass shards with two bright eyes
+  glazier: { w: 16, h: 16, frames: 2 }, // glazier: a figure in sand-coloured robes and a round mirror mask, with a blowpipe tipped with a glowing bead
+  bearer: { w: 16, h: 16, frames: 4 }, // pane bearer: a veiled figure carrying a tall pane of glass before it: [walk0, walk1, then the two again with the pane gone and its hands bare]
+  reflection: { w: 16, h: 16, frames: 2 }, // a reflection: a hero-sized figure all of silver, featureless, with a bright rim
+  mirrorscarab: { w: 16, h: 16, frames: 2 }, // Mirror Scarab: a scarab with a shell of silver mirror
+  prism: { w: 16, h: 16, frames: 2 }, // Prism: a shardling of clear glass shot through with rainbow light
+  master: { w: 16, h: 16, frames: 2 }, // Master Glazier: a glazier in white and gold
+  knight: { w: 16, h: 16, frames: 4 }, // Mirror Knight: a pane bearer in black and gold with a mirror for a pane, same four frames
+  inverse: { w: 16, h: 16, frames: 2 }, // an inversion: a reflection in negative, near-black with a pale rim
+  // Mini-boss of map 5, same frame layout as the other mini-bosses: [walk0, walk1, arm raised to throw, then the three again cracked, and again cracked through with light pouring out]
+  regent: { w: 32, h: 32, frames: 9 }, // the Silvered Regent: a tall crowned figure of silver mirror in a long robe, a disc of glass in one hand
+  // NPCs: frames [hermit, merchant, ferryman, penitent, gravedigger, mourner, shepherd, deserter, glass-seller, polisher]
+  npc: { w: 16, h: 16, frames: 10 },
   // Damage-number digits 0-9, tiny bold white digits with a dark outline
   digits: { w: 5, h: 7, frames: 10 },
 } as const satisfies Record<string, SheetDef>;

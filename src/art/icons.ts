@@ -4,6 +4,7 @@ import { IC } from './manifest';
 import { type Img, line, ol, outline, recolour, shift, spr } from './draw';
 import { addGraveIcons } from './graves';
 import { addStormIcons } from './storm';
+import { addGlassIcons } from './glass';
 import { addMireIcons } from './mire';
 
 const FISTS = `
@@ -699,5 +700,6 @@ export function buildIcons(): Img[] {
   addMireIcons(i);
   addGraveIcons(i);
   addStormIcons(i);
+  addGlassIcons(i);
   return i;
 }

@@ -113,6 +113,10 @@ export const rockAtPool = (rock: Img): FringeStyle => ({ land: rock, lip: (s) =>
 export const screeOnDirt = (scree: Img): FringeStyle => ({ land: scree, lip: (s) => (s === 'n' ? 'É' : 'Ê'), beyond: bands(['e'], ['(e)']) });
 /** Snow lying over scree: a soft white edge, and a thin shadow where its bank faces us. */
 export const snowOnScree = (snow: Img): FringeStyle => ({ land: snow, lip: (s) => (s === 'n' ? '4' : '5'), beyond: bands(['É', '(É)'], ['(É)']) });
+/** Grit onto the old road: sand drifting in over the edge of the slabs. */
+export const gritOnRoad = (grit: Img): FringeStyle => ({ land: grit, lip: (s) => (s === 'n' ? 'Ó' : 'Ô'), beyond: bands(['Ð'], ['(Ð)']) });
+/** A sheet of glaze lying over grit: its edge catches the sun, and its thickness shows dark where it faces us. */
+export const glazeOnGrit = (glaze: Img): FringeStyle => ({ land: glaze, lip: (s) => (s === 'n' ? 'Ú' : 'w'), beyond: bands(['Ó', '(Ó)'], ['(Ó)']) });
 /** Crypt paving at a pool: the edge of a slab, and the water lying a finger deep against it. */
 export const slabAtPool: FringeStyle = { beyond: bands(['7', '6', '(0)'], ['6', '(0)']) };
 
@@ -137,6 +141,8 @@ export const TEMPLE_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['I'
 export const CRYPT_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['9', '8'], dim: '7', corner: ['E', '7'], rough: false });
 export const CRAG_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['5', '4'], dim: '2', corner: ['4', '2'], rough: true });
 export const FORT_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['Ï', 'Î'], dim: 'Í', corner: ['Ð', 'Í'], rough: false });
+export const GLASS_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['Ô', 'Û'], dim: 'Ö', corner: ['Û', 'Ù'], rough: true });
+export const MIRROR_WALL = (top: Img): WallStyle => ({ top, line: '0', lit: ['O', 'a'], dim: 'ã', corner: ['a', 'ã'], rough: false });
 
 const fleck = (i: number, style: WallStyle): string => (style.rough && (i * 7 + 3) % 5 === 0 ? style.lit[1] : style.lit[0]);
 

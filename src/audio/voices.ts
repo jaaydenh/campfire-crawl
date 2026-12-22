@@ -1,5 +1,5 @@
 // Soft instruments, for music that is meant to sound far off and half remembered: a felt piano, a plucked string, a
-// bowed pad, a glass bell, a distant voice, and low drums. Each is built from oscillators and noise as it is played,
+// bowed pad, a glass bell, a distant voice, a rubbed glass, and low drums. Each is built from oscillators and noise as it is played,
 // and none of them starts or stops at once: that hard edge is what makes a tone sound like a chip.
 //
 // Nothing here needs an AudioContext until a note is played, so the module can be imported anywhere.
@@ -286,7 +286,7 @@ export function deep(r: Rig, dest: AudioNode, t: number, midis: number[], secs: 
 }
 
 // ---------------------------------------------------------------------------
-// Glass bell, and a voice far off
+// Glass bell, a voice far off, and a rubbed glass
 // ---------------------------------------------------------------------------
 
 /** A small glass bell: one clear note with two faint, out-of-tune overtones that are gone almost at once. */
@@ -388,6 +388,34 @@ export function call(r: Rig, dest: AudioNode, t: number, midi: number, secs: num
   hush.connect(g);
   src.start(t, Math.random() * 1.5);
   src.stop(end + 0.05);
+}
+
+/**
+ * A glass rubbed round its rim with a wet finger: the note comes up out of nothing with no edge to it, and rings on
+ * after the finger has left. A second rim a hair above the first makes it shimmer, as slowly on a high note as on a
+ * low one. There is no breath in it and no waver: it is the stillest of the voices.
+ */
+export function rim(r: Rig, dest: AudioNode, t: number, midi: number, secs: number, vel: number, pan = 0): void {
+  const c = r.c;
+  const f = hz(midi);
+  const release = 1.3;
+  const end = t + secs + release;
+  const g = c.createGain();
+  swell(g.gain, t, vel * 0.42, 0.4, secs, release);
+  g.connect(placed(c, dest, pan));
+  // the note, the second rim a few beats a second over it, and the bowl's own overtone, which is not a whole one
+  const beat = rnd(2.2, 3.6);
+  for (const [fk, v] of [[f, 0.7], [f + beat, 0.3], [f * 2.32, 0.05]]) {
+    const osc = c.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = fk;
+    const part = c.createGain();
+    part.gain.value = v;
+    osc.connect(part);
+    part.connect(g);
+    osc.start(t);
+    osc.stop(end + 0.05);
+  }
 }
 
 // ---------------------------------------------------------------------------

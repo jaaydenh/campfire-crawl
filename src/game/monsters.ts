@@ -1,4 +1,4 @@
-// Monster behaviour, including generators and the Bandit Chief. The Drowned Priest, the Pale Sexton and the Storm Warden have their own files.
+// Monster behaviour, including generators and the Bandit Chief. The Drowned Priest, the Pale Sexton, the Storm Warden and the Silvered Regent have their own files.
 import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, warnCircle, warnRush, warnSwing, warnVolley } from './warnings';
 import { throwBody } from './impact';
 import { F, O } from '../art/manifest';
@@ -21,6 +21,9 @@ import { WARDEN_CDS, drawWarden, updateWarden, wardenBreak, wardenTurns } from '
 import { drawHunt, hunt, onCoast } from './harbour';
 import { ringing } from './tollzone';
 import { BELL_CDS, bellBreak, bellStruck, drawBell, updateBell } from './toll';
+import { REGENT_CDS, drawRegent, regentBreak, regentStruck, updateRegent } from './regent';
+import { echoBlow, updateReflection } from './glass';
+import { drawGlassfolk, updateBurner, updateCarom, updateDazzler, updateWake } from './glassfolk';
 import { DEPTH, type GameScene } from './scene';
 
 const tx = (px: number) => Math.floor(px / TILE);
@@ -58,6 +61,7 @@ const RAISE = { reach: 92, wind: 700, cd: 3600 }; // a gravecaller standing fall
 const GUARD = { half: 1.15, stagger: 800, heavy: 450 }; // a watchman's shield: how wide it covers, and how long a heavy blow on it leaves the watchman reeling
 const STRIKE_OFF = 26; // how far to either side of the hero a tempest's other two bolts land
 const PALE_DRAG = 0.6; // what the Pale Lantern's cold light does to a monster's walk
+const PANE = { stagger: 350 }; // a bearer's pane: how long the bearer reels when it breaks
 
 const REEL_MS = 190; // how long a struck monster leans away from the blow
 const WOUNDED = 0.35; // below this share of its health a monster drips as it goes
@@ -78,6 +82,8 @@ const MIST: Gore = { tints: [0xbfe8ff, 0x9fd0ff, 0xc3a8f0], wet: false };
 const SPARKS: Gore = { tints: [0xffffff, 0xb0e8f6, 0xfff3a8], wet: false };
 const WOOD: Gore = { tints: [0xb0804c, 0x6a4028, 0xdab274], wet: false };
 const STONE: Gore = { tints: [0xa3a6b8, 0x6e6c84], wet: false };
+const GLASSY: Gore = { tints: [0xffffff, 0xd8f4ec, 0x9fe0d0], wet: false };
+const SAND: Gore = { tints: [0xe6d3a3, 0xc7a86c, 0xfff3d0], wet: false };
 /** By monster. Anything not listed bleeds. */
 const GORE: Record<string, Gore> = {
   slime: GOO, brood: GOO, spider: ICHOR, nest: ICHOR, wisp: SPARKS, gravelight: SPARKS, drowned: BILE, ghoul: BILE, rotghoul: BILE,
@@ -85,6 +91,7 @@ const GORE: Record<string, Gore> = {
   den: WOOD, clutch: WOOD, coffin: WOOD, grave: STONE, urn: STONE,
   gargoyle: STONE, watchman: SPARKS, bulwark: SPARKS, warden: SPARKS, stormcaller: MIST, tempest: MIST, roost: WOOD, rack: WOOD,
   bell: SPARKS, eel: WATER, jelly: MIST, hookhand: SPARKS,
+  scarab: GLASSY, mirrorscarab: GLASSY, shardling: GLASSY, prism: GLASSY, regent: GLASSY, glazier: SAND, master: SAND, bearer: SAND, knight: SAND, burrow: STONE, kiln: STONE,
 };
 const goreOf = (m: Mon): Gore => GORE[m.def.id] ?? BLOOD;
 const pick = (list: number[]): number => list[Math.floor(Math.random() * list.length)];
@@ -201,7 +208,7 @@ function idleLook(s: GameScene, m: Mon, spr: Mon['spr'], frame: number, dt: numb
   return m.talkT > 0 ? Math.sin((1 - m.talkT / TALK_BOB) * Math.PI) * 2 : 0;
 }
 
-function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: string | null, parent: Mon | null): Mon {
+export function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: string | null, parent: Mon | null): Mon {
   const def = tierMonster(MONSTERS[type], s.tier); // this tier's health and damage
   const gen = def.ai === 'generator';
   const spr = gen ? s.add.image(x, y, 'objects', def.frame ?? O.Den) : s.add.image(x, y, def.sheet, 0).setOrigin(0.5, def.ai === 'boss' ? 0.72 : 0.65);
@@ -214,7 +221,7 @@ function makeMon(s: GameScene, type: string, x: number, y: number, spawnId: stri
     homeX: x, homeY: y, wanderT: Math.random() * 3000, wx: x, wy: y, anim: Math.random() * 1000, seed: Math.random() * 100,
     parent, children: 0, dead: false, boss: null, spr, mark: null,
     doze: Math.random() < (DOZERS[def.sheet] ?? 0), startle: 0, zT: Math.random() * 900,
-    chat: null, talkT: 0,
+    chat: null, talkT: 0, pane: def.pane,
   };
   // what flies casts a smaller shadow, further below it
   if (!gen) s.scenery.shadow(spr, def.ai === 'boss' ? 'big' : flies(def) ? 'small' : 'mid', m, def.ai === 'boss' ? 8 : flies(def) ? 8 : 4);
@@ -248,7 +255,7 @@ export function spawnMonsters(s: GameScene): void {
     m.hp = m.maxHp = scaleBossHp(BOSS_PHASES[b.type][r.bossPhase], s.tier);
     m.boss = {
       phase: r.bossPhase, mode: 'idle', t: 0, ang: 0, chargeCd: 3500, throwCd: 2500, whirlCd: 4000, chain: 0, slamCd: 4500, leapCd: 6000, sx: 0, sy: 0, tx: 0, ty: 0,
-      cd: b.type === 'sexton' ? SEXTON_CDS(r.bossPhase) : b.type === 'warden' ? WARDEN_CDS(r.bossPhase) : b.type === 'bell' ? BELL_CDS() : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
+      cd: b.type === 'sexton' ? SEXTON_CDS(r.bossPhase) : b.type === 'warden' ? WARDEN_CDS(r.bossPhase) : b.type === 'bell' ? BELL_CDS() : b.type === 'regent' ? REGENT_CDS() : { bolt: 1800, geyser: 3600, surge: 6000, pool: 5000, wave: 8000 }, marks: [], near: 0, wave: { side: 0, gap: 0 }, veil: 0, told: false,
     };
     s.mons.push(m);
     s.boss = m;
@@ -437,8 +444,17 @@ function bodyShape(m: Mon, stunned: boolean): { sx: number; sy: number; lift: nu
  * `final`: what this kills stays dead, bones and all.
  * Returns 'through' when a shade offers no resistance to the blade, and 'turned' when a shield stops it.
  */
-export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy' | 'tick'): 'through' | 'turned' | void {
+export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: number, stun: number, by: Hero | null, final = false, effect?: 'tide' | 'frost' | 'heavy' | 'tick' | 'keen' | 'echo'): 'through' | 'turned' | void {
   if (m.dead) return;
+  // fire and venom working on it are not blows, and neither is a blow landing a second time
+  const blow = effect !== 'tick' && effect !== 'echo';
+  // an echo is half of what already landed: what made that blow bigger is in it already
+  const settled = effect === 'echo';
+  if (m.def.ai === 'reflection') {
+    // there is nothing there to strike
+    if (Math.hypot(kx, ky) > 0.5) s.fx(F.Glint, m.x, m.y - 6, 160);
+    return 'through';
+  }
   // the way the blow came, before anything too heavy to shove shrugs it off
   const push = Math.hypot(kx, ky);
   const ux = push > 0.5 ? kx / push : 0;
@@ -463,7 +479,7 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     }
     if (m.def.id === 'warden' && push > 0.5 && wardenTurns(s, m, ux, uy, by)) return 'turned';
     if (m.def.id === 'bell' && ringing(m.boss.mode)) dmg *= 0.2;
-    if (m.boss.mode === 'stun') dmg *= 1.5; // reeling: the Chief or the Warden off a wall, the Priest spent, the Sexton stripped of his dark
+    if (m.boss.mode === 'stun' && !settled) dmg *= 1.5; // reeling: the Chief or the Warden off a wall, the Priest spent, the Sexton stripped of his dark
     kx *= 0.12;
     ky *= 0.12;
   }
@@ -478,7 +494,28 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     s.toldShade = true;
     return 'through';
   }
-  if (guarding(m) && push > 0.5 && effect !== 'frost' && effect !== 'tide') {
+  if (push > 0.5 && effect !== 'frost' && effect !== 'tide' && paneFaces(m, ux, uy)) {
+    // the blow lands on the pane it carries, and that is all it does: unless the blade is one that cuts glass
+    alert(s, m);
+    m.pane = effect === 'keen' ? 0 : m.pane! - 1;
+    s.fx(F.Glint, m.x - ux * 6, m.y - 4 - uy * 6, 200);
+    if (m.pane > 0) s.sfxAt('block', m.x, m.y);
+    else {
+      s.sfxAt('shatter', m.x, m.y);
+      for (let i = -3; i <= 3; i++) s.fleck(m.x - ux * 6, m.y - 5 - uy * 6, GLASSY.tints[(i + 3) % 3], { dx: ux * 8 - uy * i * 4, dy: uy * 8 + ux * i * 4, rise: 6, ms: 380, size: i % 2 ? 1 : 2 });
+      m.stunT = Math.max(m.stunT, PANE.stagger);
+    }
+    if (effect !== 'keen') {
+      m.kx += kx * 0.2;
+      m.ky += ky * 0.2;
+      if (by && !s.toldPane && m.pane > 0) {
+        s.toldPane = true;
+        s.toast('The pane takes the blow. One more will break it.', 'info', by);
+      }
+      return 'turned';
+    }
+  }
+  if (guarding(m) && push > 0.5 && effect !== 'frost' && effect !== 'tide' && effect !== 'keen') {
     // a watchman keeps its shield toward whoever it is after: a blow from that side is turned. Spells go round it
     const t = m.target!;
     if (angDiff(Math.atan2(-uy, -ux), Math.atan2(t.y - m.y, t.x - m.x)) < GUARD.half) {
@@ -527,8 +564,10 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     }
   }
   if (by) {
-    if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
-    else if (!m.alerted) dmg *= by.stats.ambushMult; // Opening Strike
+    if (!settled) {
+      if (m.boss || m.def.ai === 'generator') dmg *= by.stats.bigMult; // Giant Slayer
+      else if (!m.alerted) dmg *= by.stats.ambushMult; // Opening Strike
+    }
     if (!by.dead) m.target = by;
     // Eye of the Storm: every fourth blow that lands calls a bolt down on what it struck
     if (by.stats.stormeye && push > 0.5 && !by.dead) {
@@ -544,8 +583,11 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     s.fx(F.Spark, m.x + m.face * 5, m.y - 4, 170);
   }
   m.hp -= dmg;
-  // fire and venom working on it are not blows: only a blow rings the bell
-  if (m.boss && m.def.id === 'bell' && effect !== 'tick') bellStruck(s, m, by);
+  // only a blow rings the bell
+  if (m.boss && m.def.id === 'bell' && blow) bellStruck(s, m, by);
+  // and only a blow is given back, or lands a second time
+  if (m.boss && m.def.id === 'regent' && blow) regentStruck(s, m, by);
+  if (by && by.stats.second && blow && !by.dead) echoBlow(s, m, dmg * 0.5, by);
   if (m.elite === 'brood' && !m.usedTrait && m.hp > 0 && m.hp <= m.maxHp / 2) {
     m.usedTrait = true;
     for (const side of [-1, 1]) summon(s, 'leech', m.x + side * TILE, m.y, null);
@@ -591,6 +633,15 @@ export function damageMon(s: GameScene, m: Mon, dmg: number, kx: number, ky: num
     else if (wall) finish(s, m, 'wall');
     else if (effect === 'heavy' && m.burnT > 0) finish(s, m, 'ember');
   }
+}
+
+/**
+ * True while a pane bearer's pane is up: it has a pane left, and it is awake and on its feet. It turns the pane to
+ * whatever comes, from any side: there is no walking round it, as there is round a shield. The first blow breaks it.
+ * What is neither a blow nor a shot goes past it, as it goes past a shield: the tide's wave, and the cold.
+ */
+export function paneFaces(m: Mon, _ux: number, _uy: number): boolean {
+  return !!m.pane && m.pane > 0 && m.alerted && m.stunT <= 0 && m.state !== 'down';
 }
 
 /** True while a shield-bearer has its shield up: awake, on its feet, after somebody, and not in the middle of its own swing. */
@@ -763,6 +814,7 @@ function bossBreak(s: GameScene, m: Mon): void {
   if (m.def.id === 'sexton') sextonBreak(s, m);
   if (m.def.id === 'warden') wardenBreak(s, m);
   if (m.def.id === 'bell') bellBreak(s, m);
+  if (m.def.id === 'regent') regentBreak(s, m);
   b.chargeCd = 3000;
   b.throwCd = 1500;
   b.whirlCd = 2500;
@@ -1048,6 +1100,10 @@ export function updateMonsters(s: GameScene, dt: number): void {
       updateDown(s, m, dt);
       continue;
     }
+    if (m.def.ai === 'reflection') {
+      updateReflection(s, m, dt);
+      continue;
+    }
     const h = targetOf(s, m);
     flow = h.flow;
     const dx = h.x - m.x;
@@ -1139,6 +1195,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
     const speed = m.def.speed * slow * (inBog && !fly && !m.def.swims ? BOG_DRAG : 1) * (dry && m.def.land ? m.def.land : 1) * (m.dragT > 0 ? PALE_DRAG : 1);
     let mending = false;
     let windup = false;
+    let rolling = false;
 
     if (stunned) {
       // does nothing: its state timer waits too, so a wind-up picks up where it stopped
@@ -1147,6 +1204,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
       else if (m.def.id === 'sexton') updateSexton(s, m, h, dt, dist, toHero, los);
       else if (m.def.id === 'warden') updateWarden(s, m, h, dt, dist, toHero, los);
       else if (m.def.id === 'bell') updateBell(s, m, h, dt);
+      else if (m.def.id === 'regent') updateRegent(s, m, h, dt, dist, toHero, los);
       else updateBoss(s, m, h, dt, dist, toHero, los);
     } else if (ai === 'generator') {
       if (m.alerted) {
@@ -1410,6 +1468,18 @@ export function updateMonsters(s: GameScene, dt: number): void {
             }
           } else if (m.t <= 0) m.state = 'chase';
           break;
+        case 'carom':
+          rolling = updateCarom(s, m, h, dt, speed, toHero);
+          break;
+        case 'wake':
+          updateWake(s, m, h, dt, speed, dist, los);
+          break;
+        case 'burner':
+          windup = updateBurner(s, m, h, dt, speed, dist, toHero, los);
+          break;
+        case 'dazzler':
+          windup = updateDazzler(s, m, h, dt, speed, dist, los);
+          break;
         case 'swimmer': {
           const wob = Math.sin(s.clock / 120 + m.seed) * Math.min(10, dist * 0.5);
           steer(s, m, h.x - Math.sin(toHero) * wob, h.y + Math.cos(toHero) * wob, speed, dt, false, true);
@@ -1530,7 +1600,7 @@ export function updateMonsters(s: GameScene, dt: number): void {
         spr.y -= shape.lift;
       }
       if (ai === 'leaper') spr.setFrame(m.state === 'attack' ? 1 : 0);
-      else if (!m.boss) spr.setFrame(Math.floor(m.anim / (fly ? 110 : 230)) % 2);
+      else if (!m.boss) spr.setFrame((Math.floor(m.anim / (fly ? 110 : 230)) % 2) + (m.def.pane && !m.pane ? 2 : 0)); // a bearer whose pane is broken walks with bare hands
       spr.setFlipX(m.face < 0);
       if (!m.boss) spr.y -= idleLook(s, m, spr, Number(spr.frame.name) || 0, dt);
     }
@@ -1568,6 +1638,8 @@ export function updateMonsters(s: GameScene, dt: number): void {
     }
     if (!m.boss && ai !== 'generator' && !lurking) spr.setAngle((Math.abs(m.reelX) > 0.3 ? Math.sign(m.reelX) : m.face) * 13 * reel);
     if (windup && spr.texture.key === 'practice-post') spr.setAngle(-12 * m.face);
+    // a scarab on the roll turns over and over
+    if (rolling) spr.setAngle(((s.clock * 0.9 + m.seed * 60) % 360) * m.face);
     dressStatus(s, m, dt, lurking);
     m.mark?.setPosition(m.x, m.y - 15);
   }
@@ -1607,6 +1679,7 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
   const w = s.world;
   const visible = seen ?? w.visible;
   drawTraps(g, w, visible);
+  drawGlassfolk(s, g, visible);
   for (const m of s.mons) {
     if (m.dead) continue;
     // The patient or heap can be visible even when the caster is out of sight.
@@ -1646,6 +1719,10 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
     }
     if (m.boss && m.def.id === 'bell') {
       drawBell(s, g, m);
+      continue;
+    }
+    if (m.boss && m.def.id === 'regent') {
+      drawRegent(s, g, m);
       continue;
     }
     if (m.boss) {

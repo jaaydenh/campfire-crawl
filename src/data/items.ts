@@ -21,7 +21,7 @@ export interface ItemDef {
 }
 
 /** Blades can be sharpened, cut marked trees and pull wisps from shades. */
-export const BLADES: ReadonlySet<string> = new Set(['sword', 'longsword', 'cleaver', 'ember', 'dawn', 'sickle', 'scythe', 'halberd']);
+export const BLADES: ReadonlySet<string> = new Set(['sword', 'longsword', 'cleaver', 'ember', 'dawn', 'sickle', 'scythe', 'halberd', 'glasscutter']);
 
 export const RARITY_NAMES = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 
@@ -59,6 +59,12 @@ const defs: ItemDef[] = [
   { id: 'stormrod', name: 'Storm Rod', desc: 'Calls a bolt of lightning down at the cursor. It strikes through any guard and stuns what it hits.', slot: 'active', cat: 'offensive', rarity: 2, icon: IC.StormRod, cooldown: 2600, price: 115, kit: 6, starter: false },
   { id: 'stormeye', name: 'Eye of the Storm', desc: 'Passive. Every fourth blow you land calls lightning down on what you struck, and it leaps on to two more monsters.', slot: 'passive', cat: 'offensive', rarity: 3, icon: IC.StormEye, cooldown: 0, price: 230, kit: 9, starter: false },
   { id: 'stormbreaker', name: 'Stormbreaker', desc: "The Warden's maul. Every blow shakes the ground round where it lands. Hold to raise it, and let go at full charge for a thunderclap all the way round you.", slot: 'active', cat: 'offensive', rarity: 3, icon: IC.Stormbreaker, cooldown: 640, price: 220, kit: 9, starter: false },
+  // Found in the Scoured Waste
+  { id: 'shardfan', name: 'Shard Fan', desc: 'Throws three slivers of glass in a fan. Each rebounds off glass, as every shot does, and once off any other wall.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.ShardFan, cooldown: 560, price: 70, kit: 4, starter: false },
+  { id: 'glasscutter', name: 'Glasscutter', desc: 'A thin, quick blade. It cuts through a shield or a pane as if neither were there.', slot: 'active', cat: 'offensive', rarity: 1, icon: IC.Glasscutter, cooldown: 340, price: 75, kit: 4, starter: false },
+  { id: 'sunlens', name: 'Sun Lens', desc: 'Throws a beam of light toward the cursor. It burns everything along it, turns at a mirror, and is thrown back once off glass.', slot: 'active', cat: 'offensive', rarity: 2, icon: IC.SunLens, cooldown: 2400, price: 115, kit: 6, starter: false },
+  { id: 'secondself', name: 'The Second Self', desc: 'Passive. Every blow you land, your reflection lands again a beat later, for half as much.', slot: 'passive', cat: 'offensive', rarity: 3, icon: IC.SecondSelf, cooldown: 0, price: 230, kit: 9, starter: false },
+  { id: 'sundisc', name: "The Regent's Disc", desc: 'A disc of mirror glass. It cuts through every monster in its path and rebounds off any wall, six times off glass and six off stone: throw it where the walls will bring it back through them.', slot: 'active', cat: 'offensive', rarity: 3, icon: IC.SunDisc, cooldown: 1700, price: 220, kit: 9, starter: false },
   // Defensive
   { id: 'shield', name: 'Shield', desc: 'Hold to block ahead and walk slowly. Raise just before a melee hit or archer’s shot to stagger the attacker or return the arrow.', slot: 'active', cat: 'defensive', rarity: 0, icon: IC.Shield, cooldown: 0, hold: true, price: 30, kit: 2, starter: true },
   { id: 'dash', name: 'Dash Boots', desc: 'A quick dash that passes through danger and over gaps.', slot: 'active', cat: 'defensive', rarity: 1, icon: IC.DashBoots, cooldown: 1500, price: 70, kit: 4, starter: false },
@@ -67,11 +73,14 @@ const defs: ItemDef[] = [
   { id: 'stoneskin', name: 'Stone Skin', desc: 'Turn to stone for a few seconds: nothing hurts or moves you, but you walk at half speed.', slot: 'active', cat: 'defensive', rarity: 1, icon: IC.StoneSkin, cooldown: 9000, price: 75, kit: 4, starter: false },
   { id: 'antivenom', name: 'Antivenom Charm', desc: 'Passive. Poison cannot touch you.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Antivenom, cooldown: 0, price: 55, kit: 3, starter: false },
   { id: 'leechring', name: 'Leech Ring', desc: 'Passive. Every monster you kill gives you 1 HP back.', slot: 'passive', cat: 'defensive', rarity: 2, icon: IC.LeechRing, cooldown: 0, price: 110, kit: 6, starter: false },
-  { id: 'ward', name: 'Ward Charm', desc: 'Passive. Nothing slows you: not webs, not a cold touch, not a dead hand.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Ward, cooldown: 0, price: 55, kit: 3, starter: false },
+  { id: 'ward', name: 'Ward Charm', desc: 'Passive. Nothing slows you or turns you about: not webs, not a cold touch, not a dead hand, not the flash of a pane.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Ward, cooldown: 0, price: 55, kit: 3, starter: false },
   { id: 'locket', name: "Mourner's Locket", desc: 'Passive. Every heart heals 2 more HP.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Locket, cooldown: 0, price: 55, kit: 3, starter: false },
   { id: 'bell', name: "Mourner's Bell", desc: 'Its toll stuns everything near you, shatters bones that lie waiting, and strips the dark from shades for a few seconds.', slot: 'active', cat: 'defensive', rarity: 2, icon: IC.Bell, cooldown: 7000, price: 110, kit: 6, starter: false },
   { id: 'ground', name: 'Grounding Charm', desc: 'Passive. Lightning does you half its harm.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Ground, cooldown: 0, price: 55, kit: 3, starter: false },
   { id: 'mantle', name: 'Storm Mantle', desc: 'Passive. Whatever hurts you, lightning answers: everything standing near you is struck.', slot: 'passive', cat: 'defensive', rarity: 2, icon: IC.Mantle, cooldown: 0, price: 110, kit: 6, starter: false },
+  { id: 'smokedlens', name: 'Smoked Lenses', desc: 'Passive. A sunbeam does you half its harm, and so does a glazier\'s burning spot.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.SmokedLens, cooldown: 0, price: 50, kit: 3, starter: false },
+  { id: 'apron', name: "Glazier's Apron", desc: 'Passive. Glass cuts you half as deep: shards underfoot, a rolling scarab, a pane\'s flash, slivers, discs and the touch of a reflection.', slot: 'passive', cat: 'defensive', rarity: 1, icon: IC.Apron, cooldown: 0, price: 55, kit: 3, starter: false },
+  { id: 'mirrormail', name: 'Mirror Mail', desc: 'Passive. Every few seconds, the first shot to reach you is thrown straight back the way it came.', slot: 'passive', cat: 'defensive', rarity: 2, icon: IC.MirrorMail, cooldown: 0, price: 110, kit: 6, starter: false },
   // Utility
   { id: 'lantern', name: 'Lantern', desc: 'Passive. See much further through the dark.', slot: 'passive', cat: 'utility', rarity: 0, icon: IC.Lantern, cooldown: 0, price: 30, kit: 2, starter: true },
   { id: 'magnet', name: 'Magnet Charm', desc: 'Passive. Pulls in coins and hearts, and finds a fifth more gold.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Magnet, cooldown: 0, price: 50, kit: 3, starter: true },
@@ -81,6 +90,7 @@ const defs: ItemDef[] = [
   { id: 'palelantern', name: 'The Pale Lantern', desc: 'Passive. It lights the dark like a lantern, and wraps you in cold soul light: monsters in it are slowed, shades can be hurt, and bones that fall in it stay down.', slot: 'passive', cat: 'utility', rarity: 3, icon: IC.PaleLantern, cooldown: 0, price: 235, kit: 10, starter: false },
   { id: 'crampons', name: 'Iron Crampons', desc: 'Passive. The wind cannot move you, and a blow throws you only half as far.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Crampons, cooldown: 0, price: 50, kit: 3, starter: false },
   { id: 'cloak', name: 'Tailwind Cloak', desc: 'Passive. You walk a tenth faster.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.Cloak, cooldown: 0, price: 55, kit: 3, starter: false },
+  { id: 'skipstone', name: 'Skipping Stone', desc: 'Passive. Your shots rebound once off any wall, not only off glass.', slot: 'passive', cat: 'utility', rarity: 1, icon: IC.SkipStone, cooldown: 0, price: 50, kit: 3, starter: false },
   { id: 'scroll', name: 'Reveal Scroll', desc: 'Reveals the map far around you. Limited supply.', slot: 'active', cat: 'utility', rarity: 0, icon: IC.Scroll, cooldown: 1500, charges: 3, price: 20, kit: 1, starter: true },
 ];
 

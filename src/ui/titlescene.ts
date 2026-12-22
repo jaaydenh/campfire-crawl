@@ -9,7 +9,7 @@ const W = 576, H = 324;
 const X = 96, Y = 54; // top left of the 384 × 216 playfield
 const dark = '#090d1b';
 /** Where each boss's keepsake stands in the clearing, in the order the bosses are beaten. */
-const KEEPSAKE_X = [98, 286, 78, 306];
+const KEEPSAKE_X = [98, 286, 78, 306, 58];
 
 export interface TitleProgress {
   trophies: Trophy[];
@@ -230,7 +230,7 @@ function party(g: Pen) {
   });
 }
 
-const pennants: Record<Trophy, string> = { helm: '#ff6052', bell: '#60f4dc', lamp: '#dca1ff', shield: '#8fd0ff' };
+const pennants: Record<Trophy, string> = { helm: '#ff6052', bell: '#60f4dc', lamp: '#dca1ff', shield: '#8fd0ff', mirror: '#e8f0f4' };
 
 function castle(g: Pen, progress: TitleProgress, t: number) {
   progress.trophies.forEach((kind, i) => {
