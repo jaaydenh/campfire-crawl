@@ -34,6 +34,10 @@ let lastHeroTile = -1;
 let woods = false;
 let portrait: ReturnType<typeof profileOf> | undefined;
 
+export function invalidateHudPortrait(): void {
+  portrait = undefined;
+}
+
 export function initHud(root: HTMLElement): void {
   el = document.createElement('div');
   el.id = 'hud';
@@ -126,7 +130,7 @@ export function showHud(on: boolean): void {
   el.hidden = !on;
   woods = on && G.save?.run?.mapId === 'map1';
   el.classList.toggle('woods', woods);
-  portrait = undefined;
+  invalidateHudPortrait();
   // Keep the rescue target and the pool together when the counter moves beside gold.
   const lives = el.querySelector('.hud-lives')!;
   if (woods) el.querySelector('[data-h="keys"]')!.before(lives);

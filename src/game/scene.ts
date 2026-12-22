@@ -9,7 +9,7 @@ import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { takeRoadOffer } from '../run';
 import { ERRANDS, offerOf } from '../data/encounters';
-import { G, andList, profileOf, run, seatOf } from '../core';
+import { G, andList, isTemporarySession, profileOf, run, seatOf } from '../core';
 import { BLADES, ITEMS } from '../data/items';
 import { SECRETS as MIRE_SECRETS } from '../data/map2';
 import { flies } from '../data/monsters';
@@ -1145,7 +1145,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.soundscape();
       this.dressHeroes(dt);
-      if (this.me && G.save?.run && !this.ending && !G.save.run.flags.includes('practice')) {
+      if (this.me && G.save?.run && !this.ending && !isTemporarySession() && !G.save.run.flags.includes('practice')) {
         (this.echo ??= new Echo(this)).update(this.me, dt, this.still);
       } else this.finishEcho();
       this.stopped = false;

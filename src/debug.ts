@@ -323,7 +323,7 @@ function context(): 'none' | 'guest' | 'camp' | 'run' {
 function infoText(): string {
   const s = G.save;
   if (!s) return 'No save open. Pick a slot on the title screen.';
-  const lines = [`slot ${G.slot + 1} · role ${G.role} · maps open ${s.mapsUnlocked} · runs ${s.runsPlayed} · items ${s.pool.length}/${ITEM_LIST.length}`];
+  const lines = [`${ui.saveLabel()} · role ${G.role} · maps open ${s.mapsUnlocked} · runs ${s.runsPlayed} · items ${s.pool.length}/${ITEM_LIST.length}`];
   if (scene?.loaded && s.run) {
     const r = run();
     const h = myHero();

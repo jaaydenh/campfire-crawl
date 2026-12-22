@@ -109,7 +109,7 @@ export function exportSave(save: SaveFile, slot: number): void {
   const blob = new Blob([JSON.stringify(save, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `campfire-crawl-save-${slot + 1}.json`;
+  a.download = `campfire-crawl-save-${slot < 0 ? 'temporary' : slot + 1}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

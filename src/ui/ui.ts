@@ -10,7 +10,7 @@ import { wardrobe } from './wardrobe';
 import { IC, O } from '../art/manifest';
 import { audio } from '../audio/audio';
 import * as app from '../app';
-import { G, activeHero, andList, profileOf, run, seatOf } from '../core';
+import { G, activeHero, andList, isTemporarySession, profileOf, run, seatOf } from '../core';
 import { ITEMS, ITEM_LIST, RARITY_NAMES, STARTER_WEAPON, type ItemDef } from '../data/items';
 import { catAt } from '../data/camp';
 import { SECRETS as MIRE_SECRETS } from '../data/map2';
@@ -402,6 +402,11 @@ function tendScene(again: boolean, setup: CampSetup, fed: boolean): void {
 const at = (x: number, y: number): string => `left:${x * CAMP_SCALE}px;top:${y * CAMP_SCALE}px`;
 
 // ---------------------------------------------------------------- title and save files
+
+export function saveLabel(): string {
+  if (G.role === 'guest') return "The host's save";
+  return isTemporarySession() ? 'Temporary session' : `Save ${G.slot + 1}`;
+}
 
 export function titleScreen(): void {
   audio.music(null); // only the fire is heard here; the music starts at the camp
@@ -937,9 +942,9 @@ export function hubScreen(): void {
     'hub',
     `<div class="screen hub">
       <div class="wmhost"></div>
-      <div class="hubhead"><h2>The Camp</h2>${trophies(s).map(t => `<img class="keepsake" width="32" height="32" alt="${t.name}" title="${t.name}" src="${trophyUrl(t.kind)}">`).join('')}<span class="muted">${guest ? "The host's save" : `Save ${G.slot + 1}`}</span><span class="muted small hint">Drag the map to look around · scroll to zoom</span><span class="grow"></span>
+      <div class="hubhead"><h2>The Camp</h2>${trophies(s).map(t => `<img class="keepsake" width="32" height="32" alt="${t.name}" title="${t.name}" src="${trophyUrl(t.kind)}">`).join('')}<span class="muted">${saveLabel()}</span><span class="muted small hint">Drag the map to look around · scroll to zoom</span><span class="grow"></span>
         ${p && !guest && !room ? '<button class="btn ghost tiny" data-act="practice">Practice</button>' : ''}
-        <button class="btn ghost tiny" data-act="bestiary">Bestiary (${s.bestiary.length})</button>${guest ? '' : '<button class="btn ghost tiny" data-act="title">Save &amp; exit to title</button>'}${musicToggle()}</div>
+        <button class="btn ghost tiny" data-act="bestiary">Bestiary (${s.bestiary.length})</button>${guest ? '' : `<button class="btn ghost tiny" data-act="title">${isTemporarySession() ? 'Exit to title' : 'Save &amp; exit to title'}</button>`}${musicToggle()}</div>
       <div class="wmtools"><button class="btn ghost" data-act="zoomin" title="Zoom in (+)" aria-label="Zoom in">+</button><button class="btn ghost" data-act="zoomout" title="Zoom out (-)" aria-label="Zoom out">&minus;</button><button class="btn ghost" data-act="centre" title="Back to the chosen place" aria-label="Back to the chosen place"><i class="aim"></i></button></div>
       <div class="panel col hubside">${about}${runBox}</div>
       ${strip}
@@ -2176,7 +2181,7 @@ export function campScreen(index: number, onLeave: (() => void) | null, rest?: C
     'camp',
     `<div class="screen camp${woods ? ' woods-camp' : ''}">
       <div class="campview" ${inert}>${SCENE_SLOT}${spots}${marks}${plates}${seats}</div>
-      <div class="hubhead" ${inert}><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
+      <div class="hubhead" ${inert}><h2>Campfire ${index} of ${def.checkpoints.length - 1}</h2>${fx && lag < SAVED_MS && !isTemporarySession() ? `<span class="muted saved" style="animation-delay:${-lag}ms">Progress saved.</span>` : ''}<span class="grow"></span>
         <span class="campstat">${ico(IC.LifeUI, 'sm')} ${r.lives} ${r.lives === 1 ? 'life' : 'lives'}${riskNote(livesAtRisk(r))}</span>
         ${musicToggle()}</div>
       ${activity}

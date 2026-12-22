@@ -16,7 +16,7 @@ import { loadSlot, newSave, writeSlot } from './save';
 import { MAX_HEROES, type ControlMode, type HeroLook, type HeroProfile, type RunMode, type SaveFile } from './types';
 import type { MapDef } from './world/mapdef';
 import type { RunSummary } from './run';
-import { showHud } from './ui/hud';
+import { invalidateHudPortrait, showHud } from './ui/hud';
 import * as ui from './ui/ui';
 
 let original: SaveFile | undefined;
@@ -383,7 +383,10 @@ export function canDress(idx: number): boolean {
 function applyAppearance(idx: number, look: HeroLook): boolean {
   const p = G.save?.heroes[idx];
   if (!p || !setLook(p, look)) return false;
-  if (scene.loaded) scene.refreshAppearance(idx);
+  if (scene.loaded) {
+    scene.refreshAppearance(idx);
+    invalidateHudPortrait();
+  }
   return true;
 }
 
