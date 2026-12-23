@@ -4,7 +4,7 @@
 // is his own: braced against his own wind he cannot turn, and his back is open. Close in front he answers with the
 // shield, which throws. His lightning runs along the floor in lines. When the shield goes he keeps his feet in the
 // gale and the maul comes out, and in the last phase the storm strikes the pillars, so that shelter bites.
-import { GALE, galeCalm, galeForce, warnCircle, warnRush, warnSwing, windStreaks } from './warnings';
+import { GALE, galeCalm, galeForce, guardArc, strikeGlyph, warnRush, warnStrike, warnSwing, windStreaks } from './warnings';
 import { GUST, HERO_R } from './world';
 import type Phaser from 'phaser';
 import { F } from '../art/manifest';
@@ -346,20 +346,12 @@ export function drawWarden(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon,
       (x, y) => galeCalm(s.world, ar, gale.dir, x, y, b.mode === 'brace' ? m : null));
   }
   if (wardenShielded(m) && b.guard !== undefined) {
-    // the tower shield, the way he holds it
-    g.lineStyle(3, 0x2f5fc0, 0.85);
-    g.beginPath();
-    g.arc(Math.round(m.x), Math.round(m.y) - 6, 17, b.guard - 1, b.guard + 1);
-    g.strokePath();
-    g.lineStyle(1, 0xb0e8f6, 0.9);
-    g.beginPath();
-    g.arc(Math.round(m.x), Math.round(m.y) - 6, 18, b.guard - 0.9, b.guard + 0.9);
-    g.strokePath();
+    guardArc(g, m.x, m.y - 6, 17, b.guard, SHIELD.half);
   }
   const flick = (n: number) => ((Math.floor(s.clock / 70) * 7 + n * 13) % 10) / 10;
   for (const p of b.pillars ?? []) {
     if (p.wind > 0) {
-      warnCircle(g, p.x, p.y, LIVE.r, p.wind);
+      warnStrike(g, p.x, p.y, LIVE.r, p.wind);
       continue;
     }
     // a struck pillar: the air round it is alive
@@ -381,6 +373,9 @@ export function drawWarden(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon,
   else if (b.mode === 'maulWind') warnSwing(g, m.x, m.y, b.ang, MAUL.reach, MAUL.half, b.t);
   if (b.mode === 'maulWind' || b.mode === 'lineWind' || b.mode === 'crossWind') {
     const locked = b.mode === 'crossWind' || b.t <= (b.mode === 'maulWind' ? MAUL.lock : LINE.lock);
-    for (const l of b.lines ?? []) warnRush(g, l.x, l.y, l.a, l.len, LINE.r, b.t, locked);
+    for (const l of b.lines ?? []) {
+      warnRush(g, l.x, l.y, l.a, l.len, LINE.r, b.t, locked);
+      strikeGlyph(g, l.x + Math.cos(l.a) * l.len, l.y + Math.sin(l.a) * l.len, b.t);
+    }
   }
 }

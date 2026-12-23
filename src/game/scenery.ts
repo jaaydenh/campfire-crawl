@@ -20,6 +20,7 @@ import { RouteDetails } from './routes';
 import { Reflections } from './reflect';
 import { DEPTH, type GameScene } from './scene';
 import { Stir } from './stir';
+import type { Stormwatch } from './stormwatch';
 import { Dusk, POOLS, type Pool } from './dusk';
 import { WeatherLayer } from './weather';
 import type { Obj, World } from './world';
@@ -140,6 +141,7 @@ export class Scenery {
   private route?: RouteDetails;
   private ocean?: Ocean;
   crossing?: Crossing;
+  stormwatch?: Stormwatch;
 
   constructor(private scene: GameScene) {
     this.critters = new Critters(scene);
@@ -224,6 +226,16 @@ export class Scenery {
     this.foreground.build(world);
     this.critters.build(world);
     if (world.def.coast) this.ocean = new Ocean(this.scene, world, world.def.coast);
+    if (world.def.id === 'map4' && !run().flags.includes('practice')) {
+      // Keep the tile layers available until the map-specific images are decoded.
+      import('./stormwatch').then(async ({ passArt, Stormwatch }) => {
+        const art = await passArt();
+        if (this.world !== world) return;
+        this.stormwatch = new Stormwatch(this.scene, art);
+        this.canopy?.setVisible(false);
+        for (const o of world.objs) if (o.def.type === 'decor') this.scene.refreshObjSprite(o);
+      }).catch(error => console.error('Stormwatch artwork could not load', error));
+    }
     this.route = new RouteDetails(this.scene, world, run().seed);
     this.firelight();
   }
@@ -255,6 +267,7 @@ export class Scenery {
   retile(x: number, y: number): void {
     if (!this.world) return;
     this.crossing?.ground.invalidate(x, y);
+    if (this.stormwatch) return this.stormwatch.retile(x, y);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
     this.mirror.dirty();
     this.ocean?.dirty(x, y);
@@ -298,7 +311,7 @@ export class Scenery {
     if (gone) this.shadows = this.shadows.filter((sh) => sh.owner.active);
 
     // treetops turn see-through while something worth seeing stands behind them
-    if (this.canopy) {
+    if (this.canopy && !this.stormwatch) {
       const want = new Set<number>(this.kept);
       const behind = (px: number, py: number): void => {
         for (const cx of [tx(px - 6), tx(px + 6)]) {
@@ -325,7 +338,8 @@ export class Scenery {
 
     this.weather.update(dt);
     this.crossing?.update(this.still);
-    if (!this.still && !this.ocean) this.stir.update(dt, this.weather);
+    if (!this.still && !this.ocean && !this.stormwatch) this.stir.update(dt, this.weather);
+    this.stormwatch?.update(this.still, this.weather, dt);
     this.ocean?.update(this.still);
     this.mirror.update(this.still);
     this.foreground.update(dt);
@@ -502,6 +516,8 @@ export class Scenery {
     this.critters.clear();
     this.ocean?.destroy();
     this.ocean = undefined;
+    this.stormwatch?.destroy();
+    this.stormwatch = undefined;
     this.route?.destroy();
     this.route = undefined;
     this.crossing?.destroy();
