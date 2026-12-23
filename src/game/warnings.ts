@@ -168,6 +168,37 @@ export function lampTeeth(g: Pen, x: number, y: number, r: number, k: number): v
 }
 
 const DIRS = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+
+/** The target ring still closes on the hit. Keep the bolt above the centre
+ * so neither the hero nor the approach of the timing ring is obscured. */
+export function warnStrike(g: Pen, x: number, y: number, r: number, ms: number): void {
+  g.lineStyle(3, 0x44102d, 0.9).strokeCircle(x, y, r);
+  warnCircle(g, x, y, r, ms);
+  strikeGlyph(g, x, y - r, ms);
+}
+
+export function strikeGlyph(g: Pen, x: number, y: number, ms: number): void {
+  const u = Math.round(x), v = Math.round(y);
+  for (const width of [4, 2]) {
+    g.lineStyle(width, width === 4 ? 0x380e2e : ms < 240 ? 0xffffff : 0xffdb52, 1);
+    g.beginPath().moveTo(u + 2, v - 6).lineTo(u - 2, v).lineTo(u + 2, v).lineTo(u - 2, v + 5).strokePath();
+  }
+}
+
+/** A dark edge against snow, a bright edge against paving, and a boss
+ * in the middle of the shield showing precisely where the guard faces. */
+export function guardArc(g: Pen, x: number, y: number, r: number, a: number, half: number, heavy = false): void {
+  x = Math.round(x);
+  y = Math.round(y);
+  const rim = heavy ? 0xffda66 : 0xa0f8ff;
+  const u = Math.round(x + Math.cos(a) * r), v = Math.round(y + Math.sin(a) * r);
+  g.lineStyle(4, 0x11132c, 0.9).beginPath().arc(x, y, r, a - half, a + half).strokePath();
+  g.lineStyle(2, heavy ? 0xb85c27 : 0x326cc9, 1).beginPath().arc(x, y, r, a - half, a + half).strokePath();
+  g.lineStyle(1, rim, 1).beginPath().arc(x, y, r + 1, a - half, a + half).strokePath();
+  g.fillStyle(0x11132c).fillRect(u - 2, v - 2, 5, 5);
+  g.fillStyle(rim).fillRect(u - 1, v - 1, 3, 3).fillStyle(0xffffff).fillRect(u, v, 1, 1);
+}
+
 /** How hard a gust is blowing, 0 to 1, `t` ms into its cycle: it rises, holds and falls away. */
 export const gustForce = (t: number): number => (t < GUST.blow ? Math.max(0, Math.min(1, t / GUST.ramp, (GUST.blow - t) / GUST.ramp)) : 0);
 
@@ -200,6 +231,26 @@ export function galeCalm(w: Pick<World, 'solid'>, ar: { x0: number; x1: number }
 export function windStreaks(g: Pen, w: World, visible: Uint8Array, zx: number, zy: number, zw: number, zh: number, dir: number, blowing: boolean, t: number, k: number, seed: number, density = 1, calm?: (x: number, y: number) => boolean): void {
   const [dx, dy] = DIRS[dir];
   const along = dx ? zw : zh, across = dx ? zh : zw;
+  // A single chevron at the upwind edge while gathering, paired chevrons
+  // when pushing. Honour the very same sight and shelter tests as the streaks.
+  const lanes = Math.max(2, Math.round(across / (calm ? 70 : 32)));
+  const rows = calm ? 5 : 1;
+  for (let lane = 0; lane < lanes; lane++) for (let row = 0; row < rows; row++) {
+    const side = Math.round((lane + 0.5) * across / lanes);
+    const d = calm ? Math.round((row + 0.5) * along / rows) : 8;
+    const x = zx + (dx ? dx > 0 ? d : along - d : side);
+    const y = zy + (dy ? dy > 0 ? d : along - d : side);
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    if (!visible[w.idx(tx, ty)] || calm?.(x, y) || w.solid(tx, ty)) continue;
+    for (let n = 0; n < (blowing ? 2 : 1); n++) {
+      const u = x + n * dx * 5, v = y + n * dy * 5;
+      for (const width of [3, 1.5]) {
+        g.lineStyle(width, width === 3 ? 0x112442 : blowing ? 0xeaffff : 0x58edff, 0.65 + k * 0.35);
+        g.beginPath().moveTo(u - dx * 3 + dy * 4, v - dy * 3 + dx * 4)
+          .lineTo(u + dx, v + dy).lineTo(u - dx * 3 - dy * 4, v - dy * 3 - dx * 4).strokePath();
+      }
+    }
+  }
   const n = Math.max(3, Math.round(((zw * zh) / 256) * (blowing ? 0.7 : 0.3) * density));
   for (let i = 0; i < n; i++) {
     const hash = (Math.imul(i + 1, 73856093) ^ Math.imul(seed, 19349663)) >>> 0;
@@ -211,7 +262,7 @@ export function windStreaks(g: Pen, w: World, visible: Uint8Array, zx: number, z
     if (!visible[w.idx(Math.floor(px / TILE), Math.floor(py / TILE))] || calm?.(px, py)) continue;
     // long and bright, so that it is never taken for the rain of a storm, which falls short and aslant
     const len = blowing ? 8 + ((hash >>> 7) % 8) : 3;
-    g.fillStyle(0xf4f8fb, (blowing ? 0.8 : 0.6) * k);
+    g.fillStyle(blowing ? 0xf4ffff : 0x57edff, (blowing ? 0.8 : 0.85) * k);
     if (dx) g.fillRect(Math.round(px) - (dx > 0 ? len : 0), Math.round(py), len, 1);
     else g.fillRect(Math.round(px), Math.round(py) - (dy > 0 ? len : 0), 1, len);
   }

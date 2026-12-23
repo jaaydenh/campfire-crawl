@@ -2,7 +2,8 @@ import type Phaser from 'phaser';
 import { O, T } from '../art/manifest';
 import { loadAtlas } from '../art/waste/atlas';
 import { Terrain, hash } from '../art/waste/terrain';
-import { G, run } from '../core';
+import { HERO_COLORS } from '../art/palette';
+import { G, profileOf, run } from '../core';
 import { TILE } from '../types';
 import { DEPTH, type GameScene } from './scene';
 import { landmarks, type Walker, type WasteProp } from './waste-props';
@@ -34,7 +35,8 @@ export class Waste {
       this.props = landmarks(s, art);
       this.terrain = new Terrain(s.world, art, G.art.tiles);
       canopy.setVisible(false);
-      this.dirty = true;
+      this.fogDirty = true;
+      if (s.paused) this.update(true);
     }).catch(error => console.warn('Could not load Scoured Waste paintings', error));
   }
 
@@ -59,27 +61,38 @@ export class Waste {
     }
   }
 
-  dirty = false;
+  fogDirty = false;
 
   invalidate(x: number, y: number): void {
     for (const patch of this.patches.values()) {
       const { image } = patch;
       const dx = x - image.x / TILE, dy = y - image.y / TILE;
       if (dx >= -2 && dx < SPAN + 2 && dy >= -2 && dy < SPAN + 2) {
-        patch.dirty = this.dirty = true;
+        patch.dirty = this.fogDirty = true;
       }
     }
   }
 
   // The veil is repainted as the camera settles, even on a teleport or
   // while paused. Use its padded bounds for the terrain cache as well.
-  mist(pixels: ImageData, left: number, top: number, scale: number): void {
+  paintFog(c: CanvasRenderingContext2D, pixels: ImageData, left: number, top: number, scale: number): void {
+    this.fogDirty = false;
+    this.terrain?.mist(pixels, left, top, scale);
+    c.putImageData(pixels, 0, 0);
     if (!this.terrain) return;
-    this.dirty = false;
-    this.terrain.mist(pixels, left, top, scale);
     const s = this.s;
     const right = Math.min(s.world.w * TILE, left + pixels.width * scale);
     const bottom = Math.min(s.world.h * TILE, top + pixels.height * scale);
+    // Retain one extra row and column around the padded view so stepping
+    // back across a patch boundary does not immediately repaint it.
+    for (const [key, { image }] of this.patches) {
+      if (image.x + SIZE <= left - SIZE || image.x >= right + SIZE ||
+          image.y + SIZE <= top - SIZE || image.y >= bottom + SIZE) {
+        image.destroy();
+        s.textures.remove(key);
+        this.patches.delete(key);
+      }
+    }
     for (let y = Math.max(0, Math.floor(top / SIZE)) * SIZE; y < bottom; y += SIZE) {
       for (let x = Math.max(0, Math.floor(left / SIZE)) * SIZE; x < right; x += SIZE) {
         const key = 'waste-patch-' + x + '-' + y;
@@ -133,7 +146,9 @@ export class Waste {
         this.rims[n] = s.add.image(0, 0, 'heroRim').setDisplayOrigin(9, 1 + 16 * 0.7).setDepth(DEPTH.fx - 2.1);
         s.localOnly.add(this.rims[n]);
       }
-      s.poseHeroRim(this.rims[n++], h);
+      const rim = this.rims[n++];
+      s.alignHeroRim(h, rim);
+      rim.setTint(parseInt(HERO_COLORS[profileOf(s.rh(h)).color].slice(1), 16));
     }
     for (; n < this.rims.length; n++) this.rims[n].setVisible(false);
     this.glints(still);

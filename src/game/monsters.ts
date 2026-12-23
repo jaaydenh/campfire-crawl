@@ -1,5 +1,5 @@
 // Monster behaviour, including generators and the Bandit Chief. The Drowned Priest, the Pale Sexton, the Storm Warden and the Silvered Regent have their own files.
-import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, warnCircle, warnRush, warnSwing, warnVolley } from './warnings';
+import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, guardArc, warnCircle, warnRush, warnStrike, warnSwing, warnVolley } from './warnings';
 import { throwBody } from './impact';
 import { F, O, WOODS_SHEETS } from '../art/manifest';
 import { PALETTE_HEX } from '../art/palette';
@@ -1772,10 +1772,7 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       // the shield it keeps toward whoever it is after
       const t = m.target!;
       const a = Math.atan2(t.y - m.y, t.x - m.x);
-      g.lineStyle(2, m.def.heavy ? 0xf8cb3a : 0x5fa9ec, 0.75);
-      g.beginPath();
-      g.arc(Math.round(m.x), Math.round(m.y) - 3, m.r + 5, a - 0.8, a + 0.8);
-      g.strokePath();
+      guardArc(g, m.x, m.y - 3, m.r + 5, a, GUARD.half, m.def.heavy);
     }
     if (m.state !== 'windup') continue;
     if (onCoast(m.def.ai)) {
@@ -1793,7 +1790,7 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       const x = Math.round(m.x - Math.cos(a) * d), y = Math.round(m.y - Math.sin(a) * d);
       g.fillStyle(0xe7c08a, 0.9).fillRect(x - 2, y, 2, 1).fillRect(x + 1, y - 2, 1, 1);
     } else if (m.def.strike && !m.aid) {
-      for (const k of strikeMarks(m)) warnCircle(g, k.x, k.y, m.def.strike.r + 3, m.t);
+      for (const k of strikeMarks(m)) warnStrike(g, k.x, k.y, m.def.strike.r + 3, m.t);
     } else if ((m.def.ai === 'ranged' || m.def.ai === 'spitter') && !m.aid) {
       const n = m.def.volley ?? 1;
       const a = Math.atan2(h.y - m.y, h.x - m.x);

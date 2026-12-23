@@ -2052,6 +2052,38 @@ for (const tier of [1, 2, 3]) {
   // the gusts of a new world start where their phase says
   const wind = w.objs.filter((o) => o.def.type === 'gust');
   assert.ok(wind.length && wind.every((o) => Math.abs(o.timer - o.def.phase! * GUST.period) < 1e-6));
+  // Read each chevron's tip relative to its two tails. Check the rendered
+  // direction against the actual push on all four orientations of ledge.
+  for (const [dir, [dx, dy]] of [[0, 1], [-1, 0], [0, -1], [1, 0]].entries()) {
+    const gust = wind.find(o => o.def.dir === dir)!;
+    const seen = new Uint8Array(w.tiles.length);
+    let strokes = 0;
+    const points: number[][] = [];
+    const pen = {
+      lineStyle() { return this; }, fillStyle() { return this; }, fillRect() { return this; },
+      beginPath() { points.length = 0; return this; },
+      moveTo(x: number, y: number) { points.push([x, y]); return this; },
+      lineTo(x: number, y: number) { points.push([x, y]); return this; },
+      strokePath() {
+        const [a, tip, b] = points;
+        assert.deepEqual(tip.map((v, i) => Math.sign(2 * v - a[i] - b[i])), [dx, dy]);
+        strokes++;
+        return this;
+      },
+    };
+    const count = (timer: number) => {
+      strokes = 0;
+      gust.timer = timer;
+      drawTraps(pen as unknown as Parameters<typeof drawTraps>[0], w, seen);
+      return strokes;
+    };
+    assert.equal(count(GUST.ramp), 0, 'wind outside sight is hidden');
+    for (let x = 0; x < gust.def.w!; x++) for (let y = 0; y < gust.def.h!; y++) seen[w.idx(gust.x + x, gust.y + y)] = 1;
+    assert.equal(count(GUST.blow), 0, 'no arrows in the calm');
+    const gathering = count(GUST.period - GUST.warn);
+    assert.ok(gathering > 0);
+    assert.equal(count(GUST.ramp), 2 * gathering, 'the push doubles the chevrons');
+  }
 
   // the walls: crag and fortress each open to their own floor, and tier 1's hiding places are whole on the others
   assert.equal(p1.tiles[72 * p1.w + 41], T.CragCracked, "tier 1: the shepherds' cache is behind a cracked wall");
