@@ -460,7 +460,7 @@ export function buildMap2(tier = 1): MapDef {
     music: { outdoor: 'swamp', indoor: 'temple' },
     weather: [{ kind: 'mist', weight: 5 }, { kind: 'drizzle', weight: 2 }, { kind: 'storm', weight: 1 }, { kind: 'clear', weight: 2 }],
     grade: 'dusk',
-    ambient: 0x6a8070, // murky green: the light sinking into the bog
+    ambient: 0xb4cbea, // cool marsh dusk, with warm pools around the ferry lamps
     water: b.water,
   };
 }
