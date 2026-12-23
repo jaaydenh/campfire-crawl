@@ -525,7 +525,9 @@ export function buildSkiff(): Img[] {
       }
     }
     const hull = outline(img, '0');
-    for (const x of [6, 8, 9, 11, 17, 18, 19, 22]) set(hull, x, 13, x % 3 ? 'ê' : 'c');
+    for (const x of [6, 8, 9, 11, 17, 18, 19, 22]) {
+      if (get(img, x, 13) === '.') set(hull, x, 13, x % 3 ? 'ê' : 'c');
+    }
     return hull;
   });
 }

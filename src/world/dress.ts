@@ -125,8 +125,7 @@ export function dressTile(tile: TileAt, x: number, y: number, ocean: boolean): D
   } else if (t === T.Flood) {
     out.under = fringe('stoneFlood', STONE);
   } else if (ocean && (t === T.Sea || t === T.Swell || t === T.Shoal)) {
-    // The Bell paints the eaves, jetty footings and wash together in world pixels.
-    return out;
+    // The Bell paints its own fringes. Still add wall shadows and lips below.
   } else if (t === T.Shoal) {
     out.under = fringe('sandShoal', SAND);
     out.over = fringe('roofSea', QUAY);

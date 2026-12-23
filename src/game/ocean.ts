@@ -44,6 +44,7 @@ export class Ocean {
       if (!this.image.active) return;
       console.warn('Unable to load harbour scenery', error);
       this.field = new OceanField(w.tiles, w.w, w.def);
+      if (s.paused && !s.me) this.update(true);
     });
   }
 
