@@ -15,6 +15,7 @@ import { Critters } from './critters';
 import { Crossing } from './crossing';
 import { Firelight } from './firelight';
 import { Foreground } from './foreground';
+import { Mire } from './mire';
 import { Ocean } from './ocean';
 import { RouteDetails } from './routes';
 import { Reflections } from './reflect';
@@ -138,6 +139,7 @@ export class Scenery {
   /** Frogs, moths, an owl, drips: the small life of a place. */
   private critters: Critters;
   private route?: RouteDetails;
+  mire?: Mire;
   private ocean?: Ocean;
   crossing?: Crossing;
 
@@ -202,7 +204,8 @@ export class Scenery {
     this.shade = map.createBlankLayer('shade', shade, 0, 0)!.setDepth(1.2).setAlpha(WALL_SHADE);
     this.canopy = map.createBlankLayer('canopy', canopy, 0, 0)!.setDepth(CANOPY_DEPTH);
     if (world.def.id === 'map1' && !run().flags.includes('practice')) this.crossing = new Crossing(this.scene, this.weather);
-    for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) this.dress(x, y);
+    if (world.def.id === 'map2' && !run().flags.includes('practice')) this.mire = new Mire(this.scene);
+    else for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) this.dress(x, y);
     for (const o of world.objs) {
       const t = o.def.type;
       if (t !== 'secret' && t !== 'hidden' && isTreetop(this.canopy.getTileAt(o.x, o.y)?.index ?? -1)) this.kept.add(world.idx(o.x, o.y));
@@ -217,11 +220,11 @@ export class Scenery {
     this.heroLight = this.scene.add.image(0, 0, 'glow-hero').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb468).setDepth(lightDepth()).setVisible(false);
     this.scene.localOnly.add(this.heroLight);
     this.weather.build(world);
-    this.stir.build(ground, this.canopy, this.detail2, world);
+    if (!this.mire) this.stir.build(ground, this.canopy, this.detail2, world);
     this.mirror.build(world);
     this.dusk.build(world);
     this.castLight = new Firelight(this.scene, world);
-    this.foreground.build(world);
+    if (!this.mire) this.foreground.build(world);
     this.critters.build(world);
     if (world.def.coast) this.ocean = new Ocean(this.scene, world, world.def.coast);
     this.route = new RouteDetails(this.scene, world, run().seed);
@@ -255,7 +258,8 @@ export class Scenery {
   retile(x: number, y: number): void {
     if (!this.world) return;
     this.crossing?.ground.invalidate(x, y);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
+    if (this.mire) this.mire.invalidate(x, y);
+    else for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
     this.mirror.dirty();
     this.ocean?.dirty(x, y);
   }
@@ -298,7 +302,7 @@ export class Scenery {
     if (gone) this.shadows = this.shadows.filter((sh) => sh.owner.active);
 
     // treetops turn see-through while something worth seeing stands behind them
-    if (this.canopy) {
+    if (this.canopy && !this.mire) {
       const want = new Set<number>(this.kept);
       const behind = (px: number, py: number): void => {
         for (const cx of [tx(px - 6), tx(px + 6)]) {
@@ -325,6 +329,7 @@ export class Scenery {
 
     this.weather.update(dt);
     this.crossing?.update(this.still);
+    this.mire?.update(this.still);
     if (!this.still && !this.ocean) this.stir.update(dt, this.weather);
     this.ocean?.update(this.still);
     this.mirror.update(this.still);
@@ -500,6 +505,8 @@ export class Scenery {
     this.dusk.clear();
     this.foreground.clear();
     this.critters.clear();
+    this.mire?.destroy();
+    this.mire = undefined;
     this.ocean?.destroy();
     this.ocean = undefined;
     this.route?.destroy();

@@ -183,6 +183,9 @@ export class Fog {
   private tex: Phaser.Textures.CanvasTexture;
   private image: Phaser.GameObjects.Image;
   private pixels: ImageData;
+  // The Mire composites native-pixel branches into the fog after sampling
+  // the same sight grid as every other map.
+  private resolution: number;
   private dirty = true;
   private last = -Infinity;
   private still = false;
@@ -190,9 +193,10 @@ export class Fog {
 
   constructor(private scene: GameScene, light: Uint8Array, depth: number) {
     this.field = new FogField(scene.world, light);
-    this.tex = scene.textures.createCanvas('fog', cols() * N, rows() * N)!;
+    this.resolution = scene.scenery.mire ? SCALE : 1;
+    this.tex = scene.textures.createCanvas('fog', cols() * N * this.resolution, rows() * N * this.resolution)!;
     this.pixels = this.tex.context.createImageData(cols() * N, rows() * N);
-    this.image = scene.add.image(0, 0, 'fog').setOrigin(0).setScale(SCALE).setDepth(depth);
+    this.image = scene.add.image(0, 0, 'fog').setOrigin(0).setScale(SCALE / this.resolution).setDepth(depth);
     scene.localOnly.add(this.image);
   }
 
@@ -206,7 +210,7 @@ export class Fog {
     const w = cols() * N;
     const h = rows() * N;
     if (this.pixels.width === w && this.pixels.height === h) return;
-    this.tex.setSize(w, h);
+    this.tex.setSize(w * this.resolution, h * this.resolution);
     this.pixels = this.tex.context.createImageData(w, h);
     this.image.setSizeToFrame();
     this.dirty = true;
@@ -225,7 +229,11 @@ export class Fog {
     this.dirty = false;
     this.image.setPosition(x * TILE, y * TILE);
     this.field.paint(this.pixels.data, this.pixels.width, x, y, now, still, checkpoint);
-    this.tex.context.putImageData(this.pixels, 0, 0);
+    const mire = this.scene.scenery.mire;
+    if (mire) {
+      mire.paintFog(this.tex.context, this.pixels, x * TILE, y * TILE);
+      this.dirty = mire.loading; // even a stationary, reduced-motion view needs the first decoded frame
+    } else this.tex.context.putImageData(this.pixels, 0, 0);
     this.tex.refresh();
   }
 
