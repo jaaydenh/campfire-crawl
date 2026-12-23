@@ -248,6 +248,14 @@ export function drawSexton(s: GameScene, g: Phaser.GameObjects.Graphics, m: Mon)
   const b = m.boss!;
   const k = urgency(b.t);
   const flash = 0.18 + 0.22 * k;
+  // Follow the lantern arm's existing poses. It disappears with him in the dark.
+  if (b.veil <= 0 && b.mode !== 'reapWind' && b.mode !== 'reap') {
+    const x = Math.round(m.x) + (m.spr.flipX ? 12 : -13);
+    const y = Math.round(m.y) + (Number(m.spr.frame.name) % 3 === 0 ? 3 : 4);
+    const flame = b.phase === 2 ? 0xff66ad : 0x70fff5;
+    g.fillStyle(flame, 0.11).fillCircle(x, y, 12);
+    g.fillStyle(flame, 0.2).fillCircle(x, y, 6);
+  }
   if (b.mode === 'stun' && b.opening) {
     const fade = Math.max(0, 1 - (b.opening - b.t) / 500);
     if (fade) lampTeeth(g, m.x, m.y - 6, 23 - Math.round(10 * fade), fade);

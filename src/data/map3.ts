@@ -513,7 +513,7 @@ export function buildMap3(tier = 1): MapDef {
     music: { outdoor: 'graveyard', indoor: 'crypt' },
     weather: [{ kind: 'fog', weight: 5 }, { kind: 'storm', weight: 3 }, { kind: 'clear', weight: 2 }],
     grade: 'night',
-    ambient: 0x3e4a6c, // cold blue-grey: moonlight on the stones
+    ambient: 0xa3bde7, // cool moonlight over the already blue-green turf
     water: b.water,
   };
 }

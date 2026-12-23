@@ -3,6 +3,7 @@ import { chargeContact, chargePath, drawAid, drawMark, drawOpening, drawTraps, w
 import { throwBody } from './impact';
 import { F, O, WOODS_SHEETS } from '../art/manifest';
 import { PALETTE_HEX } from '../art/palette';
+import { graveSigns } from '../art/hollow/light';
 import { G, run } from '../core';
 import { flies, BOSS_PHASES, GENERATOR_SPAWN, MONSTERS, type MonsterDef } from '../data/monsters';
 import { drawElite, elitesFor, promote } from './elites';
@@ -1698,6 +1699,9 @@ export function drawTelegraphs(s: GameScene, g = s.tele, seen: Uint8Array | null
       drawAid(g, m.aid.x - (raise ? 0 : 7), m.aid.y, raise, lost, m.t / (raise ? RAISE.wind : HEAL.wind));
     }
     if (!(seen ? seen[w.idx(tx(m.x), tx(m.y))] : m.spr.visible)) continue;
+    if (s.def.id === 'map3' && (m.state === 'down' || m.def.shade || m.def.phases)) {
+      graveSigns(g, m, !!m.def.shade && bared(s, m), w.solid(tx(m.x), tx(m.y)));
+    }
     const h = m.target ?? me;
     if (m.state === 'down') continue;
     if (m.def.lurks && !m.alerted) continue;
