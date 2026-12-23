@@ -125,8 +125,8 @@ export function dressTile(tile: TileAt, x: number, y: number, ocean: boolean): D
   } else if (t === T.Flood) {
     out.under = fringe('stoneFlood', STONE);
   } else if (ocean && (t === T.Sea || t === T.Swell || t === T.Shoal)) {
-    // The continuous surf replaces the tiled beach fringes. Keep the footings under man-made structures.
-    out.under = fringe('roofSea', QUAY);
+    // The Bell paints the eaves, jetty footings and wash together in world pixels.
+    return out;
   } else if (t === T.Shoal) {
     out.under = fringe('sandShoal', SAND);
     out.over = fringe('roofSea', QUAY);
