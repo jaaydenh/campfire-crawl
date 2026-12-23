@@ -2890,8 +2890,18 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   // the monsters of the sound, and the skiff
   assert.ok(MONSTERS.eel.sea && MONSTERS.eel.swims && !MONSTERS.crab.sea && flies(MONSTERS.gull) && flies(MONSTERS.jelly));
   for (const [id, frames] of Object.entries(buildSeaMonsters())) assert.equal(frames.length, SHEETS[id as 'gull'].frames);
-  assert.equal(buildSkiff().length, SHEETS.skiff.frames);
-  assert.ok(buildSkiff().every((f) => f.w === SHEETS.skiff.w && f.h === SHEETS.skiff.h));
+  const skiff = buildSkiff();
+  assert.equal(skiff.length, SHEETS.skiff.frames);
+  assert.ok(skiff.every((f) => f.w === SHEETS.skiff.w && f.h === SHEETS.skiff.h));
+  assert.equal(get(skiff[1], 11, 13), 'D', 'the wake stays behind the pulled-back oar');
+
+  for (const water of [T.Sea, T.Swell, T.Shoal]) {
+    const tile = (_x: number, y: number) => y === 0 ? water : T.TempleWall;
+    const coast = dressTile(tile, 0, 0, true);
+    assert.equal(coast.under, -1);
+    assert.equal(coast.over, -1);
+    assert.ok(coast.shade >= 0 && coast.canopy >= 0, 'coastal water keeps wall shadows and lips');
+  }
 
   // the bell: it goes nowhere, answers every fourth blow (every third in its last phase), and each tier adds to it
   assert.ok(MONSTERS.bell.rooted && MONSTERS.bell.speed === 0);

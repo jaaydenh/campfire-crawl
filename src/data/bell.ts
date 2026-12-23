@@ -318,7 +318,7 @@ export function buildBell(tier = 1): MapDef {
     music: { outdoor: 'harbour', indoor: 'belfry' },
     weather: [{ kind: 'mist', weight: 3 }, { kind: 'breeze', weight: 3 }, { kind: 'drizzle', weight: 2 }, { kind: 'storm', weight: 1 }, { kind: 'clear', weight: 3 }],
     grade: 'dusk',
-    ambient: 0x9db8da, // the grey-blue of the sea going dark
+    ambient: 0xe6def4, // a last wash of lilac over the sunlit sand
     water: b.water,
     coast,
   };
