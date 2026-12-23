@@ -6,7 +6,7 @@ import { D, T, WOODS_SHEETS, hangingOf, type SheetKey } from '../src/art/manifes
 import { dressTile } from '../src/world/dress';
 import { MAPS, getMap } from '../src/data/maps';
 import { TREES as CROSSING_TREES, VERGE_TREES } from '../src/data/crossing';
-import { buildChief, buildHero, dressedHero } from '../src/art/sprites';
+import { buildChief, buildHero, dressedHero, heroRimFrame } from '../src/art/sprites';
 import { CLOTH, GOLD, HAIR, SCARVES, SKIN, heroLook, preset, setLook } from '../src/art/looks';
 import { PALETTE } from '../src/art/palette';
 import { WOODS_CHART_SCALE, WOODS_HUD, WOODS_PINS } from '../src/art/woods/hud';
@@ -3311,8 +3311,11 @@ for (const style of [0, 1]) {
   const art = buildArtFrames();
   const looks = [art.hero0, art.hero1, art.hero2, art.hero3, art.hero4];
   assert.equal(art.heroRim.length, SHEETS.heroRim.frames);
-  looks.flat().forEach((hero, frame) => {
-    const rim = art.heroRim[frame];
+  // The Waste also outlines the finished outfit, including the cape on the back-facing poses.
+  const dressed = dressedHero({ ...preset(0), cape: 1, head: 1 });
+  const rims = [...art.heroRim, ...dressed.map(heroRimFrame)];
+  [...looks.flat(), ...dressed].forEach((hero, frame) => {
+    const rim = rims[frame];
     for (let y = -1; y <= hero.h; y++) for (let x = -1; x <= hero.w; x++) {
       const edge = get(hero, x, y) === '.' && [get(hero, x-1, y), get(hero, x+1, y), get(hero, x, y-1), get(hero, x, y+1)].some(c => c !== '.');
       assert.equal(get(rim, x + 1, y + 1), edge ? 'w' : '.', `hero rim ${frame} at ${x},${y}`);

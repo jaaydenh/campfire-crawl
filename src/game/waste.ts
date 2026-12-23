@@ -1,9 +1,8 @@
 import type Phaser from 'phaser';
-import { HERO, O, T } from '../art/manifest';
-import { HERO_COLORS } from '../art/palette';
+import { O, T } from '../art/manifest';
 import { loadAtlas } from '../art/waste/atlas';
 import { Terrain, hash } from '../art/waste/terrain';
-import { G, profileOf, run } from '../core';
+import { G, run } from '../core';
 import { TILE } from '../types';
 import { DEPTH, type GameScene } from './scene';
 import { landmarks, type Walker, type WasteProp } from './waste-props';
@@ -15,6 +14,7 @@ type Patch = { texture: Phaser.Textures.CanvasTexture; image: Phaser.GameObjects
 /** Local art only. A guest reads the same terrain changes as the host but
  * uses the poses, sight and reduced-motion preference on this screen. */
 export class Waste {
+  readonly outfitRims = new Map<string, Phaser.Textures.CanvasTexture>();
   private terrain?: Terrain;
   private patches = new Map<string, Patch>();
   private props: WasteProp[] = [];
@@ -112,7 +112,7 @@ export class Waste {
     const heroes = s.heroes.filter(h => !h.dead && h.spr.visible);
     const walkers: Walker[] = [...heroes];
     for (const m of s.mons) if (!m.dead && m.spr.visible) walkers.push(m);
-    if (G.role === 'guest') walkers.push(...s.net?.bodies() ?? []);
+    if (G.role === 'guest') walkers.push(...s.net?.bodies(true) ?? []);
     for (const pick of s.picks) if (pick.spr.visible) walkers.push(pick);
     for (const item of run().ground) {
       if (w.visible[w.idx(Math.floor(item.x / TILE), Math.floor(item.y / TILE))]) walkers.push(item);
@@ -129,14 +129,11 @@ export class Waste {
     let n = 0;
     for (const h of heroes) {
       if (!this.covered.has(h)) continue;
-      const p = profileOf(s.rh(h));
-      const row = p.cosmetics?.style ? 4 : p.cosmetics ? 0 : p.color;
       if (!this.rims[n]) {
         this.rims[n] = s.add.image(0, 0, 'heroRim').setDisplayOrigin(9, 1 + 16 * 0.7).setDepth(DEPTH.fx - 2.1);
         s.localOnly.add(this.rims[n]);
       }
-      this.rims[n++].setVisible(true).setFrame(row * HERO.FRAMES + Number(h.spr.frame.name))
-        .setFlipX(h.spr.flipX).setPosition(h.spr.x, h.spr.y).setTint(parseInt(HERO_COLORS[p.color].slice(1), 16));
+      s.poseHeroRim(this.rims[n++], h);
     }
     for (; n < this.rims.length; n++) this.rims[n].setVisible(false);
     this.glints(still);
@@ -169,6 +166,7 @@ export class Waste {
     if (this.arches.length) this.s.textures.remove('waste-arcade');
     for (const prop of this.props) prop.destroy();
     for (const rim of this.rims) rim.destroy();
+    for (const texture of this.outfitRims.values()) this.s.textures.remove(texture.key);
     for (const { texture, image } of this.patches.values()) {
       image.destroy();
       this.s.textures.remove(texture.key);
