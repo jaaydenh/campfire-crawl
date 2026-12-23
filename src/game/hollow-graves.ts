@@ -30,6 +30,7 @@ export class HollowGraves {
   private glints: Phaser.GameObjects.Graphics;
   private disposed = false;
   covered = false;
+  fogDirty = false;
 
   constructor(private scene: GameScene, private tiles: Phaser.Tilemaps.TilemapLayer) {
     this.glints = scene.add.graphics().setDepth(0.7);
@@ -50,6 +51,7 @@ export class HollowGraves {
       this.stones = stone;
       this.props = plant(scene.world);
       this.ground = new BurialGround(scene.world, ground, hall, paving);
+      this.fogDirty = true;
       for (const [o, sprite] of scene.objSpr) {
         if (!marker(o)) continue;
         sprite.destroy();
@@ -69,20 +71,26 @@ export class HollowGraves {
     }
   }
 
+  paintFog(c: CanvasRenderingContext2D, pixels: ImageData, left: number, top: number, scale: number): void {
+    this.fogDirty = false;
+    this.shadeFog(pixels, left / scale, top / scale);
+    c.putImageData(pixels, 0, 0);
+  }
+
   /** An independent pattern on the dark side of the veil. Only colour
    * changes. Fog opacity stays intact and nothing reads the scene beneath. */
-  shadeFog(image: ImageData, left: number, top: number, scale: number): void {
+  private shadeFog(image: ImageData, left: number, top: number): void {
     const eye = this.scene.eye;
     if (!this.veil || !eye) return;
     const { width, height, data } = image;
     const crypt = this.scene.world.indoor(Math.floor(eye.x / TILE), Math.floor(eye.y / TILE));
     const ink = this.veil[Number(crypt)];
     for (let y = 0; y < height; y++) {
-      const v = (top * scale + y) & 255;
+      const v = (top + y) & 255;
       for (let x = 0; x < width; x++) {
         const k = (y * width + x) * 4;
         if (data[k + 3] < 190) continue;
-        const u = (left * scale + x) & 255;
+        const u = (left + x) & 255;
         const i = (v * 256 + u) * 4;
         const amount = (data[k + 3] - 190) / (crypt ? 134 : 100);
         data[k] += (ink[i] - 9) * amount;

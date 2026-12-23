@@ -2,10 +2,10 @@
 import Phaser from 'phaser';
 import { COMBAT_SHEETS, F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { dressedHero } from '../art/sprites';
-import { vigil } from '../art/hollow/light';
 import { heroLook } from '../art/looks';
 import { toSheet } from '../art/draw';
 import { HERO_COLORS } from '../art/palette';
+import { vigil } from '../art/hollow/light';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { takeRoadOffer } from '../run';
@@ -1176,6 +1176,13 @@ export class GameScene extends Phaser.Scene {
     this.markHero();
   }
 
+  alignHeroRim(h: Hero, rim: Img): void {
+    const p = profileOf(this.rh(h));
+    const look = p.cosmetics?.style ? 4 : p.cosmetics ? 0 : p.color;
+    rim.setVisible(true).setFrame(look * HERO.FRAMES + Number(h.spr.frame.name))
+      .setFlipX(h.spr.flipX).setPosition(h.spr.x, h.spr.y);
+  }
+
   private markHero(): void {
     const h = this.me;
     this.footMark.clear();
@@ -1192,16 +1199,14 @@ export class GameScene extends Phaser.Scene {
     this.lastHealth = health;
     const hit = this.clock < this.hitUntil;
     const p = profileOf(rh);
-    const look = p.cosmetics?.style ? 4 : p.cosmetics ? 0 : p.color;
     const colour = parseInt(HERO_COLORS[p.color].slice(1), 16);
     const near = (p: { x: number; y: number }) => Math.abs(p.x - h.x) < 15 && Math.abs(p.y - h.y) < 17;
     const crowded = G.role === 'guest' ? this.net?.bodies().some(near) : this.mons.some(m => !m.dead && m.spr.visible && near(m));
     const safe = h.iframes > 0;
-    const covered = this.scenery.crossing?.underLeaves || this.scenery.graves?.covered;
-    const alpha = hit || covered ? 1 : safe ? 0.85 : crowded ? 0.78 : this.def.grade === 'night' ? 0.5 : 0.3;
-    this.heroRim.setVisible(true).setFrame(look * HERO.FRAMES + Number(h.spr.frame.name))
-      .setFlipX(h.spr.flipX).setPosition(h.spr.x, h.spr.y)
-      .setTint(hit ? 0xffede0 : safe ? 0xffe6a3 : colour).setAlpha(alpha);
+    const covered = this.scenery.stormwatch?.covered.has(h);
+    const alpha = hit || covered || this.scenery.crossing?.underLeaves || this.scenery.graves?.covered ? 1 : safe ? 0.85 : crowded ? 0.78 : this.def.grade === 'night' ? 0.5 : 0.3;
+    this.alignHeroRim(h, this.heroRim);
+    this.heroRim.setTint(hit ? 0xffede0 : safe || covered ? 0xffe6a3 : colour).setAlpha(alpha);
     const x = Math.round(h.x), y = Math.round(h.y) + 4;
     this.footMark.fillStyle(colour, 0.85).fillRect(x - 6, y, 3, 1).fillRect(x + 3, y, 3, 1).fillRect(x - 3, y + 1, 6, 1);
   }
@@ -3175,6 +3180,7 @@ export class GameScene extends Phaser.Scene {
         return O.Pedestal;
       case 'sconce':
       case 'decor':
+        if (this.scenery.stormwatch && (d.frame === O.Banner || d.frame === O.Suit)) return -1;
         return d.frame ?? O.Sconce;
       case 'valve':
         return o.on ? O.ValveLow : O.ValveHigh;
