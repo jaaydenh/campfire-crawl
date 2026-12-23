@@ -22,6 +22,7 @@ import { DEPTH, type GameScene } from './scene';
 import { Stir } from './stir';
 import { Dusk, POOLS, type Pool } from './dusk';
 import { WeatherLayer } from './weather';
+import { Waste } from './waste';
 import type { Obj, World } from './world';
 
 type Img = Phaser.GameObjects.Image;
@@ -140,6 +141,7 @@ export class Scenery {
   private route?: RouteDetails;
   private ocean?: Ocean;
   crossing?: Crossing;
+  waste?: Waste;
 
   constructor(private scene: GameScene) {
     this.critters = new Critters(scene);
@@ -224,6 +226,7 @@ export class Scenery {
     this.foreground.build(world);
     this.critters.build(world);
     if (world.def.coast) this.ocean = new Ocean(this.scene, world, world.def.coast);
+    if (world.def.id === 'map5' && !run().flags.includes('practice')) this.waste = new Waste(this.scene, this.canopy);
     this.route = new RouteDetails(this.scene, world, run().seed);
     this.firelight();
   }
@@ -258,6 +261,7 @@ export class Scenery {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
     this.mirror.dirty();
     this.ocean?.dirty(x, y);
+    this.waste?.invalidate(x, y);
   }
 
   // ------------------------------------------------------------------ shadows
@@ -327,6 +331,7 @@ export class Scenery {
     this.crossing?.update(this.still);
     if (!this.still && !this.ocean) this.stir.update(dt, this.weather);
     this.ocean?.update(this.still);
+    this.waste?.update(this.still);
     this.mirror.update(this.still);
     this.foreground.update(dt);
     if (!this.still) this.drift(dt, lit);
@@ -502,6 +507,8 @@ export class Scenery {
     this.critters.clear();
     this.ocean?.destroy();
     this.ocean = undefined;
+    this.waste?.destroy();
+    this.waste = undefined;
     this.route?.destroy();
     this.route = undefined;
     this.crossing?.destroy();

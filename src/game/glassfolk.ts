@@ -352,12 +352,12 @@ export function drawGlassfolk(s: GameScene, g: Pen, visible: Uint8Array): void {
     if (!sees(p.x, p.y)) continue;
     const left = p.until - s.clock;
     if (left < 600 && Math.floor(s.clock / 70) % 2) continue; // wearing away
-    const k = (p.x * 7 + p.y * 13) % 3;
+    const k = Math.floor(p.x * 7 + p.y * 13) % 3;
     const twinkle = (s.clock + p.x * 31 + p.y * 17) % 900 < 120;
-    // dark under, so that it reads on pale sand as well as on black stone
-    g.fillStyle(0x24424a, 0.85).fillRect(p.x - 2, p.y, 5, 1).fillRect(p.x - 1 + k, p.y - 1, 2, 3);
-    g.fillStyle(twinkle ? 0xffffff : 0x9fe0d0, 1).fillRect(p.x - 1, p.y, 2, 1).fillRect(p.x + k - 1, p.y - 1, 1, 1);
-    g.fillStyle(0xffffff, 1).fillRect(p.x + 1, p.y + (k ? 0 : -1), 1, 1);
+    // A hot cutting edge distinguishes the wake from flecks of cold glaze.
+    g.fillStyle(0x321d3e, 0.95).fillRect(p.x - 2, p.y - 1, 5, 3).fillRect(p.x - 1 + k, p.y - 3, 2, 4);
+    g.fillStyle(twinkle ? 0xffffff : 0xff7976, 1).fillRect(p.x - 2, p.y, 4, 1).fillRect(p.x - 1, p.y - 1, 2, 1);
+    g.fillStyle(0xffffff, 1).fillRect(p.x + k - 1, p.y - 2, 1, 2);
   }
   for (const p of s.spots) {
     if (!sees(p.x, p.y)) continue;
@@ -371,7 +371,8 @@ export function drawGlassfolk(s: GameScene, g: Pen, visible: Uint8Array): void {
     }
     const ending = p.t < 500 && Math.floor(s.clock / 80) % 2;
     const flick = Math.floor(s.clock / 60) % 2;
-    g.fillStyle(0xf8cb3a, ending ? 0.2 : 0.4).fillCircle(x, y, SPOT.r + flick);
+    g.fillStyle(0xb33332, ending ? 0.36 : 0.85).fillCircle(x, y, SPOT.r + flick);
+    g.fillStyle(0xffad32, ending ? 0.4 : 0.95).fillCircle(x, y, SPOT.r - 1);
     g.fillStyle(0xffffff, ending ? 0.5 : 0.95).fillCircle(x, y, SPOT.r - 3);
     // motes of light on the way down from its glass, so that it is plain whose it is
     const m = p.by;
