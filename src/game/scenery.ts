@@ -4,7 +4,7 @@
 // boughs nearest the eye (in foreground.ts).
 // Nothing here is read by the simulation.
 import Phaser from 'phaser';
-import { F, T } from '../art/manifest';
+import { D, F, T, hangingOf } from '../art/manifest';
 import { RAINED_OFF } from '../audio/manifest';
 import { PALETTE } from '../art/palette';
 import { run } from '../core';
@@ -15,6 +15,7 @@ import { Critters } from './critters';
 import { Crossing } from './crossing';
 import { Firelight } from './firelight';
 import { Foreground } from './foreground';
+import { HollowGraves } from './hollow-graves';
 import { Ocean } from './ocean';
 import { RouteDetails } from './routes';
 import { Reflections } from './reflect';
@@ -147,6 +148,7 @@ export class Scenery {
   private route?: RouteDetails;
   private ocean?: Ocean;
   crossing?: Crossing;
+  graves?: HollowGraves;
   stormwatch?: Stormwatch;
   waste?: Waste;
 
@@ -225,6 +227,7 @@ export class Scenery {
     for (const i of this.kept) this.canopy.getTileAt(i % world.w, Math.floor(i / world.w))?.setAlpha(CANOPY_FADE);
     this.heroLight = this.scene.add.image(0, 0, 'glow-hero').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb468).setDepth(lightDepth()).setVisible(false);
     this.scene.localOnly.add(this.heroLight);
+    if (world.def.id === 'map3' && !run().flags.includes('practice')) this.fogArt = this.graves = new HollowGraves(this.scene, ground);
     this.weather.build(world);
     this.stir.build(ground, this.canopy, this.detail2, world);
     this.mirror.build(world);
@@ -265,7 +268,7 @@ export class Scenery {
       return;
     }
     lay(this.detail, d.under);
-    lay(this.detail2, d.over);
+    lay(this.detail2, !this.graves?.ready || d.over === D.Web ? d.over : -1);
     lay(this.shade, d.shade);
     const top = lay(this.canopy, d.canopy);
     if (top && isTreetop(d.canopy)) top.setAlpha(this.fading.get(w.idx(x, y)) ?? (this.kept.has(w.idx(x, y)) ? CANOPY_FADE : 1));
@@ -275,6 +278,7 @@ export class Scenery {
   retile(x: number, y: number): void {
     if (!this.world) return;
     this.crossing?.ground.invalidate(x, y);
+    this.graves?.invalidate(x, y);
     if (this.stormwatch) return this.stormwatch.retile(x, y);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
     this.mirror.dirty();
@@ -319,8 +323,19 @@ export class Scenery {
     }
     if (gone) this.shadows = this.shadows.filter((sh) => sh.owner.active);
 
+    if (this.graves?.ready && this.detail?.visible) {
+      this.foreground.clear();
+      this.detail.setVisible(false);
+      this.shade?.setVisible(false);
+      this.canopy?.setVisible(false);
+      // Only the animated webs still belong above the painted terrain.
+      this.detail2?.forEachTile(tile => {
+        if (hangingOf(tile.index) !== D.Web) tile.index = -1;
+      });
+    }
+
     // treetops turn see-through while something worth seeing stands behind them
-    if (this.canopy && !this.stormwatch) {
+    if (this.canopy?.visible && !this.stormwatch) {
       const want = new Set<number>(this.kept);
       const behind = (px: number, py: number): void => {
         for (const cx of [tx(px - 6), tx(px + 6)]) {
@@ -349,6 +364,7 @@ export class Scenery {
     this.crossing?.update(this.still);
     if (!this.still && !this.ocean && !this.stormwatch) this.stir.update(dt, this.weather);
     this.stormwatch?.update(this.still, this.weather, dt);
+    this.graves?.update(this.still, this.weather);
     this.ocean?.update(this.still);
     this.waste?.update(this.still);
     this.mirror.update(this.still);
@@ -527,6 +543,8 @@ export class Scenery {
     this.critters.clear();
     this.ocean?.destroy();
     this.ocean = undefined;
+    this.graves?.destroy();
+    this.graves = undefined;
     this.stormwatch?.destroy();
     this.stormwatch = undefined;
     this.waste?.destroy();

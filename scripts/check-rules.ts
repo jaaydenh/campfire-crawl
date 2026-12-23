@@ -13,6 +13,7 @@ import { WOODS_CHART_SCALE, WOODS_HUD, WOODS_PINS } from '../src/art/woods/hud';
 import { WOODS_PORTRAITS } from '../src/art/woods/speakers';
 import { buildPriest } from '../src/art/mire';
 import { buildGraveMonsters, buildSexton } from '../src/art/graves';
+import { plant } from '../src/art/hollow/props';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS, REGENT_PHASES, flies } from '../src/data/monsters';
 import { PARTY_HP, TIERS, scaleBossHp, scaleDmg, scaleHp, spawnOn, tierDef, tierForParty, tierMonster, tierOnMap } from '../src/data/tiers';
 import { ERRANDS, visitor, roadEvents, offerOf } from '../src/data/encounters';
@@ -1816,11 +1817,36 @@ for (const tier of [1, 2, 3]) {
   assert.ok(MONSTERS.skeleton.revives && MONSTERS.boneknight.revives!.hp === 1 && MONSTERS.boneknight.revives!.after < MONSTERS.skeleton.revives.after, 'a bone knight gets up sooner, and whole');
   assert.ok(MONSTERS.shade.shade && MONSTERS.wraith.phases && MONSTERS.banshee.phases && MONSTERS.caller.raises && MONSTERS.prelate.raises && MONSTERS.ghoul.lurks);
 
-  // soul lamps: one burns for a while and goes out; a puzzle's lamps open it only when they all burn at once
   const s = newSave();
   s.heroes.push({ name: 'Wick', color: 0, renown: 0, upgrades: {}, kit: [null, null, null, null] });
   s.mapsUnlocked = 3;
   const r = createRun(s, [0], 'map3');
+
+  // Every foreground silhouette stands on an existing obstacle. The one
+  // exception is the roof over the three-tile opening in the Lych Gate.
+  for (const map of maps) {
+    const yard = new World(map, { ...r, tier: map.tier }, s);
+    const props = plant(yard);
+    const gates = props.filter(p => p.kind === 'gate');
+    assert.equal(gates.length, 1);
+    const { x, y } = gates[0];
+    assert.deepEqual([-2, -1, 0, 1, 2].map(dx => yard.walkable(x + dx, y)), [false, true, true, true, false]);
+    for (const p of props) {
+      if (p.kind === 'gate') continue;
+      const where = `${p.kind} at ${p.x},${p.y} on tier ${map.tier}`;
+      assert.ok(yard.solid(p.x, p.y) && !yard.pit(p.x, p.y), where);
+      const obj = yard.objAt(p.x, p.y);
+      assert.ok(!obj || obj.def.type === 'decor', where);
+      if (p.width > TILE && yard.tile(p.x, p.y) === T.CryptWallFace) {
+        for (const dx of [-1, 1]) {
+          const neighbour = yard.objAt(p.x + dx, p.y);
+          assert.ok(!neighbour || !['sconce', 'arrowtrap', 'hidden'].includes(neighbour.def.type), where);
+        }
+      }
+    }
+  }
+
+  // soul lamps: one burns for a while and goes out; a puzzle's lamps open it only when they all burn at once
   const w = new World(g1, r, s);
   const px = (t: number) => (t + 0.5) * 16;
   const [la, lb] = w.ofPuzzle('vigil', 'lamp');

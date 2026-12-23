@@ -5,6 +5,7 @@ import { dressedHero, heroRimFrame } from '../art/sprites';
 import { heroLook } from '../art/looks';
 import { toSheet, type Img as ArtFrame } from '../art/draw';
 import { HERO_COLORS } from '../art/palette';
+import { vigil } from '../art/hollow/light';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { takeRoadOffer } from '../run';
@@ -33,7 +34,7 @@ import { current, driftThrough } from './tides';
 import { Scenery } from './scenery';
 import { loadCrossing } from './crossing';
 import { ferry } from './discoveries';
-import { gustForce, lampTeeth } from './warnings';
+import { gustForce } from './warnings';
 import { Fog, groundLight } from './fog';
 import { gradeOf } from './dusk';
 import { viewZoom, worldPoint } from './view';
@@ -1213,7 +1214,7 @@ export class GameScene extends Phaser.Scene {
     const crowded = G.role === 'guest' ? this.net?.bodies().some(near) : this.mons.some(m => !m.dead && m.spr.visible && near(m));
     const safe = h.iframes > 0;
     const covered = this.scenery.stormwatch?.covered.has(h);
-    const alpha = hit || covered || this.scenery.crossing?.underLeaves ? 1 : safe ? 0.85 : crowded ? 0.78 : this.def.grade === 'night' ? 0.5 : 0.3;
+    const alpha = hit || covered || this.scenery.crossing?.underLeaves || this.scenery.graves?.covered ? 1 : safe ? 0.85 : crowded ? 0.78 : this.def.grade === 'night' ? 0.5 : 0.3;
     this.alignHeroRim(h, this.heroRim);
     this.heroRim.setTint(hit ? 0xffede0 : safe || covered ? 0xffe6a3 : colour).setAlpha(alpha);
     const x = Math.round(h.x), y = Math.round(h.y) + 4;
@@ -4024,19 +4025,19 @@ export class GameScene extends Phaser.Scene {
       return out;
     };
     // soul light: the pool round every burning lamp, and round a hero who carries some
-    const soul = (x: number, y: number, r: number, k: number, fixed = false) => {
+    const soul = (x: number, y: number, r: number, k: number) => {
       for (const g of pens(x, y)) {
         g.fillStyle(0xbfe8ff, 0.07 * k);
         g.fillCircle(x, y, r);
         g.lineStyle(1, 0xcfe8ff, 0.4 * k);
         g.strokeCircle(x, y, r);
-        if (fixed) lampTeeth(g, x, y, r, k);
       }
     };
     for (const o of w.objs) {
       if (o.def.type !== 'lamp' || !o.lit) continue;
-      const k = o.def.puzzle && w.solved(o.def.puzzle) ? 1 : Math.min(1, o.timer / (LAMP.gutter * 1000));
-      soul(center(o.x), center(o.y), LAMP.r, 0.35 + 0.65 * k, true);
+      const permanent = !!o.def.puzzle && w.solved(o.def.puzzle);
+      const x = center(o.x), y = center(o.y);
+      for (const g of pens(x, y)) vigil(g, x, y, o, permanent);
     }
     for (const h of this.heroes) {
       if (h.dead) continue;
