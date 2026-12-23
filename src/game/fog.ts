@@ -218,7 +218,11 @@ export class Fog {
     const x = Math.floor((cam.scrollX + VIEW_W / 2) / TILE) - Math.floor(cols() / 2);
     const y = Math.floor((cam.scrollY + VIEW_H / 2) / TILE) - Math.floor(rows() / 2);
     const now = this.scene.clock;
-    if (!this.dirty && this.still === still && this.checkpoint === checkpoint && this.image.x === x * TILE && this.image.y === y * TILE && (still || now - this.last < 70)) return;
+    const pass = this.scene.scenery.stormwatch;
+    if (!this.dirty && this.image.visible === !pass && this.still === still && this.checkpoint === checkpoint && this.image.x === x * TILE && this.image.y === y * TILE && (still || now - this.last < 70)) {
+      pass?.follow(this.tex.canvas, SCALE);
+      return;
+    }
     this.still = still;
     this.checkpoint = checkpoint;
     this.last = now;
@@ -226,7 +230,9 @@ export class Fog {
     this.image.setPosition(x * TILE, y * TILE);
     this.field.paint(this.pixels.data, this.pixels.width, x, y, now, still, checkpoint);
     this.tex.context.putImageData(this.pixels, 0, 0);
-    this.tex.refresh();
+    this.image.setVisible(!pass);
+    if (pass) pass.backdrop(this.tex.canvas, x * TILE, y * TILE, SCALE);
+    else this.tex.refresh();
   }
 
   destroy(): void {

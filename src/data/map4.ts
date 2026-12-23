@@ -510,7 +510,7 @@ export function buildMap4(tier = 1): MapDef {
     music: { outdoor: 'pass', indoor: 'fortress' },
     weather: [{ kind: 'storm', weight: 5 }, { kind: 'breeze', weight: 3 }, { kind: 'clear', weight: 2 }],
     grade: 'dusk',
-    ambient: 0x566078, // slate blue: storm light on bare rock
+    ambient: 0xcadbf9, // cool skylight over the painted shadows of the pass
     water: b.water,
   };
 }
