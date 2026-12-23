@@ -83,7 +83,7 @@ export class Terrain {
         const q = (fold(y + 227, 351) * 352 + fold(x + 69, 351)) * 4;
         let r: number, g: number, blue: number;
 
-        if (wall(t) && !hall) {
+        if (wall(t)) {
           const k = (block < 0.64 ? 0.48 : 0.22) + 0.02 * fleck;
           r = paving[q] * k; g = paving[q + 1] * k; blue = paving[q + 2] * k + 7;
         } else if (pit(t)) {

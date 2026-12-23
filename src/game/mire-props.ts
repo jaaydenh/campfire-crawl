@@ -133,13 +133,15 @@ export class Overhang {
     s.localOnly.add(this.img);
   }
 
-  update(walkers: Point[], covered: Set<Point>): void {
+  /** Returns whether the fringe drawn into the fog needs repainting. */
+  update(walkers: Point[], covered: Set<Point>): boolean {
     const { x, y, width, height } = this.img;
     const view = this.s.cameras.main.worldView;
     const show = !!this.s.world.explored[this.i] && x < view.right + TILE && x + width > view.x - TILE &&
       y < view.bottom + TILE && y + height > view.y - TILE;
+    const changed = this.img.visible !== show;
     this.img.setVisible(show);
-    if (!show) return;
+    if (!show) return changed;
     const ink = this.source.data, out = this.frame.data;
     let fading = false;
     for (const p of walkers) {
@@ -166,10 +168,11 @@ export class Overhang {
         }
       }
     }
-    if (!fading && !this.faded) return;
+    if (!fading && !this.faded) return changed;
     this.tex.context.putImageData(fading ? this.frame : this.source, 0, 0);
     this.tex.refresh();
     this.faded = fading;
+    return true;
   }
 
   // Show the crown of a visible tree against the mist, even when the ground

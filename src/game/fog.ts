@@ -222,19 +222,24 @@ export class Fog {
     const x = Math.floor((cam.scrollX + VIEW_W / 2) / TILE) - Math.floor(cols() / 2);
     const y = Math.floor((cam.scrollY + VIEW_H / 2) / TILE) - Math.floor(rows() / 2);
     const now = this.scene.clock;
-    if (!this.dirty && this.still === still && this.checkpoint === checkpoint && this.image.x === x * TILE && this.image.y === y * TILE && (still || now - this.last < 70)) return;
+    const pass = this.scene.scenery.stormwatch;
+    const art = this.scene.scenery.fogArt;
+    if (art?.fogDirty) this.dirty = true;
+    if (!this.dirty && this.image.visible === !pass && this.still === still && this.checkpoint === checkpoint && this.image.x === x * TILE && this.image.y === y * TILE && (still || now - this.last < 70)) {
+      pass?.follow(this.tex.canvas, SCALE);
+      return;
+    }
     this.still = still;
     this.checkpoint = checkpoint;
     this.last = now;
     this.dirty = false;
     this.image.setPosition(x * TILE, y * TILE);
     this.field.paint(this.pixels.data, this.pixels.width, x, y, now, still, checkpoint);
-    const mire = this.scene.scenery.mire;
-    if (mire) {
-      mire.paintFog(this.tex.context, this.pixels, x * TILE, y * TILE);
-      this.dirty = mire.loading; // even a stationary, reduced-motion view needs the first decoded frame
-    } else this.tex.context.putImageData(this.pixels, 0, 0);
-    this.tex.refresh();
+    if (art) art.paintFog(this.tex.context, this.pixels, x * TILE, y * TILE, SCALE);
+    else this.tex.context.putImageData(this.pixels, 0, 0);
+    this.image.setVisible(!pass);
+    if (pass) pass.backdrop(this.tex.canvas, x * TILE, y * TILE, SCALE);
+    else this.tex.refresh();
   }
 
   destroy(): void {

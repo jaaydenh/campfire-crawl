@@ -161,8 +161,7 @@ export function waterlight(c: Pen, w: World, left: number, top: number, t: numbe
     const x = o.x * TILE + 8, y = o.y * TILE + 8;
     if (!o.exists || !near(x, y) || !w.visible[w.idx(o.x, o.y)]) continue;
     const d = o.def;
-    // Give the tilted flame the same light as its neighbours. Its angle is the clue.
-    if (d.frame === O.Hut || d.type === 'sconce') glow(c, x, y - 4, t, 36, true);
+    if (d.frame === O.Hut || d.frame === O.TSconce) glow(c, x, y - 4, t, 36, true);
     if (d.type === 'valve') {
       oval(c, x, y + 6, 11, 4, '#09132b9d');
       glow(c, x, y, t, 26, o.on);

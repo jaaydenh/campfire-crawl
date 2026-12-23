@@ -15,12 +15,13 @@ import { Critters } from './critters';
 import { Crossing } from './crossing';
 import { Firelight } from './firelight';
 import { Foreground } from './foreground';
-import { Mire } from './mire';
 import { Ocean } from './ocean';
+import { Mire } from './mire';
 import { RouteDetails } from './routes';
 import { Reflections } from './reflect';
 import { DEPTH, type GameScene } from './scene';
 import { Stir } from './stir';
+import type { Stormwatch } from './stormwatch';
 import { Dusk, POOLS, type Pool } from './dusk';
 import { WeatherLayer } from './weather';
 import type { Obj, World } from './world';
@@ -138,10 +139,16 @@ export class Scenery {
   private foreground: Foreground;
   /** Frogs, moths, an owl, drips: the small life of a place. */
   private critters: Critters;
+  /** The active map can colour the sight mask before it reaches the fog texture. */
+  fogArt?: {
+    fogDirty: boolean;
+    paintFog(c: CanvasRenderingContext2D, pixels: ImageData, left: number, top: number, scale: number): void;
+  };
   private route?: RouteDetails;
   mire?: Mire;
   private ocean?: Ocean;
   crossing?: Crossing;
+  stormwatch?: Stormwatch;
 
   constructor(private scene: GameScene) {
     this.critters = new Critters(scene);
@@ -204,8 +211,10 @@ export class Scenery {
     this.shade = map.createBlankLayer('shade', shade, 0, 0)!.setDepth(1.2).setAlpha(WALL_SHADE);
     this.canopy = map.createBlankLayer('canopy', canopy, 0, 0)!.setDepth(CANOPY_DEPTH);
     if (world.def.id === 'map1' && !run().flags.includes('practice')) this.crossing = new Crossing(this.scene, this.weather);
-    if (world.def.id === 'map2' && !run().flags.includes('practice')) this.mire = new Mire(this.scene);
-    else for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) this.dress(x, y);
+    if (world.def.id === 'map2' && !run().flags.includes('practice')) {
+      this.fogArt = this.mire = new Mire(this.scene);
+      this.canopy.setVisible(false);
+    } else for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) this.dress(x, y);
     for (const o of world.objs) {
       const t = o.def.type;
       if (t !== 'secret' && t !== 'hidden' && isTreetop(this.canopy.getTileAt(o.x, o.y)?.index ?? -1)) this.kept.add(world.idx(o.x, o.y));
@@ -227,6 +236,16 @@ export class Scenery {
     if (!this.mire) this.foreground.build(world);
     this.critters.build(world);
     if (world.def.coast) this.ocean = new Ocean(this.scene, world, world.def.coast);
+    if (world.def.id === 'map4' && !run().flags.includes('practice')) {
+      // Keep the tile layers available until the map-specific images are decoded.
+      import('./stormwatch').then(async ({ passArt, Stormwatch }) => {
+        const art = await passArt();
+        if (this.world !== world) return;
+        this.stormwatch = new Stormwatch(this.scene, art);
+        this.canopy?.setVisible(false);
+        for (const o of world.objs) if (o.def.type === 'decor') this.scene.refreshObjSprite(o);
+      }).catch(error => console.error('Stormwatch artwork could not load', error));
+    }
     this.route = new RouteDetails(this.scene, world, run().seed);
     this.firelight();
   }
@@ -258,6 +277,7 @@ export class Scenery {
   retile(x: number, y: number): void {
     if (!this.world) return;
     this.crossing?.ground.invalidate(x, y);
+    if (this.stormwatch) return this.stormwatch.retile(x, y);
     if (this.mire) this.mire.invalidate(x, y);
     else for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
     this.mirror.dirty();
@@ -302,7 +322,7 @@ export class Scenery {
     if (gone) this.shadows = this.shadows.filter((sh) => sh.owner.active);
 
     // treetops turn see-through while something worth seeing stands behind them
-    if (this.canopy && !this.mire) {
+    if (this.canopy?.visible && !this.stormwatch) {
       const want = new Set<number>(this.kept);
       const behind = (px: number, py: number): void => {
         for (const cx of [tx(px - 6), tx(px + 6)]) {
@@ -330,7 +350,8 @@ export class Scenery {
     this.weather.update(dt);
     this.crossing?.update(this.still);
     this.mire?.update(this.still);
-    if (!this.still && !this.ocean) this.stir.update(dt, this.weather);
+    if (!this.still && !this.ocean && !this.stormwatch) this.stir.update(dt, this.weather);
+    this.stormwatch?.update(this.still, this.weather, dt);
     this.ocean?.update(this.still);
     this.mirror.update(this.still);
     this.foreground.update(dt);
@@ -497,6 +518,7 @@ export class Scenery {
     for (const l of this.lights) l.img.destroy();
     for (const m of this.motes) m.img.destroy();
     for (const b of this.birds) b.img.destroy();
+    this.fogArt = undefined;
     this.weather.clear();
     this.stir.clear();
     this.mirror.clear();
@@ -509,6 +531,8 @@ export class Scenery {
     this.mire = undefined;
     this.ocean?.destroy();
     this.ocean = undefined;
+    this.stormwatch?.destroy();
+    this.stormwatch = undefined;
     this.route?.destroy();
     this.route = undefined;
     this.crossing?.destroy();

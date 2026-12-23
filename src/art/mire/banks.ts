@@ -185,8 +185,9 @@ export function dress(c: Pen, art: Art, w: World, left: number, top: number, spa
         c.fillRect(x + 14, y + step, 2, 4);
       }
     } else if (t === T.Sinking || t === T.Planks) {
-      const edge = below !== T.Planks ? 12 : w.tile(tx, ty - 1) !== T.Planks ? 0 : -1;
-      timber(c, x, y, r, t === T.Sinking, w.def.tiles[w.idx(tx, ty + 1)] === T.Sinking || w.def.tiles[w.idx(tx, ty - 1)] === T.Sinking, edge);
+      const above = w.tile(tx, ty - 1);
+      const edge = below !== T.Planks ? 12 : above !== T.Planks ? 0 : -1;
+      timber(c, x, y, r, t === T.Sinking, below === T.Sinking || above === T.Sinking, edge);
     } else if (t === T.Crumble || t === T.Raft) {
       slab(c, x, y, r, t === T.Crumble);
     } else if (t === T.TempleWall || t === T.TempleWallFace) {

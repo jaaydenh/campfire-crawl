@@ -58,9 +58,8 @@ export class Mire {
 
   constructor(private scene: GameScene) {}
 
-  get loading(): boolean {
-    return !this.ground && !Object.values(this.art).some(img => img.complete && !img.naturalWidth);
-  }
+  // A stationary camera still needs new fringes when a walker moves behind a prop.
+  fogDirty = false;
 
   private layer(key: string, x: number, y: number, width: number, height: number, depth: number): Layer {
     const s = this.scene;
@@ -123,7 +122,7 @@ export class Mire {
       if (o.def.merchant) walkers.push({ x: o.x * TILE + 24, y: o.y * TILE + 8 });
     }
     const covered = new Set<Point>();
-    for (const prop of this.props) prop.update(walkers, covered);
+    for (const prop of this.props) if (prop.update(walkers, covered)) this.fogDirty = true;
     // Same per-frame silhouette as the ordinary local player marker. Put it
     // underneath that marker so its damage and invulnerability flashes win.
     let n = 0;
@@ -150,6 +149,7 @@ export class Mire {
       this.lower = mistPattern(this.art.depths);
       this.upper = mistPattern(this.art.veil);
       this.props = plant(s, this.art, this.replaced);
+      this.fogDirty = true;
       this.light = this.layer('mire-waterlight', 0, 0, MAX_VIEW_W + 64, MAX_VIEW_H + 64, 1.5);
     }
     const view = s.cameras.main.worldView;
@@ -173,6 +173,7 @@ export class Mire {
   // Source-atop can only colour the existing fog. Its alpha, line of sight
   // and exploration remain entirely the FogField's, even at a hidden door.
   paintFog(c: Pen, pixels: ImageData, x: number, y: number): void {
+    this.fogDirty = false;
     const mask = this.mask;
     if (mask.width !== pixels.width || mask.height !== pixels.height) {
       mask.width = pixels.width;
