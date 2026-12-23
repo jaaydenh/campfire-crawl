@@ -450,10 +450,23 @@ export function stopGuest(): void {
   send = () => {};
 }
 
-/** Where the host's monsters stand on this screen. The host sends a monster only while this screen's hero can see it. */
-function bodies(): { x: number; y: number }[] {
+const PICKUP_FRAMES = new Set([F.Heart, F.ArrowPile, F.Coin0, F.Coin1]);
+
+// Unlike monsters, floor sprites can arrive under fog. Only open the
+// scenery for a pickup in this guest's sight, at its displayed position.
+function visiblePickup(o: Mirror['o']): boolean {
+  if (o.type !== 'Image' || o.depth !== DEPTH.floor + 2) return false;
+  const img = o as Img;
+  if (img.texture.key !== 'fx' || !PICKUP_FRAMES.has(Number(img.frame.name))) return false;
+  const w = scene.world;
+  return !!w.visible[w.idx(Math.floor(img.x / TILE), Math.floor(img.y / TILE))];
+}
+
+function bodies(includePickups = false): { x: number; y: number }[] {
   const at: { x: number; y: number }[] = [];
-  for (const m of mirrors.values()) if (m.mr > 0 && m.o.visible) at.push({ x: m.o.x, y: m.o.y });
+  for (const { o, mr } of mirrors.values()) {
+    if (o.visible && (mr > 0 || (includePickups && visiblePickup(o)))) at.push({ x: o.x, y: o.y });
+  }
   return at;
 }
 

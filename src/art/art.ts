@@ -3,7 +3,7 @@
 //   buildArtCanvases() the same, as canvases ready to hand to Phaser
 
 import { SHEETS, sheetCols, type ArtPixels, type SheetKey, type SheetPixels } from './manifest';
-import { type Img, artWarnings, blank, outline, over, toSheet } from './draw';
+import { type Img, artWarnings, toSheet } from './draw';
 import { buildShade } from './edges';
 import { buildBoughs, buildCanopy, buildDetail, buildMirror, buildTiles } from './tiles';
 import { bearFrames } from './bear';
@@ -17,7 +17,7 @@ import { buildMireMonsters, buildPriest } from './mire';
 import { buildStormMonsters, buildWarden } from './storm';
 import { buildBell, buildSeaMonsters, buildSkiff } from './sea';
 import { buildGlassMonsters, buildRegent } from './glass';
-import { buildChief, buildDigits, buildHero, buildMonsters, buildNpcs } from './sprites';
+import { buildChief, buildDigits, buildHero, buildMonsters, buildNpcs, heroRimFrame } from './sprites';
 
 export { artWarnings };
 
@@ -52,13 +52,7 @@ export function buildArtFrames(): Record<SheetKey, Img[]> {
     ...buildWoodsCombat(icons, fx),
     swing: buildSwing(),
     woodsSwing: buildSwing(woodsSweep),
-    heroRim: heroes.flat().map((hero) => {
-      // Only the edge goes over other sprites. Leave the hero's status colours visible inside.
-      const body = over(blank(18, 18), hero, 1, 1);
-      const rim = outline(body, 'w');
-      body.px.forEach((c, i) => { if (c !== '.') rim.px[i] = '.'; });
-      return rim;
-    }),
+    heroRim: heroes.flat().map(heroRimFrame),
     hero0: heroes[0],
     hero1: heroes[1],
     hero2: heroes[2],

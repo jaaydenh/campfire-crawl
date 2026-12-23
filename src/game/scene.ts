@@ -1,9 +1,9 @@
 // The world scene: draws the map and runs the real-time simulation for the active hero.
 import Phaser from 'phaser';
 import { COMBAT_SHEETS, F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
-import { dressedHero } from '../art/sprites';
+import { dressedHero, heroRimFrame } from '../art/sprites';
 import { heroLook } from '../art/looks';
-import { toSheet } from '../art/draw';
+import { toSheet, type Img as ArtFrame } from '../art/draw';
 import { HERO_COLORS } from '../art/palette';
 import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
@@ -426,8 +426,8 @@ export interface NetHooks {
   event(e: WorldEvent): void;
   /** Guest: one frame of play. The guest does not run the world; it shows the host's. */
   guestFrame(dt: number): void;
-  /** Guest: where the host's monsters stand, of those this screen shows. A guest has no monsters of its own. */
-  bodies(): { x: number; y: number }[];
+  /** Guest: visible monster positions. Scenery can also ask for visible pickups. */
+  bodies(includePickups?: boolean): { x: number; y: number }[];
   /** Every rendered frame, paused or not. */
   frame(delta: number): void;
 }
@@ -997,18 +997,25 @@ export class GameScene extends Phaser.Scene {
     if (!p.cosmetics && !look.scarf) return `hero${look.color}`;
     const key = `outfit${rh.profile}`;
     const frames = dressedHero(look);
-    const sheet = toSheet(key, frames, 16, 16, HERO.FRAMES);
+    this.heroStrip(key, frames, 16);
+    const waste = this.scenery.waste;
+    if (waste) waste.outfitRims.set(key, this.heroStrip(`waste-rim-${key}`, frames.map(heroRimFrame), 18));
+    return key;
+  }
+
+  private heroStrip(key: string, frames: ArtFrame[], size: number): Phaser.Textures.CanvasTexture {
+    const sheet = toSheet(key, frames, size, size, HERO.FRAMES);
     let texture: Phaser.Textures.CanvasTexture;
     if (this.textures.exists(key)) texture = this.textures.get(key) as Phaser.Textures.CanvasTexture;
     else {
       texture = this.textures.createCanvas(key, sheet.width, sheet.height)!;
-      for (let i = 0; i < HERO.FRAMES; i++) texture.add(i, 0, 16 * i, 0, 16, 16);
+      for (let i = 0; i < HERO.FRAMES; i++) texture.add(i, 0, size * i, 0, size, size);
     }
     const image = texture.context.createImageData(sheet.width, sheet.height);
     image.data.set(sheet.data);
     texture.context.putImageData(image, 0, 0);
     texture.refresh();
-    return key;
+    return texture;
   }
 
   /** Keep the current pose when a hero changes clothes at a checkpoint. */
@@ -1175,10 +1182,13 @@ export class GameScene extends Phaser.Scene {
     this.markHero();
   }
 
+  /** The status and scenery rims must agree on the dressed silhouette. */
   alignHeroRim(h: Hero, rim: Img): void {
     const p = profileOf(this.rh(h));
-    const look = p.cosmetics?.style ? 4 : p.cosmetics ? 0 : p.color;
-    rim.setVisible(true).setFrame(look * HERO.FRAMES + Number(h.spr.frame.name))
+    const outfit = this.scenery.waste?.outfitRims.get(h.spr.texture.key);
+    const frame = Number(h.spr.frame.name);
+    const row = p.cosmetics?.style ? 4 : p.cosmetics ? 0 : p.color;
+    rim.setVisible(true).setTexture(outfit?.key ?? 'heroRim', outfit ? frame : row * HERO.FRAMES + frame)
       .setFlipX(h.spr.flipX).setPosition(h.spr.x, h.spr.y);
   }
 

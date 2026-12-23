@@ -220,6 +220,14 @@ export function buildHero(index: number): Img[] {
   return dressedHero(preset(index));
 }
 
+/** Pad the finished pose by one pixel and keep only its outside edge. */
+export function heroRimFrame(hero: Img): Img {
+  const body = over(blank(18, 18), hero, 1, 1);
+  const rim = outline(body, 'w');
+  body.px.forEach((c, i) => { if (c !== '.') rim.px[i] = '.'; });
+  return rim;
+}
+
 /** Dye the drawings before parsing so a buckle, a sash and a lock of hair can never recolour each other. */
 export function dressedHero(a: HeroLook): Img[] {
   const [down, up, side] = a.style ? [HEROINE_DOWN, HEROINE_UP, HEROINE_SIDE] : [HERO_DOWN, HERO_UP, HERO_SIDE];
