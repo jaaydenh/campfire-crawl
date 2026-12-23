@@ -1,13 +1,16 @@
 // Headless checks of the run rules and puzzle logic. Run with: npx tsx scripts/check-rules.ts
 import assert from 'node:assert/strict';
 import { buildArtFrames } from '../src/art/art';
-import { get } from '../src/art/draw';
-import { D, T, hangingOf } from '../src/art/manifest';
+import { artWarnings, get } from '../src/art/draw';
+import { D, T, WOODS_SHEETS, hangingOf, type SheetKey } from '../src/art/manifest';
 import { dressTile } from '../src/world/dress';
 import { MAPS, getMap } from '../src/data/maps';
+import { TREES as CROSSING_TREES, VERGE_TREES } from '../src/data/crossing';
 import { buildChief, buildHero, dressedHero } from '../src/art/sprites';
-import { GOLD, heroLook, preset, setLook } from '../src/art/looks';
+import { CLOTH, GOLD, HAIR, SCARVES, SKIN, heroLook, preset, setLook } from '../src/art/looks';
 import { PALETTE } from '../src/art/palette';
+import { WOODS_CHART_SCALE, WOODS_HUD, WOODS_PINS } from '../src/art/woods/hud';
+import { WOODS_PORTRAITS } from '../src/art/woods/speakers';
 import { buildPriest } from '../src/art/mire';
 import { buildGraveMonsters, buildSexton } from '../src/art/graves';
 import { BOSS_PHASES, CHIEF_PHASES, GENERATOR_SPAWN, MONSTERS, REGENT_PHASES, flies } from '../src/data/monsters';
@@ -20,7 +23,7 @@ import { RING, SCAPES, plainHunt } from '../src/audio/scape';
 import { midiOf } from '../src/audio/notes';
 import { pluckWave } from '../src/audio/voices';
 import { CRAG, CRYPT, FORT, MASONRY, PIT_TILES, SOLID_TILES, blocksWalk, wallKind, weatherOf, type MapDef, type Weather } from '../src/world/mapdef';
-import { F, SHEETS, SW } from '../src/art/manifest';
+import { COMBAT_SHEETS, F, SHEETS, SW } from '../src/art/manifest';
 import { buildFx, buildSwing } from '../src/art/fx';
 import { PATHS, UPGRADE, UPGRADES, upgradeDepth } from '../src/data/upgrades';
 import { ITEMS, ITEM_LIST, STARTER_POOL, STARTER_WEAPON, isLastingWeapon, newStack } from '../src/data/items';
@@ -1002,7 +1005,7 @@ assert.equal(tierDef(9).tier, 1);
 // Landmarks stay visible across the tier-specific maps and leave puzzle art alone.
 for (const tier of [1, 2, 3]) {
   for (const [id, x, y, landmark, niche, seam] of [
-    ['map1', 11, 45, D.HollowDoor, D.Crystal, D.CaveSeam],
+    ['map1', 7, 46, D.HollowDoor, D.Crystal, D.CaveSeam],
     ['map2', 13, 11, D.FishingNet, D.Mask, D.TempleSeam],
     ['map3', 11, 100, D.Wreath, D.Ossuary, D.CryptSeam],
     ['map4', 19, 104, D.Flags, D.Slit, D.FortSeam],
@@ -1415,7 +1418,29 @@ assert.ok(Math.abs(leadAngle(1000, 0, 0, 40, 200) - Math.atan2(20, 1000)) < 1e-9
     for (const b of bytes) h = Math.imul(h ^ b, 16777619) >>> 0;
     return h;
   };
-  assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [3223898162, 2051764979, 1295805428], "map 1's tiles are as they were on each tier"); // every tier last changed for the pools on the cave floor: they turn bare floor to water you walk through, take nothing from the seeded stream, and without them the tiles are as they were for the marked tree's grove
+  assert.deepEqual([1, 2, 3].map((t) => fnv(getMap('map1', t).tiles)), [4172605225, 3113445312, 3363615695], "map 1's tiles after the stream crossing on each tier");
+}
+
+// Every freestanding tree can be circled. The stream can be crossed only on the bridge.
+for (const tier of [1, 2, 3]) {
+  const woods = new World(getMap('map1', tier), { ...run, mapId: 'map1', tier, flags: [] }, save);
+  for (const { x, y } of VERGE_TREES) {
+    assert.ok([T.Tree, T.Tree2].includes(woods.tile(x, y)) && !woods.objAt(x, y), `solid root at ${x},${y}`);
+    assert.ok(woods.walkable(x, y - 1), `walkable under the crown at ${x},${y}`);
+  }
+  for (const { x, y } of CROSSING_TREES) {
+    assert.ok(!woods.walkable(x, y) && woods.opaque(x, y));
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      if (dx || dy) assert.ok(woods.walkable(x + dx, y + dy), `room around the trunk at ${x},${y}`);
+    }
+    assert.ok(woods.los(x - 1, y - 1, x + 1, y - 1) && !woods.los(x - 1, y, x + 1, y));
+  }
+  for (let y = 54; y < 58; y++) for (let x = 2; x < 32; x++) {
+    const bridge = x === 26 || x === 27;
+    assert.equal(woods.walkable(x, y), bridge);
+    if (bridge) assert.equal(woods.tile(x, y), T.Planks);
+  }
+  assert.ok(woods.walkable(25, 58) && woods.walkable(28, 58), 'walkable landing beside the bridge');
 }
 
 // The first sign belongs to the reader, including the hero on the second set of keys.
@@ -2940,7 +2965,27 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
   }
 }
 
-// Older presets retain their art. A new look belongs to its profile, including after a reload.
+// Each dye should still read in the field and at camp, including when a beard overlaps the scarf.
+for (const style of [0, 1]) {
+  const base = buildHero(style ? 4 : 0);
+  for (const hair of HAIR.keys()) {
+    const color = hair % CLOTH.length, skin = hair % SKIN.length, scarf = hair % SCARVES.length;
+    const look = { style, color, hair, skin, beard: hair % 2, scarf };
+    const frames = dressedHero(look);
+    for (const img of [frames[HERO.DOWN], campPortrait(look), campHero(look, 'front'), campHero(look, 'quarter')]) {
+      for (const key of HAIR[hair] + SKIN[skin] + CLOTH[color] + SCARVES[scarf]) {
+        assert.ok(img.px.includes(key), `missing dye ${key} for ${JSON.stringify(look)}`);
+      }
+    }
+    frames.forEach((img, i) => {
+      assert.ok(img.px.every(c => PALETTE[c]));
+      const ink = (c: string) => c === '.' || c === '0' ? c : '+';
+      assert.deepEqual(img.px.map(ink), base[i].px.map(ink), 'customization preserves eyes and outlines in every pose');
+    });
+  }
+}
+
+// A new look belongs to its profile, including after a reload.
 {
   for (let color = 0; color < 5; color++) {
     assert.deepEqual(dressedHero(preset(color)), buildHero(color));
@@ -2986,13 +3031,6 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
     assert.notDeepEqual(campPortrait(look).px, campPortrait(before).px);
     for (const view of ['front', 'quarter'] as const) assert.notDeepEqual(campHero(look, view).px, campHero(before, view).px);
     assert.notDeepEqual(dressedHero(look)[0].px, dressedHero(before)[0].px);
-  }
-  for (const style of [0, 1]) {
-    const base = buildHero(style ? 4 : 0);
-    dressedHero({ ...next, style }).forEach((img, i) => {
-      assert(img.px.every(c => PALETTE[c]));
-      assert.deepEqual(img.px.map(c => c === '.'), base[i].px.map(c => c === '.'), 'the outline still fits every pose');
-    });
   }
   assert(setLook(bo, before));
   bo.feats = ['deathless:map1'];
@@ -3159,6 +3197,112 @@ for (const [id, frames] of [['chief', buildChief()], ['priest', buildPriest()], 
     dark.px.forEach((c, j) => {
       if (c !== '.') assert.equal(lit.px[j], c === 'p' ? 'c' : c, 'the icy rim follows the shade without covering it');
     });
+  }
+}
+
+// A region's colours must follow every original pose, including blinks and sleep.
+{
+  const art = buildArtFrames();
+  for (const base of Object.keys(WOODS_SHEETS) as SheetKey[]) {
+    const woods = WOODS_SHEETS[base]!;
+    assert.deepEqual(SHEETS[woods], SHEETS[base]);
+    assert.equal(art[woods].length, art[base].length);
+    art[woods].forEach((frame, i) => {
+      const original = art[base][i].px;
+      assert.deepEqual(frame.px.map(c => c !== '.'), original.map(c => c !== '.'), woods + ' silhouette ' + i);
+      assert.notDeepEqual(frame.px, original);
+    });
+  }
+  // A broad patch of bright cyan has to survive the squash pose and closed eyes.
+  for (const frame of art.woodsSlime) {
+    const highlights = frame.px.filter(c => {
+      const [r, g, b, a] = PALETTE[c];
+      return a && b > 180 && g > 180 && b > r + 60;
+    });
+    assert.ok(highlights.length >= 24, 'the slime stays distinct from the green grass');
+  }
+}
+
+// The painted trim must leave the map, portrait and charge meters unobstructed.
+{
+  const before = artWarnings.length;
+  for (const [name, paint] of Object.entries(WOODS_HUD)) {
+    const img = paint();
+    assert(img.px.every(key => PALETTE[key]), name);
+    if (!name.endsWith('-frame')) continue;
+    for (let y = 4; y < img.h - 4; y++) for (let x = 4; x < img.w - 4; x++) {
+      assert.equal(get(img, x, y), '.', name + ' clear centre');
+    }
+  }
+  for (const [frame, paint] of Object.entries(WOODS_PORTRAITS)) {
+    const img = paint!();
+    assert.deepEqual([img.w, img.h], [24, 24], 'dialogue portrait ' + frame);
+    assert(img.px.every(key => PALETTE[key]), frame);
+  }
+  assert.deepEqual(artWarnings.slice(before), [], 'HUD icons and speaker portraits fit their pixel grids');
+  // Leave neighbouring tile centres visible when landmarks sit side by side.
+  for (const [name, img] of Object.entries(WOODS_PINS)) {
+    assert(img.px.every(key => PALETTE[key]), name);
+    assert.equal(img.w, img.h, name);
+    assert(img.w % 2 === 1 && img.w < 2 * WOODS_CHART_SCALE, name);
+    assert.notEqual(get(img, img.w >> 1, img.h >> 1), '.', name);
+  }
+}
+
+// Combat art keeps the anchors, coverage and frame order used by held weapons, loot and co-op.
+{
+  const art = buildArtFrames();
+  for (const [base, woods] of COMBAT_SHEETS) {
+    assert.deepEqual(SHEETS[woods], SHEETS[base]);
+    assert.equal(art[woods].length, SHEETS[base].frames);
+    art[woods].forEach(({ px }, i) => {
+      assert.deepEqual(px.map(c => c !== '.'), art[base][i].px.map(c => c !== '.'), woods + ' silhouette ' + i);
+    });
+  }
+  for (const item of ITEM_LIST) {
+    assert.notDeepEqual(art.woodsIcons[item.icon].px, art.icons[item.icon].px, item.name);
+  }
+  for (const id of [F.Heart, F.Coin0, F.Coin1, F.KeyRed, F.KeyBlue, F.ArrowPile, F.Arrow, F.EnemyArrow, F.Knife, F.Axe, F.Web]) {
+    const px = art.woodsFx[id].px;
+    assert(px.includes('0') && px.includes('w'), F[id] + ' needs both dark ink and a glint');
+  }
+  // Both arrows have the same outline. Distinguish them along the shaft, even at full speed.
+  for (const id of [F.Arrow, F.EnemyArrow]) {
+    const shaft = art.woodsFx[id].px.slice(7 * 16 + 2, 7 * 16 + 13);
+    assert(shaft.filter(c => {
+      const [r, , b] = PALETTE[c];
+      return id === F.Arrow ? b > r : r > b;
+    }).length >= 8, F[id] + ' shaft colour');
+  }
+  for (const id of [F.Bird0, F.FrogHop, F.Flutter1, F.Owl1, F.Drop]) {
+    assert.deepEqual(art.woodsFx[id], art.fx[id]);
+  }
+}
+
+// Woods props must fit the original interactions and leave the map's secret cues in place.
+{
+  const { objects, woodsObjects, tiles } = buildArtFrames();
+  assert.deepEqual(SHEETS.woodsObjects, SHEETS.objects);
+  assert.equal(woodsObjects.length, O.COUNT);
+  assert.deepEqual(woodsObjects[O.TreeMark], objects[O.TreeMark]);
+  woodsObjects.forEach(({ px }, frame) => {
+    const original = objects[frame].px;
+    if (frame === O.Sconce || frame === O.SconceOdd) {
+      // Only the backing wall can disappear under a bracket.
+      px.forEach((c, i) => {
+        if (c === '.') assert.equal(original[i], tiles[T.CaveWallFace].px[i]);
+      });
+    } else {
+      assert.deepEqual(px.map(c => c === '.'), original.map(c => c === '.'), O[frame] + ' silhouette');
+    }
+  });
+  const highlights = (frame: O) => woodsObjects[frame].px.filter(key => {
+    const [r, g, b] = PALETTE[key];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 182;
+  }).length;
+  for (const [active, spent] of [[O.ChestClosed, O.ChestOpen], [O.Pot, O.PotBroken], [O.Shrine, O.ShrineUsed],
+    [O.Sconce, O.SconceOdd], [O.SpikesUp, O.SpikesDown]]) {
+    assert.ok(highlights(active) > highlights(spent), O[active] + ' should catch more light than ' + O[spent]);
   }
 }
 

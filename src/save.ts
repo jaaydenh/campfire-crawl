@@ -67,6 +67,7 @@ export function parseSave(text: string): SaveFile {
 }
 
 export function loadSlot(slot: number): SaveFile | null {
+  if (slot < 0) return null;
   try {
     let raw = localStorage.getItem(KEY(slot));
     if (!raw) {
@@ -84,6 +85,7 @@ export function loadSlot(slot: number): SaveFile | null {
 
 /** Returns false when the browser refused to store the save (private mode, storage full). */
 export function writeSlot(slot: number, save: SaveFile): boolean {
+  if (slot < 0) return true; // temporary session without a save slot
   save.updated = Date.now();
   try {
     localStorage.setItem(KEY(slot), JSON.stringify(save));
@@ -107,7 +109,7 @@ export function exportSave(save: SaveFile, slot: number): void {
   const blob = new Blob([JSON.stringify(save, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `campfire-crawl-save-${slot + 1}.json`;
+  a.download = `campfire-crawl-save-${slot < 0 ? 'temporary' : slot + 1}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

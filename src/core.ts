@@ -27,6 +27,8 @@ export const G = {
   hooks: { toast: noop, dialog: noop, onCheckpoint: noop, onHeroDeath: noop, onAttemptLost: noop, onBossDefeated: noop, onBossPhase: noop, frame: noop } as Hooks,
 };
 
+// Both a guest and a disposable preview lack a local slot. A guest still has a host saving progress.
+export const isTemporarySession = (): boolean => G.slot < 0 && G.role !== 'guest';
 export const run = (): RunState => G.save!.run!;
 /** The hero this screen plays: in one browser the hero whose turn it is, and across two, each browser's own. */
 export const seatOf = (): number => (G.role === 'solo' ? run().active : G.seat);

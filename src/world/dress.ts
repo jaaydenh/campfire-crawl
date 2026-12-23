@@ -91,7 +91,7 @@ export function dressTile(tile: TileAt, x: number, y: number, ocean: boolean): D
     else if (second(x, y)) out.under = deep ? D.Leaf2Deep : D.Leaf2;
     else out.under = deep ? D.LeafDeep : -1;
     if (!deep) {
-      if (t === T.Tree && x === 11 && y === 45) out.over = D.HollowDoor;
+      if (t === T.Tree && x === 7 && y === 46) out.over = D.HollowDoor;
       else if (t === T.MireTree && x === 13 && y === 11) out.over = D.FishingNet;
       else if (t === T.BareTree && x === 11 && y === 100) out.over = D.Wreath;
       else if (t === T.CragPine && x === 19 && y === 104) out.over = D.Flags;

@@ -308,6 +308,7 @@ export function poseWind(s: GameScene, h: Hero, look: SwingLook | ShotLook, reac
  * it leaves, and the hero leaning into it. `sw` is the swing as the rules know it, for its reach and its width.
  */
 export function showSwing(s: GameScene, h: Hero, sw: { range: number; half: number; tint?: number; look: SwingLook; full?: boolean; beat?: Beat }, own?: number): void {
+  s.scenery.crossing?.strike(h, sw.range, sw.half);
   const st = handOf(h);
   const now = s.time.now;
   // a blow that was wound up starts from the side it was raised on

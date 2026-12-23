@@ -6,7 +6,7 @@
 
 import { type Img, artWarnings, blank, get, line, outline, over, rng, runs, set } from './draw';
 import type { HeroLook } from '../types';
-import { CLOTH, GOLD, HAIR, SCARVES, SKIN, preset } from './looks';
+import { CLOTH, GOLD, SCARVES, heroDyes, preset } from './looks';
 import { PALETTE } from './palette';
 
 // ---------------------------------------------------------------- parts
@@ -47,13 +47,15 @@ function ellipse(img: Img, cx: number, cy: number, rx: number, ry: number, c: st
 }
 
 // ---------------------------------------------------------------- heroes
-// Open keys: # % + hair (main, shade, light) · T t E tunic (main, shade, light) · = belt · & * legs (main, shade)
+// The belt and lap use their own keys so the long style can have a sash and a matching skirt.
 
 function colours(a: HeroLook): Look {
-  const [T, t, E] = CLOTH[a.color];
-  const [s, S] = SKIN[a.skin];
-  const [main, shade, light] = HAIR[a.hair];
-  return { T, t, E, s, S, '#': main, '%': shade, '+': light, '=': a.style ? 'P' : 'B', '&': a.style ? T : 'B', '*': a.style ? t : 'b' };
+  const dyes = heroDyes(a);
+  return {
+    ...dyes,
+    '[': a.style ? '%' : 'd', '=': a.style ? 'P' : 'B', ']': a.style ? 'p' : 'b',
+    '^': a.style ? dyes.E : 'e', '&': a.style ? dyes.T : 'B', '*': a.style ? dyes.t : 'b',
+  };
 }
 
 export type CampView = 'front' | 'quarter';
@@ -61,95 +63,95 @@ export type CampView = 'front' | 'quarter';
 export type Face = 'neutral';
 
 const HEAD_FRONT = `
-....########....
-..############..
-.##+++#########.
-.#++###########.
-##+#############
-################
-###%ssssssss%###
-##%ssssssssss%##
-##ssssssssssss##
-#%ssssssssssss%#
-.SssssssssssssS.
-.SssssssssssssS.
-..SssssssssssS..
-...SSssssssSS...
+....+++#####....
+..++++#######%..
+.#+XXX++##+###%.
+.+XX++##++++##%.
++X++###+######%%
+++###%%####%##%%
++##%SS##SSS#%##%
+##%SssSSsssSS%#%
+#%hhsshhsssssS#%
+#%hhssshhssssS%%
+.ShsssshssssssS.
+.ShhssssssssSSS.
+..SsssssssssSS..
+...SSsssssSSS...
 `;
 
 /** Turned to the right, and a little toward us: the far eye is narrower and the hair covers the back of the head. */
 const HEAD_QUARTER = `
-....########....
-..############..
-.##+++#########.
-.#++###########.
-##+#############
-################
-####%ssssssss%##
-###%ssssssssssss
-###sssssssssssss
-##%sssssssssssss
-.##Ssssssssssss.
-.#%SsssssssssS..
+....+++#####....
+..++++#######%..
+.#+XXX++##+###%.
+.+XX++##++++##%.
++X++###+######%%
+++########%####%
+###%%SSS##SSS%#%
++##%SsssSSsssSsS
+#+%ShhssshhssssS
+##%Shhssshhssssh
+.#%Shsssshssssh.
+.%%ShhssssssSS..
 ..%%SSsssssss...
 ....SSSssssS....
 `;
 
 /** Sat facing us, hands on the knees. */
 const BODY_FRONT = `
-....EETTTTTTTTtt....
-...EETTTTTTTTTTtt...
-..EETtTTTTTTTTtTtt..
-..ETTtTTTTTTTTtTTt..
-..TTTt===OO===tTTt..
-..TTtTTTTTTTTTTtTt..
-..ss&&&&&**&&&&&ss..
-...&&&&&*..*&&&&&...
-...*&&&*....*&&&*...
-...bBBBb....bBBBb...
-...bbbbb....bbbbb...
+....EEttttttttTt....
+...FFETttTTttTTtt...
+..FEEtTTETTTTTtTtt..
+..EETtTEETTTTttTTt..
+..ETTt[==YO==]tTTt..
+..TTtETTETTTtTttTt..
+..hs&&&&&**&&&&&sS..
+...^&&&&*..*^&&&&...
+...*&&**....*&&&*...
+...edBBb....edBBb...
+...bBBbb....bBBbb...
 `;
 
 /** Sat turned to the right, hands held out to the fire. */
 const BODY_QUARTER = `
-....ETTTTTTTTtt.....
-...ETTTTTTTTTTtt....
-..ETTTtTTTTTTTTt....
-..TTTTtTTTEEEEETss..
-..TTTt===O=tttttss..
-..TTtTTTTTTTTt......
-...&&&&&&&&&&&&&&...
-...*&&&&&&&&&&&&&...
-....***b...*&&&&*...
-.......bBb.bBBBBb...
+....EEtttttttTt.....
+...FEETTttttTTtt....
+..FETTtTTTETTTTt....
+..EETTtETTTEEFETsh..
+..ETTt[==O=ttttThs..
+..TTtETTTETTtt......
+...&^^&&&*&&^^&&*...
+...*&&&****&&&&&*...
+....***b...*&&&**...
+.......eBb.edBBbb...
 .......bbbbbbbbbbb..
 `;
 
 /** Long hair, falling in front of the shoulders. Drawn over the head and body. */
 const LONG_FRONT = `
+.+................%.
+.+................%.
+.#................%.
 .#................#.
 .#................#.
-.#................#.
-.#................#.
-.#................#.
-.##..............##.
-.##..............##.
-.###............###.
-.#%#............#%#.
-.#%#............#%#.
-.#%..............%#.
-.#%..............%#.
+.+#..............#%.
+.+#..............#%.
+.#++............#+#.
+.#+#............##%.
+.##%............##%.
+.#%..............#%.
+.#%..............%%.
 ..%..............%..
 `;
 const LONG_QUARTER = `
 .#..................
-.##.................
-.##.................
-.####...............
-.##%#...............
-.##%#...............
+.+#.................
+.+%.................
+.++##...............
+.#+#%...............
+.###%...............
 .#%%................
-.#%%................
+.%#%................
 ..%%................
 ..%.................
 `;
@@ -207,16 +209,16 @@ function figure(index: number | HeroLook, view: CampView, face: Face, blink: boo
   img = over(img, head, HEAD_X, 0);
   if (a.style) img = over(img, part(`CampHair ${view}`, view === 'front' ? LONG_FRONT : LONG_QUARTER, look), 0, LONG_Y[view]);
   if (a.scarf) {
-    const [main, shade, light] = SCARVES[a.scarf];
-    const dyes: Look = { Y: light, O: main, a: shade };
-    const rows = ['YOaaaaaaOO', 'aOYYOOOOOa', '.aOOaaaaa', '.OOa', 'aYO', 'aOa'];
-    stamp(img, [[view === 'front' ? 5 : 6, HEAD_H - 1, rows.map(r => r.replace(/[YOa]/g, k => dyes[k]))]], 0, 0);
+    const [main, shade, light, glint] = SCARVES[a.scarf];
+    const dyes: Look = { F: glint, E: light, T: main, t: shade };
+    const rows = ['EETttttTET', 'TFEETTTTTt', '.tTTTtttt', '.ETt', 'tET', 'tTt'];
+    stamp(img, [[view === 'front' ? 5 : 6, HEAD_H - 1, rows.map(r => r.replace(/[FETt]/g, k => dyes[k]))]], 0, 0);
   }
   const f = FACES[face][view];
   stamp(img, blink ? f.shut : f.eyes, HEAD_X, 0);
   if (a.beard) {
-    const rows = ['#........#', '##%%##%%##', '.###%%###.', '..%####%..', '....%%....'];
-    stamp(img, [[view === 'front' ? 5 : 7, 10, rows.map(r => r.replace(/[#%]/g, k => look[k]))]], 0, 0);
+    const rows = ['#........%', '#++%##%##%', '.+#%%###%.', '..%###%%..', '....%%....'];
+    stamp(img, [[view === 'front' ? 5 : 7, 10, rows.map(r => r.replace(/[#+%]/g, k => look[k]))]], 0, 0);
   } else stamp(img, f.rest, HEAD_X, 0);
   if (a.style === 2) for (let y = 8; y < 20; y += 3) stamp(img, [[2, y, ['.##', '#%#', '.%#'].map(r => r.replace(/[#%]/g, k => look[k]))]], 0, 0);
   if (a.style === 3) stamp(img, [[7, 0, ['.####.', '##%%##', '.OOOO.'].map(r => r.replace(/[#%]/g, k => look[k]))]], 0, 0);
@@ -543,35 +545,35 @@ export const campLantern = (): Img => outline(over(blank(7, 8), part('CampLanter
 
 // A calico: white, with patches of amber and of dark. White shows against every kind of ground the camp has.
 const CAT_SIT = `
-.........a...2..
-.........aa.22..
-.........aa522..
-........aa55522.
-........5G55G55.
-........5555k55.
-.........55555..
-........a5555...
-.......aaa555...
-......aaaa5555..
-.....5aa255555..
-.....5522255555.
-....55522555555.
-.2..55555554545.
-.22.55555554545.
-..22225555......
+.........!...B..
+.........!D.B2..
+.........Dd5e2..
+........!a5w5e2.
+........wG55G5/.
+........555wk5/.
+.........55w5/..
+........D5w5/...
+.......!Da55/...
+......DaaD55w/..
+.....5Da25w55/..
+.....w5222w55//.
+....55/22w555//.
+.2..ww55//54/4/.
+.^2.5//5/4/4/4/.
+..2^22////......
 `;
 
 const CAT_CURL = `
-..............a..2..
-.............aa.22..
-.....5555555.aa5222.
-...55aaaa5555a555522
-..55aaaaa22555455455
-.555aaaa22255555k555
-.555555525555555555.
-.55555555555555555..
-.2225555555555455...
-..22222255555555....
+..............!..B..
+.............!D.B2..
+.....w55555/.Dd5e22.
+...w5!DaD55/da5w5e22
+..w5!Daaa225/545545/
+.w55Daaa2225/55wk55/
+.55/55//2/55/55555/.
+.///55555555/55///..
+.2^25555/5555/4//...
+..22^22255///5//....
 `;
 
 /**
@@ -596,35 +598,35 @@ RRRRR
 // ---------------------------------------------------------------- the merchant and his camel
 
 const MERCHANT = `
-.....PPPPPPPP.....
-...PPPPPPPPPPPP...
-..PPkkPPPPPPPPPp..
-..PkkPPPOOPPPPPp..
-.PPPPPPOROPPPPPPp.
-.PPPPPPPOOPPPPPPp.
-.OOOOOOOOOOOOOOaa.
-..SssssssssssssS..
-..Sssw0ssssw0ssS..
-..Sss00ssss00ssS..
-..SsssssSSsssssS..
-...sbbbbbbbbbbs...
-...SbbbbrrbbbbS...
-....bbbbbbbbbb....
-...PPbbbbbbbbPP...
-..PPPPPbbbbPPPPp..
-.PPPPPPOOOOPPPPPp.
-.PPpPPPOOOOPPPpPp.
-.PPpPPPPOOPPPPpPp.
-.sspPPPPOOPPPPpss.
-..pPPPPPOOPPPPPp..
-..PPPPPPOOPPPPPp..
-..PPPPPPOOPPPPPp..
-..PPPPPPOOPPPPPp..
-.PPPPPPPOOPPPPPPp.
-.PPPPPPPOOPPPPPPp.
-.PPPPPPPOOPPPPPPp.
-.pppppppaappppppp.
-...bbb......bbb...
+.....%%PPP&&p.....
+...%%k%PPPPP&&p...
+..%kk%PP&&PP&&pp..
+..kk%PP&YOPPP&pp..
+.%%P&&&OYRaPP&&pp.
+.P&&%PPaOOaP&&ppp.
+.!YYOOaOYYOOOOaaa.
+..SSsssssssSSSSS..
+..SsÀw0ssssw0ssS..
+..SsÀ00sÀss00ssS..
+..SÀÀsssSSssssSS..
+...seBBbbBBBBbS...
+...SBbBbrrBBbbS...
+....BeBbBBbbBb....
+...%%deBBbbBbp&...
+..k%PP&BBbbP&&pp..
+.k%%P&POYYO&PP&&p.
+.%%&pPPYOaOPP&p&p.
+.%P&p&PPOaP&&&p&p.
+.ÀspP&PPOaP&&&psS.
+..&%%P&PYO&&&P&p..
+..%%PP&POa&P&&pp..
+..%PP&&POa&P&&pp..
+..%P&&P&YO&P&&pp..
+.%%P&&P&YO&P&&&pp.
+.%PP&&P&YO&P&&&pp.
+.PP&&&P&Oa&P&&ppp.
+.&ppp&p;aa;&ppp@p.
+...eBb......BBb...
 `;
 /** The merchant, stood facing us: turban, beard and a long robe with a gold stripe. */
 export const campMerchant = (): Img => outline(over(blank(20, 31), part('CampMerchant', MERCHANT), 1, 1));
@@ -654,13 +656,15 @@ export function campCamel(): Img {
   for (let y = 0; y < img.h; y++) {
     for (let x = 0; x < img.w; x++) {
       if (get(src, x, y) !== 'd') continue;
-      if (get(src, x, y - 1) === '.' || get(src, x, y - 2) === '.') set(img, x, y, 'D');
-      else if (get(src, x, y + 1) === '.' || get(src, x, y + 2) === '.' || y > 24) set(img, x, y, 'e');
+      if (get(src, x - 1, y - 1) === '.' && get(src, x, y - 1) === '.') set(img, x, y, '!');
+      else if (get(src, x, y - 1) === '.' || get(src, x, y - 2) === '.') set(img, x, y, 'D');
+      else if (get(src, x, y + 1) === '.') set(img, x, y, 'B');
+      else if (get(src, x, y + 2) === '.' || y > 24) set(img, x, y, 'e');
     }
   }
   // the line of the folded legs against the belly
-  line(img, 15, 26, 23, 26, 'e');
-  line(img, 34, 26, 44, 26, 'e');
+  line(img, 15, 26, 23, 26, 'B');
+  line(img, 34, 26, 44, 26, 'B');
   // face: ear, eye, nostril, mouth
   set(img, 11, 3, 'e');
   set(img, 12, 3, 'e');
@@ -673,21 +677,24 @@ export function campCamel(): Img {
   for (let y = 5; y <= 20; y++) {
     for (let x = 23; x <= 37; x++) {
       if (!hide(x, y)) continue;
-      const edge = x === 23 || x === 37;
-      set(img, x, y, y >= 19 ? 'O' : edge ? 'r' : x === 26 || x === 34 ? 'O' : (x + y) % 6 === 0 ? 'o' : 'R');
+      const trim = y >= 19 || x === 26 || x === 34;
+      const fold = y === 20 || x >= 34 || x === 23;
+      const gold = fold ? 'a' : x === 26 || x < 25 ? 'Y' : 'O';
+      const red = fold ? 'r' : (x + y) % 6 === 0 ? 'o' : 'R';
+      set(img, x, y, trim ? gold : red);
     }
   }
   for (let x = 24; x <= 36; x += 2) if (hide(x, 21)) set(img, x, 21, 'O');
   // goods tied on top: a rolled carpet and a bundle
   for (let x = 25; x <= 35; x++) {
-    set(img, x, 5, x % 4 === 1 ? 'k' : 'P');
-    set(img, x, 6, x % 4 === 1 ? 'm' : 'p');
+    set(img, x, 5, x % 4 === 1 ? 'q' : '%');
+    set(img, x, 6, x % 4 === 1 ? 'm' : '&');
   }
   set(img, 24, 5, 'k');
   set(img, 24, 6, 'P');
   ellipse(img, 38, 12, 3, 3, 'B');
-  set(img, 37, 10, 'd');
-  set(img, 38, 10, 'd');
+  line(img, 37, 10, 39, 10, 'd');
+  line(img, 36, 11, 37, 11, 'D');
   line(img, 36, 14, 40, 14, 'b');
   return outline(img);
 }

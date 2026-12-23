@@ -5,6 +5,7 @@
 // ground and clearing shapes match); what differs between tiers is added or sealed at the end.
 import { O, T } from '../art/manifest';
 import { MapBuilder, type MapDef, type Zone } from '../world/mapdef';
+import { streamCrossing } from './crossing';
 
 const W = 150;
 const H = 100;
@@ -30,8 +31,8 @@ export function buildMap1(tier = 1): MapDef {
   b.section(0);
   b.blob(12, 50, 6, 5);
   b.checkpoints[0] = { x: 10, y: 50 };
-  b.obj('sign', 9, 47, { controls: true });
-  b.obj('npc', 15, 47, {
+  b.obj('sign', 9, 48, { controls: true });
+  b.obj('npc', 12, 47, {
     name: 'Old Hermit',
     sprite: 0,
     lines: [
@@ -321,6 +322,7 @@ export function buildMap1(tier = 1): MapDef {
   // Seeps on the cave floor, to look at. Laid when all else is placed: they take only bare floor.
   for (const [x, y, rx, ry] of CAVE_POOLS) b.pool(x, y, rx, ry);
 
+  streamCrossing(b);
   b.finalize();
   return {
     id: 'map1',

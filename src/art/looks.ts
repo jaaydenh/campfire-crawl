@@ -1,10 +1,19 @@
 import type { HeroLook, HeroProfile } from '../types';
 
-// Palette keys in main, shadow, highlight order. Shared by both scales of hero art.
-export const CLOTH = ['unU', 'Rro', 'HGy', 'OaY', 'kmq'];
-export const HAIR = ['BbD', '213', 'OaY', 'Rro', 'Ppk', '435'];
-export const SKIN = ['sS', 'ÀÁ', 'ÂÃ', 'ÄÅ', 'ÆÇ'];
-export const SCARVES = ['', 'Rro', 'unU', 'HGy', 'OaY'];
+// The first two colours are also the wardrobe swatches. Then come sunlight and a small glint.
+export const CLOTH = ['unUc', 'Rro!', 'HGyY', 'OaYw', 'kmqè'];
+export const HAIR = ['Bb:D', '213E', 'Oa!Y', 'Rro!', 'Ppkq', '435w'];
+export const SKIN = ['sSÀ', 'ÀÁè', 'ÂÃs', 'ÄÅÂ', 'ÆÇé'];
+export const SCARVES = ['', CLOTH[1], CLOTH[0], CLOTH[2], CLOTH[3]];
+
+/** Hair # % + X, cloth T t E F, skin s S h. Both scales use the same drawing keys. */
+export function heroDyes(a: HeroLook): Record<string, string> {
+  const [T, t, E, F] = CLOTH[a.color];
+  const [s, S, h] = SKIN[a.skin];
+  const [main, shade, light, glint] = HAIR[a.hair];
+  return { T, t, E, F, s, S, h, '#': main, '%': shade, '+': light, X: glint };
+}
+
 export const GOLD = SCARVES.length - 1;
 export const goldEarned = (p: HeroProfile): boolean => Array.isArray(p.feats) && p.feats.some(f => typeof f === 'string' && f.startsWith('deathless:'));
 

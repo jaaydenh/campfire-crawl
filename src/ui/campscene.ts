@@ -16,7 +16,7 @@ import { type Img, mirror, rng } from '../art/draw';
 import { O, T } from '../art/manifest';
 import { CAT } from '../data/camp';
 import { buildObjects } from '../art/objects';
-import { PALETTE } from '../art/palette';
+import { picture } from './picture';
 import { buildTiles } from '../art/tiles';
 import { bush } from '../art/trees';
 import { TICK_MS, bonfire as fire, claimFire, colour, fireGlow, paintFlame, stepFire, warmFire } from './flame';
@@ -862,25 +862,6 @@ function shadow(c: { x: number; y: number; half: number; tall: number }, x: numb
 
 // ---------------------------------------------------------------- on the page
 
-/** Camp art as pictures for the page, each made once. */
-const pictures = new Map<string, string>();
-function picture(key: string, make: () => Img): string {
-  let url = pictures.get(key);
-  if (!url) {
-    const img = make();
-    const cv = document.createElement('canvas');
-    cv.width = img.w;
-    cv.height = img.h;
-    const ctx = cv.getContext('2d')!;
-    const image = ctx.createImageData(img.w, img.h);
-    img.px.forEach((k, i) => image.data.set(PALETTE[k], i * 4));
-    ctx.putImageData(image, 0, 0);
-    // Trying many combinations in the editor shouldn't retain every preview forever.
-    if (pictures.size >= 256) pictures.delete(pictures.keys().next().value!);
-    pictures.set(key, (url = cv.toDataURL()));
-  }
-  return url;
-}
 /** The same seated and walking art used in play, for the appearance preview. */
 export const seatedUrl = (look: HeroLook): string => picture(`seat${JSON.stringify(look)}`, () => campHero(look, 'front'));
 export const heroUrl = (look: HeroLook, side = false): string => picture(`icon${JSON.stringify(look)}-${side}`, () => dressedHero(look)[side ? 12 : 0]);

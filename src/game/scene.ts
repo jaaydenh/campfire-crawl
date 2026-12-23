@@ -1,6 +1,6 @@
 // The world scene: draws the map and runs the real-time simulation for the active hero.
 import Phaser from 'phaser';
-import { F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
+import { COMBAT_SHEETS, F, HERO, IC, O, SHEETS, T, sheetCols, type SheetKey } from '../art/manifest';
 import { dressedHero } from '../art/sprites';
 import { heroLook } from '../art/looks';
 import { toSheet } from '../art/draw';
@@ -9,7 +9,7 @@ import { audio } from '../audio/audio';
 import { RAINED_OFF, type Mood, type SfxName } from '../audio/manifest';
 import { takeRoadOffer } from '../run';
 import { ERRANDS, offerOf } from '../data/encounters';
-import { G, andList, profileOf, run, seatOf } from '../core';
+import { G, andList, isTemporarySession, profileOf, run, seatOf } from '../core';
 import { BLADES, ITEMS } from '../data/items';
 import { SECRETS as MIRE_SECRETS } from '../data/map2';
 import { flies } from '../data/monsters';
@@ -31,6 +31,7 @@ import { heardChest } from './chatter';
 import { clearing } from './practice';
 import { current, driftThrough } from './tides';
 import { Scenery } from './scenery';
+import { loadCrossing } from './crossing';
 import { ferry } from './discoveries';
 import { gustForce, lampTeeth } from './warnings';
 import { Fog, groundLight } from './fog';
@@ -566,16 +567,24 @@ export class GameScene extends Phaser.Scene {
   /** Wrong levers that have already called up their dead this turn. */
   private ambushed = new WeakSet<Obj>();
 
-  constructor() {
+  constructor(private onReady: () => void) {
     super('game');
     scene = this;
   }
 
+  preload(): void {
+    loadCrossing(this);
+  }
+
   create(): void {
     for (const key of Object.keys(SHEETS) as SheetKey[]) {
+      if (COMBAT_SHEETS.some(([, woods]) => key === woods)) continue;
       const { w, h, frames } = SHEETS[key];
       const cols = sheetCols(key);
-      const tex = this.textures.addCanvas(key, G.art[key])!;
+      const source = G.art[key];
+      const tex = COMBAT_SHEETS.some(([base]) => key === base)
+        ? this.textures.createCanvas(key, source.width, source.height)!
+        : this.textures.addCanvas(key, source)!;
       for (let i = 0; i < frames; i++) tex.add(i, 0, (i % cols) * w, Math.floor(i / cols) * h, w, h);
     }
     this.groundLight = groundLight(G.art.tiles);
@@ -591,6 +600,7 @@ export class GameScene extends Phaser.Scene {
     this.localOnly.add(this.tele).add(this.aimMark).add(this.heroRim).add(this.footMark);
     this.cameras.main.setRoundPixels(true);
     this.events.emit('ready');
+    this.onReady();
   }
 
   // ------------------------------------------------------------------ run lifecycle
@@ -602,6 +612,15 @@ export class GameScene extends Phaser.Scene {
     fillMissingCharges(r);
     this.def = getMap(r.mapId, r.tier);
     if (r.flags.includes('practice')) this.def = clearing(this.def);
+    // Firelight and co-op snapshots identify these sprites by texture key.
+    // Change their pixels once per run, keeping both source palettes intact.
+    for (const [key, woods] of COMBAT_SHEETS) {
+      const tex = this.textures.get(key) as Phaser.Textures.CanvasTexture;
+      const source = G.art[r.mapId === 'map1' ? woods : key];
+      tex.context.clearRect(0, 0, source.width, source.height);
+      tex.context.drawImage(source, 0, 0);
+      tex.refresh();
+    }
     this.tier = tierForParty(tierOnMap(tierDef(r.tier), this.def.scale), isCoop(r) ? r.heroes.length : 1);
     this.world = new World(this.def, r, G.save!);
     const { w, h } = this.world;
@@ -1126,7 +1145,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.soundscape();
       this.dressHeroes(dt);
-      if (this.me && G.save?.run && !this.ending && !G.save.run.flags.includes('practice')) {
+      if (this.me && G.save?.run && !this.ending && !isTemporarySession() && !G.save.run.flags.includes('practice')) {
         (this.echo ??= new Echo(this)).update(this.me, dt, this.still);
       } else this.finishEcho();
       this.stopped = false;
@@ -1177,7 +1196,7 @@ export class GameScene extends Phaser.Scene {
     const near = (p: { x: number; y: number }) => Math.abs(p.x - h.x) < 15 && Math.abs(p.y - h.y) < 17;
     const crowded = G.role === 'guest' ? this.net?.bodies().some(near) : this.mons.some(m => !m.dead && m.spr.visible && near(m));
     const safe = h.iframes > 0;
-    const alpha = hit ? 1 : safe ? 0.85 : crowded ? 0.78 : this.def.grade === 'night' ? 0.5 : 0.3;
+    const alpha = hit || this.scenery.crossing?.underLeaves ? 1 : safe ? 0.85 : crowded ? 0.78 : this.def.grade === 'night' ? 0.5 : 0.3;
     this.heroRim.setVisible(true).setFrame(look * HERO.FRAMES + Number(h.spr.frame.name))
       .setFlipX(h.spr.flipX).setPosition(h.spr.x, h.spr.y)
       .setTint(hit ? 0xffede0 : safe ? 0xffe6a3 : colour).setAlpha(alpha);
@@ -3190,13 +3209,18 @@ export class GameScene extends Phaser.Scene {
     }
     const flat = d.type === 'plate' || d.type === 'spikes' || d.type === 'vent' || (d.type === 'decor' && !d.solid) || d.type === 'sconce' || d.type === 'arrowtrap' || d.type === 'tree';
     const f = this.objFrame(o);
-    const spr = this.add.image(center(o.x), center(o.y), 'objects', Math.max(0, f)).setVisible(f >= 0);
+    const woods = this.def.id === 'map1';
+    const spr = this.add.image(center(o.x), center(o.y), woods ? 'woodsObjects' : 'objects', Math.max(0, f)).setVisible(f >= 0);
     spr.setDepth(flat ? DEPTH.floor : entDepth(center(o.y)));
     if (d.encounter === 'bargain') spr.setTint(0xff8686);
     if (d.type === 'arrowtrap') spr.setRotation([0, Math.PI / 2, Math.PI, -Math.PI / 2][d.dir ?? 0]);
     if (d.type === 'plate' && d.twin) spr.setTint(0xbfe8ff); // silvered: it answers to a reflection
     this.objSpr.set(o, spr);
-    if (d.type === 'chest' || d.type === 'pot' || d.type === 'sign' || d.type === 'block' || d.type === 'pedestal' || d.type === 'lamp' || d.type === 'lens' || d.type === 'mirror' || d.type === 'seal' || d.type === 'glass' || (d.type === 'decor' && d.solid)) this.scenery.shadow(spr, 'mid', spr, 7);
+    if (d.type === 'chest' || d.type === 'pot' || d.type === 'sign' || d.type === 'block' || d.type === 'pedestal' || d.type === 'lamp' || d.type === 'lens' || d.type === 'mirror' || d.type === 'seal' || d.type === 'glass' || (d.type === 'decor' && d.solid)) {
+      // The smaller containers end two pixels above the foot of the tile.
+      const short = woods && (d.type === 'chest' || d.type === 'pot');
+      this.scenery.shadow(spr, 'mid', spr, short ? 5 : 7);
+    }
     if (d.type === 'campfire' && d.merchant) {
       const m = this.add.image(center(o.x + 1), center(o.y), 'npc', 1).setDepth(entDepth(center(o.y)));
       this.itemSpr.set(o, m);
@@ -3219,6 +3243,8 @@ export class GameScene extends Phaser.Scene {
     }
     if (f >= 0) spr.setFrame(f);
     if (o.def.type === 'pedestal') this.itemSpr.get(o)?.setVisible(!o.open);
+    // Remove spent markers even if the hero stays on the same tile.
+    if (this.def.id === 'map1' && o.open && (o.def.type === 'chest' || o.def.type === 'shrine' || o.def.type === 'pedestal')) this.fogVersion++;
     if (o.def.type === 'pot' && o.open) spr.setDepth(DEPTH.floor);
   }
 
@@ -4342,12 +4368,19 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: spr, scaleX: 1, scaleY: 1, duration: 340, ease: 'Back.easeOut' });
   }
 
+  private defeatFlash(body: Img): Img {
+    // Keep it at effect depth for guest visibility. Let the weapon show through overlapping kills.
+    const flash = this.add.image(body.x, body.y, body.texture.key, body.frame.name)
+      .setOrigin(body.originX, body.originY).setFlipX(body.flipX).setDepth(DEPTH.fx);
+    return this.def.id === 'map1' ? flash.setTintFill(0xffdf9a).setAlpha(0.62) : flash.setTintFill(0xffffff);
+  }
+
   /**
    * A monster is beaten: its shape flashes out wide and is gone, and puffs and a few stars fly from where it stood,
    * with a last splash of whatever it was made of. One that burned to death goes up in ash and embers instead.
    */
   burst(body: Img, x: number, y: number, look: { ash?: boolean; gore?: { tints: number[]; wet: boolean } } = {}): void {
-    const ghost = this.add.image(body.x, body.y, body.texture.key, body.frame.name).setOrigin(body.originX, body.originY).setScale(body.scaleX, body.scaleY).setFlipX(body.flipX).setDepth(DEPTH.fx).setTintFill(0xffffff); // an effect, so a guest is sent it only in their hero's sight
+    const ghost = this.defeatFlash(body).setScale(body.scaleX, body.scaleY);
     this.tweens.add({ targets: ghost, scaleX: body.scaleX * 1.5, scaleY: body.scaleY * 0.5, alpha: 0, duration: 130, ease: 'Quad.easeOut', onComplete: () => ghost.destroy() });
     const turn = Math.random() * Math.PI * 2;
     for (let i = 0; i < 5; i++) {
@@ -4379,7 +4412,7 @@ export class GameScene extends Phaser.Scene {
    * dropped lies where it stood. It stops short of a wall.
    */
   fling(body: Img, ux: number, uy: number, far: number, hold: number, look: { ash?: boolean; gore?: { tints: number[]; wet: boolean } }): void {
-    const ghost = this.add.image(body.x, body.y, body.texture.key, body.frame.name).setOrigin(body.originX, body.originY).setScale(body.scaleX * 1.2, body.scaleY * 0.84).setFlipX(body.flipX).setDepth(DEPTH.fx).setTintFill(0xffffff);
+    const ghost = this.defeatFlash(body).setScale(body.scaleX * 1.2, body.scaleY * 0.84);
     let d = 0;
     while (d + 2 <= far && !this.world.solid(tx(body.x + ux * (d + 5)), tx(body.y - 3 + uy * (d + 5)))) d += 2;
     const x0 = body.x;
@@ -4463,7 +4496,9 @@ export class GameScene extends Phaser.Scene {
       if (visible && water && !h.dash) at.wet = 4;
       const dx = h.x - at.x, dy = h.y - at.y;
       const d = Math.hypot(dx, dy);
-      if (d < DUST_STRIDE) continue;
+      // A single tile of shallows can fit entirely between two ordinary strides.
+      const shallows = t === T.Puddle && this.scenery.crossing;
+      if (d < (shallows ? TILE * 0.75 : DUST_STRIDE)) continue;
       at.x = h.x;
       at.y = h.y;
       // a hero set down somewhere new has not walked there, and one who is down raises nothing
@@ -4471,6 +4506,7 @@ export class GameScene extends Phaser.Scene {
         at.wet = 0;
         continue;
       }
+      if (shallows) shallows.step(h);
       if (!water && (at.wet > 0 || FOOTING[t] === 'stepMud') && this.world.walkable(x, y)) {
         const wet = at.wet > 0;
         at.side *= -1;

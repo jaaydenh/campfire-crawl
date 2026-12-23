@@ -6,6 +6,7 @@
 // part of a reflection that falls behind it, and only where the terrain is water.
 import Phaser from 'phaser';
 import { M, MIRROR_H, O, SHEETS, T } from '../art/manifest';
+import { inCrossing } from '../data/crossing';
 import { TILE } from '../types';
 import { TREES, treeTopAt } from '../world/dress';
 import { DEPTH, type GameScene } from './scene';
@@ -103,6 +104,7 @@ export class Reflections {
           this.wet = true;
           from = -1;
         }
+        if (w.def.id === 'map1' && inCrossing(x, y)) continue; // painted cliff and bridge posts
         const frame = TREES.has(t) ? treeTopAt(t, x, y) : (BANKSIDE.get(t) ?? -1);
         // a tree's roots reach the bottom of its tile; reeds, a bush and a boulder stop a little short of it
         if (frame >= 0 && GLASS.has(w.tile(x, y + 1))) this.banks.push({ frame, x: x * TILE + TILE / 2, foot: (y + 1) * TILE - (TREES.has(t) ? 0 : 2), seed: (x * 31 + y * 17) % 97 });
@@ -160,7 +162,7 @@ export class Reflections {
         const reach = (fh - SOLE) * im.scaleY;
         // only if some of it would fall on water
         if (!this.glass(im.x, foot + 2) && !this.glass(im.x, foot + reach / 2) && !this.glass(im.x, foot + reach - 1)) continue;
-        const fire = im.texture.key === 'objects' && FIRES.has(Number(im.frame.name));
+        const fire = (im.texture.key === 'objects' || im.texture.key === 'woodsObjects') && FIRES.has(Number(im.frame.name));
         n = this.lay(n, im.texture.key, im.frame.name, im.x, foot, fw, fh, SOLE, im.originX, Math.abs(im.scaleX), im.scaleY, im.flipX !== im.scaleX < 0, (fire ? FIRE_ALPHA : ALPHA) * im.alpha, fire ? 0xffffff : TINT, (im.x * 0.37) % 7, still);
       }
     }

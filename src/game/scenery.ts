@@ -8,9 +8,11 @@ import { F, T } from '../art/manifest';
 import { RAINED_OFF } from '../audio/manifest';
 import { PALETTE } from '../art/palette';
 import { run } from '../core';
+import { inCrossing } from '../data/crossing';
 import { TILE } from '../types';
 import { dressTile, isTreetop } from '../world/dress';
 import { Critters } from './critters';
+import { Crossing } from './crossing';
 import { Firelight } from './firelight';
 import { Foreground } from './foreground';
 import { Ocean } from './ocean';
@@ -137,6 +139,7 @@ export class Scenery {
   private critters: Critters;
   private route?: RouteDetails;
   private ocean?: Ocean;
+  crossing?: Crossing;
 
   constructor(private scene: GameScene) {
     this.critters = new Critters(scene);
@@ -198,6 +201,7 @@ export class Scenery {
     this.detail2 = map.createBlankLayer('detail2', detail, 0, 0)!.setDepth(1.1);
     this.shade = map.createBlankLayer('shade', shade, 0, 0)!.setDepth(1.2).setAlpha(WALL_SHADE);
     this.canopy = map.createBlankLayer('canopy', canopy, 0, 0)!.setDepth(CANOPY_DEPTH);
+    if (world.def.id === 'map1' && !run().flags.includes('practice')) this.crossing = new Crossing(this.scene, this.weather);
     for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) this.dress(x, y);
     for (const o of world.objs) {
       const t = o.def.type;
@@ -228,12 +232,18 @@ export class Scenery {
   private dress(x: number, y: number): void {
     const w = this.world!;
     if (!w.inside(x, y) || !this.detail || !this.detail2 || !this.shade || !this.canopy) return;
+    if (this.crossing && inCrossing(x, y)) return;
     const d = dressTile((tx, ty) => w.tile(tx, ty), x, y, !!w.def.coast);
     const lay = (layer: Layer, frame: number): Phaser.Tilemaps.Tile | null => {
       if (frame >= 0) return layer.putTileAt(frame, x, y);
       layer.removeTileAt(x, y);
       return null;
     };
+    if (this.crossing) {
+      // Keep the hanging roots, seams, crystals and mushrooms above the paint.
+      lay(this.detail2, d.over);
+      return;
+    }
     lay(this.detail, d.under);
     lay(this.detail2, d.over);
     lay(this.shade, d.shade);
@@ -244,6 +254,7 @@ export class Scenery {
   /** Call when a tile's terrain has changed: it and its neighbours may need different scenery. */
   retile(x: number, y: number): void {
     if (!this.world) return;
+    this.crossing?.ground.invalidate(x, y);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) this.dress(x + dx, y + dy);
     this.mirror.dirty();
     this.ocean?.dirty(x, y);
@@ -313,6 +324,7 @@ export class Scenery {
     const lit = this.firelight();
 
     this.weather.update(dt);
+    this.crossing?.update(this.still);
     if (!this.still && !this.ocean) this.stir.update(dt, this.weather);
     this.ocean?.update(this.still);
     this.mirror.update(this.still);
@@ -492,6 +504,8 @@ export class Scenery {
     this.ocean = undefined;
     this.route?.destroy();
     this.route = undefined;
+    this.crossing?.destroy();
+    this.crossing = undefined;
     this.birds = [];
     this.heroLight?.destroy();
     this.detail?.destroy();
